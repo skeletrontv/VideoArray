@@ -14,6 +14,12 @@
 #   POST /frame?job=ID  (bytes) one frame, width x height x 4 bytes of RGBA -> { ok }
 #   POST /finish?job=ID         closes ffmpeg's input, waits for it -> { ok, file }
 #   POST /cancel?job=ID         stops ffmpeg and deletes the unfinished file -> { ok }
+# Proxies (version 3), for clips Chrome can't decode: the page sends the clip, ffmpeg makes a small H.264 copy in
+# the temporary folder, the page fetches it back, and both temporary files are deleted. One at a time.
+#   POST /proxy?height=H&ext=E (clip bytes) -> { job }
+#   GET  /proxy?job=ID          -> { state: 'running' | 'done' | 'failed', time (seconds made so far), error? }
+#   GET  /proxy-file?job=ID     the proxy (MP4); its temporary files are deleted once it is sent
+#   POST /proxy-cancel?job=ID   stops ffmpeg and deletes its temporary files -> { ok }
 # Written for Windows PowerShell 5.1 and later.
 param(
   [int]$Port = 47800,
@@ -21,7 +27,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = 2 # 2: sound (/audio)
+$Version = 3 # 2: sound (/audio), 3: proxies (/proxy)
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 # -- formats: name -> label, file extension, ffmpeg options after the input --
@@ -37,6 +43,10 @@ $Targets = [ordered]@{
 # -- how the sound is stored, by file type --
 $AudioCodecs = @{ 'mov' = '-c:a pcm_s16le'; 'mkv' = '-c:a flac'; 'mp4' = '-c:a aac -b:a 320k' }
 $MaxAudioBytes = [long]2 * 1024 * 1024 * 1024
+
+# -- proxies: deinterlace, square pixels, then down to the height asked for (as make-proxies.ps1) --
+$ProxyFilter = 'bwdif=mode=send_frame:deint=interlaced,scale=trunc(iw*sar/2)*2:ih,setsar=1,scale=-2:{0}:flags=area,setsar=1'
+$ProxyOptions = '-c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -force_key_frames "expr:gte(t,n_forced*0.5)" -color_primaries bt709 -color_trc bt709 -colorspace bt709 -movflags +faststart'
 
 # -- find ffmpeg: next to this script, in the VideoArray folder, or on the PATH --
 function Find-Ffmpeg {
@@ -110,6 +120,102 @@ function Stop-Render([bool]$deleteFile) {
   if ($deleteFile -and (Test-Path -LiteralPath $script:Job.file)) { Remove-Item -LiteralPath $script:Job.file -Force }
   if ($script:Job.audio) { Remove-Audio $script:Job.audio }
   $script:Job = $null
+}
+
+# -- the proxy in progress (one at a time) --
+$Proxy = $null # @{ id; process; input; output; progress; lastSeen }
+
+function Remove-Proxy {
+  $job = $script:Proxy
+  $script:Proxy = $null
+  if (-not $job) { return }
+  if ($job.process) {
+    try { if (-not $job.process.HasExited) { $job.process.Kill() } } catch {}
+    try { $job.process.WaitForExit(5000) | Out-Null } catch {}
+  }
+  foreach ($path in @($job.input, $job.output, $job.progress)) {
+    if ($path -and (Test-Path -LiteralPath $path)) { try { Remove-Item -LiteralPath $path -Force } catch {} }
+  }
+}
+
+function Start-Proxy($request) {
+  if (-not $Ffmpeg) { throw "ffmpeg wasn't found. Install it (winget install ffmpeg) or put ffmpeg.exe in the VideoArray folder, then restart the helper." }
+  $height = 0
+  [int]::TryParse([string]$request.QueryString['height'], [ref]$height) | Out-Null
+  if ($height -lt 64 -or $height -gt 2160) { throw "Unsupported proxy height $height" }
+  $length = $request.ContentLength64
+  if ($length -le 0) { throw 'No clip was sent.' }
+  $extension = ([string]$request.QueryString['ext']) -replace '[^A-Za-z0-9]', ''
+  if ($extension.Length -gt 5) { $extension = $extension.Substring(0, 5) }
+  if (-not $extension) { $extension = 'mov' }
+  # one at a time; a job the page stopped asking about is replaced
+  if ($script:Proxy -and ((Get-Date) - $script:Proxy.lastSeen).TotalSeconds -lt 30) { throw 'The helper is already making a proxy.' }
+  Remove-Proxy
+  $folder = [IO.Path]::GetTempPath()
+  $drive = New-Object System.IO.DriveInfo([IO.Path]::GetPathRoot($folder))
+  if ($drive.AvailableFreeSpace -lt ($length + [long]1073741824)) { throw "Not enough free space in $folder for a temporary copy of this clip." }
+  $id = [guid]::NewGuid().ToString('N')
+  $base = Join-Path $folder "videoarray-proxy-$id"
+  $job = @{ id = $id; process = $null; input = "$base.$($extension.ToLower())"; output = "$base.mp4"; progress = "$base.txt"; lastSeen = Get-Date }
+  $script:Proxy = $job
+  $file = [IO.File]::Create($job.input)
+  try {
+    $request.InputStream.CopyTo($file, 1048576)
+  } finally {
+    $file.Close()
+  }
+  if ((Get-Item -LiteralPath $job.input).Length -ne $length) {
+    Remove-Proxy
+    throw 'The clip was cut short.'
+  }
+  $info = New-Object System.Diagnostics.ProcessStartInfo
+  $info.FileName = $Ffmpeg
+  $filter = $ProxyFilter -f $height
+  $info.Arguments = "-hide_banner -loglevel error -stats -nostdin -y -i `"$($job.input)`" -map 0:v:0 -an -vf `"$filter`" $ProxyOptions -progress `"$($job.progress)`" `"$($job.output)`""
+  $info.UseShellExecute = $false # ffmpeg's progress shows in this window
+  $job.process = [System.Diagnostics.Process]::Start($info)
+  $job.lastSeen = Get-Date
+  Write-Host ("  Making a {0}p proxy ({1:N0} MB clip)" -f $height, ($length / 1000000))
+  return @{ job = $id }
+}
+
+function Get-ProxyJob($request) {
+  $id = [string]$request.QueryString['job']
+  if (-not $script:Proxy -or $script:Proxy.id -ne $id) { throw 'No such proxy (it may have been cancelled).' }
+  $script:Proxy.lastSeen = Get-Date
+  return $script:Proxy
+}
+
+function Get-ProxyState($job) {
+  $made = 0.0
+  if (Test-Path -LiteralPath $job.progress) {
+    try {
+      $stream = [IO.File]::Open($job.progress, 'Open', 'Read', 'ReadWrite')
+      $reader = New-Object System.IO.StreamReader($stream)
+      $text = $reader.ReadToEnd()
+      $reader.Close()
+      $found = [regex]::Matches($text, 'out_time_(?:us|ms)=(\d+)')
+      if ($found.Count -gt 0) { $made = [double]$found[$found.Count - 1].Groups[1].Value / 1000000 }
+    } catch {}
+  }
+  if (-not $job.process.HasExited) { return @{ state = 'running'; time = $made } }
+  if ($job.process.ExitCode -eq 0 -and (Test-Path -LiteralPath $job.output)) { return @{ state = 'done'; time = $made } }
+  return @{ state = 'failed'; time = $made; error = "ffmpeg could not make a proxy of this clip (exit code $($job.process.ExitCode)): see the helper window." }
+}
+
+function Send-File($response, [string]$path, [string]$origin) {
+  $response.StatusCode = 200
+  if ($origin) { $response.Headers['Access-Control-Allow-Origin'] = $origin }
+  $response.Headers['Cache-Control'] = 'no-store'
+  $response.ContentType = 'video/mp4'
+  $source = [IO.File]::OpenRead($path)
+  try {
+    $response.ContentLength64 = $source.Length
+    $source.CopyTo($response.OutputStream, 1048576)
+  } finally {
+    $source.Close()
+  }
+  $response.Close()
 }
 
 function Clean-Name([string]$name) {
@@ -249,8 +355,24 @@ try {
         foreach ($key in $Targets.Keys) { $list[$key] = $Targets[$key][0] }
         Send $response 200 @{
           app = 'videoarray-ffmpeg-helper'; version = $Version; ffmpeg = $FfmpegVersion
-          output = $OutDir; targets = $list; busy = [bool]$Job; audio = $true
+          output = $OutDir; targets = $list; busy = [bool]$Job; audio = $true; proxies = $true
         } $origin
+      } elseif ($request.HttpMethod -eq 'POST' -and $path -eq '/proxy') {
+        Send $response 200 (Start-Proxy $request) $origin
+      } elseif ($request.HttpMethod -eq 'GET' -and $path -eq '/proxy') {
+        Send $response 200 (Get-ProxyState (Get-ProxyJob $request)) $origin
+      } elseif ($request.HttpMethod -eq 'GET' -and $path -eq '/proxy-file') {
+        $proxyJob = Get-ProxyJob $request
+        if ((Get-ProxyState $proxyJob).state -ne 'done') { throw 'That proxy is not finished.' }
+        Send-File $response $proxyJob.output $origin
+        Remove-Proxy
+        Write-Host '  Proxy done.'
+      } elseif ($request.HttpMethod -eq 'POST' -and $path -eq '/proxy-cancel') {
+        if ($Proxy -and $Proxy.id -eq $request.QueryString['job']) {
+          Remove-Proxy
+          Write-Host '  Proxy cancelled.'
+        }
+        Send $response 200 @{ ok = $true } $origin
       } elseif ($request.HttpMethod -eq 'POST' -and $path -eq '/audio') {
         Send $response 200 (Save-Audio $request) $origin
       } elseif ($request.HttpMethod -eq 'POST' -and $path -eq '/start') {
@@ -301,5 +423,6 @@ try {
   }
 } finally {
   Stop-Render $true
+  Remove-Proxy
   $listener.Stop()
 }

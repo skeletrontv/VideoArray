@@ -13,19 +13,23 @@ and write video, which other browsers don't fully support yet.
 1. **Add clips.** _Add folder_ (or drop folders anywhere on the page). Every folder that directly holds videos
    becomes one folder in the library, so adding a parent folder with nine subfolders gives nine folders.
    MP4, MOV, M4V, WebM and MKV are read. Clips Chrome can't decode are shown in red with their codec (ProRes,
-   DNxHR, DVCPRO HD, HAP, AVC-Intra, 10-bit or 4:2:2 H.264…) and skipped. To get copies that play, drag the folder onto
-   `make-playable-copies.bat` (needs ffmpeg): it writes high-quality H.264 MP4s into a `playable` folder beside
+   DNxHR, DVCPRO HD, HAP, AVC-Intra, 10-bit or 4:2:2 H.264…) until they have a proxy (below). For full-size
+   copies that play, drag the folder onto `make-playable-copies.bat` (needs ffmpeg): it writes high-quality H.264 MP4s into a `playable` folder beside
    the originals (deinterlaced, and stretched to square pixels where the source is squeezed, as DVCPRO HD is),
    skipping clips that already play (Mac, Linux:
    `pwsh tools/make-playable.ps1 <folder>`, or convert with ffmpeg yourself).
-   **Proxies** keep the preview smooth: drag a folder onto `make-proxies.bat` (needs ffmpeg) and it makes a
-   240p copy of every clip in a `proxies` folder inside it (`-Height 360` for bigger ones:
-   `powershell -ExecutionPolicy Bypass -File tools\make-proxies.ps1 -Height 360 <folder>`). Add the folder as
-   usual: each clip is paired with its proxy by name (its row shows `240p`), and the proxies don't appear as
-   clips. The preview plays the proxies (_Preview with proxies_); renders use them in single cells and the
-   full-size clip where a clip spans several cells (_Render with_: or proxies everywhere, or never). Chrome
-   decodes every frame at full size before anything can scale it, so small copies are the way to lighten the
-   load. A clip Chrome can't play at all (ProRes, DVCPRO HD…) plays from its proxy everywhere.
+   **Proxies** keep the preview smooth, and are made for you: as soon as clips are added, the app makes a
+   small H.264 copy (240p; _Proxy size_ for 360p, 480p or 720p) of every clip taller than 1.5 × that size,
+   one at a time, and the Library shows its progress (_Pause_ stops it for now). Chrome decodes every frame at
+   full size before anything can scale it, so small copies are the way to lighten the load. Nothing is written
+   beside your clips: the proxies are kept in Chrome's own storage for this page, so adding the same folder
+   again later (same files, unchanged) finds them straight away. _Clear unused_ forgets the ones made from
+   clips that aren't in the library now. Clips Chrome can't play (ProRes, DVCPRO HD…) are sent to the
+   [ffmpeg helper](#the-ffmpeg-helper-one-click-prores-ffv1-dnxhr-h264) when it's running, which makes their
+   proxies with ffmpeg; until then the Library says how many are waiting for it. Such a clip then plays from its
+   proxy everywhere. The preview plays proxies (_Preview with proxies_); renders use them in single cells and
+   the full-size clip where a clip spans several cells (_Render with_: or proxies everywhere, or never). A
+   folder's own `proxies` folder (made by dragging it onto `make-proxies.bat`) still works and is used instead.
    Open a folder to see its clips with thumbnails. Click a clip to set its **in and out points** (type them,
    or play to a spot and _Set_): the clip then plays and loops only between them, everywhere it's used. **☆**
    makes a clip a favourite: _★ Favourites_ can fill cells like a folder, and swaps can pick from it.
@@ -173,6 +177,10 @@ Browsers can't write these formats, so a small helper on your computer does it w
    format under _Make_ and click _Render with ffmpeg_. The file is saved in `Videos\VideoArray` (Mac:
    `Movies/VideoArray`); the panel shows the folder. Cancelling stops ffmpeg and deletes the unfinished file.
 
+The helper also makes proxies of clips Chrome can't play (see Proxies above): the page sends it the clip, it
+writes a temporary copy, runs ffmpeg, and the page takes the proxy back; both temporary files are then deleted.
+That needs room for a copy of the clip in the temporary folder.
+
 Each frame goes from the page to the helper as raw pixels and straight into ffmpeg, so the result is exactly the
 rendered frames (FFV1 matches the PNG export bit for bit). The helper listens on this computer only
 (`localhost:47800`), answers only the VideoArray page, never runs a command it is sent (the page names one of its
@@ -196,6 +204,7 @@ js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip's duration and size
+js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes proxies after clips are added)
 js/preview.js         Clock, CellPlayer (up to four <video> per cell), Preview (canvas, overlay, frame loop)
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
                       Exporter (the frame-by-frame render loop)

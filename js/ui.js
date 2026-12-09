@@ -330,7 +330,7 @@ const UI = {
     logos:
       'A logo (or a folder of logos) over every cell, chosen cells or once over the whole frame.\n\nTiming: always on, at intervals, when a cell swaps, or on the beat (Audio). With a folder, every cell can show the same logo, take turns, or pick at random; it changes each appearance.\n\nUnder textures puts grain, scanlines, dust and the vignette over the logo, so it sits in the footage.',
     library:
-      'Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nTo make copies that play: drag the folder onto make-playable-copies.bat in the VideoArray folder (needs ffmpeg: winget install ffmpeg). It writes H.264 copies into a "playable" folder beside the originals and skips clips that already play. Then add that folder here.',
+      'Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.',
     project:
       "The composition is kept in this browser between visits. Clips aren't: add the same folders again and cells reconnect to them.\n\nSave project writes a .json file you can open later or on another machine.",
     composition:
@@ -383,13 +383,21 @@ const UI = {
       this.button('Add folder', () => folderInput.click(), '.primary'),
       this.button('Add files', () => fileInput.click())
     );
-    // proxies: small copies for speed (shown once some are loaded)
+    // proxies: small copies for speed, made by the app (ProxyMaker) or found in a "proxies" folder
     const set = (change) => {
       change(Project.data.proxies);
       Schedule.mediaChanged();
       Project.changed('proxies');
     };
     const P = (this.proxyUi = {
+      make: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((x) => (x.make = event.target.checked)),
+      }),
+      height: this.select(
+        [240, 360, 480, 720].map((h) => [String(h), `${h}p`]),
+        (value) => set((x) => (x.height = Number(value)))
+      ),
       preview: el('input', {
         type: 'checkbox',
         onchange: (event) => set((x) => (x.preview = event.target.checked)),
@@ -402,26 +410,79 @@ const UI = {
         ],
         (value) => set((x) => (x.render = value))
       ),
+      status: el('div.proxy-status'),
+      pause: this.button('Pause', () => ProxyMaker.pause(!ProxyMaker.paused)),
+      clear: this.button('Clear unused', async () => {
+        const removed = await ProxyMaker.clearUnused();
+        P.note = removed ? `cleared ${removed}` : 'nothing unused';
+        this.refreshProxies();
+      }),
+      kept: el('span.unit'),
     });
     P.box = el(
       'div',
       { id: 'proxy-box' },
       this.check(
-        P.preview,
-        'Preview with proxies',
-        'Proxies are small copies of your clips (make them by dragging a folder onto make-proxies.bat; they go into a "proxies" folder inside it). Add the folder as usual: proxies are paired with their clips by name and never show in the library.\n\nDecoding small copies is far lighter than full-size clips, so the preview stays smooth with many cells.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips. A clip Chrome can\'t play at all (ProRes, DVCPRO HD…) plays from its proxy everywhere.'
+        P.make,
+        'Make proxies',
+        "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away. Clear unused forgets the ones made from clips that aren't in the library now.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips."
       ),
-      this.row('Render with', P.render)
+      this.row('Proxy size', P.height),
+      this.check(P.preview, 'Preview with proxies'),
+      this.row('Render with', P.render),
+      P.status,
+      el('div.row-controls.proxy-actions', {}, P.pause, P.clear, P.kept)
     );
     $('#library-status').after(P.box);
+    Bus.on('proxymaker', () => this.refreshProxies());
   },
 
   refreshProxies() {
     const P = this.proxyUi;
     const proxies = Project.data.proxies;
-    P.box.hidden = !Media.proxies.size;
+    P.box.hidden = !Media.clips.size && !Media.proxies.size;
+    P.make.checked = proxies.make;
+    P.height.value = String(proxies.height);
+    P.height.disabled = !proxies.make;
     P.preview.checked = proxies.preview;
     P.render.value = proxies.render;
+
+    const job = ProxyMaker.current;
+    const waiting = ProxyMaker.queue.length;
+    const forHelper = ProxyMaker.helperWaiting();
+    const lines = [];
+    if (job) {
+      const what = job.stage === 'sending' ? 'sending to ffmpeg' : job.way === 'helper' ? 'ffmpeg' : 'making';
+      lines.push(
+        `${what} ${job.clip.name} ${Math.round(job.progress * 100)}%${waiting ? ` · ${waiting} to go` : ''}`
+      );
+    } else if (ProxyMaker.paused && waiting) {
+      lines.push(`paused · ${waiting} to go`);
+    } else if (waiting > forHelper && Exporter.running) {
+      lines.push(`waiting for the render · ${waiting} to go`);
+    }
+    if (forHelper && !ProxyMaker.helperReady()) {
+      const status = FfmpegHelper.status;
+      lines.push(
+        status && !status.proxies
+          ? `${forHelper} need the ffmpeg helper: close its window and start it again (it's an older version)`
+          : status && !status.ffmpeg
+            ? `${forHelper} need ffmpeg: install it (winget install ffmpeg), then restart the helper`
+            : `${forHelper} can't play here: start start-ffmpeg-helper.bat to convert them`
+      );
+    }
+    const failed = ProxyMaker.failed.size;
+    if (failed) lines.push(`${failed} failed (hover a red clip for why)`);
+    if (ProxyMaker.storeProblem) lines.push(ProxyMaker.storeProblem);
+    P.status.textContent = lines.join('\n');
+    P.status.hidden = !lines.length;
+    P.pause.textContent = ProxyMaker.paused ? 'Resume' : 'Pause';
+    P.pause.hidden = !(ProxyMaker.paused || job || waiting);
+    const { count, bytes } = ProxyMaker.stored;
+    P.kept.textContent = `${P.note ? `${P.note} · ` : ''}kept ${count} · ${
+      bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`
+    }`;
+    P.note = '';
   },
 
   openFolders: new Set(),
@@ -478,9 +539,11 @@ const UI = {
             {
               draggable: !problem,
               dataset: { clip: clip.id },
-              title: problem
-                ? clip.problem
-                : `${clip.name}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`,
+              title:
+                (problem
+                  ? clip.problem
+                  : `${clip.name}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`) +
+                (clip.proxyProblem ? `\nNo proxy: ${clip.proxyProblem}` : ''),
               ondragstart: dragSource({ kind: 'clip', id: clip.id }),
               onclick: (event) => !problem && !event.target.closest('button') && this.inspectClip(clip.id),
             },

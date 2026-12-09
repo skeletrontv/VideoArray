@@ -865,3 +865,17 @@ button.star.on,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* proxies being made, under the proxy settings */
+#proxy-box .proxy-status {
+  white-space: pre-line;
+  color: var(--muted);
+  font-size: 11px;
+  margin: 4px 0;
+}
+#proxy-box .proxy-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}

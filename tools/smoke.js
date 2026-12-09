@@ -3,7 +3,7 @@
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
  * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, logos.mp4, span.mp4, transitions.mp4,
- * png/, helper/.
+ * png/, helper/. Also makes proxies in the app (in Chrome, and through the helper for a ProRes clip).
  */
 const { chromium } = require('playwright');
 const { execFileSync, spawn } = require('child_process');
@@ -167,6 +167,11 @@ const check = (ok, message) => {
     delete window.showDirectoryPicker; // batch renders download too
   });
   await page.goto('file://' + path.join(root, 'index.html'));
+  // proxies made in the app are tested on their own page (below); here the full-size clips play
+  await page.evaluate(() => {
+    Project.data.proxies.make = false;
+    Project.changed('proxies');
+  });
 
   // add a folder (Set A) and loose files (Set B)
   await page.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
@@ -907,6 +912,11 @@ const check = (ok, message) => {
     route.fulfill({ body: fs.readFileSync(file), contentType: types[file.split('.').pop()] || 'text/plain' });
   });
   await pngPage.goto('https://videoarray.test/index.html');
+  // proxies made in the app are tested on their own page (below); here the full-size clips play
+  await pngPage.evaluate(() => {
+    Project.data.proxies.make = false;
+    Project.changed('proxies');
+  });
   await pngPage.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
   await pngPage.waitForFunction(() => Library.counts().ready === 9);
   await pngPage.click('text=One clip per cell');
@@ -981,6 +991,11 @@ const check = (ok, message) => {
     helperPage.on('pageerror', (error) => errors.push(error.message));
     await helperPage.addInitScript(() => localStorage.clear());
     await helperPage.goto('file://' + path.join(root, 'index.html'));
+    // proxies made in the app are tested on their own page (below); here the full-size clips play
+    await helperPage.evaluate(() => {
+      Project.data.proxies.make = false;
+      Project.changed('proxies');
+    });
     await helperPage
       .locator('#library-actions input[webkitdirectory]')
       .setInputFiles(path.join(clips, 'Set A'));
@@ -1040,6 +1055,104 @@ const check = (ok, message) => {
       helperFrames.length === 30 && helperFrames.join() === pngFrames.join(),
       `ffmpeg helper's FFV1 matches the PNG frames exactly (${helperFrames.length} frames)`
     );
+
+    // proxies made in the app: Chrome makes them for clips it plays, the helper for one it can't (ProRes); they
+    // are kept in the browser's storage, so adding the clips again after a reload finds them
+    const proxyPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+    proxyPage.on('pageerror', (error) => errors.push(error.message));
+    await proxyPage.addInitScript(() => localStorage.clear());
+    await proxyPage.goto('file://' + path.join(root, 'index.html'));
+    const addProxyClips = async (withProres) => {
+      await proxyPage
+        .locator('#library-actions input[webkitdirectory]')
+        .setInputFiles(path.join(clips, 'Set B'));
+      if (withProres) {
+        await proxyPage
+          .locator('#library-actions input[type=file]:not([webkitdirectory])')
+          .setInputFiles(path.join(clips, 'Unplayable', 'prores.mov'));
+      }
+    };
+    const proxiesDone = (count) =>
+      proxyPage.waitForFunction(
+        (count) =>
+          !ProxyMaker.queue.length &&
+          !ProxyMaker.current &&
+          !ProxyMaker.scanning &&
+          [...Media.proxies.values()].filter((p) => p.status === 'ready').length === count,
+        count,
+        { timeout: 120000, polling: 250 }
+      );
+    await addProxyClips(true);
+    await proxyPage.evaluate(() => {
+      FfmpegHelper.check(); // as the panel's own check every few seconds would
+      Project.data.cells[0].source = { kind: 'folder', id: 'Set B' };
+      Project.changed();
+      Clock.play();
+    });
+    await proxiesDone(4);
+    await proxyPage.waitForTimeout(1500);
+    const madeCheck = await proxyPage.evaluate(async () => {
+      await ProxyMaker.measure();
+      const clips = [...Media.clips.values()];
+      const playing = [...document.querySelectorAll('#video-holder video')].filter((v) => v.videoHeight);
+      Clock.pause();
+      return {
+        proxies: clips
+          .map((c) => `${c.name}:${Media.proxyFor(c) ? Media.proxyFor(c).height : '-'}`)
+          .join(' '),
+        prores: clips
+          .filter((c) => c.proxyOnly)
+          .map((c) => c.name)
+          .join(),
+        stored: ProxyMaker.stored.count,
+        made: ProxyMaker.made,
+        preview: playing.map((v) => v.videoHeight).join(),
+        status: $('#proxy-box').textContent,
+      };
+    });
+    check(
+      madeCheck.proxies.split(' ').every((entry) => entry.endsWith(':240')) &&
+        madeCheck.prores === 'prores.mov',
+      `the app makes 240p proxies, and the helper one for a ProRes clip (${madeCheck.proxies})`
+    );
+    check(
+      madeCheck.stored === 4 && madeCheck.made === 4 && /^(240,?)+$/.test(madeCheck.preview),
+      `proxies are kept, and the playing cell switched to its proxy (${madeCheck.stored} kept, preview ${madeCheck.preview})`
+    );
+    await proxyPage.evaluate(() => {
+      Project.data.proxies.height = 360;
+      Project.changed('proxies');
+    });
+    await proxyPage.waitForFunction(
+      () =>
+        !ProxyMaker.queue.length &&
+        !ProxyMaker.current &&
+        [...Media.clips.values()].every((c) => Media.proxyFor(c) && Media.proxyFor(c).height === 360),
+      null,
+      { timeout: 120000, polling: 250 }
+    );
+    const resized = await proxyPage.evaluate(async () =>
+      (await ProxyStore.all()).map((r) => r.height).join()
+    );
+    check(resized === '360,360,360,360', `a new proxy size replaces the kept ones (${resized})`);
+    await proxyPage.reload(); // (the test clears the saved project on every load: set the size again)
+    await proxyPage.evaluate(() => {
+      Project.data.proxies.height = 360;
+      Project.changed('proxies');
+    });
+    await addProxyClips(false);
+    await proxyPage.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 3);
+    await proxiesDone(3);
+    const again = await proxyPage.evaluate(async () => {
+      const found = [...Media.clips.values()].map((c) => (Media.proxyFor(c) || {}).height).join();
+      const cleared = await ProxyMaker.clearUnused();
+      return { found, made: ProxyMaker.made, cleared, left: ProxyMaker.stored.count };
+    });
+    check(
+      again.found === '360,360,360' && again.made === 0 && again.cleared === 1 && again.left === 3,
+      `after a reload the kept proxies are found, not made again; Clear unused forgets the rest (${JSON.stringify(again)})`
+    );
+    await proxyPage.close();
 
     helper.kill();
     await helperPage.click('text=Check again');

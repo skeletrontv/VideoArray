@@ -17,6 +17,12 @@ Same protocol as ffmpeg-helper.ps1 (Windows): keep the two in step.
   POST /frame?job=ID  (bytes) one frame, width x height x 4 bytes of RGBA -> { ok }
   POST /finish?job=ID         closes ffmpeg's input, waits for it -> { ok, file }
   POST /cancel?job=ID         stops ffmpeg and deletes the unfinished file -> { ok }
+Proxies (version 3), for clips Chrome can't decode: the page sends the clip, ffmpeg makes a small H.264 copy in
+the temporary folder, the page fetches it back, and both temporary files are deleted. One at a time.
+  POST /proxy?height=H&ext=E (clip bytes) -> { job }
+  GET  /proxy?job=ID          -> { state: 'running' | 'done' | 'failed', time (seconds made so far), error? }
+  GET  /proxy-file?job=ID     the proxy (MP4); its temporary files are deleted once it is sent
+  POST /proxy-cancel?job=ID   stops ffmpeg and deletes its temporary files -> { ok }
 """
 import argparse
 import json
@@ -32,7 +38,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 2  # 2: sound (/audio)
+VERSION = 3  # 2: sound (/audio), 3: proxies (/proxy)
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
@@ -52,6 +58,11 @@ TARGETS = {
 # how the sound is stored, by file type
 AUDIO = {'mov': ['-c:a', 'pcm_s16le'], 'mkv': ['-c:a', 'flac'], 'mp4': ['-c:a', 'aac', '-b:a', '320k']}
 MAX_AUDIO_BYTES = 2 * 1024 ** 3
+# proxies: deinterlace, square pixels, then down to the height asked for (as tools/make-proxies.ps1)
+PROXY_FILTER = ('bwdif=mode=send_frame:deint=interlaced,scale=trunc(iw*sar/2)*2:ih,setsar=1,'
+                'scale=-2:{height}:flags=area,setsar=1')
+PROXY_OPTIONS = ('-c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -force_key_frames expr:gte(t,n_forced*0.5) '
+                 '-color_primaries bt709 -color_trc bt709 -colorspace bt709 -movflags +faststart').split()
 ALLOWED_ORIGIN = re.compile(r'^(null|https?://(localhost|127\.0\.0\.1)(:\d+)?)$')
 
 
@@ -81,6 +92,8 @@ class Helper:
         self.job = None  # dict: id, process, file, frame_bytes, frames, last_seen, audio
         self.audio = None  # (token, path) of the sound posted for the next render
         self.lock = threading.Lock()
+        self.proxy = None  # dict: id, process, input, output, progress, last_seen
+        self.proxy_lock = threading.Lock()
 
     def drop_audio(self, path=None):
         path = path or (self.audio and self.audio[1])
@@ -173,6 +186,89 @@ class Helper:
         print(f'  Rendering {label} to {file}', flush=True)
         return {'job': self.job['id'], 'file': file}
 
+    # -- proxies --
+    def drop_proxy(self):
+        job, self.proxy = self.proxy, None
+        if not job:
+            return
+        process = job.get('process')
+        if process and process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+        for path in (job['input'], job['output'], job['progress']):
+            if os.path.exists(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+
+    def start_proxy(self, stream, length, query):
+        if not self.ffmpeg:
+            raise ValueError("ffmpeg wasn't found. Install it (Mac: brew install ffmpeg), then restart the helper.")
+        height = int(query.get('height', ['240'])[0] or 0)
+        if not 64 <= height <= 2160:
+            raise ValueError(f'Unsupported proxy height {height}')
+        if length <= 0:
+            raise ValueError('No clip was sent.')
+        extension = re.sub(r'[^A-Za-z0-9]', '', query.get('ext', [''])[0])[:5].lower() or 'mov'
+        with self.proxy_lock:
+            # one at a time; a job the page stopped asking about is replaced
+            if self.proxy and time.time() - self.proxy['last_seen'] < 30:
+                raise ValueError('The helper is already making a proxy.')
+            self.drop_proxy()
+            folder = tempfile.gettempdir()
+            if shutil.disk_usage(folder).free < length + (1 << 30):
+                raise ValueError(f'Not enough free space in {folder} for a temporary copy of this clip.')
+            job_id = uuid.uuid4().hex
+            base = os.path.join(folder, f'videoarray-proxy-{job_id}')
+            job = {'id': job_id, 'process': None, 'input': f'{base}.{extension}', 'output': f'{base}.mp4',
+                   'progress': f'{base}.txt', 'last_seen': time.time()}
+            self.proxy = job
+        with open(job['input'], 'wb') as out:
+            remaining = length
+            while remaining:
+                chunk = stream.read(min(remaining, 1 << 20))
+                if not chunk:
+                    break
+                out.write(chunk)
+                remaining -= len(chunk)
+                job['last_seen'] = time.time()
+        if remaining or self.proxy is not job:
+            if self.proxy is job:
+                self.drop_proxy()
+            raise ValueError('The clip was cut short.')
+        command = [self.ffmpeg, '-hide_banner', '-loglevel', 'error', '-stats', '-nostdin', '-y', '-i', job['input'],
+                   '-map', '0:v:0', '-an', '-vf', PROXY_FILTER.format(height=height), *PROXY_OPTIONS,
+                   '-progress', job['progress'], job['output']]
+        print(f'  Making a {height}p proxy ({length / 1e6:.0f} MB clip)', flush=True)
+        job['process'] = subprocess.Popen(command, stdin=subprocess.DEVNULL)
+        return {'job': job_id}
+
+    def proxy_job(self, job_id):
+        job = self.proxy
+        if not job or job['id'] != job_id:
+            raise ValueError('No such proxy (it may have been cancelled).')
+        job['last_seen'] = time.time()
+        return job
+
+    def proxy_state(self, job_id):
+        job = self.proxy_job(job_id)
+        made = 0.0
+        try:
+            with open(job['progress'], 'r', errors='replace') as progress:
+                times = re.findall(r'out_time_(?:us|ms)=(\d+)', progress.read())
+            if times:
+                made = int(times[-1]) / 1e6
+        except OSError:
+            pass
+        code = job['process'].poll() if job['process'] else None
+        if code is None:
+            return {'state': 'running', 'time': made}
+        if code == 0 and os.path.exists(job['output']):
+            return {'state': 'done', 'time': made}
+        return {'state': 'failed', 'time': made,
+                'error': f'ffmpeg could not make a proxy of this clip (exit code {code}): see the helper window.'}
+
     def running(self, job_id):
         if not self.job or self.job['id'] != job_id:
             raise ValueError('No such render (it may have been cancelled).')
@@ -227,15 +323,58 @@ def make_handler(helper):
         def do_GET(self):
             if not self.allowed():
                 return
-            if urlparse(self.path).path == '/status':
-                self.send(200, {'app': 'videoarray-ffmpeg-helper', 'version': VERSION, 'ffmpeg': helper.version,
-                                'output': helper.out_dir, 'targets': {k: v[0] for k, v in TARGETS.items()},
-                                'busy': bool(helper.job), 'audio': True})
-            else:
-                self.send(404, {'error': 'Not found'})
+            url = urlparse(self.path)
+            job_id = parse_qs(url.query).get('job', [''])[0]
+            try:
+                if url.path == '/status':
+                    self.send(200, {'app': 'videoarray-ffmpeg-helper', 'version': VERSION, 'ffmpeg': helper.version,
+                                    'output': helper.out_dir, 'targets': {k: v[0] for k, v in TARGETS.items()},
+                                    'busy': bool(helper.job), 'audio': True, 'proxies': True})
+                elif url.path == '/proxy':
+                    self.send(200, helper.proxy_state(job_id))
+                elif url.path == '/proxy-file':
+                    job = helper.proxy_job(job_id)
+                    if helper.proxy_state(job_id)['state'] != 'done':
+                        raise ValueError('That proxy is not finished.')
+                    self.send_file(job['output'])
+                    with helper.proxy_lock:
+                        if helper.proxy is job:
+                            helper.drop_proxy()
+                    print('  Proxy done.', flush=True)
+                else:
+                    self.send(404, {'error': 'Not found'})
+            except Exception as error:
+                self.send(400, {'error': str(error)})
+
+        def send_file(self, path):
+            size = os.path.getsize(path)
+            self.send_response(200)
+            self.send_header('Access-Control-Allow-Origin', self.origin() or 'null')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Type', 'video/mp4')
+            self.send_header('Content-Length', str(size))
+            self.end_headers()
+            with open(path, 'rb') as source:
+                shutil.copyfileobj(source, self.wfile, 1 << 20)
 
         def do_POST(self):
             if not self.allowed():
+                return
+            url = urlparse(self.path)
+            query = parse_qs(url.query)
+            if url.path in ('/proxy', '/proxy-cancel'):  # proxies don't hold up a render
+                try:
+                    if url.path == '/proxy':
+                        length = int(self.headers.get('Content-Length') or 0)
+                        self.send(200, helper.start_proxy(self.rfile, length, query))
+                    else:
+                        with helper.proxy_lock:
+                            if helper.proxy and helper.proxy['id'] == query.get('job', [''])[0]:
+                                helper.drop_proxy()
+                                print('  Proxy cancelled.', flush=True)
+                        self.send(200, {'ok': True})
+                except Exception as error:
+                    self.send(400, {'error': str(error)})
                 return
             with helper.lock:  # one request at a time touches the render
                 self.post()
@@ -320,6 +459,7 @@ def main():
         pass
     finally:
         helper.stop(True)
+        helper.drop_proxy()
 
 
 if __name__ == '__main__':

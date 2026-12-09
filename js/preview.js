@@ -79,6 +79,8 @@ class CellPlayer {
     return this.videos.length < CellPlayer.MAX_VIDEOS ? this.makeVideo() : null;
   }
 
+  /* (Re)open `video` on a layer's clip. Called again when the file to play changes (a proxy arrives, or the
+     proxy setting changes): the cell keeps its last picture until the new file has a frame. */
   load(video, key, clip, time) {
     video.key = key;
     const file = Media.forPreview(clip); // a proxy when there is one
@@ -108,6 +110,8 @@ class CellPlayer {
         video = this.freeVideo(busy);
         if (!video) continue;
         this.load(video, layer.key, layer.clip, layer.time);
+      } else if (Media.forPreview(layer.clip).id !== video.clipId) {
+        this.load(video, layer.key, layer.clip, layer.time);
       }
       busy.add(video);
       this.sync(video, layer, playing);
@@ -121,6 +125,10 @@ class CellPlayer {
     for (const next of state.upcoming) {
       let video = this.videos.find((candidate) => candidate.key === next.key);
       if (video) {
+        if (Media.forPreview(next.clip).id !== video.clipId) {
+          this.load(video, next.key, next.clip, next.time);
+          video.pause();
+        }
         busy.add(video);
         continue;
       }
@@ -230,28 +238,12 @@ const Preview = {
 
     new ResizeObserver(() => this.resize()).observe($('#preview-area'));
     Bus.on('project', () => this.rebuild());
-    Bus.on('media', () => {
-      this.drawOverlayLabels();
-      this.checkFiles();
-    });
+    Bus.on('media', () => this.drawOverlayLabels());
     this.rebuild();
     requestAnimationFrame((now) => this.loop(now));
   },
 
-  /* Players keep the file they opened: when proxies arrive or the proxy setting changes, start them afresh */
-  checkFiles() {
-    const stamp = `${Library.counts().proxies}|${Project.data.proxies.preview}`;
-    if (stamp === this.filesStamp) return;
-    const first = this.filesStamp === undefined;
-    this.filesStamp = stamp;
-    if (first) return;
-    for (const player of this.players) player.dispose();
-    this.players = this.players.map(() => new CellPlayer(this.holder));
-    this.clearAll = true;
-  },
-
   rebuild() {
-    this.checkFiles();
     const project = Project.data;
     this.clearAll = true; // the layout or background may have changed: repaint around the cells too
     this.layout = Layout.compute(project);

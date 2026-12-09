@@ -13,4 +13,5 @@
   Project.load();
   Preview.init();
   UI.init();
+  ProxyMaker.init();
 })();

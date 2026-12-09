@@ -56,6 +56,12 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Proxies: a clip's playback file is `Media.forPreview(clip)` in the preview and `Media.forRender(clip, spanning)`
   in the export, never `clip.file` directly. Proxies count time from their first frame like any clip, so layer
   times work for both; `clip.proxyOnly` marks a clip Chrome can't decode that plays from its proxy.
+  `ProxyMaker` (`proxymaker.js`) makes them after clips are read: in the browser with Mediabunny for clips Chrome
+  decodes, through the ffmpeg helper (`/proxy`) for the rest; finished ones are kept in IndexedDB (`ProxyStore`,
+  keyed by path, size, date and height) and registered in `Media.proxies` with `inApp: true`. A proxy from a
+  "proxies" folder is never replaced. The preview's `CellPlayer` reopens a `<video>` in place when
+  `Media.forPreview` names a different file, so a proxy arriving swaps in without restarting the cells. It pauses
+  (and restarts the clip later) while `Exporter.running`.
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
   `Project.changed`, or the edit is folded into the next step.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
@@ -71,7 +77,8 @@ in the browser; `PngOutput` writes PNGs and the ffmpeg scripts (`FFMPEG_TARGETS`
 The ffmpeg helper exists twice, `tools/ffmpeg-helper.ps1` (Windows PowerShell 5.1: keep it plain ASCII, no
 `??`/ternary) and `tools/ffmpeg-helper.py` (Mac, Linux). Same protocol (in both headers), same format table,
 same safety rules: localhost only, origin check, the page names a format and never sends a command, output only
-into the helper's folder under a cleaned name. Change both together; `npm test` runs the Python one. YUV ffmpeg targets must keep the BT.709 limited-range conversion and tags
+into the helper's folder under a cleaned name. Proxy jobs write only temporary files (`videoarray-proxy-<id>.*`), deleted once the
+page has fetched the proxy or cancels; they don't hold up a render's requests. Change both together; `npm test` runs the Python one. YUV ffmpeg targets must keep the BT.709 limited-range conversion and tags
 (`YUV_TAGS`): the PNGs are full-range RGB.
 
 ## Performance

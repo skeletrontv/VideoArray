@@ -135,7 +135,8 @@ const Project = {
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
       timeline: Project.timelineDefaults(),
       batch: { sources: ['working'], copies: 1, fourThree: 'as' }, // see Batch
-      proxies: { preview: true, render: 'cells' }, // see Media.forPreview / forRender: 'cells' | 'all' | 'never'
+      // see Media.forPreview / forRender (render: 'cells' | 'all' | 'never') and ProxyMaker (make, height)
+      proxies: { preview: true, render: 'cells', make: true, height: 240 },
       clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
@@ -298,7 +299,10 @@ const Project = {
     project.scenes = Array.isArray(project.scenes) ? project.scenes : [];
     project.batch = Object.assign({ sources: ['working'], copies: 1, fourThree: 'as' }, data && data.batch);
     project.clipMarks = project.clipMarks && typeof project.clipMarks === 'object' ? project.clipMarks : {};
-    project.proxies = Object.assign({ preview: true, render: 'cells' }, data && data.proxies);
+    project.proxies = Object.assign(
+      { preview: true, render: 'cells', make: true, height: 240 },
+      data && data.proxies
+    );
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
     project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);
