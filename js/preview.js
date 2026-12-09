@@ -52,7 +52,7 @@ const Clock = {
    Each element holds one stretch of a clip (a schedule `key`). Up to three are in use: the clip on screen, the
    one blending in over it, and the next one loading in the background so a switch has no gap. */
 class CellPlayer {
-  static MAX_VIDEOS = 3;
+  static MAX_VIDEOS = 4;
 
   constructor(holder) {
     this.holder = holder;
@@ -157,9 +157,9 @@ class CellPlayer {
     }
   }
 
-  /* → layers for Compositor.frame, or 'keep' (see there) */
-  pictures(ctx) {
-    const paintFrom = (video) => (sx, sy, sw, sh, dx, dy, dw, dh) =>
+  /* → layers for Compositor.cells, or 'keep' (see there) */
+  pictures() {
+    const paintFrom = (video) => (ctx, sx, sy, sw, sh, dx, dy, dw, dh) =>
       ctx.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh);
     const out = [];
     const bottom = this.layers[0];
@@ -182,6 +182,8 @@ class CellPlayer {
         paint: paintFrom(video),
         alpha: layer.alpha,
         blend: layer.blend,
+        overlay: layer.overlay,
+        id: layer.key,
       });
     }
     return out;
@@ -279,7 +281,14 @@ const Preview = {
     const base = this.baseCtx;
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     base.imageSmoothingQuality = 'high';
-    Compositor.cells(base, project, this.layout, (i) => this.players[i].pictures(base), this.clearAll);
+    Compositor.cells(
+      base,
+      project,
+      this.layout,
+      (i) => this.players[i].pictures(),
+      this.clearAll,
+      Clock.time
+    );
     this.clearAll = false;
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);

@@ -375,19 +375,27 @@ const Exporter = {
           })
         );
 
-        Compositor.cells(baseCtx, project, layout, (index) =>
-          layersByCell[index].map(({ layer, sample }) =>
-            sample
-              ? {
-                  width: sample.displayWidth,
-                  height: sample.displayHeight,
-                  paint: (sx, sy, sw, sh, dx, dy, dw, dh) =>
-                    sample.draw(baseCtx, sx, sy, sw, sh, dx, dy, dw, dh),
-                  alpha: layer.alpha,
-                  blend: layer.blend,
-                }
-              : null
-          )
+        Compositor.cells(
+          baseCtx,
+          project,
+          layout,
+          (index) =>
+            layersByCell[index].map(({ layer, sample }) =>
+              sample
+                ? {
+                    width: sample.displayWidth,
+                    height: sample.displayHeight,
+                    paint: (target, sx, sy, sw, sh, dx, dy, dw, dh) =>
+                      sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh),
+                    alpha: layer.alpha,
+                    blend: layer.blend,
+                    overlay: layer.overlay,
+                    id: layer.key,
+                  }
+                : null
+            ),
+          true,
+          time
         );
         Compositor.finish(ctx, base, 1, project, layout, time);
         await output.add(frame, time, 1 / fps);

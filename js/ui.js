@@ -192,6 +192,7 @@ const UI = {
       this.refreshExport();
       this.refreshLibrary();
       this.refreshSourceLists();
+      this.refreshSwaps();
       this.refreshCell();
     });
     Bus.on('project', (what) => {
@@ -390,6 +391,16 @@ const UI = {
       fillSelect.append(el('option', { value: folder.id }, `${folder.id} (${folder.clipIds.length})`));
     if (keep && Media.folder(keep)) fillSelect.value = keep;
     $('#fill-box').classList.toggle('disabled', !folders.length);
+
+    const transitionSelect = $('#transition-folder');
+    transitionSelect.textContent = '';
+    transitionSelect.append(el('option', { value: '' }, '— pick a folder —'));
+    for (const folder of folders)
+      transitionSelect.append(el('option', { value: folder.id }, `${folder.id} (${folder.clipIds.length})`));
+    const chosen = Project.data.swaps.transitionFolder;
+    if (chosen && !Media.folder(chosen))
+      transitionSelect.append(el('option', { value: chosen }, `${chosen} (not loaded)`));
+    transitionSelect.value = chosen;
 
     const sourceSelect = $('#cell-source');
     sourceSelect.textContent = '';
@@ -628,21 +639,41 @@ const UI = {
         onchange: (event) => set((x) => (x.together = event.target.checked)),
       }),
       blends: {},
+      clipFolder: el('select', {
+        id: 'transition-folder',
+        onchange: (event) => set((x) => (x.transitionFolder = event.target.value)),
+      }),
+      clipBlend: this.select(
+        [
+          ['screen', 'Screen'],
+          ['add', 'Add'],
+          ['overlay', 'Overlay'],
+          ['crossfade', 'Normal'],
+        ],
+        (value) => set((x) => (x.transitionBlend = value))
+      ),
       note: el('div.note'),
     });
     const blendBox = el('div.blend-grid');
-    for (const [mode, [label]] of Object.entries(BLEND_MODES)) {
+    const tvBox = el('div.blend-grid');
+    const choices = [
+      ...Object.entries(BLEND_MODES).map(([mode, [label]]) => [mode, label, blendBox]),
+      ...Object.entries(TRANSITIONS).map(([mode, [label]]) => [mode, label, tvBox]),
+      ['clip', 'Transition clips', tvBox],
+    ];
+    for (const [mode, label, grid] of choices) {
       const box = el('input', {
         type: 'checkbox',
         onchange: () =>
           set((x) => {
-            const chosen = Object.keys(BLEND_MODES).filter((name) => s.blends[name].checked);
+            const chosen = choices.map(([name]) => name).filter((name) => s.blends[name].checked);
             x.blends = chosen.length ? chosen : ['crossfade'];
           }),
       });
       s.blends[mode] = box;
-      blendBox.append(el('label.check', {}, box, el('span', {}, label)));
+      grid.append(el('label.check', {}, box, el('span', {}, label)));
     }
+    s.clipBox = el('div', {}, this.row('Clip folder', s.clipFolder), this.row('Clips drawn', s.clipBlend));
     s.everyRow = this.row('Every', s.every, el('span.unit', {}, 's ±'), s.jitter);
     s.togetherRow = this.check(s.together, 'All cells swap together');
     s.body = el(
@@ -663,6 +694,16 @@ const UI = {
         )
       ),
       blendBox,
+      el(
+        'div.blend-head',
+        {},
+        'TV transitions',
+        this.info(
+          'Generated old-TV transitions, picked at random like the blends:\n\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
+        )
+      ),
+      tvBox,
+      s.clipBox,
       this.check(
         s.freeze,
         'Freeze outgoing clip',
@@ -694,6 +735,10 @@ const UI = {
     s.freeze.checked = x.freeze;
     s.together.checked = x.together;
     for (const [mode, box] of Object.entries(s.blends)) box.checked = x.blends.includes(mode);
+    s.clipBox.hidden = !x.blends.includes('clip');
+    s.clipFolder.value = x.transitionFolder;
+    s.clipBlend.value = x.transitionBlend;
+    s.clipFolder.classList.toggle('error', x.blends.includes('clip') && !Media.folder(x.transitionFolder));
     s.everyRow.hidden = x.when === 'end';
     s.togetherRow.hidden = x.when !== 'random';
     const forced = Project.data.cells.filter((cell) => cell.swaps === 'on').length;

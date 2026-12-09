@@ -2,7 +2,7 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4,
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, transitions.mp4,
  * png/, helper/.
  */
 const { chromium } = require('playwright');
@@ -20,6 +20,36 @@ function ffmpeg(...args) {
 
 /* Nine 1280×720 MP4s (2–4 s) with their name and time burned in, and three 1080p MOVs at 25 fps. */
 function makeClips() {
+  if (!fs.existsSync(path.join(clips, 'Transitions', 'sweep.mp4'))) {
+    // transition clips: TV snow, and a white bar sweeping across black
+    fs.mkdirSync(path.join(clips, 'Transitions'), { recursive: true });
+    ffmpeg(
+      '-f',
+      'lavfi',
+      '-i',
+      'color=black:s=640x360:r=30:d=1.5',
+      '-vf',
+      'noise=alls=100:allf=t,eq=contrast=2',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      path.join(clips, 'Transitions', 'static.mp4')
+    );
+    ffmpeg(
+      '-f',
+      'lavfi',
+      '-i',
+      'color=black:s=640x360:r=30:d=1.2',
+      '-vf',
+      "drawbox=x='mod(t*900,640)':y=0:w=80:h=360:color=white@0.9:t=fill",
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      path.join(clips, 'Transitions', 'sweep.mp4')
+    );
+  }
   if (fs.existsSync(path.join(clips, 'Set B', 'bars3.mov'))) return;
   fs.mkdirSync(path.join(clips, 'Set A'), { recursive: true });
   fs.mkdirSync(path.join(clips, 'Set B'), { recursive: true });
@@ -273,7 +303,55 @@ const check = (ok, message) => {
   check(lookCheck.timecode === '00:01:23:12', `timecode counts frames (${lookCheck.timecode})`);
   probe = await render(1, 'look.mp4');
   check(probe === '1920,1080,30', `render with Look and Frame is 1920×1080, 30 frames (${probe})`);
+
+  // TV transitions and transition clips
+  await page
+    .locator('#library-actions input[webkitdirectory]')
+    .setInputFiles(path.join(clips, 'Transitions'));
+  await page.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 14, null, {
+    timeout: 30000,
+  });
+  const transitionCheck = await page.evaluate(() => {
+    Object.assign(Project.data.swaps, {
+      on: true,
+      pool: 'library',
+      when: 'random',
+      every: 1.2,
+      transition: 0.6,
+      blends: [...Object.keys(TRANSITIONS), 'clip'],
+      transitionFolder: 'Transitions',
+      transitionBlend: 'screen',
+      seed: 99,
+    });
+    Project.data.loop.on = false;
+    Project.changed('swaps');
+    const seen = new Set();
+    let overlays = 0;
+    let transitionClipsInPool = 0;
+    for (let frame = 0; frame < 30 * 20; frame++) {
+      for (const cell of Project.data.cells) {
+        const layers = Schedule.at(cell, frame / 30).layers;
+        if (layers.length > 1) seen.add(layers[1].blend);
+        if (layers.some((layer) => layer.overlay && layer.clip.folderId === 'Transitions')) overlays++;
+        if (layers.some((layer) => !layer.overlay && layer.clip.folderId === 'Transitions'))
+          transitionClipsInPool++;
+      }
+    }
+    return { seen: [...seen].sort().join(','), overlays, transitionClipsInPool };
+  });
+  check(
+    transitionCheck.seen === [...['channel', 'clip', 'power', 'roll', 'static', 'vhs']].join(','),
+    `every TV transition and transition clips get used (${transitionCheck.seen})`
+  );
+  check(
+    transitionCheck.overlays > 0 && transitionCheck.transitionClipsInPool === 0,
+    `transition clips play over cuts and never as content (${transitionCheck.overlays} cell-frames)`
+  );
+  probe = await render(2, 'transitions.mp4');
+  check(probe === '1920,1080,60', `render with TV transitions is 1920×1080, 60 frames (${probe})`);
+
   await page.evaluate(() => {
+    Project.data.swaps = Project.swapDefaults();
     Project.data.look = Project.lookDefaults();
     Project.data.frame = Project.frameDefaults();
     Project.data.cells[2].filter = 'auto';

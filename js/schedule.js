@@ -14,7 +14,10 @@
  *   `offset` seconds in. Straight cuts.
  *   Swaps (project.swaps.on, or the cell's own setting): a random sequence of segments, each a clip from a pool
  *   (the cell's folder, or the whole library) entered at its start or a random point, at a random speed, held
- *   until it ends and/or for a random time, and blended into the next with a random blend mode.
+ *   until it ends and/or for a random time, and blended into the next with a random blend mode or TV transition
+ *   (TRANSITIONS, drawn by transitions.js). The blend 'clip' cuts at the middle of the transition under a clip
+ *   from the transition folder; that clip is a third layer with `overlay: true`, drawn with
+ *   swaps.transitionBlend.
  *
  * Everything comes from seeds stored in the project, so the preview, the export and a reloaded project all get
  * the same sequence. Change the project's swap seed ("Reroll") for a new one.
@@ -105,7 +108,8 @@ const Schedule = {
       const line = this.timeline(cell, 0, project);
       const last = line && line.segments[line.segments.length - 1];
       const length = Math.min(project.swaps.transition, duration / 2);
-      return last && length > 0 ? { length, mode: last.blend } : null;
+      // (a transition clip needs its own layer, which the loop point doesn't have: crossfade instead)
+      return last && length > 0 ? { length, mode: last.blend === 'clip' ? 'crossfade' : last.blend } : null;
     }
     if (this.repeatsWithin(cell, duration, project.fps)) return null;
     const length = Math.min(loop.blend, duration / 2);
@@ -196,7 +200,7 @@ const Schedule = {
   swapPool(cell, settings) {
     if (settings.pool === 'library') {
       return [...Media.clips.values()]
-        .filter((clip) => clip.status === 'ready')
+        .filter((clip) => clip.status === 'ready' && clip.folderId !== settings.transitionFolder)
         .sort((a, b) => a.id.localeCompare(b.id));
     }
     return Media.playlistFor(cell.source);
@@ -221,6 +225,9 @@ const Schedule = {
         // "all cells at once": the swap times come from the shared seed, so every cell cuts together
         timing: seededRandom(settings.together ? settings.seed : (cell.seed ^ settings.seed) >>> 0),
         segments: [],
+        transitionPool: settings.transitionFolder
+          ? Media.playlistFor({ kind: 'folder', id: settings.transitionFolder })
+          : [],
         // loop mode: the last segment runs from before the end to past it, with no swap near the loop point
         loopAt: loop || null,
         loopEnd: loop ? loop + Math.min(Math.max(0, settings.transition), loop / 2) : null,
@@ -234,12 +241,12 @@ const Schedule = {
     while (line.segments[line.segments.length - 1].start <= time + this.LOOKAHEAD) {
       const last = line.segments[line.segments.length - 1];
       if (last.final) break;
-      this.addSegment(line, last.end - last.fade, null, last.clip);
+      this.addSegment(line, last.end - last.fade, null, last.clip, last.fade);
     }
     return line;
   },
 
-  addSegment(line, start, clip, previous) {
+  addSegment(line, start, clip, previous, previousFade = 0) {
     const { settings, pool, random, timing } = line;
     if (!clip) {
       clip = pool[Math.floor(random() * pool.length)];
@@ -263,7 +270,13 @@ const Schedule = {
           ? randomLength
           : Math.min(untilEnd, randomLength);
     const transition = Math.max(0, settings.transition);
-    length = Math.max(length, this.MIN_SEGMENT, transition * 2);
+    // long enough for the transition coming in (a transition clip can be longer) and the one going out
+    length = Math.max(
+      length,
+      this.MIN_SEGMENT,
+      transition * 2,
+      previousFade + Math.max(transition, this.MIN_SEGMENT)
+    );
 
     let final = false;
     if (line.loopAt) {
@@ -275,8 +288,17 @@ const Schedule = {
       }
     }
 
-    const modes = settings.blends.filter((mode) => BLEND_MODES[mode]);
+    const modes = settings.blends.filter(
+      (mode) => BLEND_MODES[mode] || TRANSITIONS[mode] || (mode === 'clip' && line.transitionPool.length)
+    );
     const blend = modes.length ? modes[Math.floor(random() * modes.length)] : 'crossfade';
+    let fade = Math.min(transition, length / 2);
+    let overlayClip = null;
+    if (blend === 'clip') {
+      // the transition lasts as long as its clip (up to 4 s, and half this segment)
+      overlayClip = line.transitionPool[Math.floor(random() * line.transitionPool.length)];
+      fade = Math.min(Math.max(overlayClip.duration, this.MIN_SEGMENT), 4, length / 2);
+    }
     line.segments.push({
       index: line.segments.length,
       clip,
@@ -284,8 +306,9 @@ const Schedule = {
       speed,
       start,
       end: start + length,
-      fade: Math.min(transition, length / 2), // how long this segment blends into the next
+      fade, // how long this segment blends into the next
       blend, // how the NEXT segment blends in over this one
+      overlayClip, // blend 'clip': the transition clip played over the cut
       loop: inPoint + length * speed > duration + 0.001, // plays past its end (random timing), so it wraps
       final, // loop mode: the segment that crosses the loop point
     });
@@ -332,6 +355,7 @@ const Schedule = {
       incoming.alpha = clamp((position - current.start) / before.fade, 0, 1);
       incoming.blend = before.blend;
       layers.push(incoming);
+      if (before.overlayClip) layers.push(this.overlayLayer(before, position - current.start, line.settings));
     } else {
       layers.push(this.segmentLayer(current, position, line.settings, false));
     }
@@ -340,7 +364,19 @@ const Schedule = {
     const next = segments[low + 1];
     if (next && next.start - position < this.LOOKAHEAD) {
       upcoming.push({ key: `s${next.index}`, clip: next.clip, time: next.inPoint });
+      if (current.overlayClip)
+        upcoming.push({ key: `t${current.index}`, clip: current.overlayClip, time: 0 });
     }
     return { layers, upcoming };
+  },
+
+  /* the transition clip over the cut from `segment` to the next, `elapsed` seconds into the transition */
+  overlayLayer(segment, elapsed, settings) {
+    const clip = segment.overlayClip;
+    const time = clamp(elapsed, 0, Math.max(0, clip.duration - 0.001));
+    const layer = this.layer(`t${segment.index}`, clip, time, 1, false);
+    layer.blend = BLEND_MODES[settings.transitionBlend] ? settings.transitionBlend : 'screen';
+    layer.overlay = true;
+    return layer;
   },
 };

@@ -3,6 +3,9 @@
 Browser tool: files/folders → a grid of 16:9 cells → live preview → frame-accurate MP4 render. Read `README.md`
 for what it does and where things are.
 
+UI style: dark terminal look, one phosphor colour per theme (`--fg`, the rest mixed from it with `color-mix`),
+square corners, monospace. Keep panel text short; explanations go behind `UI.info(text)` [i] buttons.
+
 ## Ground rules
 
 - **Plain scripts, one global scope, load order matters.** Every `js/` file is a classic `<script>` listed in
@@ -24,8 +27,15 @@ for what it does and where things are.
   `at(0)`'s bottom layers equal to `at(duration)`'s; `npm test` checks this.
 - A layer's `key` names one stretch of one clip. The preview keeps one `<video>` per key and the export one
   `ClipReader` per key, so a new key means a new player/decoder: keep keys stable while a clip plays on.
-- All drawing goes through `Compositor.frame` / `Compositor.placement`. A new effect belongs there (or in a
-  function it calls), not in `preview.js` or `export.js`, so both paths get it.
+- All drawing goes through `Compositor.cells` (clips, filters, blends, TV transitions), then
+  `Compositor.finish` (copies the cells onto the output and draws the Look and the Frame from `effects.js`). A new
+  effect belongs there (or in a function they call), not in `preview.js` or `export.js`, so both paths get it.
+  Effects that change per frame take their randomness from `Effects.random(project, cell, frameNo, salt)`,
+  never `Math.random()`. The preview draws cells into a base canvas because a seeking cell keeps its last picture
+  ('keep'); never draw overlays into that base or they stack up frame after frame.
+- A swap's `blend` is a `BLEND_MODES` name, a `TRANSITIONS` name or `'clip'` (a transition clip: a third layer
+  with `overlay: true`). Layer `paint` functions take the target context first, because transitions paint the
+  two sides into scratch canvases.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 

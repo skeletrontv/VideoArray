@@ -167,6 +167,8 @@ const Project = {
       blends: ['crossfade', 'screen', 'difference'], // picked at random for each swap
       freeze: false, //      the outgoing clip freezes on its last frame while the next blends over it
       together: false, //    every cell swaps at the same moments (random timing only)
+      transitionFolder: '', // library folder of transition clips, for the blend 'clip'
+      transitionBlend: 'screen', // how a transition clip is drawn over the cut: a BLEND_MODES name
       seed: Math.floor(Math.random() * 1e9),
     };
   },

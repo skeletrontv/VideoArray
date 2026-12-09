@@ -109,12 +109,16 @@ const Compositor = {
     return { sx, sy, sw, sh, dx, dy, dw, dh };
   },
 
-  /* Draw the cells' pictures. `layersFor(index)` → the cell's layers, bottom first, each
-     { width, height, paint(sx, sy, sw, sh, dx, dy, dw, dh), alpha, blend }; null / [] for an empty cell; or
+  /* Draw the cells' pictures at composition time `time`. `layersFor(index)` → the cell's layers, bottom first,
+     each { width, height, paint(ctx, sx, sy, sw, sh, dx, dy, dw, dh), alpha, blend, overlay, id }; null / [] for
+     an empty cell; or
      'keep' to leave the cell's previous picture on the canvas (the preview, while a video seeks).
-     A second layer is a clip blending in (see Schedule.at). With `clearAll` false only the cells are painted:
-     the background around them is left as it was. */
-  cells(ctx, project, layout, layersFor, clearAll = true) {
+     A second layer is a clip blending in (see Schedule.at); when its blend is a TV transition, the layers under
+     it and the clip itself are painted into two scratch canvases and Transitions.draw mixes them. A layer with
+     `overlay` (a transition clip) is drawn over everything with its blend mode at full strength.
+     With `clearAll` false only the cells are painted: the background around them is left as it was. */
+  cells(ctx, project, layout, layersFor, clearAll = true, time = 0) {
+    const frameNo = Math.floor(time * project.fps + 1e-6);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = project.background || '#000';
@@ -131,10 +135,50 @@ const Compositor = {
       if (!layers) continue;
       const cell = project.cells[i];
       const [, filter, tint] = FILTERS[Effects.filterFor(cell, project)];
+      const valid = layers.filter((layer) => layer && layer.width && layer.height);
+      const t = valid.findIndex(
+        (layer, index) =>
+          index > 0 && Transitions.isTransition(layer.blend) && layer.alpha > 0 && layer.alpha < 1
+      );
       ctx.filter = filter;
-      for (const layer of layers) {
-        if (!layer || !layer.width || !layer.height) continue;
-        this.drawLayer(ctx, layer, rect, cell, project);
+      if (t < 0) {
+        for (const layer of valid) this.drawLayer(ctx, layer, rect, cell, project);
+      } else {
+        const scale = Math.abs(ctx.getTransform().a) || 1;
+        const local = { x: 0, y: 0, w: rect.w, h: rect.h };
+        const from = this.scratch(0, rect, scale);
+        const to = this.scratch(1, rect, scale);
+        const paintInto = (canvas, list) => {
+          const s = canvas.getContext('2d', { alpha: false });
+          s.setTransform(1, 0, 0, 1, 0, 0);
+          s.globalAlpha = 1;
+          s.globalCompositeOperation = 'source-over';
+          s.filter = 'none';
+          s.fillStyle = project.background || '#000';
+          s.fillRect(0, 0, canvas.width, canvas.height);
+          s.setTransform(scale, 0, 0, scale, 0, 0);
+          s.imageSmoothingQuality = 'high';
+          s.filter = filter;
+          for (const layer of list) this.drawLayer(s, layer, local, cell, project);
+          s.filter = 'none';
+        };
+        paintInto(from, valid.slice(0, t));
+        paintInto(to, [{ ...valid[t], alpha: 1, blend: 'crossfade' }]);
+        ctx.filter = 'none';
+        const incoming = valid[t];
+        Transitions.draw(
+          ctx,
+          incoming.blend,
+          from,
+          to,
+          scale,
+          rect,
+          incoming.alpha,
+          Effects.random(project, i, frameNo, 11),
+          String(incoming.id || '')
+        );
+        ctx.filter = filter;
+        for (const layer of valid.slice(t + 1)) this.drawLayer(ctx, layer, rect, cell, project);
       }
       ctx.filter = 'none';
       if (tint && layers.length) {
@@ -148,6 +192,21 @@ const Compositor = {
     ctx.filter = 'none';
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+  },
+
+  /* Two reusable canvases for the pictures either side of a transition, at least the cell's size in pixels. */
+  scratches: [],
+  scratch(which, rect, scale) {
+    const width = Math.max(1, Math.ceil(rect.w * scale));
+    const height = Math.max(1, Math.ceil(rect.h * scale));
+    let canvas = this.scratches[which];
+    if (!canvas || canvas.width < width || canvas.height < height) {
+      canvas = this.scratches[which] = new OffscreenCanvas(
+        Math.max(width, canvas ? canvas.width : 0),
+        Math.max(height, canvas ? canvas.height : 0)
+      );
+    }
+    return canvas;
   },
 
   /* Copy the cells' picture from `source` (drawn by cells(), `sourceScale` source pixels per output pixel) onto
@@ -170,10 +229,16 @@ const Compositor = {
      blends the incoming clip in with the mode, the second half crossfades from that mix to the clean clip. */
   drawLayer(ctx, layer, rect, cell, project) {
     const p = this.placement(layer.width, layer.height, rect, cell, project);
-    const paint = () => layer.paint(p.sx, p.sy, p.sw, p.sh, p.dx, p.dy, p.dw, p.dh);
+    const paint = () => layer.paint(ctx, p.sx, p.sy, p.sw, p.sh, p.dx, p.dy, p.dw, p.dh);
     const alpha = layer.alpha === undefined ? 1 : layer.alpha;
     if (alpha <= 0) return;
     const operation = (BLEND_MODES[layer.blend] || BLEND_MODES.crossfade)[1];
+    if (layer.overlay) {
+      ctx.globalAlpha = alpha;
+      ctx.globalCompositeOperation = operation;
+      paint();
+      return;
+    }
 
     if (alpha >= 1 || operation === 'source-over') {
       ctx.globalAlpha = alpha;
