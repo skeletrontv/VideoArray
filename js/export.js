@@ -392,10 +392,14 @@ const Exporter = {
     const readers = cells.map(() => new Map());
     const layersByCell = new Array(cells.length);
     const startedAt = performance.now();
+    const mosh = Mosh.state();
+    // loop mode with mosh: draw the last frames first (and throw them away), so frame 0 has the same past
+    const preroll = Mosh.preroll(project);
 
     try {
-      for (let frame = 0; frame < frames; frame++) {
+      for (let step = -preroll; step < frames; step++) {
         if (this.cancelled) return null;
+        const frame = step < 0 ? frames + step : step;
         const time = frame / fps;
         await Promise.all(
           cells.map(async (cell, index) => {
@@ -444,7 +448,8 @@ const Exporter = {
           true,
           time
         );
-        Compositor.finish(ctx, base, 1, project, layout, time);
+        Compositor.finish(ctx, base, 1, project, layout, time, mosh);
+        if (step < 0) continue;
         await output.add(frame, time, 1 / fps);
 
         if (frame % 5 === 0 || frame === frames - 1) {

@@ -97,6 +97,15 @@ and write video, which other browsers don't fully support yet.
     - The track goes into the render: in the MP4 (AAC, or Opus where Chrome has no AAC encoder), as
       `audio.wav` beside PNG frames (the convert scripts add it), and through the ffmpeg helper (PCM in MOV,
       FLAC in MKV, AAC in MP4). The track isn't saved in the project: load it again after reopening.
+13. **Mosh:** datamosh-style breakups. _Trails_ keep some of each frame in the next (feedback; _Lighten_ and
+    _Screen_ leave bright streaks). _Events_ break a cell up for a moment: _Freeze_ (hold a frame), _Stutter_
+    (repeat the last few frames), _Rewind_ (play the last moments backwards), _Smear_ (one row or column
+    stretched across the rest) and _Block bleed_ (blocks of the last frame drift over the new one, like a broken
+    video file). Every slot (_Every_ N seconds, or every N beats of the Audio track) each cell has an event with
+    the _Chance_ you set, picked from the ticked ones; _All cells at the same moments_ syncs them. Mosh works on
+    what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
+    reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
+    history at frame 0 carry on from the end.
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
@@ -148,6 +157,7 @@ js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two whi
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
 js/transitions.js     TRANSITIONS, Transitions: the generated TV transitions
+js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export

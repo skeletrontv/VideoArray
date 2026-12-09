@@ -546,6 +546,74 @@ const check = (ok, message) => {
     'removing the track takes sound out of renders'
   );
 
+  // mosh: freeze holds a frame, trails mix in the last frame, and the same settings give the same pictures
+  const moshCheck = await page.evaluate(() => {
+    const project = JSON.parse(JSON.stringify(Project.data));
+    const layout = Layout.compute(project);
+    const scale = 1 / 8;
+    const source = new OffscreenCanvas(Math.round(project.width * scale), Math.round(project.height * scale));
+    const sctx = source.getContext('2d');
+    const rect = layout.rects[0];
+    const cx = Math.round((rect.x + rect.w / 2) * scale);
+    const cy = Math.round((rect.y + rect.h / 2) * scale);
+    const run = (settings, frames = 30) => {
+      project.mosh = Object.assign(Project.moshDefaults(), { on: true, seed: 7 }, settings);
+      const state = Mosh.state();
+      const reds = [];
+      let hash = 0;
+      for (let f = 0; f < frames; f++) {
+        sctx.fillStyle = `rgb(${f * 8},${(f * 37) % 256},${(f * 91) % 256})`;
+        sctx.fillRect(0, 0, source.width, source.height);
+        sctx.fillStyle = '#fff';
+        sctx.fillRect((f * 5) % source.width, 0, 6, source.height); // something that moves
+        const out = Mosh.apply(state, source, scale, project, layout, f / project.fps);
+        const data = out.getContext('2d').getImageData(0, 0, out.width, out.height).data;
+        reds.push(data[(cy * out.width + cx) * 4]);
+        for (let i = 0; i < data.length; i += 97) hash = (Math.imul(hash, 31) + data[i]) | 0;
+      }
+      return { reds, hash };
+    };
+    const freeze = run({ events: ['freeze'], chance: 1, every: 1, length: 0.6 });
+    const trails = run({ events: [], trails: 0.5 }, 3);
+    const all = { events: Object.keys(MOSH_EVENTS), chance: 0.7, every: 0.25, length: 0.4, trails: 0.3 };
+    const a = run(all, 60);
+    const b = run(all, 60);
+    const plain = run({ events: [], trails: 0 }, 60);
+    project.loop = { on: true, blend: 1 };
+    project.mosh.trails = 0.3;
+    return {
+      freeze: freeze.reds.slice(1, 10).every((red) => red === 0) && freeze.reds[29] === 29 * 8,
+      trails: trails.reds[1] > 0 && trails.reds[1] < 8 && trails.reds[2] > 8 && trails.reds[2] < 16,
+      same: a.hash === b.hash,
+      changes: a.hash !== plain.hash,
+      preroll: Mosh.preroll(project),
+    };
+  });
+  check(moshCheck.freeze, 'mosh freeze holds a frame, then lets go');
+  check(moshCheck.trails, 'mosh trails mix in the last frame');
+  check(
+    moshCheck.same && moshCheck.changes,
+    'every mosh event together: the same settings give the same pictures'
+  );
+  check(moshCheck.preroll > 0, `loop mode draws ${moshCheck.preroll} frames first so mosh loops seamlessly`);
+  await page.evaluate(() => {
+    Object.assign(Project.data.mosh, {
+      on: true,
+      events: Object.keys(MOSH_EVENTS),
+      chance: 0.6,
+      every: 0.25,
+      length: 0.4,
+      trails: 0.3,
+    });
+    Project.changed('mosh');
+  });
+  probe = await render(1, 'mosh.mp4');
+  check(probe === '1920,1080,30', `render with mosh is 1920×1080, 30 frames (${probe})`);
+  await page.evaluate(() => {
+    Project.data.mosh.on = false;
+    Project.changed('mosh');
+  });
+
   // PNG frames + ffmpeg scripts. Writing to a folder needs a secure origin, so this page gets the app from a
   // made-up https address answered from disk, and the folder picker hands over the browser's private storage.
   const pngPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });

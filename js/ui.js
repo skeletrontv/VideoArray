@@ -180,6 +180,7 @@ const UI = {
     this.buildSwaps();
     this.buildLogos();
     this.buildAudio();
+    this.buildMosh();
     this.buildLook();
     this.buildFrame();
     this.buildCell();
@@ -202,6 +203,7 @@ const UI = {
       this.refreshComposition();
       this.refreshSwaps();
       this.refreshLook();
+      this.refreshMosh();
       this.refreshLogos();
       this.refreshAudio();
       this.refreshCell();
@@ -228,6 +230,7 @@ const UI = {
     this.refreshComposition();
     this.refreshSwaps();
     this.refreshLook();
+    this.refreshMosh();
     this.refreshImages();
     this.refreshLogos();
     this.refreshAudio();
@@ -296,6 +299,7 @@ const UI = {
     composition:
       "Output size, grid and frame rate for the whole composition.\n\n16:9 cells keeps every cell 16:9 and adds bars if the grid doesn't fit the output; Fill the frame stretches the cells to fill it.",
     fill: 'Quick ways to fill the whole grid:\n\nOne clip per cell: a folder of 9 on a 3×3 grid puts a different clip in each cell.\n\nWhole folder in every cell: every cell plays the folder, each starting at a different point.\n\nA different folder per cell: cell 1 plays the first folder, cell 2 the second, and so on.',
+    mosh: 'Datamosh-style breakups on the cells.\n\nTrails: each frame keeps some of the last one (feedback); Lighten and Screen leave bright streaks.\n\nEvents: freezes, stutters, rewinds, smears and block bleed now and then, per cell or all together, on a timer or on the beat. They work on what the cells show, so the render matches the preview. A cell can turn mosh off in the Cell group.',
     look: 'A colour filter and texture over every cell: film grain, dust and scratches, scanlines, VHS tracking and tearing.\n\nThe noise follows a stored seed, so the render matches the preview. Cells can pick their own filter or turn the textures off in the Cell group.',
     frame:
       'Camera-monitor overlays: a soft vignette, a border, and text: camera label, blinking REC, timecode and a camcorder date stamp.\n\nOn each cell, or once over the whole frame. Cells can turn them off in the Cell group.',
@@ -657,11 +661,12 @@ const UI = {
     const A = this.audioUi;
     A.on.checked = audio.on;
     A.track.classList.toggle('error', !Sound.buffer && !!audio.name);
-    A.track.textContent = Sound.buffer
-      ? `${Sound.name} · ${fmtTime(Sound.buffer.duration, 0)} · ${Sound.analysis.bpm} BPM`
-      : audio.name
-        ? `${audio.name} isn't loaded: load it again`
-        : 'No track. Load one, or record an input.';
+    A.track.textContent =
+      Sound.buffer && Sound.analysis
+        ? `${Sound.name} · ${fmtTime(Sound.buffer.duration, 0)} · ${Sound.analysis.bpm} BPM`
+        : audio.name
+          ? `${audio.name} isn't loaded: load it again`
+          : 'No track. Load one, or record an input.';
     A.clear.hidden = !Sound.buffer;
     const live = Sound.live;
     A.open.hidden = !!live;
@@ -1323,6 +1328,124 @@ const UI = {
     );
   },
 
+  /* ── Mosh: trails and events ── */
+  buildMosh() {
+    const set = (change) => {
+      change(Project.data.mosh);
+      Project.changed('mosh');
+    };
+    const m = (this.moshUi = {
+      on: el('input', { type: 'checkbox', onchange: (event) => set((x) => (x.on = event.target.checked)) }),
+      trails: this.amount((value) => set((x) => (x.trails = Math.min(0.97, value)))),
+      trailBlend: this.select(
+        Object.entries(TRAIL_BLENDS).map(([value, [label]]) => [value, label]),
+        (value) => set((x) => (x.trailBlend = value))
+      ),
+      events: {},
+      chance: this.amount((value) => set((x) => (x.chance = value))),
+      trigger: this.select(
+        [
+          ['time', 'Every N seconds'],
+          ['beats', 'Every N beats'],
+        ],
+        (value) => set((x) => (x.trigger = value))
+      ),
+      every: this.number({ min: 0.1, max: 60, step: 0.1 }, (value) =>
+        set((x) => (x.every = clamp(value || 1, 0.1, 60)))
+      ),
+      everyBeats: this.number({ min: 1, max: 64, step: 1 }, (value) =>
+        set((x) => (x.everyBeats = clamp(Math.round(value) || 4, 1, 64)))
+      ),
+      length: this.number({ min: 0.1, max: 10, step: 0.1 }, (value) =>
+        set((x) => (x.length = clamp(value || 0.6, 0.1, 10)))
+      ),
+      stutterFrames: this.number({ min: 2, max: 12, step: 1 }, (value) =>
+        set((x) => (x.stutterFrames = clamp(Math.round(value) || 3, 2, 12)))
+      ),
+      rewindSpeed: this.select(
+        [
+          ['1', '1×'],
+          ['2', '2×'],
+          ['4', '4×'],
+        ],
+        (value) => set((x) => (x.rewindSpeed = Number(value)))
+      ),
+      blockSize: this.amount((value) => set((x) => (x.blockSize = 0.02 + value * 0.18))),
+      together: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((x) => (x.together = event.target.checked)),
+      }),
+    });
+    const eventBoxes = Object.entries(MOSH_EVENTS).map(([name, label]) => {
+      const box = el('input', {
+        type: 'checkbox',
+        onchange: (event) =>
+          set((x) => {
+            x.events = Object.keys(MOSH_EVENTS).filter((key) =>
+              key === name ? event.target.checked : x.events.includes(key)
+            );
+          }),
+      });
+      m.events[name] = box;
+      return el('label.check', {}, box, el('span', {}, label));
+    });
+    m.body = el(
+      'div',
+      {},
+      this.row('Trails', m.trails, m.trails.readout),
+      (m.trailBlendRow = this.row('Trail blend', m.trailBlend)),
+      el(
+        'div.blend-head',
+        {},
+        'Events',
+        this.info(
+          'Now and then a cell breaks up for a moment:\n\nFreeze: holds a frame.\nStutter: repeats the last few frames.\nRewind: plays the last moments backwards.\nSmear: one row or column stretched across the rest.\nBlock bleed: blocks of the last frame drift over the new one, like a broken video file.\n\nEach slot (every N seconds, or every N beats of the Audio track) a cell has an event with this chance, picked from the ticked ones.'
+        )
+      ),
+      el('div.blend-grid', {}, ...eventBoxes),
+      this.row('Chance', m.chance, m.chance.readout),
+      this.row('Slots', m.trigger),
+      (m.everyRow = this.row('Every', m.every, el('span.unit', {}, 's'))),
+      (m.everyBeatsRow = this.row('Every', m.everyBeats, el('span.unit', {}, 'beats'))),
+      this.row('Length', m.length, el('span.unit', {}, 's (about)')),
+      (m.stutterRow = this.row('Stutter', m.stutterFrames, el('span.unit', {}, 'frames'))),
+      (m.rewindRow = this.row('Rewind', m.rewindSpeed)),
+      (m.blockRow = this.row('Blocks', m.blockSize, m.blockSize.readout)),
+      this.check(m.together, 'All cells at the same moments'),
+      el(
+        'div.buttons',
+        {},
+        this.button('Reroll', () => set((x) => (x.seed = Math.floor(Math.random() * 1e9))), '.small')
+      )
+    );
+    $('#mosh').append(this.check(m.on, 'Use mosh'), m.body);
+  },
+
+  refreshMosh() {
+    const mosh = Project.data.mosh;
+    const m = this.moshUi;
+    m.on.checked = mosh.on;
+    m.trails.show(mosh.trails);
+    m.trailBlend.value = mosh.trailBlend;
+    m.trailBlendRow.hidden = !(mosh.trails > 0);
+    for (const [name, box] of Object.entries(m.events)) box.checked = mosh.events.includes(name);
+    m.chance.show(mosh.chance);
+    m.trigger.value = mosh.trigger;
+    if (document.activeElement !== m.every) m.every.value = mosh.every;
+    if (document.activeElement !== m.everyBeats) m.everyBeats.value = mosh.everyBeats;
+    m.everyRow.hidden = mosh.trigger !== 'time';
+    m.everyBeatsRow.hidden = mosh.trigger !== 'beats';
+    if (document.activeElement !== m.length) m.length.value = mosh.length;
+    if (document.activeElement !== m.stutterFrames) m.stutterFrames.value = mosh.stutterFrames;
+    m.stutterRow.hidden = !mosh.events.includes('stutter');
+    m.rewindSpeed.value = String(mosh.rewindSpeed);
+    m.rewindRow.hidden = !mosh.events.includes('rewind');
+    m.blockSize.show((mosh.blockSize - 0.02) / 0.18);
+    m.blockRow.hidden = !mosh.events.includes('bleed');
+    m.together.checked = mosh.together;
+    m.body.classList.toggle('dimmed', !mosh.on);
+  },
+
   /* ── Frame: vignette, border, camera text ── */
   buildFrame() {
     const set = (change) => {
@@ -1458,6 +1581,13 @@ const UI = {
         ],
         (value) => edit((cell) => (cell.frame = value))
       ),
+      mosh: this.select(
+        [
+          ['auto', 'As composition'],
+          ['off', 'Off'],
+        ],
+        (value) => edit((cell) => (cell.mosh = value))
+      ),
       logo: this.select(
         [
           ['auto', 'As composition'],
@@ -1497,6 +1627,7 @@ const UI = {
       this.row('Swaps', c.swaps),
       this.row('Filter', c.filter),
       this.row('Textures', c.effects),
+      this.row('Mosh', c.mosh),
       this.row('Frame', c.frame),
       this.row('Logo', c.logo),
       (c.imageRow = this.row('Image', c.imageSize, c.imageSize.readout, c.imageBackground)),
@@ -1580,6 +1711,7 @@ const UI = {
     c.swaps.value = same((cell) => cell.swaps) ? first.swaps : '';
     c.filter.value = same((cell) => cell.filter) ? first.filter : '';
     c.effects.value = same((cell) => cell.effects) ? first.effects : '';
+    c.mosh.value = same((cell) => cell.mosh) ? first.mosh : '';
     c.frame.value = same((cell) => cell.frame) ? first.frame : '';
     c.logo.value = same((cell) => cell.logo) ? first.logo : '';
     c.imageRow.hidden = !cells.some((cell) => Logos.isImageSource(cell.source));

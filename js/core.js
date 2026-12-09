@@ -95,6 +95,7 @@ function newCell() {
     effects: 'auto', //   grain, dust, scanlines, VHS: 'auto' | 'off'
     frame: 'auto', //     vignette, border and text when they're per cell: 'auto' | 'off'
     logo: 'auto', //      'auto' (the composition's logo setting) | 'on' | 'off'
+    mosh: 'auto', //      mosh trails and events: 'auto' | 'off'
     imageBackground: '#000000', // image cells (source kind 'image' / 'images'): the colour behind the image
     imageSize: 0.6, //    image cells: how much of the cell the image may fill
     seed: Math.floor(Math.random() * 1e9),
@@ -119,6 +120,7 @@ const Project = {
       frame: Project.frameDefaults(),
       logos: Project.logoDefaults(),
       audio: Project.audioDefaults(),
+      mosh: Project.moshDefaults(),
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
@@ -184,6 +186,25 @@ const Project = {
   },
 
   /* Logos over the cells or the frame (logos.js). */
+  moshDefaults() {
+    return {
+      on: false,
+      trails: 0, //            0–0.97: how much of the last frame each frame keeps
+      trailBlend: 'normal', // see TRAIL_BLENDS
+      events: ['freeze', 'stutter', 'bleed'], // see MOSH_EVENTS
+      chance: 0.3, //          0–1: the chance of an event in each slot
+      trigger: 'time', //      'time' (a slot every `every` s) | 'beats' (every `everyBeats` beats of the track)
+      every: 1,
+      everyBeats: 4,
+      length: 0.6, //          seconds, roughly (±40%), never past the slot
+      stutterFrames: 3,
+      rewindSpeed: 2,
+      blockSize: 0.05, //      bleed blocks, as a share of the cell's width
+      together: false, //      every cell has its events at the same moments
+      seed: Math.floor(Math.random() * 1e9),
+    };
+  },
+
   logoDefaults() {
     return {
       on: false,
@@ -246,6 +267,7 @@ const Project = {
     project.look = Object.assign(this.lookDefaults(), data && data.look);
     project.frame = Object.assign(this.frameDefaults(), data && data.frame);
     project.logos = Object.assign(this.logoDefaults(), data && data.logos);
+    project.mosh = Object.assign(this.moshDefaults(), data && data.mosh);
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
     project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);

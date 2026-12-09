@@ -267,8 +267,9 @@ const Compositor = {
 
   /* Copy the cells' picture from `source` (drawn by cells(), `sourceScale` source pixels per output pixel) onto
      ctx, then draw the Look and the Frame over it for composition time `time`. ctx draws in output pixels. */
-  finish(ctx, source, sourceScale, project, layout, time) {
+  finish(ctx, source, sourceScale, project, layout, time, mosh = null) {
     project = Sound.reactProject(project, time); // the sound can push the Look's VHS and grain
+    source = Mosh.apply(mosh, source, sourceScale, project, layout, time); // trails, freezes, stutters…
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';

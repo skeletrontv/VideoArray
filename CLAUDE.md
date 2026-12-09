@@ -39,6 +39,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Sound is analysed once into bands and beats at 100 values a second (`Sound.analysis`); reactions and beat
   timing read that, never the live analyser, so renders match the preview. Live input only drives the preview.
   Anything that depends on beats goes into the swap cache key (`Sound.version` + `project.audio`).
+- Mosh (`mosh.js`) is the one stateful effect: it keeps per-cell history and the last frame in a `Mosh.state()`
+  owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
+  the moshed copy before anything else draws. Its events come from seeded time slots, never from frame counts
+  of the renderer; the export renders from frame 0 (in loop mode after `Mosh.preroll` frames from the end).
 - Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
   `null` rects everywhere.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first

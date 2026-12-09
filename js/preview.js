@@ -218,6 +218,7 @@ const Preview = {
     this.ctx = this.canvas.getContext('2d', { alpha: false });
     // cells are drawn here first (a cell whose video is seeking keeps its last picture), then copied to the
     // visible canvas with the Look and the Frame on top
+    this.mosh = Mosh.state();
     this.base = document.createElement('canvas');
     this.baseCtx = this.base.getContext('2d', { alpha: false });
     this.overlay = $('#preview-overlay');
@@ -297,7 +298,7 @@ const Preview = {
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingQuality = 'high';
-    Compositor.finish(ctx, this.base, this.scale, project, this.layout, Clock.time);
+    Compositor.finish(ctx, this.base, this.scale, project, this.layout, Clock.time, this.mosh);
   },
 
   /* Stop playing and drawing (the export needs the decoders). */

@@ -54,10 +54,12 @@ const Sound = {
   },
 
   async setTrack(buffer, name) {
+    // analyse first: the rest of the app treats `buffer` as ready to use
+    const analysis = await this.analyse(buffer);
     this.stopPlayback();
     this.buffer = buffer;
     this.name = name;
-    this.analysis = await this.analyse(buffer);
+    this.analysis = analysis;
     this.version++;
     this.beatCache = null;
     Schedule.mediaChanged(); // swaps timed to beats
