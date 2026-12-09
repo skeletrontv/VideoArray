@@ -1,4 +1,4 @@
-/* helper.js: the "Straight to ffmpeg" export, through the local ffmpeg helper.
+/* helper.js: the "ffmpeg helper" export, through the local ffmpeg helper.
  *
  * Defines: FfmpegHelper, HelperOutput
  *

@@ -1,9 +1,11 @@
 /* ui.js: the side panels, the transport bar and keyboard shortcuts.
  *
- * Defines: UI, Fill
+ * Defines: UI, Fill, Tip, Chrome
  *
  * Panels are built once; refresh functions copy the project's values back into them after each change, so a
- * field you're typing in is never rebuilt under you.
+ * field you're typing in is never rebuilt under you. Explanations live behind [i] buttons (UI.info → Tip), not
+ * in the panels. Chrome holds the theme and the collapsed sections, which are kept in this browser, not in the
+ * project.
  */
 'use strict';
 
@@ -53,8 +55,124 @@ const Fill = {
   },
 };
 
+/* ── Tip: the popover behind every [i] button. Hover shows it; a click pins it until you click elsewhere. ── */
+const Tip = {
+  init() {
+    this.box = $('#tip');
+    this.pinned = null;
+    const infoOf = (event) => event.target.closest && event.target.closest('button.info');
+    document.addEventListener('mouseover', (event) => {
+      const button = infoOf(event);
+      if (button && !this.pinned) this.show(button);
+    });
+    document.addEventListener('mouseout', (event) => {
+      if (infoOf(event) && !this.pinned) this.hide();
+    });
+    document.addEventListener(
+      'click',
+      (event) => {
+        const button = infoOf(event);
+        if (button) {
+          event.preventDefault();
+          event.stopPropagation();
+          const again = this.pinned === button;
+          this.unpin();
+          if (!again) {
+            this.pinned = button;
+            button.classList.add('pinned');
+            this.show(button);
+          }
+        } else if (this.pinned && !this.box.contains(event.target)) {
+          this.unpin();
+        }
+      },
+      true
+    );
+    document.addEventListener('keydown', (event) => event.key === 'Escape' && this.unpin());
+    document.addEventListener('scroll', () => this.pinned && this.unpin(), true);
+  },
+  show(button) {
+    if (!button.tip) return;
+    const box = this.box;
+    box.textContent = button.tip;
+    box.hidden = false;
+    box.classList.toggle('pinned', this.pinned === button);
+    const at = button.getBoundingClientRect();
+    const width = box.offsetWidth;
+    const height = box.offsetHeight;
+    const left = clamp(at.right - width, 6, window.innerWidth - width - 6);
+    const below = at.bottom + 6;
+    box.style.left = `${left}px`;
+    box.style.top = `${below + height > window.innerHeight - 6 ? at.top - height - 6 : below}px`;
+  },
+  hide() {
+    this.box.hidden = true;
+  },
+  unpin() {
+    if (this.pinned) this.pinned.classList.remove('pinned');
+    this.pinned = null;
+    this.hide();
+  },
+};
+
+/* ── Chrome: theme and collapsible groups/sections, remembered in this browser ── */
+const Chrome = {
+  KEY: 'videoarray.ui',
+  THEMES: ['white', 'green', 'red'],
+
+  init() {
+    try {
+      this.state = JSON.parse(localStorage.getItem(this.KEY)) || {};
+    } catch {
+      this.state = {};
+    }
+    this.state.collapsed = this.state.collapsed || [];
+    this.setTheme(this.state.theme || 'white');
+    $('#themes').append(
+      ...this.THEMES.map((theme) =>
+        el('button', { type: 'button', dataset: { theme }, onclick: () => this.setTheme(theme) }, theme)
+      )
+    );
+    this.refreshThemes();
+
+    for (const node of document.querySelectorAll('section[data-key], .group[data-key]')) {
+      const head = node.matches('section')
+        ? node.querySelector(':scope > h2')
+        : node.querySelector('.group-head');
+      node.classList.toggle('collapsed', this.state.collapsed.includes(node.dataset.key));
+      head.addEventListener('click', (event) => {
+        if (event.target.closest('button, input, select')) return;
+        node.classList.toggle('collapsed');
+        const collapsed = new Set(this.state.collapsed);
+        node.classList.contains('collapsed')
+          ? collapsed.add(node.dataset.key)
+          : collapsed.delete(node.dataset.key);
+        this.state.collapsed = [...collapsed];
+        this.save();
+      });
+    }
+  },
+  setTheme(theme) {
+    if (!this.THEMES.includes(theme)) theme = 'white';
+    document.documentElement.dataset.theme = theme;
+    this.state.theme = theme;
+    this.save();
+    this.refreshThemes();
+  },
+  refreshThemes() {
+    for (const button of document.querySelectorAll('#themes button'))
+      button.classList.toggle('on', button.dataset.theme === this.state.theme);
+  },
+  save() {
+    try {
+      localStorage.setItem(this.KEY, JSON.stringify(this.state));
+    } catch {}
+  },
+};
+
 const UI = {
   init() {
+    Tip.init();
     this.buildLibrary();
     this.buildComposition();
     this.buildFill();
@@ -65,6 +183,8 @@ const UI = {
     this.buildTransport();
     this.bindDropZone();
     this.bindKeys();
+    this.sectionInfo();
+    Chrome.init();
 
     Bus.on('media', () => {
       this.refreshExport();
@@ -117,6 +237,36 @@ const UI = {
   button(label, onClick, classes = '') {
     return el(`button${classes}`, { type: 'button', onclick: onClick }, label);
   },
+  /* an [i] button; its text can change later through .tip */
+  info(text = '') {
+    const button = el('button.info', { type: 'button', 'aria-label': 'More information' }, 'i');
+    button.tip = text;
+    return button;
+  },
+  check(input, label, tip) {
+    return el('label.row.check', {}, input, el('span', {}, label), tip ? this.info(tip) : '');
+  },
+
+  SECTION_INFO: {
+    library:
+      "Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell.\n\nMOV and MP4 (H.264) play best. Clips Chrome can't decode are marked.",
+    project:
+      "The composition is kept in this browser between visits. Clips aren't: add the same folders again and cells reconnect to them.\n\nSave project writes a .json file you can open later or on another machine.",
+    composition:
+      "Output size, grid and frame rate for the whole composition.\n\n16:9 cells keeps every cell 16:9 and adds bars if the grid doesn't fit the output; Fill the frame stretches the cells to fill it.",
+    fill: 'Quick ways to fill the whole grid:\n\nOne clip per cell: a folder of 9 on a 3×3 grid puts a different clip in each cell.\n\nWhole folder in every cell: every cell plays the folder, each starting at a different point.\n\nA different folder per cell: cell 1 plays the first folder, cell 2 the second, and so on.',
+    swaps:
+      'Cells jump to a new clip from time to time and blend into it.\n\nThe random sequence is stored with the project, so the preview and every render match. Reroll for a different one.\n\nCells can opt in or out in the Cell group.',
+    cell: 'Settings for the selected cells. Click a cell in the preview to select it; Shift-click to add or remove cells; Ctrl+A selects all.\n\nChanges apply to every selected cell.',
+    export:
+      'MP4 is made in the browser.\n\nPNG frames are lossless; each render goes into a new folder with convert.bat / convert.sh that turn them into ProRes, FFV1, DNxHR or H.264 with ffmpeg.\n\nffmpeg helper sends frames to the local helper (start-ffmpeg-helper.bat) and saves the finished file, with no PNG folder.',
+  },
+  sectionInfo() {
+    for (const [key, text] of Object.entries(this.SECTION_INFO)) {
+      const head = document.querySelector(`section[data-key="${key}"] > h2`);
+      if (head) head.append(this.info(text));
+    }
+  },
 
   /* ── Library ── */
   buildLibrary() {
@@ -157,7 +307,7 @@ const UI = {
     const { ready, waiting, failed } = Library.counts();
     $('#library-status').textContent = folders.length
       ? `${ready} clips ready${waiting ? ` · reading ${waiting}` : ''}${failed ? ` · ${failed} can't play` : ''}`
-      : 'Add a folder of videos, or drop folders anywhere on the page.';
+      : 'No clips yet. Add or drop a folder.';
 
     const dragSource = (source) => (event) => {
       event.dataTransfer.setData('application/x-videoarray', JSON.stringify(source));
@@ -264,8 +414,8 @@ const UI = {
       rows: this.number({ min: 1, max: 16 }, (value) => this.setGrid(p().cols, value)),
       shape: this.select(
         [
-          ['16:9', '16:9 cells (bars if needed)'],
-          ['fill', 'Fill the frame'],
+          ['16:9', '16:9 + bars'],
+          ['fill', 'Fill frame'],
         ],
         (value) => {
           p().cellShape = value;
@@ -320,11 +470,10 @@ const UI = {
       this.row('Cells', c.shape),
       this.row('Gap', c.gap, el('span.unit', {}, 'px'), c.background),
       this.row('Frame rate', c.fps),
-      el(
-        'label.row.check',
-        { title: 'Crop the centre 4:3 of each clip and stretch it across the 16:9 cell' },
+      this.check(
         c.fourThree,
-        el('span', {}, '16:9 → 4:3 mode (all cells)')
+        '16:9 → 4:3 mode (all cells)',
+        'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
       ),
       c.info,
       c.fitHeight
@@ -358,8 +507,10 @@ const UI = {
     const cell = layout.rects[0];
     const fitted = Layout.heightForWidth(project);
     const bars = project.cellShape === '16:9' && Math.abs(fitted - project.height) > 2;
-    c.info.textContent = `Cells ${cell.w} × ${cell.h}${bars ? ` · bars around the grid (a ${project.width} × ${fitted} output fits it exactly)` : ''}`;
+    c.info.textContent = `Cells ${cell.w} × ${cell.h}${bars ? ` · bars (${project.width} × ${fitted} fits)` : ''}`;
     c.fitHeight.hidden = !bars;
+    $('#global-meta').textContent =
+      `${project.cols}×${project.rows} · ${project.width}×${project.height} · ${project.fps}`;
   },
 
   /* ── Fill ── */
@@ -378,7 +529,7 @@ const UI = {
         'div',
         { id: 'fill-box' },
         this.row('Folder', folder),
-        this.row('Folders play', order),
+        this.row('Order', order),
         el(
           'div.buttons',
           {},
@@ -406,9 +557,9 @@ const UI = {
       on: el('input', { type: 'checkbox', onchange: (event) => set((x) => (x.on = event.target.checked)) }),
       when: this.select(
         [
-          ['both', 'Clip end or random time'],
-          ['end', 'When a clip ends'],
-          ['random', 'At random times'],
+          ['both', 'End or random'],
+          ['end', 'Clip end'],
+          ['random', 'Random times'],
         ],
         (value) => set((x) => (x.when = value))
       ),
@@ -424,15 +575,15 @@ const UI = {
       }),
       pool: this.select(
         [
-          ['cell', "The cell's own folder"],
-          ['library', 'Any clip in the library'],
+          ['cell', "Cell's folder"],
+          ['library', 'Whole library'],
         ],
         (value) => set((x) => (x.pool = value))
       ),
       inPoint: this.select(
         [
-          ['random', 'At a random point'],
-          ['start', 'From the start'],
+          ['random', 'Random point'],
+          ['start', 'Clip start'],
         ],
         (value) => set((x) => (x.inPoint = value))
       ),
@@ -470,24 +621,30 @@ const UI = {
       blendBox.append(el('label.check', {}, box, el('span', {}, label)));
     }
     s.everyRow = this.row('Every', s.every, el('span.unit', {}, 's ±'), s.jitter);
-    s.togetherRow = el(
-      'label.row.check',
-      {},
-      s.together,
-      el('span', {}, 'All cells swap at the same moments')
-    );
+    s.togetherRow = this.check(s.together, 'All cells swap together');
     s.body = el(
       'div',
       {},
       this.row('Swap', s.when),
       s.everyRow,
-      this.row('New clip from', s.pool),
-      this.row('Starting', s.inPoint),
+      this.row('From', s.pool),
+      this.row('In point', s.inPoint),
       this.row('Speed', s.speedMin, el('span.times', {}, 'to'), s.speedMax, el('span.unit', {}, '×')),
-      this.row('Blend over', s.transition, el('span.unit', {}, 's')),
-      el('div.row-label.blend-head', {}, 'Blends (one picked at random for each swap)'),
+      this.row('Blend', s.transition, el('span.unit', {}, 's')),
+      el(
+        'div.blend-head',
+        {},
+        'Blends',
+        this.info(
+          'One of the ticked blends is picked at random for each swap.\n\nEvery mode except crossfade mixes the two clips over the first half of the blend, then fades to the clean new clip.'
+        )
+      ),
       blendBox,
-      el('label.row.check', {}, s.freeze, el('span', {}, 'Freeze the outgoing clip while it blends')),
+      this.check(
+        s.freeze,
+        'Freeze outgoing clip',
+        'The old clip stops on its last frame while the new one blends over it.'
+      ),
       s.togetherRow,
       el(
         'div.buttons',
@@ -496,7 +653,7 @@ const UI = {
       ),
       s.note
     );
-    $('#swaps').append(el('label.row.check', {}, s.on, el('span', {}, 'Random swaps in every cell')), s.body);
+    $('#swaps').append(this.check(s.on, 'Random swaps in every cell'), s.body);
   },
 
   refreshSwaps() {
@@ -519,10 +676,10 @@ const UI = {
     const forced = Project.data.cells.filter((cell) => cell.swaps === 'on').length;
     s.body.classList.toggle('dimmed', !x.on && !forced);
     s.note.textContent = x.on
-      ? 'Reroll for a different random sequence. Cells can opt out in the Cell panel.'
+      ? ''
       : forced
-        ? `Off for the grid, on for ${forced} cell${forced === 1 ? '' : 's'} (set in the Cell panel).`
-        : 'Off. Turn on for the whole grid here, or for single cells in the Cell panel.';
+        ? `Off for the grid · on in ${forced} cell${forced === 1 ? '' : 's'}`
+        : '';
   },
 
   /* ── Cell (the selected cells) ── */
@@ -542,7 +699,6 @@ const UI = {
       },
     });
     this.cell = {
-      title: el('h3'),
       source,
       order: this.select(
         [
@@ -585,13 +741,9 @@ const UI = {
     };
     const c = this.cell;
     c.orderRow = this.row('Play', c.order, c.reshuffle);
+    c.title = $('#cell-title');
+    $('#cell-actions').append(this.button('Select all', () => Preview.selectAll(), '.small'));
     $('#cell').append(
-      el(
-        'div.section-head',
-        {},
-        c.title,
-        this.button('Select all', () => Preview.selectAll(), '.small')
-      ),
       this.row('Source', c.source),
       c.orderRow,
       this.row('Start at', c.offset, el('span.unit', {}, 's')),
@@ -632,13 +784,15 @@ const UI = {
     if (cells.length === 1) {
       const playlist = Media.playlistFor(first.source);
       const cycle = Schedule.cycleLength(first);
+      c.info.classList.toggle('error', !!first.source && !Media.sourceExists(first.source));
       c.info.textContent = !first.source
-        ? 'Empty. Pick a source, or drag a folder or clip from the library onto the cell.'
+        ? 'Empty: pick a source or drag one onto the cell.'
         : !Media.sourceExists(first.source)
-          ? 'Not loaded: add the folder it came from again and it will reconnect.'
-          : `${playlist.length} clip${playlist.length === 1 ? '' : 's'} · ${fmtTime(cycle)} before it repeats`;
+          ? 'Not loaded: add its folder again to reconnect.'
+          : `${playlist.length} clip${playlist.length === 1 ? '' : 's'} · repeats after ${fmtTime(cycle)}`;
     } else {
-      c.info.textContent = 'Changes apply to every selected cell. Shift-click cells to add or remove them.';
+      c.info.classList.remove('error');
+      c.info.textContent = '';
     }
   },
 
@@ -652,7 +806,7 @@ const UI = {
       }),
       codec: this.select(
         [
-          ['avc', 'H.264 (plays everywhere)'],
+          ['avc', 'H.264'],
           ['hevc', 'HEVC / H.265'],
           ['av1', 'AV1'],
           ['vp9', 'VP9'],
@@ -684,19 +838,20 @@ const UI = {
         p().loop.blend = clamp(value || 0, 0, 30);
         Project.changed('export');
       }),
-      loopNote: el('div.note'),
+      loopInfo: this.info(),
       format: this.select(
         [
-          ['mp4', 'MP4 (made in the browser)'],
-          ['png', 'PNG frames (lossless)'],
-          ['ffmpeg', 'Straight to ffmpeg'],
+          ['mp4', 'MP4 (browser)'],
+          ['png', 'PNG frames'],
+          ['ffmpeg', 'ffmpeg helper'],
         ],
         (value) => {
           p().format = value;
           Project.changed('export');
         }
       ),
-      helperStatus: el('div.note.helper-status'),
+      helperStatus: el('span.helper-status'),
+      helperInfo: this.info(),
       helperCheck: this.button('Check again', () => FfmpegHelper.check(), '.small'),
       target: this.select(
         Object.entries(FFMPEG_TARGETS).map(([value, [label]]) => [value, label]),
@@ -713,7 +868,7 @@ const UI = {
       ),
       render: this.button('Render MP4…', () => Exporter.start(), '.primary.wide'),
       cancel: this.button('Cancel', () => Exporter.cancel(), '.wide.quiet'),
-      bar: el('div.progress', {}, el('div.progress-fill')),
+      bar: el('div.progress'),
       message: el('div.note'),
     };
     const e = this.exp;
@@ -721,14 +876,12 @@ const UI = {
     e.bar.hidden = true;
     $('#export').append(
       this.row('Duration', e.duration, el('span.unit', {}, 's')),
-      el(
-        'label.row.check',
-        { title: 'The end of the render flows into its start, so it can play on repeat with no jump' },
+      this.check(
         e.loop,
-        el('span', {}, 'Seamless loop')
+        'Seamless loop',
+        'The end of the render flows into its start, so it can play on repeat with no jump.'
       ),
-      (e.loopRow = this.row('Loop blend', e.loopBlend, el('span.unit', {}, 's'))),
-      e.loopNote,
+      (e.loopRow = this.row('Loop blend', e.loopBlend, el('span.unit', {}, 's'), e.loopInfo)),
       this.row('Format', e.format),
       (e.codecRow = this.row('Codec', e.codec)),
       (e.qualityRow = this.row('Quality', e.quality)),
@@ -736,13 +889,19 @@ const UI = {
         'div',
         {},
         (e.targetRow = this.row('Then make', e.target)),
-        (e.helperBox = el('div', {}, e.helperStatus, e.helperCheck)),
+        (e.helperBox = el('div.note.row', {}, e.helperStatus, e.helperInfo, e.helperCheck)),
         (e.commandBox = el(
           'div.note',
           {},
-          'Each render writes its frames into a new folder inside the one you pick, with convert.bat (Windows) and convert.sh (Mac, Linux) that run:',
           e.command,
-          e.copy
+          el(
+            'div.row',
+            {},
+            e.copy,
+            this.info(
+              'Each render writes its frames into a new folder inside the one you pick, with convert.bat (Windows) and convert.sh (Mac, Linux) that run this command. Needs ffmpeg installed.'
+            )
+          )
         ))
       )),
       e.render,
@@ -789,12 +948,19 @@ const UI = {
       const status = FfmpegHelper.status;
       e.helperStatus.classList.toggle('error', FfmpegHelper.checked && (!status || !status.ffmpeg));
       e.helperStatus.textContent = !FfmpegHelper.checked
-        ? 'Looking for the ffmpeg helper…'
+        ? 'Looking for the helper…'
         : !status
-          ? "The ffmpeg helper isn't running. Double-click start-ffmpeg-helper.bat in the VideoArray folder (Mac: start-ffmpeg-helper.command) and keep its window open. This panel notices when it starts."
+          ? "[!] Helper isn't running"
           : !status.ffmpeg
-            ? "The helper is running but can't find ffmpeg. Install it (Windows: winget install ffmpeg, or put ffmpeg.exe in the VideoArray folder; Mac: brew install ffmpeg), then close the helper window and start it again."
-            : `Helper ready (${status.ffmpeg.replace(/ Copyright.*/, '')}). Renders are saved in ${status.output}`;
+            ? "[!] Helper can't find ffmpeg"
+            : '[ok] Helper ready';
+      e.helperInfo.tip = !FfmpegHelper.checked
+        ? 'Checking http://localhost:47800 for the ffmpeg helper.'
+        : !status
+          ? 'Double-click start-ffmpeg-helper.bat in the VideoArray folder (Mac: start-ffmpeg-helper.command) and keep its window open. This panel notices when it starts.'
+          : !status.ffmpeg
+            ? 'Install ffmpeg (Windows: winget install ffmpeg, or put ffmpeg.exe in the VideoArray folder; Mac: brew install ffmpeg), then close the helper window and start it again.'
+            : `${status.ffmpeg.replace(/ Copyright.*/, '')}\n\nRenders are saved in ${status.output}`;
     }
     if (helper !== this.watchingHelper) {
       this.watchingHelper = helper;
@@ -804,7 +970,6 @@ const UI = {
     e.loop.checked = project.loop.on;
     e.loopBlend.value = project.loop.blend;
     e.loopRow.hidden = !project.loop.on;
-    e.loopNote.hidden = !project.loop.on;
     if (!project.loop.on) return;
 
     // how each filled cell meets the loop point
@@ -828,8 +993,8 @@ const UI = {
         })`
       );
     }
-    e.loopNote.textContent = parts.length
-      ? `The first frames blend from what follows the end into the start. Cells: ${parts.join('; ')}.`
+    e.loopInfo.tip = parts.length
+      ? `The first frames blend from what follows the end into the start.\n\nCells: ${parts.join('; ')}.`
       : 'The first frames blend from what follows the end into the start.';
   },
 
@@ -839,7 +1004,11 @@ const UI = {
     e.render.hidden = running;
     e.cancel.hidden = !running;
     e.bar.hidden = !running;
-    if (running) e.bar.firstChild.style.width = `${(progress * 100).toFixed(1)}%`;
+    if (running) {
+      const width = 24;
+      const filled = Math.round(clamp(progress, 0, 1) * width);
+      e.bar.textContent = `[${'#'.repeat(filled)}${'.'.repeat(width - filled)}] ${Math.floor(progress * 100)}%`;
+    }
     e.message.textContent =
       state === 'cancelled' ? 'Cancelled.' : state === 'error' ? `Failed: ${message}` : message;
     e.message.classList.toggle('error', state === 'error');
@@ -899,7 +1068,7 @@ const UI = {
 
   refreshTransport() {
     const length = Project.data.exportDuration;
-    this.play.textContent = Clock.playing ? 'Pause' : 'Play';
+    this.play.textContent = Clock.playing ? '❚❚ Pause' : '▶ Play';
     this.play.classList.toggle('on', Clock.playing);
     document.body.classList.toggle('playing', Clock.playing);
     if (document.activeElement !== this.scrub)

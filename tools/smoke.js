@@ -81,6 +81,27 @@ const check = (ok, message) => {
   await page.waitForFunction(() => Library.counts().waiting === 0, null, { timeout: 30000 });
   check((await page.evaluate(() => Library.counts().ready)) === 12, 'all 12 clips read');
 
+  // terminal look: themes, collapsible sections and [i] popovers (kept in localStorage, not in the project)
+  await page.click('#themes button[data-theme=green]');
+  await page.click('section[data-key=fill] h2');
+  await page.hover('section[data-key=swaps] h2 button.info');
+  const look = await page.evaluate(() => ({
+    theme: document.documentElement.dataset.theme,
+    collapsed: document.querySelector('section[data-key=fill]').classList.contains('collapsed'),
+    tip: !$('#tip').hidden && $('#tip').textContent.length > 20,
+    saved: JSON.parse(localStorage.getItem('videoarray.ui')),
+  }));
+  check(
+    look.theme === 'green' &&
+      look.collapsed &&
+      look.tip &&
+      look.saved.theme === 'green' &&
+      look.saved.collapsed.includes('fill'),
+    'themes, collapsing and info popovers work and are remembered'
+  );
+  await page.click('section[data-key=fill] h2');
+  await page.mouse.move(0, 0);
+
   // one clip per cell, with the last cell playing the MOV folder
   await page.click('text=One clip per cell');
   await page.locator('.cell-box').nth(8).click();

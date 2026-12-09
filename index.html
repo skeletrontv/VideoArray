@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="white">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,20 +8,26 @@
   </head>
   <body>
     <aside id="left" class="panel">
-      <header class="brand">VideoArray</header>
-      <section>
+      <header class="brand">
+        <pre class="logo" aria-hidden="true">
+┌─┬─┬─┐
+├─┼─┼─┤
+└─┴─┴─┘</pre
+        >
+        <div class="brand-text">
+          <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
+          <div class="themes" id="themes"></div>
+        </div>
+      </header>
+      <section data-key="library">
         <h2>Library</h2>
         <div id="library-actions" class="buttons"></div>
         <div id="library-status" class="note"></div>
         <div id="library-list"></div>
       </section>
-      <section>
+      <section data-key="project">
         <h2>Project</h2>
         <div id="project-actions" class="buttons"></div>
-        <div class="note">
-          The composition is kept in this browser between visits. Clips aren't: add the same folders again and
-          cells reconnect to them.
-        </div>
       </section>
     </aside>
 
@@ -31,10 +37,13 @@
           <canvas id="preview-canvas"></canvas>
           <div id="preview-overlay"></div>
         </div>
-        <div id="exporting-cover">Rendering… the preview is paused until it finishes.</div>
+        <div id="exporting-cover">
+          <pre>RENDERING<span class="cursor">_</span>
+preview paused until it finishes</pre>
+        </div>
       </div>
       <div id="transport">
-        <button id="to-start" type="button" title="Back to the start (Home)">⏮</button>
+        <button id="to-start" type="button" title="Back to the start (Home)">|◀</button>
         <button id="play" type="button" title="Play / pause (Space)">Play</button>
         <input id="scrub" type="range" min="0" max="1000" value="0" />
         <span id="time">0:00.0</span>
@@ -42,30 +51,61 @@
     </main>
 
     <aside id="right" class="panel">
-      <section>
-        <h2>Composition</h2>
-        <div id="composition"></div>
-      </section>
-      <section>
-        <h2>Fill the grid</h2>
-        <div id="fill"></div>
-      </section>
-      <section>
-        <h2>Swaps &amp; blends</h2>
-        <div id="swaps"></div>
-      </section>
-      <section>
-        <h2>Cell</h2>
-        <div id="cell"></div>
-      </section>
-      <section>
-        <h2>Export</h2>
-        <div id="export"></div>
-      </section>
+      <div class="group" data-key="g-global">
+        <header class="group-head">
+          <span class="group-name">Global</span><span class="group-meta" id="global-meta"></span>
+        </header>
+        <div class="group-body">
+          <section data-key="composition">
+            <h2>Composition</h2>
+            <div id="composition"></div>
+          </section>
+          <section data-key="fill">
+            <h2>Fill the grid</h2>
+            <div id="fill"></div>
+          </section>
+          <section data-key="swaps">
+            <h2>Swaps &amp; blends</h2>
+            <div id="swaps"></div>
+          </section>
+        </div>
+      </div>
+      <div class="group cell-group" data-key="g-cell">
+        <header class="group-head">
+          <span class="group-name" id="cell-title">Cell</span
+          ><span class="group-meta" id="cell-actions"></span>
+        </header>
+        <div class="group-body">
+          <section data-key="cell">
+            <h2>Source &amp; playback</h2>
+            <div id="cell"></div>
+          </section>
+        </div>
+      </div>
+      <div class="group" data-key="g-output">
+        <header class="group-head">
+          <span class="group-name">Output</span><span class="group-meta"></span>
+        </header>
+        <div class="group-body">
+          <section data-key="export">
+            <h2>Export</h2>
+            <div id="export"></div>
+          </section>
+        </div>
+      </div>
     </aside>
 
     <div id="video-holder" aria-hidden="true"></div>
-    <div id="drop-hint">Drop folders or videos to add them</div>
+    <div id="drop-hint">
+      <pre>
++--------------------------------+
+|                                |
+|   DROP FOLDERS OR VIDEOS HERE  |
+|                                |
++--------------------------------+</pre
+      >
+    </div>
+    <div id="tip" role="tooltip" hidden></div>
 
     <script src="vendor/mediabunny.js"></script>
     <script src="js/core.js"></script>
