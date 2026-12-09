@@ -131,6 +131,7 @@ const check = (ok, message) => {
   await page.addInitScript(() => {
     localStorage.clear();
     delete window.showSaveFilePicker; // headless: render in memory and download
+    delete window.showDirectoryPicker; // batch renders download too
   });
   await page.goto('file://' + path.join(root, 'index.html'));
 
@@ -184,7 +185,7 @@ const check = (ok, message) => {
     await page.click('text=Render MP4…');
     const file = path.join(out, name);
     await (await download).saveAs(file);
-    console.log('     ' + (await page.locator('#export .note').last().textContent()));
+    console.log('     ' + (await page.locator('#export-message').textContent()));
     return execFileSync('ffprobe', [
       '-v',
       'error',
@@ -685,6 +686,56 @@ const check = (ok, message) => {
   await page.click('#composition button:text-is("3×3")');
   await page.click('text=One clip per cell');
 
+  // batch: the working setup and the timeline, two copies each, four files with their own names and seeds
+  const batchCheck = await page.evaluate(() => {
+    const p = Project.data;
+    Object.assign(p.batch, { sources: ['working', 'timeline'], copies: 2, fourThree: 'as' });
+    p.exportDuration = 0.5;
+    Project.changed('export');
+    const list = Batch.variations(p);
+    const again = Batch.variations(p);
+    return {
+      names: list.map((v) => v.project.renderName),
+      timeline: list.map((v) => v.project.timeline.on).join(),
+      reseeded: list[0].project.swaps.seed !== list[1].project.swaps.seed,
+      kept: list[0].project.swaps.seed === p.swaps.seed,
+      same:
+        JSON.stringify(list.map((v) => v.project.cells.map((c) => c.seed))) ===
+        JSON.stringify(again.map((v) => v.project.cells.map((c) => c.seed))),
+      button: document.querySelector('#export button.wide:not(.primary):not(.quiet)').textContent,
+    };
+  });
+  check(
+    new Set(batchCheck.names).size === 4 && batchCheck.timeline === 'false,false,true,true',
+    `a batch of 2 sources × 2 copies is 4 renders with their own names (${batchCheck.names.join(' ')})`
+  );
+  check(
+    batchCheck.reseeded && batchCheck.kept && batchCheck.same,
+    'copy 1 keeps the seeds, others get the same new seeds each time'
+  );
+  const batchFiles = [];
+  const onDownload = (download) => batchFiles.push(download.suggestedFilename());
+  page.on('download', onDownload);
+  await page.click('text=/Render batch/');
+  await page.waitForFunction(
+    () => !Exporter.running && /Rendered 4|Failed/.test(document.body.textContent),
+    null,
+    {
+      timeout: 300000,
+    }
+  );
+  await page.waitForTimeout(500);
+  page.off('download', onDownload);
+  console.log('     ' + (await page.locator('#export-message').textContent()).slice(0, 160));
+  check(
+    batchFiles.length === 4 && batchFiles.every((name) => /-(working|timeline)-v[12]\.mp4$/.test(name)),
+    `batch render made 4 files (${batchFiles.join(' ')})`
+  );
+  await page.evaluate(() => {
+    Project.data.batch = { sources: ['working'], copies: 1, fourThree: 'as' };
+    Project.changed('export');
+  });
+
   // PNG frames + ffmpeg scripts. Writing to a folder needs a secure origin, so this page gets the app from a
   // made-up https address answered from disk, and the folder picker hands over the browser's private storage.
   const pngPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
@@ -715,7 +766,7 @@ const check = (ok, message) => {
       timeout: 300000,
     }
   );
-  console.log('     ' + (await pngPage.locator('#export .note').last().textContent()).slice(0, 120) + '…');
+  console.log('     ' + (await pngPage.locator('#export-message').textContent()).slice(0, 120) + '…');
   const pngFiles = await pngPage.evaluate(async () => {
     const out = {};
     for await (const [, folder] of (await navigator.storage.getDirectory()).entries()) {
@@ -797,7 +848,7 @@ const check = (ok, message) => {
         timeout: 300000,
       }
     );
-    console.log('     ' + (await helperPage.locator('#export .note').last().textContent()));
+    console.log('     ' + (await helperPage.locator('#export-message').textContent()));
     const md5s = (args) =>
       execFileSync('ffmpeg', ['-loglevel', 'error', ...args, '-f', 'framemd5', '-pix_fmt', 'rgb24', '-'])
         .toString()

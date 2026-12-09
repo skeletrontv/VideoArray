@@ -1,0 +1,99 @@
+/*
+ * Batch render: several renders in one go, one after another, into one folder.
+ *
+ * The batch is a list of variations (Batch.variations): each thing ticked (the working setup, the timeline,
+ * saved scenes) × copies (copy 1 keeps the seeds you have; each further copy gets new seeds for swaps,
+ * shuffles, noise, logos and mosh, made from the copy number, so the same batch renders the same files
+ * again) × 16:9 → 4:3 mode as set, or both off and on. Every variation is a full project copy handed to
+ * Exporter.render with its own file name (project.renderName).
+ *
+ * Defines: Batch
+ */
+'use strict';
+
+const Batch = {
+  defaults() {
+    return {
+      sources: ['working'], // 'working' | 'timeline' | a scene id
+      copies: 1,
+      fourThree: 'as', //     'as' (as set) | 'both' (off and on)
+    };
+  },
+
+  /* the things that can be ticked → [[value, label]] */
+  choices(project) {
+    const list = [['working', 'Working setup']];
+    if (Scenes.items(project).length) list.push(['timeline', 'Timeline']);
+    for (const scene of project.scenes) list.push([scene.id, `Scene: ${scene.name}`]);
+    return list;
+  },
+
+  /* new seeds for copy `copy`, from the old ones */
+  reseed(data, copy) {
+    const next = (seed) =>
+      (Math.imul((seed ^ Math.imul(copy + 1, 0x9e3779b1)) >>> 0, 0x85ebca77) >>> 0) % 1e9;
+    for (const key of ['swaps', 'look', 'logos', 'mosh'])
+      if (data[key]) data[key].seed = next(data[key].seed || 1);
+    for (const cell of data.cells || []) cell.seed = next(cell.seed || 1);
+  },
+
+  slug(text) {
+    return (
+      String(text)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40) || 'render'
+    );
+  },
+
+  /* → [{ label, project }] */
+  variations(project) {
+    const batch = project.batch;
+    const clone = (value) => JSON.parse(JSON.stringify(value));
+    const out = [];
+    const valid = this.choices(project).map(([value]) => value);
+    for (const source of batch.sources) {
+      if (!valid.includes(source)) continue;
+      let base = clone(project);
+      let label;
+      if (source === 'working') {
+        base.timeline.on = false;
+        label = 'working';
+      } else if (source === 'timeline') {
+        base.timeline.on = true;
+        label = 'timeline';
+      } else {
+        const scene = Scenes.find(project, source);
+        Object.assign(base, clone(scene.data));
+        base.timeline.on = false;
+        label = scene.name;
+      }
+      const copies = clamp(Math.round(batch.copies) || 1, 1, 50);
+      for (let copy = 0; copy < copies; copy++) {
+        const made = clone(base);
+        if (copy > 0) {
+          this.reseed(made, copy);
+          for (const scene of made.scenes) this.reseed(scene.data, copy);
+        }
+        const modes = batch.fourThree === 'both' ? [false, true] : [null];
+        for (const fourThree of modes) {
+          const variant = modes.length > 1 ? clone(made) : made;
+          if (fourThree !== null) {
+            variant.fourThree = fourThree;
+            for (const scene of variant.scenes) scene.data.fourThree = fourThree;
+          }
+          const parts = [Exporter.baseName(project), this.slug(label)];
+          if (copies > 1) parts.push(`v${copy + 1}`);
+          if (fourThree !== null) parts.push(fourThree ? '43' : '169');
+          variant.renderName = parts.join('-');
+          out.push({
+            label: `${label}${copies > 1 ? ` v${copy + 1}` : ''}${fourThree === null ? '' : fourThree ? ' 4:3' : ' 16:9'}`,
+            project: Project.normalise(variant),
+          });
+        }
+      }
+    }
+    return out;
+  },
+};

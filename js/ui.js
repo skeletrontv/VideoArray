@@ -206,6 +206,7 @@ const UI = {
       this.refreshLook();
       this.refreshMosh();
       this.refreshScenes();
+      this.refreshBatch();
       this.refreshLogos();
       this.refreshAudio();
       this.refreshCell();
@@ -234,6 +235,7 @@ const UI = {
     this.refreshLook();
     this.refreshMosh();
     this.refreshScenes();
+    this.refreshBatch();
     this.refreshImages();
     this.refreshLogos();
     this.refreshAudio();
@@ -2033,7 +2035,7 @@ const UI = {
       render: this.button('Render MP4…', () => Exporter.start(), '.primary.wide'),
       cancel: this.button('Cancel', () => Exporter.cancel(), '.wide.quiet'),
       bar: el('div.progress'),
-      message: el('div.note'),
+      message: el('div.note', { id: 'export-message' }),
     };
     const e = this.exp;
     e.cancel.hidden = true;
@@ -2073,6 +2075,74 @@ const UI = {
       e.bar,
       e.message
     );
+    this.buildBatch();
+  },
+
+  /* ── Batch: several renders in one go ── */
+  buildBatch() {
+    const batch = () => Project.data.batch;
+    const b = (this.batchUi = {
+      list: el('div.blend-grid.batch-list'),
+      copies: this.number({ min: 1, max: 50, step: 1 }, (value) => {
+        batch().copies = clamp(Math.round(value) || 1, 1, 50);
+        Project.changed('export');
+      }),
+      fourThree: this.select(
+        [
+          ['as', 'As set'],
+          ['both', 'Both: off and on'],
+        ],
+        (value) => {
+          batch().fourThree = value;
+          Project.changed('export');
+        }
+      ),
+      summary: el('div.note'),
+      render: this.button('Render batch…', () => Exporter.startBatch(), '.wide'),
+    });
+    $('#export').append(
+      el(
+        'div.blend-head',
+        {},
+        'Batch',
+        this.info(
+          'Several renders in one go, into one folder, with the format and length above.\n\nTick what to render: the working setup, the timeline, or saved scenes. Copies: copy 1 keeps the seeds you have; each further copy gets new random swaps, shuffles, noise and mosh (the same each time you render the batch). 4:3 mode: render each one with 16:9 → 4:3 mode off and on.\n\nFiles are named after what they are, for example videoarray-3x3-1920x1080-timeline-v2-43.mp4.'
+        )
+      ),
+      b.list,
+      this.row('Copies', b.copies, el('span.unit', {}, 'new seeds each')),
+      this.row('4:3 mode', b.fourThree),
+      b.summary,
+      b.render
+    );
+  },
+
+  refreshBatch() {
+    const b = this.batchUi;
+    const project = Project.data;
+    const batch = project.batch;
+    b.list.textContent = '';
+    for (const [value, label] of Batch.choices(project)) {
+      const box = el('input', {
+        type: 'checkbox',
+        checked: batch.sources.includes(value),
+        onchange: (event) => {
+          batch.sources = batch.sources.filter((source) => source !== value);
+          if (event.target.checked) batch.sources.push(value);
+          Project.changed('export');
+        },
+      });
+      b.list.append(el('label.check', {}, box, el('span', {}, label)));
+    }
+    if (document.activeElement !== b.copies) b.copies.value = batch.copies;
+    b.fourThree.value = batch.fourThree;
+    const count = Batch.variations(project).length;
+    b.summary.textContent = count
+      ? `${count} render${count === 1 ? '' : 's'} · ${fmtTime(count * project.exportDuration, 0)} of video`
+      : 'Tick something to render.';
+    b.render.disabled = !count;
+    b.render.textContent =
+      project.format === 'ffmpeg' ? 'Render batch with ffmpeg' : `Render batch${count ? ` (${count})` : ''}…`;
   },
 
   refreshExport() {
@@ -2166,6 +2236,7 @@ const UI = {
     const e = this.exp;
     const running = state === 'running';
     e.render.hidden = running;
+    this.batchUi.render.hidden = running;
     e.cancel.hidden = !running;
     e.bar.hidden = !running;
     if (running) {
@@ -2174,7 +2245,7 @@ const UI = {
       e.bar.textContent = `[${'#'.repeat(filled)}${'.'.repeat(width - filled)}] ${Math.floor(progress * 100)}%`;
     }
     e.message.textContent =
-      state === 'cancelled' ? 'Cancelled.' : state === 'error' ? `Failed: ${message}` : message;
+      state === 'cancelled' ? message || 'Cancelled.' : state === 'error' ? `Failed: ${message}` : message;
     e.message.classList.toggle('error', state === 'error');
     document.body.classList.toggle('exporting', running);
   },

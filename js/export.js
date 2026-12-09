@@ -317,7 +317,9 @@ const Exporter = {
   cancelled: false,
 
   baseName(project) {
-    return `videoarray-${project.cols}x${project.rows}-${project.width}x${project.height}`;
+    return (
+      project.renderName || `videoarray-${project.cols}x${project.rows}-${project.width}x${project.height}`
+    );
   },
 
   /* Called from the Render button. The save dialog must open first, while the click still counts. */
@@ -369,6 +371,95 @@ const Exporter = {
 
   cancel() {
     this.cancelled = true;
+  },
+
+  /* Called from the Render batch button: one folder (or the helper) for every render, then each in turn. */
+  async startBatch() {
+    if (this.running) return;
+    const project = Project.data;
+    const report = (detail) => Bus.emit('export', detail);
+    const list = Batch.variations(project);
+    if (!list.length) return;
+    // where the files go: asked once, straight after the click
+    let makeOutput;
+    try {
+      if (project.format === 'ffmpeg') {
+        await HelperOutput.choose(project);
+        makeOutput = async () => new HelperOutput();
+      } else {
+        let folder = null;
+        if (window.showDirectoryPicker) {
+          try {
+            folder = await window.showDirectoryPicker({ id: 'videoarray-batch', mode: 'readwrite' });
+          } catch (error) {
+            if (error && error.name === 'AbortError') return;
+            throw error;
+          }
+        } else if (project.format === 'png') {
+          throw new Error('This browser cannot write to a folder; use Chrome or Edge.');
+        }
+        makeOutput = async (variant) => {
+          const name = Exporter.baseName(variant);
+          if (project.format === 'png') return new PngOutput(folder, name);
+          if (!folder) return new Mp4Output(`${name}.mp4`, new Mediabunny.BufferTarget(), null);
+          const handle = await folder.getFileHandle(`${name}.mp4`, { create: true });
+          const writable = await handle.createWritable();
+          return new Mp4Output(
+            `${name}.mp4`,
+            new Mediabunny.StreamTarget(writable, { chunked: true }),
+            writable
+          );
+        };
+      }
+    } catch (error) {
+      report({ state: 'error', message: String(error && error.message ? error.message : error) });
+      return;
+    }
+
+    this.running = true;
+    this.cancelled = false;
+    Preview.suspend();
+    Sound.rendering = true;
+    const startedAt = performance.now();
+    const done = [];
+    let output = null;
+    try {
+      for (let index = 0; index < list.length; index++) {
+        const { label, project: variant } = list[index];
+        output = await makeOutput(variant);
+        const prefix = `[${index + 1}/${list.length}] ${label}: `;
+        const result = await this.render(variant, output, (detail) =>
+          report(
+            Object.assign({}, detail, {
+              progress: (index + (detail.progress || 0)) / list.length,
+              message: prefix + (detail.message || ''),
+            })
+          )
+        );
+        if (!result) {
+          await output.abort();
+          report({
+            state: 'cancelled',
+            message: done.length ? `Cancelled after ${done.length} renders.` : '',
+          });
+          return;
+        }
+        done.push(result.wrote);
+        output = null;
+      }
+      report({
+        state: 'done',
+        message: `Rendered ${done.length} in ${fmtTime((performance.now() - startedAt) / 1000, 0)}: ${done.join(' · ')}`,
+      });
+    } catch (error) {
+      console.error(error);
+      if (output) await output.abort();
+      report({ state: 'error', message: String(error && error.message ? error.message : error) });
+    } finally {
+      this.running = false;
+      Sound.rendering = false;
+      Preview.resume();
+    }
   },
 
   /* → { frames, wrote }, or null when cancelled */

@@ -114,6 +114,12 @@ and write video, which other browsers don't fully support yet.
     after the last. _Fit render length_ sets the render to one pass. Output size, frame rate, sound and loop
     are the same for every scene; clips keep running on the render's clock, so a scene that comes back carries
     on. With _Seamless loop_ on, the change from the last scene back to the first is the loop point.
+15. **Batch render** (bottom of the Export panel): several renders in one go, into one folder you pick once (or
+    through the ffmpeg helper), each with the format and length set above. Tick what to render: the working
+    setup, the timeline, saved scenes. _Copies_: copy 1 keeps your seeds, each further copy gets new random
+    swaps, shuffles, noise and mosh (the same ones every time you render the batch). _4:3 mode_ _Both_ renders
+    each with 16:9 → 4:3 mode off and on. Files are named after what they are
+    (`videoarray-3x3-1920x1080-timeline-v2-43.mp4`).
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
@@ -174,6 +180,7 @@ js/media.js           Library: adding files and folders, reading each clip's dur
 js/preview.js         Clock, CellPlayer (up to four <video> per cell), Preview (canvas, overlay, frame loop)
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
                       Exporter (the frame-by-frame render loop)
+js/batch.js           Batch: the variations of a batch render (Exporter.startBatch renders them)
 js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "ffmpeg helper" export)
 js/ui.js              the panels, Fill presets, [i] popovers (Tip), theme and folding (Chrome), transport,
                       drag and drop, keys

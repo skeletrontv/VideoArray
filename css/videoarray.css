@@ -802,3 +802,6 @@ select.react-input {
 #preview-overlay.timeline {
   display: none;
 }
+.batch-list {
+  grid-template-columns: 1fr;
+}

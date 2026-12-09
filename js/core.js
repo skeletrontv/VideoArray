@@ -123,6 +123,7 @@ const Project = {
       mosh: Project.moshDefaults(),
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
       timeline: Project.timelineDefaults(),
+      batch: { sources: ['working'], copies: 1, fourThree: 'as' }, // see Batch
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
@@ -281,6 +282,7 @@ const Project = {
     project.mosh = Object.assign(this.moshDefaults(), data && data.mosh);
     project.timeline = Object.assign(this.timelineDefaults(), data && data.timeline);
     project.scenes = Array.isArray(project.scenes) ? project.scenes : [];
+    project.batch = Object.assign({ sources: ['working'], copies: 1, fourThree: 'as' }, data && data.batch);
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
     project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);
