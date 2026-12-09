@@ -765,6 +765,13 @@ const UI = {
           Project.changed('look');
         },
       }),
+      spanBezel: el('input', {
+        type: 'checkbox',
+        onchange: (event) => {
+          p().spanBezel = event.target.checked;
+          Project.changed('size');
+        },
+      }),
       info: el('div.note'),
       fitHeight: this.button('Fit height to grid', () => {
         p().height = Layout.heightForWidth(p());
@@ -793,6 +800,11 @@ const UI = {
         '16:9 → 4:3 mode (all cells)',
         'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
       ),
+      this.check(
+        c.spanBezel,
+        'Gaps cut through spans',
+        'For a video wall with a gap set to the monitor bezels: a clip spanning several cells is laid out behind the gaps, so it lines up across the monitors.'
+      ),
       c.info,
       c.fitHeight
     );
@@ -820,9 +832,10 @@ const UI = {
     c.background.value = project.background;
     c.fps.value = String(project.fps);
     c.fourThree.checked = project.fourThree;
+    c.spanBezel.checked = project.spanBezel;
 
     const layout = Layout.compute(project);
-    const cell = layout.rects[0];
+    const cell = { w: Math.round(layout.cellW), h: Math.round(layout.cellH) };
     const fitted = Layout.heightForWidth(project);
     const bars = project.cellShape === '16:9' && Math.abs(fitted - project.height) > 2;
     c.info.textContent = `Cells ${cell.w} × ${cell.h}${bars ? ` · bars (${project.width} × ${fitted} fits)` : ''}`;
@@ -1218,7 +1231,18 @@ const UI = {
     c.orderRow = this.row('Play', c.order, c.reshuffle);
     c.title = $('#cell-title');
     $('#cell-actions').append(this.button('Select all', () => Preview.selectAll(), '.small'));
+    c.merge = this.button('Merge into a span', () => this.mergeSelection(), '.small');
+    c.split = this.button('Split span', () => this.splitSelection(), '.small');
+    c.spanRow = this.row(
+      'Span',
+      c.merge,
+      c.split,
+      this.info(
+        'Merge the selected cells (shift-click to select several) into one span that plays one source across the block, like a video wall. The top-left cell keeps its settings.'
+      )
+    );
     $('#cell').append(
+      c.spanRow,
       this.row('Source', c.source),
       c.orderRow,
       this.row('Start at', c.offset, el('span.unit', {}, 's')),
@@ -1234,6 +1258,43 @@ const UI = {
     );
   },
 
+  /* the selected cells' bounding block becomes one span, led by its top-left cell */
+  mergeSelection() {
+    const project = Project.data;
+    const picked = [...Preview.selected];
+    if (picked.length < 2) return;
+    // a selected span counts with its whole block
+    const slots = [];
+    for (const index of picked) {
+      const col = index % project.cols;
+      const row = Math.floor(index / project.cols);
+      const span = Layout.validSpans(project).find((s) => s.col === col && s.row === row);
+      slots.push([col, row], span ? [col + span.cols - 1, row + span.rows - 1] : [col, row]);
+    }
+    const col = Math.min(...slots.map(([c]) => c));
+    const row = Math.min(...slots.map(([, r]) => r));
+    const cols = Math.max(...slots.map(([c]) => c)) - col + 1;
+    const rows = Math.max(...slots.map(([, r]) => r)) - row + 1;
+    project.spans = (project.spans || []).filter(
+      (s) => s.col >= col + cols || s.col + s.cols <= col || s.row >= row + rows || s.row + s.rows <= row
+    );
+    project.spans.push({ col, row, cols, rows });
+    const lead = row * project.cols + col;
+    if (!project.cells[lead].source) {
+      const donor = picked.map((index) => project.cells[index]).find((cell) => cell.source);
+      if (donor) project.cells[lead].source = { ...donor.source };
+    }
+    Preview.selected = new Set([lead]);
+    Project.changed('size');
+    Bus.emit('selection');
+  },
+
+  splitSelection() {
+    const project = Project.data;
+    project.spans = (project.spans || []).filter((s) => !Preview.selected.has(s.row * project.cols + s.col));
+    Project.changed('size');
+  },
+
   refreshCell() {
     const indices = [...Preview.selected];
     const cells = indices.map((index) => Project.data.cells[index]).filter(Boolean);
@@ -1241,7 +1302,19 @@ const UI = {
     const first = cells[0];
     const same = (read) => cells.every((cell) => read(cell) === read(first));
     const c = this.cell;
-    c.title.textContent = cells.length > 1 ? `${cells.length} cells selected` : `Cell ${indices[0] + 1}`;
+    const project = Project.data;
+    const spans = Layout.validSpans(project);
+    const spanAt = (index) => spans.find((s) => s.row * project.cols + s.col === index);
+    const leading = indices.filter((index) => spanAt(index));
+    const one = cells.length === 1 && spanAt(indices[0]);
+    c.title.textContent =
+      cells.length > 1
+        ? `${cells.length} cells selected`
+        : one
+          ? `Span ${indices[0] + 1} (${one.cols}×${one.rows})`
+          : `Cell ${indices[0] + 1}`;
+    c.merge.hidden = cells.length < 2;
+    c.split.hidden = !leading.length;
 
     const sourceKey = (cell) => (cell.source ? `${cell.source.kind}:${cell.source.id}` : '');
     if (same(sourceKey)) {

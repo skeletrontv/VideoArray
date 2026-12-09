@@ -14,7 +14,10 @@
 'use strict';
 
 const Layout = {
-  /* → { cellW, cellH, rects: [{ x, y, w, h }] } in output pixels, cells in reading order */
+  /* → { cellW, cellH, rects: [{ x, y, w, h } or null], bezels: [{ x, y, w, h }] } in output pixels, cells in
+     reading order. A span (project.spans: { col, row, cols, rows }) gives its top-left cell the whole block, gaps
+     included, and the other cells in it null: they aren't drawn. With project.spanBezel the gaps inside a span
+     are listed in `bezels` and painted over the picture at the end, like a video wall's monitor edges. */
   compute(project) {
     const { width, height, cols, rows } = project;
     const gap = Math.max(0, project.gap || 0);
@@ -42,7 +45,53 @@ const Layout = {
         rects.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
       }
     }
-    return { cellW, cellH, rects };
+    const bezels = [];
+    for (const span of this.validSpans(project)) {
+      const at = (col, row) => rects[row * cols + col];
+      const first = at(span.col, span.row);
+      const last = at(span.col + span.cols - 1, span.row + span.rows - 1);
+      if (!first || !last) continue;
+      const union = { x: first.x, y: first.y, w: last.x + last.w - first.x, h: last.y + last.h - first.y };
+      if (project.spanBezel && gap > 0) {
+        for (let col = span.col; col < span.col + span.cols - 1; col++) {
+          const left = at(col, span.row);
+          const right = at(col + 1, span.row);
+          bezels.push({ x: left.x + left.w, y: union.y, w: right.x - left.x - left.w, h: union.h });
+        }
+        for (let row = span.row; row < span.row + span.rows - 1; row++) {
+          const top = at(span.col, row);
+          const below = at(span.col, row + 1);
+          bezels.push({ x: union.x, y: top.y + top.h, w: union.w, h: below.y - top.y - top.h });
+        }
+      }
+      for (let row = span.row; row < span.row + span.rows; row++)
+        for (let col = span.col; col < span.col + span.cols; col++) rects[row * cols + col] = null;
+      rects[span.row * cols + span.col] = union;
+    }
+    return { cellW, cellH, rects, bezels };
+  },
+
+  /* the project's spans that fit the grid and don't overlap an earlier one */
+  validSpans(project) {
+    const taken = new Set();
+    const out = [];
+    for (const span of project.spans || []) {
+      if (span.cols * span.rows < 2) continue;
+      if (
+        span.col < 0 ||
+        span.row < 0 ||
+        span.col + span.cols > project.cols ||
+        span.row + span.rows > project.rows
+      )
+        continue;
+      const slots = [];
+      for (let row = span.row; row < span.row + span.rows; row++)
+        for (let col = span.col; col < span.col + span.cols; col++) slots.push(row * project.cols + col);
+      if (slots.some((slot) => taken.has(slot))) continue;
+      slots.forEach((slot) => taken.add(slot));
+      out.push(span);
+    }
+    return out;
   },
 
   /* The output size that fits the grid exactly with 16:9 cells at the current width. */
@@ -124,9 +173,10 @@ const Compositor = {
     ctx.fillStyle = project.background || '#000';
     if (clearAll) ctx.fillRect(0, 0, project.width, project.height);
     for (let i = 0; i < layout.rects.length; i++) {
+      const rect = layout.rects[i];
+      if (!rect) continue; // inside a span
       const layers = layersFor(i);
       if (layers === 'keep') continue;
-      const rect = layout.rects[i];
       if (!clearAll) {
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
@@ -224,12 +274,19 @@ const Compositor = {
     ctx.drawImage(source, 0, 0, project.width, project.height);
     Logos.draw(ctx, project, layout, time, 'under');
     if (Effects.any(project)) {
-      layout.rects.forEach((rect, index) =>
-        Effects.cell(ctx, source, sourceScale, rect, project.cells[index], index, project, time)
+      layout.rects.forEach(
+        (rect, index) =>
+          rect && Effects.cell(ctx, source, sourceScale, rect, project.cells[index], index, project, time)
       );
       Effects.frame(ctx, project, time);
     }
     Logos.draw(ctx, project, layout, time, 'over');
+    if (layout.bezels.length) {
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = project.background || '#000';
+      for (const bezel of layout.bezels) ctx.fillRect(bezel.x, bezel.y, bezel.w, bezel.h);
+    }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },

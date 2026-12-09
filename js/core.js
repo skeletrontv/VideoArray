@@ -118,6 +118,8 @@ const Project = {
       look: Project.lookDefaults(),
       frame: Project.frameDefaults(),
       logos: Project.logoDefaults(),
+      spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
+      spanBezel: false, //   the gaps cut through spans, like monitor bezels
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
       exportDuration: 30,
       format: 'mp4', //      'mp4' (encoded in the browser) | 'png' (lossless frames + ffmpeg scripts)

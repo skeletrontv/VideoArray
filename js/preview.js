@@ -238,7 +238,8 @@ const Preview = {
     const count = project.cells.length;
     while (this.players.length < count) this.players.push(new CellPlayer(this.holder));
     while (this.players.length > count) this.players.pop().dispose();
-    for (const index of [...this.selected]) if (index >= count) this.selected.delete(index);
+    for (const index of [...this.selected])
+      if (index >= count || !this.layout.rects[index]) this.selected.delete(index);
     if (!this.selected.size) this.selected.add(0);
     this.resize();
   },
@@ -276,7 +277,8 @@ const Preview = {
     const project = Project.data;
     const cells = project.cells;
     for (let i = 0; i < this.players.length; i++) {
-      this.players[i].update(Schedule.at(cells[i], Clock.time), Clock.playing);
+      const shown = this.layout.rects[i];
+      this.players[i].update(shown ? Schedule.at(cells[i], Clock.time) : null, Clock.playing);
     }
     const base = this.baseCtx;
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
@@ -311,6 +313,7 @@ const Preview = {
   buildOverlay() {
     this.overlay.textContent = '';
     this.layout.rects.forEach((rect, index) => {
+      if (!rect) return; // inside a span: the span's box covers it
       const s = this.cssScale;
       const node = el('div.cell-box', {
         dataset: { index },
@@ -368,7 +371,9 @@ const Preview = {
   },
 
   selectAll() {
-    this.selected = new Set(Project.data.cells.map((_, index) => index));
+    this.selected = new Set(
+      Project.data.cells.map((_, index) => index).filter((index) => this.layout.rects[index])
+    );
     this.drawOverlayLabels();
     Bus.emit('selection');
   },

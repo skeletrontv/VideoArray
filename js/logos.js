@@ -108,6 +108,7 @@ const Logos = {
       return;
     }
     layout.rects.forEach((rect, index) => {
+      if (!rect) return;
       const cell = project.cells[index];
       if (this.onCell(cell, project) && !this.isImageSource(cell.source))
         this.drawOne(ctx, project, rect, index, time);

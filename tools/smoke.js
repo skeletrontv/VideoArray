@@ -2,7 +2,7 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, logos.mp4, transitions.mp4,
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, logos.mp4, span.mp4, transitions.mp4,
  * png/, helper/.
  */
 const { chromium } = require('playwright');
@@ -366,6 +366,47 @@ const check = (ok, message) => {
     Project.data.cells[4].source = { kind: 'clip', id: 'Set A/clip5.mp4' };
     Project.changed('logos');
   });
+
+  // spans: merge the top-left 2×2 into one picture, with the gap cutting through it like monitor bezels
+  await page.locator('.cell-box').nth(0).click();
+  await page
+    .locator('.cell-box')
+    .nth(4)
+    .click({ modifiers: ['Shift'] });
+  await page.click('text=Merge into a span');
+  const spanCheck = await page.evaluate(() => {
+    const p = Project.data;
+    p.gap = 12;
+    p.spanBezel = true;
+    Project.changed('size');
+    const layout = Layout.compute(p);
+    const lead = layout.rects[0];
+    const right = layout.rects[2];
+    return {
+      spans: JSON.stringify(p.spans),
+      covered: [1, 3, 4].every((index) => layout.rects[index] === null),
+      lead: lead && lead.x === right.x - 12 - lead.w && lead.h > layout.cellH * 2,
+      bezels: layout.bezels.length,
+      boxes: document.querySelectorAll('.cell-box').length,
+    };
+  });
+  check(
+    spanCheck.spans === '[{"col":0,"row":0,"cols":2,"rows":2}]' &&
+      spanCheck.covered &&
+      spanCheck.lead &&
+      spanCheck.bezels === 2 &&
+      spanCheck.boxes === 6,
+    `a 2×2 span covers its cells, with bezels (${spanCheck.spans}, ${spanCheck.bezels} bezels, ${spanCheck.boxes} boxes)`
+  );
+  probe = await render(1, 'span.mp4');
+  check(probe === '1920,1080,30', `render with a span is 1920×1080, 30 frames (${probe})`);
+  await page.click('text=Split span');
+  await page.evaluate(() => {
+    Project.data.gap = 0;
+    Project.data.spanBezel = false;
+    Project.changed('size');
+  });
+  check((await page.evaluate(() => Project.data.spans.length)) === 0, 'split span removes it');
 
   // TV transitions and transition clips
   await page

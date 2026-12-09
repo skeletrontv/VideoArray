@@ -352,7 +352,7 @@ const Exporter = {
         const time = frame / fps;
         await Promise.all(
           cells.map(async (cell, index) => {
-            const state = Schedule.at(cell, time, project);
+            const state = layout.rects[index] ? Schedule.at(cell, time, project) : null;
             const cellReaders = readers[index];
             const layers = state ? state.layers : [];
             layersByCell[index] = await Promise.all(
