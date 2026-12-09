@@ -226,7 +226,9 @@ tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test
   the export decodes the exact frame each cell needs at each output frame. So the render matches the preview,
   and shuffles are seeded per cell so they come out the same every time.
 - **Preview** draws at screen resolution, not the output size. Each cell keeps up to four `<video>` elements
-  (the clip on screen, one blending in, a transition clip, the next one loading) so switches have no gap, and cells follow the
+  (the clip on screen, one blending in, a transition clip, the next one loading) so switches have no gap. The
+  next clip is only opened a moment before it starts (1 s for a proxy, 2.5 s for a full-size clip), and a file
+  no element has used for a second is let go, so a cell playing one clip holds one decoder. Cells follow the
   master clock by nudging their playback speed. A cell that falls behind keeps its last frame while it jumps
   back in step. The export never falls behind: it waits for every frame.
 - **Export** writes H.264 (or HEVC, AV1, VP9) MP4 with Chrome's hardware encoder where it has one.

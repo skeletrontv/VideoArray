@@ -84,6 +84,9 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 ## Performance
 
 - Preview draws at screen resolution (`Preview.scale`), never the full output size.
+- A cell's `<video>` elements hold decoders: `CellPlayer` opens a coming clip only `LEAD_PROXY` / `LEAD_FULL`
+  seconds before it starts (the schedule's `upcoming[].in`), lets go of a file nobody used for `IDLE` seconds, and
+  pauses the stand-in picture (`held`) instead of letting it decode on.
 - Export reads forward with one `ClipReader` per cell; a jump back or >3 s ahead reopens the decoder at a
   keyframe, so schedules should move forward through clips where they can.
 - Close every `VideoSample` you take (`ClipReader` does); leaked frames stall the decoder.

@@ -5,7 +5,8 @@
  * Schedule.at(cell, time) → { layers, upcoming } or null:
  *   layers:   [{ key, clip, time, speed, loop, frozen, alpha, blend }] (1 layer, or 2 during a transition:
  *             the outgoing clip first, then the incoming one with its alpha 0→1 and blend mode)
- *   upcoming: [{ key, clip, time }]: clips about to start, so the preview can have them loaded in time.
+ *   upcoming: [{ key, clip, time, in }]: clips about to start (`in` seconds from now), so the preview can have
+ *     them loaded in time.
  * `key` names one stretch of one clip; the preview and export keep one player/decoder per key.
  * `time` counts from the clip's first frame.
  *
@@ -73,7 +74,15 @@ const Schedule = {
       const extra = atStart.layers.filter((layer) => !known.has(layer.key));
       return {
         layers: state.layers,
-        upcoming: [...state.upcoming, ...extra.map(({ key, clip, time }) => ({ key, clip, time }))],
+        upcoming: [
+          ...state.upcoming,
+          ...extra.map(({ key, clip, time: at }) => ({
+            key,
+            clip,
+            time: at,
+            in: project.exportDuration - time,
+          })),
+        ],
       };
     }
 
@@ -188,7 +197,7 @@ const Schedule = {
       layers: [this.layer(`${passIndex}:${low}`, clip, local, 1, false)],
       upcoming:
         untilNext < this.LOOKAHEAD
-          ? [{ key: `${nextPass}:${nextIndex}`, clip: next, time: next.inPoint || 0 }]
+          ? [{ key: `${nextPass}:${nextIndex}`, clip: next, time: next.inPoint || 0, in: untilNext }]
           : [],
     };
   },
@@ -411,9 +420,15 @@ const Schedule = {
         key: `s${next.index}`,
         clip: next.clip,
         time: next.inPoint + (next.clip.inPoint || 0),
+        in: next.start - position,
       });
       if (current.overlayClip)
-        upcoming.push({ key: `t${current.index}`, clip: current.overlayClip, time: 0 });
+        upcoming.push({
+          key: `t${current.index}`,
+          clip: current.overlayClip,
+          time: 0,
+          in: next.start - position,
+        });
     }
     return { layers, upcoming };
   },

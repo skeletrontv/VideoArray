@@ -53,6 +53,12 @@ const Clock = {
    one blending in over it, and the next one loading in the background so a switch has no gap. */
 class CellPlayer {
   static MAX_VIDEOS = 4;
+  /* How early a coming clip is opened (seconds): a proxy seeks in a blink, a full-size clip may need longer. Until
+     then it holds no decoder. */
+  static LEAD_PROXY = 1;
+  static LEAD_FULL = 2.5;
+  /* A <video> nothing has used for this long lets go of its file (and its decoder) */
+  static IDLE = 1;
 
   constructor(holder) {
     this.holder = holder;
@@ -83,12 +89,21 @@ class CellPlayer {
      proxy setting changes): the cell keeps its last picture until the new file has a frame. */
   load(video, key, clip, time) {
     video.key = key;
+    video.idleSince = 0;
     const file = Media.forPreview(clip); // a proxy when there is one
     if (video.clipId !== file.id) {
       video.clipId = file.id;
       video.src = Library.clipUrl(file);
     }
     video.currentTime = time;
+  }
+
+  /* let go of the file, so the decoder behind it is freed */
+  unload(video) {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    video.key = video.clipId = null;
   }
 
   isReady(video) {
@@ -119,10 +134,16 @@ class CellPlayer {
     }
     const bottom = this.layers[0];
     if (bottom && this.isReady(bottom.video)) this.held = bottom.video;
-    if (this.held) busy.add(this.held);
+    if (this.held) {
+      // only a stand-in picture while the new clip loads: it stops on its frame rather than decode on
+      if (!busy.has(this.held) && !this.held.paused) this.held.pause();
+      busy.add(this.held);
+    }
 
-    // load what's coming next, paused on its first frame
+    // load what's coming next, paused on its first frame, shortly before it's needed
     for (const next of state.upcoming) {
+      const lead = Media.forPreview(next.clip).isProxy ? CellPlayer.LEAD_PROXY : CellPlayer.LEAD_FULL;
+      if (next.in !== undefined && next.in > lead) continue;
       let video = this.videos.find((candidate) => candidate.key === next.key);
       if (video) {
         if (Media.forPreview(next.clip).id !== video.clipId) {
@@ -138,7 +159,17 @@ class CellPlayer {
       video.pause();
       busy.add(video);
     }
-    for (const video of this.videos) if (!busy.has(video) && !video.paused) video.pause();
+    const now = performance.now();
+    for (const video of this.videos) {
+      if (busy.has(video)) {
+        video.idleSince = 0;
+        continue;
+      }
+      if (!video.paused) video.pause();
+      if (!video.clipId) continue;
+      if (!video.idleSince) video.idleSince = now;
+      else if (now - video.idleSince > CellPlayer.IDLE * 1000) this.unload(video);
+    }
   }
 
   /* Keep one element in step with its layer: nudge the speed for small drift, jump for big drift. */
