@@ -718,3 +718,32 @@ input[type='text'] {
   background: var(--ink);
   border: 1px solid var(--line-strong);
 }
+
+/* ── logos ── */
+.positions {
+  display: grid;
+  grid-template-columns: repeat(3, 12px);
+  gap: 2px;
+  flex: 0 0 auto;
+}
+button.pos {
+  width: 12px;
+  height: 9px;
+  padding: 0;
+  border-color: var(--line-strong);
+}
+button.pos.on {
+  background: var(--fg);
+  border-color: var(--fg);
+}
+.thumb {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 14px;
+  object-fit: contain;
+  background: repeating-conic-gradient(var(--raised) 0 25%, var(--ink) 0 50%) 0 0 / 6px 6px;
+  border: 1px solid var(--line);
+}
+.clip.image-row {
+  padding-left: 18px;
+}

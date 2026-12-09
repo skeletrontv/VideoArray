@@ -20,6 +20,7 @@ const Library = {
 
   /* entries: [{ file, path }] where path is "Folder/sub/clip.mp4", or just "clip.mp4" for a loose file */
   add(entries) {
+    Images.add(entries); // logos and stills go to the image library
     const videos = entries.filter((entry) => this.isVideo(entry.file.name));
     videos.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
     for (const { file, path } of videos) {

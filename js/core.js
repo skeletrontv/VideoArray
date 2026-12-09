@@ -94,6 +94,9 @@ function newCell() {
     filter: 'auto', //    colour filter: 'auto' (the composition's) | a FILTERS name
     effects: 'auto', //   grain, dust, scanlines, VHS: 'auto' | 'off'
     frame: 'auto', //     vignette, border and text when they're per cell: 'auto' | 'off'
+    logo: 'auto', //      'auto' (the composition's logo setting) | 'on' | 'off'
+    imageBackground: '#000000', // image cells (source kind 'image' / 'images'): the colour behind the image
+    imageSize: 0.6, //    image cells: how much of the cell the image may fill
     seed: Math.floor(Math.random() * 1e9),
   };
 }
@@ -114,6 +117,7 @@ const Project = {
       swaps: Project.swapDefaults(),
       look: Project.lookDefaults(),
       frame: Project.frameDefaults(),
+      logos: Project.logoDefaults(),
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
       exportDuration: 30,
       format: 'mp4', //      'mp4' (encoded in the browser) | 'png' (lossless frames + ffmpeg scripts)
@@ -149,6 +153,30 @@ const Project = {
       timecode: false,
       date: false,
       dateText: `${now.toLocaleString('en', { month: 'short' }).toUpperCase()} ${String(now.getDate()).padStart(2, '0')} ${now.getFullYear()}`,
+    };
+  },
+
+  /* Logos over the cells or the frame (logos.js). */
+  logoDefaults() {
+    return {
+      on: false,
+      source: null, //     { kind: 'image' | 'images', id }: one logo, or a folder of them
+      scope: 'all', //     'all' cells (unless a cell says off) | 'chosen' cells (set to on) | 'frame' (once)
+      position: 'br', //   see LOGO_POSITIONS
+      size: 0.18, //       share of the cell's (or frame's) width
+      margin: 0.05, //     share of its height
+      opacity: 1,
+      colour: 'original', // 'original' | 'white' | 'black' | 'tint'
+      tint: '#ff3b30',
+      blend: 'crossfade', // a BLEND_MODES name ('crossfade' = normal)
+      layer: 'over', //    'over' the Look's textures | 'under' them
+      timing: 'always', // 'always' | 'interval' | 'swaps' (when the cell swaps) | 'beats' (audio)
+      every: 6, //         seconds: interval timing; 'always' with a folder changes logo this often
+      hold: 2.5, //        seconds on screen each time (interval, swaps, beats)
+      fade: 0.4, //        seconds in and out
+      entrance: 'fade', // 'fade' | 'glitch' | 'crt' | 'cut'
+      cycle: 'same', //    with a folder: 'same' logo everywhere | 'sequence' (cell by cell) | 'random'
+      seed: Math.floor(Math.random() * 1e9),
     };
   },
 
@@ -189,6 +217,7 @@ const Project = {
     project.loop = Object.assign({ on: false, blend: 1 }, data && data.loop);
     project.look = Object.assign(this.lookDefaults(), data && data.look);
     project.frame = Object.assign(this.frameDefaults(), data && data.frame);
+    project.logos = Object.assign(this.logoDefaults(), data && data.logos);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
     return project;
@@ -251,12 +280,16 @@ const Media = {
 
   sourceName(source) {
     if (!source) return '';
+    if (source.kind === 'images') return `${source.id.split('/').pop()} (images)`;
     const parts = source.id.split('/');
     return parts[parts.length - 1] || source.id;
   },
 
   sourceExists(source) {
-    return source && (source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id));
+    if (!source) return false;
+    if (source.kind === 'image') return Images.images.has(source.id);
+    if (source.kind === 'images') return Images.folders.has(source.id);
+    return source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id);
   },
 
   folderList() {

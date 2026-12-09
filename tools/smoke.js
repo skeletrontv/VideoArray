@@ -2,7 +2,7 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, transitions.mp4,
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, logos.mp4, transitions.mp4,
  * png/, helper/.
  */
 const { chromium } = require('playwright');
@@ -48,6 +48,25 @@ function makeClips() {
       '-pix_fmt',
       'yuv420p',
       path.join(clips, 'Transitions', 'sweep.mp4')
+    );
+  }
+  if (!fs.existsSync(path.join(clips, 'Logos', 'ring.svg'))) {
+    // logos: a PNG with transparency and an SVG
+    fs.mkdirSync(path.join(clips, 'Logos'), { recursive: true });
+    ffmpeg(
+      '-f',
+      'lavfi',
+      '-i',
+      'color=black@0.0:s=600x200,format=rgba',
+      '-vf',
+      "drawtext=text='ACME':fontsize=150:fontcolor=white:x=(w-tw)/2:y=(h-th)/2:borderw=6:bordercolor=red",
+      '-frames:v',
+      '1',
+      path.join(clips, 'Logos', 'acme.png')
+    );
+    fs.writeFileSync(
+      path.join(clips, 'Logos', 'ring.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="80" fill="none" stroke="#33ccff" stroke-width="24"/><rect x="85" y="40" width="30" height="120" fill="#ffcc00"/></svg>'
     );
   }
   if (fs.existsSync(path.join(clips, 'Set B', 'bars3.mov'))) return;
@@ -303,6 +322,50 @@ const check = (ok, message) => {
   check(lookCheck.timecode === '00:01:23:12', `timecode counts frames (${lookCheck.timecode})`);
   probe = await render(1, 'look.mp4');
   check(probe === '1920,1080,30', `render with Look and Frame is 1920×1080, 30 frames (${probe})`);
+
+  // logos: an image library of their own, placed over cells, and image cells
+  await page.locator('#image-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Logos'));
+  await page.waitForFunction(() => Images.counts().ready === 2, null, { timeout: 30000 });
+  const logoCheck = await page.evaluate(() => {
+    const p = Project.data;
+    Object.assign(p.logos, {
+      on: true,
+      source: { kind: 'images', id: 'Logos' },
+      cycle: 'sequence',
+      timing: 'interval',
+      every: 2,
+      hold: 1,
+      fade: 0.25,
+      scope: 'all',
+    });
+    p.cells[4].source = { kind: 'image', id: 'Logos/acme.png' };
+    Project.changed('logos');
+    const a = Logos.state(p, 0, 0.5); // cell 1 shows its logo for 1 s of every 2
+    const gap = Logos.state(p, 0, 1.5);
+    p.logos.timing = 'always';
+    const b0 = Logos.state(p, 0, 0.5); // always on, the next cell has the next logo
+    const b = Logos.state(p, 1, 0.5);
+    p.logos.timing = 'interval';
+    return {
+      inLibrary: Library.counts().ready === 12 && Images.counts().ready === 2,
+      shown: !!a && !!b && a.alpha === 1,
+      turns: b0 && b && b0.image.id !== b.image.id,
+      hidden: !gap,
+      imageCell: Schedule.at(p.cells[4], 1) === null,
+    };
+  });
+  check(logoCheck.inLibrary, 'logos load into their own library, not the clips');
+  check(
+    logoCheck.shown && logoCheck.turns && logoCheck.hidden && logoCheck.imageCell,
+    'logos show at intervals, cells take turns, and an image cell plays no clip'
+  );
+  probe = await render(1, 'logos.mp4');
+  check(probe === '1920,1080,30', `render with logos is 1920×1080, 30 frames (${probe})`);
+  await page.evaluate(() => {
+    Project.data.logos.on = false;
+    Project.data.cells[4].source = { kind: 'clip', id: 'Set A/clip5.mp4' };
+    Project.changed('logos');
+  });
 
   // TV transitions and transition clips
   await page

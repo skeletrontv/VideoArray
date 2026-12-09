@@ -59,7 +59,7 @@ const Schedule = {
   },
 
   at(cell, time, project = Project.data) {
-    if (!cell.source) return null;
+    if (!cell.source || Logos.isImageSource(cell.source)) return null; // image cells: see Logos.drawCell
     const plain = (moment) =>
       this.swapsOn(cell, project) ? this.swapAt(cell, moment, project) : this.playlistAt(cell, moment);
     const blend = this.loopBlend(cell, project);
@@ -368,6 +368,22 @@ const Schedule = {
         upcoming.push({ key: `t${current.index}`, clip: current.overlayClip, time: 0 });
     }
     return { layers, upcoming };
+  },
+
+  /* The latest swap at or before `time` → { index, time } (the moment the new clip started coming in), or null
+     before the first swap or for a cell that doesn't swap. Used by logos timed to swaps. */
+  lastSwap(cell, time, project = Project.data) {
+    if (!cell.source || Logos.isImageSource(cell.source) || !this.swapsOn(cell, project)) return null;
+    const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
+    const position = Math.max(0, time + offset);
+    const line = this.timeline(cell, position, project);
+    if (!line) return null;
+    let found = null;
+    for (const segment of line.segments) {
+      if (segment.start > position) break;
+      if (segment.index > 0) found = segment;
+    }
+    return found ? { index: found.index, time: found.start - offset } : null;
   },
 
   /* the transition clip over the cut from `segment` to the next, `elapsed` seconds into the transition */

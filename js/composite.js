@@ -134,6 +134,12 @@ const Compositor = {
       }
       if (!layers) continue;
       const cell = project.cells[i];
+      if (Logos.isImageSource(cell.source)) {
+        ctx.filter = FILTERS[Effects.filterFor(cell, project)][1];
+        Logos.drawCell(ctx, rect, cell, i, project, time);
+        ctx.filter = 'none';
+        continue;
+      }
       const [, filter, tint] = FILTERS[Effects.filterFor(cell, project)];
       const valid = layers.filter((layer) => layer && layer.width && layer.height);
       const t = valid.findIndex(
@@ -216,11 +222,14 @@ const Compositor = {
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
     ctx.drawImage(source, 0, 0, project.width, project.height);
-    if (!Effects.any(project)) return;
-    layout.rects.forEach((rect, index) =>
-      Effects.cell(ctx, source, sourceScale, rect, project.cells[index], index, project, time)
-    );
-    Effects.frame(ctx, project, time);
+    Logos.draw(ctx, project, layout, time, 'under');
+    if (Effects.any(project)) {
+      layout.rects.forEach((rect, index) =>
+        Effects.cell(ctx, source, sourceScale, rect, project.cells[index], index, project, time)
+      );
+      Effects.frame(ctx, project, time);
+    }
+    Logos.draw(ctx, project, layout, time, 'over');
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },

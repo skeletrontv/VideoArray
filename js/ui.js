@@ -174,9 +174,11 @@ const UI = {
   init() {
     Tip.init();
     this.buildLibrary();
+    this.buildImages();
     this.buildComposition();
     this.buildFill();
     this.buildSwaps();
+    this.buildLogos();
     this.buildLook();
     this.buildFrame();
     this.buildCell();
@@ -199,10 +201,17 @@ const UI = {
       this.refreshComposition();
       this.refreshSwaps();
       this.refreshLook();
+      this.refreshLogos();
       this.refreshCell();
       this.refreshExport();
     });
     Bus.on('selection', () => this.refreshCell());
+    Bus.on('images', () => {
+      this.refreshImages();
+      this.refreshSourceLists();
+      this.refreshLogos();
+      this.refreshCell();
+    });
     Bus.on('assign', ({ cells, source }) => {
       for (const index of cells) Project.data.cells[index].source = source;
       Project.changed();
@@ -217,6 +226,8 @@ const UI = {
     this.refreshComposition();
     this.refreshSwaps();
     this.refreshLook();
+    this.refreshImages();
+    this.refreshLogos();
     this.refreshCell();
     this.refreshExport();
   },
@@ -269,6 +280,10 @@ const UI = {
   },
 
   SECTION_INFO: {
+    images:
+      'Logos and other images (PNG, SVG, WebP, JPEG), kept apart from the clips. Images dropped on the page land here.\n\nUse them in the Logos section, or drag an image or a folder of them onto a cell to make it an image cell: the image on a colour, like a channel ident (a folder cycles through its images).',
+    logos:
+      'A logo (or a folder of logos) over every cell, chosen cells or once over the whole frame.\n\nTiming: always on, at intervals, when a cell swaps, or on the beat (Audio). With a folder, every cell can show the same logo, take turns, or pick at random; it changes each appearance.\n\nUnder textures puts grain, scanlines, dust and the vignette over the logo, so it sits in the footage.',
     library:
       "Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell.\n\nMOV and MP4 (H.264) play best. Clips Chrome can't decode are marked.",
     project:
@@ -381,6 +396,268 @@ const UI = {
     }
   },
 
+  /* ── Logos & images library ── */
+  buildImages() {
+    const input = (directory) =>
+      el('input', {
+        type: 'file',
+        hidden: true,
+        multiple: true,
+        webkitdirectory: directory,
+        accept: directory ? undefined : IMAGE_EXTENSIONS.map((extension) => '.' + extension).join(','),
+        onchange: (event) => {
+          Images.add(Library.fromInput(event.target.files));
+          event.target.value = '';
+        },
+      });
+    const folderInput = input(true);
+    const fileInput = input(false);
+    $('#image-actions').append(
+      folderInput,
+      fileInput,
+      this.button('Add folder', () => folderInput.click()),
+      this.button('Add files', () => fileInput.click())
+    );
+  },
+
+  openImageFolders: new Set(),
+
+  refreshImages() {
+    const list = $('#image-list');
+    list.textContent = '';
+    const { ready, failed, total } = Images.counts();
+    $('#image-status').textContent = total
+      ? `${ready} images${failed ? ` · ${failed} can't load` : ''}`
+      : 'No logos yet. Add a folder of PNG / SVG.';
+    const drag = (source) => (event) => {
+      event.dataTransfer.setData('application/x-videoarray', JSON.stringify(source));
+      event.dataTransfer.effectAllowed = 'copy';
+    };
+    for (const folder of Images.folderList()) {
+      const open = this.openImageFolders.has(folder.id);
+      list.append(
+        el(
+          'div.folder',
+          {
+            draggable: true,
+            title: `${folder.id}\nDrag onto a cell to make it an image cell`,
+            ondragstart: drag({ kind: 'images', id: folder.id }),
+            onclick: () => {
+              open ? this.openImageFolders.delete(folder.id) : this.openImageFolders.add(folder.id);
+              this.refreshImages();
+            },
+          },
+          el('span.twisty', {}, open ? '▾' : '▸'),
+          el('span.name', {}, folder.name),
+          el('span.meta', {}, String(folder.imageIds.length))
+        )
+      );
+      if (!open) continue;
+      for (const id of folder.imageIds) {
+        const image = Images.image(id);
+        const bad = image.status === 'error';
+        list.append(
+          el(
+            `div.clip.image-row${bad ? '.bad' : ''}`,
+            {
+              draggable: !bad,
+              title: bad ? image.problem : `${image.name}\n${image.width}×${image.height}`,
+              ondragstart: drag({ kind: 'image', id }),
+            },
+            image.url && !bad ? el('img.thumb', { src: image.url, alt: '' }) : el('span.thumb'),
+            el('span.name', {}, image.name),
+            el('span.meta', {}, image.status === 'loading' ? '…' : bad ? "can't load" : '')
+          )
+        );
+      }
+    }
+  },
+
+  /* ── Logos ── */
+  buildLogos() {
+    const set = (change) => {
+      change(Project.data.logos);
+      Project.changed('logos');
+    };
+    const L = (this.logoUi = {
+      on: el('input', { type: 'checkbox', onchange: (event) => set((x) => (x.on = event.target.checked)) }),
+      source: el('select', {
+        id: 'logo-source',
+        onchange: (event) => {
+          const value = event.target.value;
+          const colon = value.indexOf(':');
+          set((x) => (x.source = value ? { kind: value.slice(0, colon), id: value.slice(colon + 1) } : null));
+        },
+      }),
+      scope: this.select(
+        [
+          ['all', 'Every cell'],
+          ['chosen', 'Chosen cells'],
+          ['frame', 'Whole frame'],
+        ],
+        (value) => set((x) => (x.scope = value))
+      ),
+      position: el('span.positions'),
+      size: this.amount((value) => set((x) => (x.size = Math.max(0.02, value)))),
+      margin: this.amount((value) => set((x) => (x.margin = value * 0.3))),
+      opacity: this.amount((value) => set((x) => (x.opacity = value))),
+      colour: this.select(
+        [
+          ['original', 'Original'],
+          ['white', 'White'],
+          ['black', 'Black'],
+          ['tint', 'Tint'],
+        ],
+        (value) => set((x) => (x.colour = value))
+      ),
+      tint: el('input', { type: 'color', oninput: (event) => set((x) => (x.tint = event.target.value)) }),
+      blend: this.select(
+        [
+          ['crossfade', 'Normal'],
+          ['screen', 'Screen'],
+          ['add', 'Add'],
+          ['multiply', 'Multiply'],
+          ['overlay', 'Overlay'],
+          ['difference', 'Difference'],
+        ],
+        (value) => set((x) => (x.blend = value))
+      ),
+      layer: this.select(
+        [
+          ['over', 'Over textures'],
+          ['under', 'Under textures'],
+        ],
+        (value) => set((x) => (x.layer = value))
+      ),
+      timing: this.select(
+        [
+          ['always', 'Always'],
+          ['interval', 'At intervals'],
+          ['swaps', 'When cells swap'],
+          ['beats', 'On the beat'],
+        ],
+        (value) => set((x) => (x.timing = value))
+      ),
+      every: this.number({ min: 0.25, max: 600, step: 0.25 }, (value) =>
+        set((x) => (x.every = clamp(value || 6, 0.25, 600)))
+      ),
+      hold: this.number({ min: 0.05, max: 600, step: 0.05 }, (value) =>
+        set((x) => (x.hold = clamp(value || 2.5, 0.05, 600)))
+      ),
+      fade: this.number({ min: 0, max: 10, step: 0.05 }, (value) =>
+        set((x) => (x.fade = clamp(value || 0, 0, 10)))
+      ),
+      entrance: this.select(
+        [
+          ['fade', 'Fade'],
+          ['glitch', 'Glitch'],
+          ['crt', 'CRT on'],
+          ['cut', 'Cut'],
+        ],
+        (value) => set((x) => (x.entrance = value))
+      ),
+      cycle: this.select(
+        [
+          ['same', 'Same everywhere'],
+          ['sequence', 'Cell by cell'],
+          ['random', 'Random'],
+        ],
+        (value) => set((x) => (x.cycle = value))
+      ),
+    });
+    L.positionButtons = {};
+    for (const key of Object.keys(LOGO_POSITIONS)) {
+      const button = el('button.pos', {
+        type: 'button',
+        title: key,
+        onclick: () => set((x) => (x.position = key)),
+      });
+      L.positionButtons[key] = button;
+      L.position.append(button);
+    }
+    L.body = el(
+      'div',
+      {},
+      this.row('Logo', L.source),
+      this.row('On', L.scope),
+      this.row('Position', L.position, el('span.unit', {}, 'margin'), L.margin),
+      this.row('Size', L.size, L.size.readout),
+      this.row('Opacity', L.opacity, L.opacity.readout),
+      this.row('Colour', L.colour, L.tint),
+      this.row('Blend', L.blend),
+      this.row('Layer', L.layer),
+      this.row('Timing', L.timing),
+      (L.everyRow = this.row('Every', L.every, el('span.unit', {}, 's'))),
+      (L.holdRow = this.row('Show for', L.hold, el('span.unit', {}, 's'))),
+      this.row('Fade', L.fade, el('span.unit', {}, 's'), L.entrance),
+      (L.cycleRow = this.row('Folder', L.cycle)),
+      el(
+        'div.buttons',
+        {},
+        this.button('Reroll', () => set((x) => (x.seed = Math.floor(Math.random() * 1e9))), '.small')
+      ),
+      (L.note = el('div.note'))
+    );
+    $('#logos').append(this.check(L.on, 'Show logos'), L.body);
+  },
+
+  refreshLogos() {
+    const logos = Project.data.logos;
+    const L = this.logoUi;
+    L.on.checked = logos.on;
+    const key = logos.source ? `${logos.source.kind}:${logos.source.id}` : '';
+    const optionKey = `${Images.version}|${Images.images.size}|${key}`;
+    if (L.source.dataset.options !== optionKey) {
+      L.source.dataset.options = optionKey;
+      L.source.textContent = '';
+      L.source.append(el('option', { value: '' }, '— pick a logo —'));
+      for (const folder of Images.folderList()) {
+        const group = el('optgroup', { label: folder.id });
+        group.append(
+          el('option', { value: `images:${folder.id}` }, `All of ${folder.name} (${folder.imageIds.length})`)
+        );
+        for (const id of folder.imageIds)
+          group.append(el('option', { value: `image:${id}` }, Images.image(id).name));
+        L.source.append(group);
+      }
+      if (key && ![...L.source.options].some((option) => option.value === key))
+        L.source.append(el('option', { value: key }, `${Media.sourceName(logos.source)} (not loaded)`));
+    }
+    L.source.value = key;
+    L.scope.value = logos.scope;
+    for (const [position, button] of Object.entries(L.positionButtons))
+      button.classList.toggle('on', position === logos.position);
+    L.size.show(logos.size);
+    L.margin.show(logos.margin / 0.3);
+    L.opacity.show(logos.opacity);
+    L.colour.value = logos.colour;
+    L.tint.value = logos.tint;
+    L.tint.hidden = logos.colour !== 'tint';
+    L.blend.value = logos.blend;
+    L.layer.value = logos.layer;
+    L.timing.value = logos.timing;
+    L.every.value = logos.every;
+    L.hold.value = logos.hold;
+    L.fade.value = logos.fade;
+    L.entrance.value = logos.entrance;
+    L.cycle.value = logos.cycle;
+    const folder = logos.source && logos.source.kind === 'images';
+    L.everyRow.hidden = !(logos.timing === 'interval' || (logos.timing === 'always' && folder));
+    L.holdRow.hidden = logos.timing === 'always';
+    L.cycleRow.hidden = !folder;
+    L.body.classList.toggle('dimmed', !logos.on);
+    const chosen = Project.data.cells.filter((cell) => cell.logo === 'on').length;
+    const missing = logos.on && !Images.listFor(logos.source).length;
+    L.note.classList.toggle('error', missing);
+    L.note.textContent = missing
+      ? 'Pick a logo (add some under Logos & images)'
+      : logos.on && logos.scope === 'chosen'
+        ? `${chosen} cell${chosen === 1 ? '' : 's'} chosen (Cell group → Logo: On)`
+        : logos.on && logos.timing === 'swaps' && !Project.data.cells.some((cell) => Schedule.swapsOn(cell))
+          ? 'No cells swap: turn on swaps'
+          : '';
+  },
+
   /* folder and clip choices used by the cell panel and the fill panel */
   refreshSourceLists() {
     const folders = Media.folderList();
@@ -413,6 +690,13 @@ const UI = {
       const group = el('optgroup', { label: folder.id });
       for (const id of folder.clipIds)
         group.append(el('option', { value: `clip:${id}` }, Media.clip(id).name));
+      sourceSelect.append(group);
+    }
+    for (const folder of Images.folderList()) {
+      const group = el('optgroup', { label: `Images: ${folder.id}` });
+      group.append(el('option', { value: `images:${folder.id}` }, `All of ${folder.name} (cycles)`));
+      for (const id of folder.imageIds)
+        group.append(el('option', { value: `image:${id}` }, Images.image(id).name));
       sourceSelect.append(group);
     }
   },
@@ -915,6 +1199,19 @@ const UI = {
         ],
         (value) => edit((cell) => (cell.frame = value))
       ),
+      logo: this.select(
+        [
+          ['auto', 'As composition'],
+          ['on', 'On'],
+          ['off', 'Off'],
+        ],
+        (value) => edit((cell) => (cell.logo = value))
+      ),
+      imageBackground: el('input', {
+        type: 'color',
+        oninput: (event) => edit((cell) => (cell.imageBackground = event.target.value)),
+      }),
+      imageSize: this.amount((value) => edit((cell) => (cell.imageSize = Math.max(0.05, value)))),
       info: el('div.note'),
     };
     const c = this.cell;
@@ -931,6 +1228,8 @@ const UI = {
       this.row('Filter', c.filter),
       this.row('Textures', c.effects),
       this.row('Frame', c.frame),
+      this.row('Logo', c.logo),
+      (c.imageRow = this.row('Image', c.imageSize, c.imageSize.readout, c.imageBackground)),
       c.info
     );
   },
@@ -963,9 +1262,19 @@ const UI = {
     c.filter.value = same((cell) => cell.filter) ? first.filter : '';
     c.effects.value = same((cell) => cell.effects) ? first.effects : '';
     c.frame.value = same((cell) => cell.frame) ? first.frame : '';
+    c.logo.value = same((cell) => cell.logo) ? first.logo : '';
+    c.imageRow.hidden = !cells.some((cell) => Logos.isImageSource(cell.source));
+    c.imageSize.show(first.imageSize);
+    c.imageBackground.value = first.imageBackground;
     c.orderRow.hidden = !cells.some((cell) => cell.source && cell.source.kind === 'folder');
 
-    if (cells.length === 1) {
+    if (cells.length === 1 && Logos.isImageSource(first.source)) {
+      const count = Images.listFor(first.source).length;
+      c.info.classList.toggle('error', !count);
+      c.info.textContent = count
+        ? `Image cell · ${count} image${count === 1 ? '' : 's'}${count > 1 ? ` · next every ${Project.data.logos.every} s` : ''}`
+        : 'Not loaded: add its folder under Logos & images.';
+    } else if (cells.length === 1) {
       const playlist = Media.playlistFor(first.source);
       const cycle = Schedule.cycleLength(first);
       c.info.classList.toggle('error', !!first.source && !Media.sourceExists(first.source));
