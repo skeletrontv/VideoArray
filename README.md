@@ -13,9 +13,10 @@ and write video, which other browsers don't fully support yet.
 1. **Add clips.** _Add folder_ (or drop folders anywhere on the page). Every folder that directly holds videos
    becomes one folder in the library, so adding a parent folder with nine subfolders gives nine folders.
    MP4, MOV, M4V, WebM and MKV are read. Clips Chrome can't decode are shown in red with their codec (ProRes,
-   DNxHR, HAP, AVC-Intra, 10-bit or 4:2:2 H.264…) and skipped. To get copies that play, drag the folder onto
+   DNxHR, DVCPRO HD, HAP, AVC-Intra, 10-bit or 4:2:2 H.264…) and skipped. To get copies that play, drag the folder onto
    `make-playable-copies.bat` (needs ffmpeg): it writes high-quality H.264 MP4s into a `playable` folder beside
-   the originals, skipping clips that already play (Mac, Linux:
+   the originals (deinterlaced, and stretched to square pixels where the source is squeezed, as DVCPRO HD is),
+   skipping clips that already play (Mac, Linux:
    `pwsh tools/make-playable.ps1 <folder>`, or convert with ffmpeg yourself).
    Open a folder to see its clips with thumbnails. Click a clip to set its **in and out points** (type them,
    or play to a spot and _Set_): the clip then plays and loops only between them, everywhere it's used. **☆**

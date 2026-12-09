@@ -2,7 +2,8 @@
 # H.264 and so on). Drag folders or clips onto make-playable-copies.bat, or run:
 #   powershell -ExecutionPolicy Bypass -File tools\make-playable.ps1 "D:\Footage\Simone Radar"
 # The copies go into a "playable" folder beside the originals, as high-quality H.264 MP4s (8-bit 4:2:0, CRF 16)
-# with the first sound track as AAC. Clips that already play in Chrome are left alone, and copies that already
+# with the first sound track as AAC. Interlaced pictures are deinterlaced, and squeezed (anamorphic) ones such as
+# DVCPRO HD's 1280 x 1080 are stretched to square pixels (1920 x 1080). Clips that already play in Chrome are left alone, and copies that already
 # exist are skipped, so it can be run again after adding clips. Needs ffmpeg and ffprobe: on the PATH
 # (winget install ffmpeg) or in the VideoArray folder.
 # Windows PowerShell 5.1: keep this file plain ASCII.
@@ -79,7 +80,7 @@ foreach ($job in $Jobs) {
   Write-Host "  converting   $($file.Name) ($info)" -ForegroundColor Cyan
   $partial = $target + '.part.mp4'
   & $Ffmpeg -hide_banner -loglevel error -stats -y -i $file.FullName -map '0:v:0' -map '0:a:0?' `
-    -vf 'scale=trunc(iw/2)*2:trunc(ih/2)*2' -c:v libx264 -preset medium -crf 16 -pix_fmt yuv420p `
+    -vf 'bwdif=mode=send_frame:deint=interlaced,scale=trunc(iw*sar/2)*2:trunc(ih/2)*2,setsar=1' -c:v libx264 -preset medium -crf 16 -pix_fmt yuv420p `
     -color_primaries bt709 -color_trc bt709 -colorspace bt709 `
     -c:a aac -b:a 320k -movflags +faststart $partial
   if ($LASTEXITCODE -eq 0) {
