@@ -29,6 +29,14 @@ for what it does and where things are.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 
+## Export outputs
+
+`Exporter.render` draws each frame into an OffscreenCanvas and hands it to an output object with
+`start(project, canvas)`, `add(frame, time, duration)`, `finish()` → description, `abort()`. `Mp4Output` encodes
+in the browser; `PngOutput` writes PNGs and the ffmpeg scripts (`FFMPEG_TARGETS`, `PngOutput.command`). A new
+format is a new output object. YUV ffmpeg targets must keep the BT.709 limited-range conversion and tags
+(`YUV_TAGS`): the PNGs are full-range RGB.
+
 ## Performance
 
 - Preview draws at screen resolution (`Preview.scale`), never the full output size.

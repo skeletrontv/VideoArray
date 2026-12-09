@@ -411,6 +411,22 @@ body:not(.playing) .cell-label {
   width: 0;
   background: var(--accent);
 }
+code.command {
+  display: block;
+  margin: 6px 0;
+  padding: 6px 8px;
+  background: #0a0a0a;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font:
+    11px/1.4 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  color: #bdbdbd;
+  word-break: break-all;
+}
 #exporting-cover {
   display: none;
   position: absolute;

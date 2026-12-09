@@ -2,7 +2,7 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4.
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, png/.
  */
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
@@ -205,6 +205,74 @@ const check = (ok, message) => {
   );
   probe = await render(3, 'loop.mp4');
   check(probe === '1920,1080,90', `loop render is 1920×1080, 90 frames (${probe})`);
+
+  // PNG frames + ffmpeg scripts. Writing to a folder needs a secure origin, so this page gets the app from a
+  // made-up https address answered from disk, and the folder picker hands over the browser's private storage.
+  const pngPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+  pngPage.on('pageerror', (error) => errors.push(error.message));
+  await pngPage.addInitScript(() => {
+    localStorage.clear();
+    window.showDirectoryPicker = async () => navigator.storage.getDirectory();
+  });
+  const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+  await pngPage.route('https://videoarray.test/**', (route) => {
+    const file = path.join(root, new URL(route.request().url()).pathname);
+    route.fulfill({ body: fs.readFileSync(file), contentType: types[file.split('.').pop()] || 'text/plain' });
+  });
+  await pngPage.goto('https://videoarray.test/index.html');
+  await pngPage.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
+  await pngPage.waitForFunction(() => Library.counts().ready === 9);
+  await pngPage.click('text=One clip per cell');
+  await pngPage.selectOption('#export select >> nth=0', 'png');
+  await pngPage.locator('#export input[type=number]').first().fill('1');
+  await pngPage.locator('#export input[type=number]').first().dispatchEvent('change');
+  await pngPage.click('text=Render PNG frames…');
+  await pngPage.waitForFunction(
+    () => !Exporter.running && /Rendered|Failed/.test(document.body.textContent),
+    null,
+    {
+      timeout: 300000,
+    }
+  );
+  console.log('     ' + (await pngPage.locator('#export .note').last().textContent()).slice(0, 120) + '…');
+  const pngFiles = await pngPage.evaluate(async () => {
+    const out = {};
+    for await (const [, folder] of (await navigator.storage.getDirectory()).entries()) {
+      if (folder.kind !== 'directory') continue;
+      for await (const [name, handle] of folder.entries()) {
+        const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+        let text = '';
+        for (let i = 0; i < bytes.length; i += 0x8000)
+          text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        out[name] = btoa(text);
+      }
+    }
+    return out;
+  });
+  const frameFiles = Object.keys(pngFiles).filter((name) => name.endsWith('.png'));
+  check(frameFiles.length === 30, `PNG render wrote 30 frames (${frameFiles.length})`);
+  check('convert.bat' in pngFiles && 'convert.sh' in pngFiles, 'PNG render wrote convert.bat and convert.sh');
+  const pngDir = path.join(out, 'png', 'frames');
+  fs.rmSync(path.join(out, 'png'), { recursive: true, force: true });
+  fs.mkdirSync(pngDir, { recursive: true });
+  for (const [name, data] of Object.entries(pngFiles))
+    fs.writeFileSync(path.join(pngDir, name), Buffer.from(data, 'base64'));
+  execFileSync('sh', ['convert.sh'], { cwd: pngDir, stdio: 'ignore' });
+  const converted = fs.readdirSync(path.join(out, 'png')).find((name) => name.endsWith('.mov'));
+  probe = converted
+    ? execFileSync('ffprobe', [
+        '-v',
+        'error',
+        '-show_entries',
+        'stream=codec_name,profile,nb_frames',
+        '-of',
+        'csv=p=0',
+        path.join(out, 'png', converted),
+      ])
+        .toString()
+        .trim()
+    : 'no file';
+  check(probe === 'prores,HQ,30', `convert.sh makes a 30-frame ProRes 422 HQ file (${probe})`);
   await browser.close();
 
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

@@ -1,12 +1,16 @@
-/* export.js: render a set duration of the composition to an MP4 file.
+/* export.js: render a set duration of the composition to an MP4 file or a lossless PNG sequence.
  *
- * Defines: ClipReader, Exporter
+ * Defines: ClipReader, Mp4Output, PngOutput, FFMPEG_TARGETS, Exporter
  *
  * Frame by frame, not in real time: for each output frame every cell asks the schedule which clips and times
  * it shows (two while one blends into another), decodes exactly those frames (WebCodecs, through Mediabunny), and the compositor draws them into an
- * off-screen canvas that is encoded. Nothing is dropped however heavy the grid, and the result matches the
- * preview frame for frame. In Chrome the file is written straight to disk as it renders (no size limit);
- * where that isn't available it is built in memory and downloaded at the end.
+ * off-screen canvas, which goes to one of two outputs. Nothing is dropped however heavy the grid, and the
+ * result matches the preview frame for frame.
+ *   Mp4Output: H.264 / HEVC / AV1 / VP9 through Chrome's encoder, written straight to disk as it renders
+ *     (built in memory and downloaded where the save dialog isn't available).
+ *   PngOutput: one lossless PNG per frame into a folder you pick, plus convert.bat / convert.sh, which turn
+ *     the frames into ProRes, FFV1, DNxHR or a player-friendly H.264 with ffmpeg (browsers can't encode
+ *     those themselves).
  */
 'use strict';
 
@@ -14,8 +18,8 @@
    Reading forward is cheap (the decoder runs a few frames ahead); a jump backwards, a clip change or a skip
    of more than a few seconds reopens the decoder at the nearest keyframe. */
 class ClipReader {
-  constructor(sinks) {
-    this.sinks = sinks; // shared: clip id → { input, sink }
+  constructor(inputs) {
+    this.inputs = inputs; // shared: clip id → { input, sink }
     this.clipId = null;
     this.iterator = null;
     this.current = null;
@@ -23,7 +27,7 @@ class ClipReader {
   }
 
   sinkFor(clip) {
-    let entry = this.sinks.get(clip.id);
+    let entry = this.inputs.get(clip.id);
     if (!entry) {
       const input = new Mediabunny.Input({
         source: new Mediabunny.BlobSource(clip.file),
@@ -33,7 +37,7 @@ class ClipReader {
         input,
         sink: input.getPrimaryVideoTrack().then((track) => new Mediabunny.VideoSampleSink(track)),
       };
-      this.sinks.set(clip.id, entry);
+      this.inputs.set(clip.id, entry);
     }
     return entry.sink;
   }
@@ -80,54 +84,229 @@ const QUALITIES = {
   'very-high': () => Mediabunny.QUALITY_VERY_HIGH,
 };
 
-const Exporter = {
-  running: false,
-  cancelled: false,
+/* ── Mp4Output: encode in the browser ── */
+class Mp4Output {
+  static async pickCodec(project) {
+    const size = { width: project.width, height: project.height };
+    if (await Mediabunny.canEncodeVideo(project.codec, size)) return project.codec;
+    const fallback = await Mediabunny.getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], size);
+    if (!fallback) throw new Error(`This browser can't encode ${project.width}×${project.height} video`);
+    return fallback;
+  }
 
-  /* Called from the Render button. The save dialog must open first, while the click still counts. */
-  async start() {
-    if (this.running) return;
-    const project = Project.data;
-    const name = `videoarray-${project.cols}x${project.rows}-${project.width}x${project.height}.mp4`;
-
-    let target = null;
-    let writable = null;
+  /* Ask where to save (must happen straight after the click). → Mp4Output, or null if the dialog was closed */
+  static async choose(project) {
+    const name = `${Exporter.baseName(project)}.mp4`;
     if (window.showSaveFilePicker) {
       try {
         const handle = await window.showSaveFilePicker({
           suggestedName: name,
           types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }],
         });
-        writable = await handle.createWritable();
-        target = new Mediabunny.StreamTarget(writable, { chunked: true });
+        const writable = await handle.createWritable();
+        return new Mp4Output(name, new Mediabunny.StreamTarget(writable, { chunked: true }), writable);
       } catch (error) {
-        if (error && error.name === 'AbortError') return; // the dialog was closed
+        if (error && error.name === 'AbortError') return null; // the dialog was closed
         console.warn('Save dialog unavailable, rendering in memory instead', error);
       }
     }
-    if (!target) target = new Mediabunny.BufferTarget();
+    return new Mp4Output(name, new Mediabunny.BufferTarget(), null);
+  }
+
+  constructor(name, target, writable) {
+    this.name = name;
+    this.target = target;
+    this.writable = writable;
+  }
+
+  async start(project, canvas) {
+    this.codec = await Mp4Output.pickCodec(project);
+    this.output = new Mediabunny.Output({
+      format: new Mediabunny.Mp4OutputFormat({
+        fastStart: this.target instanceof Mediabunny.BufferTarget ? 'in-memory' : false,
+      }),
+      target: this.target,
+    });
+    this.source = new Mediabunny.CanvasSource(canvas, {
+      codec: this.codec,
+      bitrate: (QUALITIES[project.quality] || QUALITIES['very-high'])(),
+      keyFrameInterval: 2,
+    });
+    this.output.addVideoTrack(this.source, { frameRate: project.fps });
+    await this.output.start();
+  }
+
+  add(frame, time, duration) {
+    return this.source.add(time, duration);
+  }
+
+  async finish() {
+    this.source.close();
+    await this.output.finalize();
+    if (this.target instanceof Mediabunny.BufferTarget) Exporter.download(this.target.buffer, this.name);
+    return `${this.name} (${this.codec.toUpperCase()})`;
+  }
+
+  async abort() {
+    if (this.output) await this.output.cancel().catch(() => {});
+    if (this.writable) await this.writable.abort().catch(() => {});
+  }
+}
+
+/* ── PngOutput: lossless frames, converted afterwards with ffmpeg ──
+   Each target: [label, file extension, ffmpeg options]. The PNGs are full-range RGB, so every YUV target
+   converts with the BT.709 matrix to video (limited) range and says so in the file. */
+const FFMPEG_TARGETS = {
+  none: ['PNG frames only', '', ''],
+  prores_hq: ['ProRes 422 HQ (.mov)', 'mov', '-c:v prores_ks -profile:v 3 -vendor apl0 -pix_fmt yuv422p10le'],
+  prores_4444: ['ProRes 4444 (.mov)', 'mov', '-c:v prores_ks -profile:v 4 -vendor apl0 -pix_fmt yuv444p10le'],
+  ffv1: [
+    'FFV1, truly lossless (.mkv)',
+    'mkv',
+    '-c:v ffv1 -level 3 -g 1 -slices 16 -slicecrc 1 -pix_fmt gbrp',
+  ],
+  dnxhr_hq: ['DNxHR HQ (.mov)', 'mov', '-c:v dnxhd -profile:v dnxhr_hq -pix_fmt yuv422p'],
+  h264: [
+    'H.264 for players and devices (.mp4)',
+    'mp4',
+    '-c:v libx264 -preset slow -crf 14 -pix_fmt yuv420p -movflags +faststart',
+  ],
+};
+const YUV_TAGS =
+  '-vf scale=out_color_matrix=bt709:out_range=tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv';
+
+class PngOutput {
+  static WRITES_AT_ONCE = 4;
+
+  /* Ask for a folder (must happen straight after the click); the frames go into a new folder inside it.
+     → PngOutput, or null if the dialog was closed */
+  static async choose(project) {
+    if (!window.showDirectoryPicker)
+      throw new Error('This browser cannot write to a folder; use Chrome or Edge.');
+    let parent;
+    try {
+      parent = await window.showDirectoryPicker({ id: 'videoarray-frames', mode: 'readwrite' });
+    } catch (error) {
+      if (error && error.name === 'AbortError') return null;
+      throw error;
+    }
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const name = `${Exporter.baseName(project)}-${stamp}`;
+    return new PngOutput(parent, name);
+  }
+
+  constructor(parent, name) {
+    this.parent = parent;
+    this.name = name;
+    this.pending = new Set();
+  }
+
+  async start(project, canvas) {
+    this.project = project;
+    this.canvas = canvas;
+    this.folder = await this.parent.getDirectoryHandle(this.name, { create: true });
+  }
+
+  static frameName(frame) {
+    return `frame_${String(frame + 1).padStart(6, '0')}.png`;
+  }
+
+  /* convertToBlob copies the canvas straight away, so the next frame can be drawn while this one is
+     compressed and written; a few frames are kept in flight. */
+  async add(frame) {
+    const blobPromise = this.canvas.convertToBlob({ type: 'image/png' });
+    const write = (async () => {
+      const blob = await blobPromise;
+      const handle = await this.folder.getFileHandle(PngOutput.frameName(frame), { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+    })();
+    this.pending.add(write);
+    write.finally(() => this.pending.delete(write));
+    if (this.pending.size >= PngOutput.WRITES_AT_ONCE) await Promise.race(this.pending);
+  }
+
+  async finish() {
+    await Promise.all(this.pending);
+    const scripts = PngOutput.scripts(this.project);
+    for (const [name, text] of Object.entries(scripts)) {
+      const writable = await (await this.folder.getFileHandle(name, { create: true })).createWritable();
+      await writable.write(text);
+      await writable.close();
+    }
+    const target = FFMPEG_TARGETS[this.project.ffmpegTarget] || FFMPEG_TARGETS.none;
+    return target[1]
+      ? `${this.name}/ (PNG frames). To make the ${target[0].replace(/ \(.*/, '')} file, double-click convert.bat in that folder (Windows) or run "sh convert.sh" there (Mac, Linux). Needs ffmpeg installed.`
+      : `${this.name}/ (PNG frames, ${this.project.fps} fps).`;
+  }
+
+  async abort() {
+    await Promise.allSettled(this.pending);
+  }
+
+  /* The ffmpeg command that turns the frames into the chosen file, run from inside the frames folder. */
+  static command(project, percent = '%') {
+    const target = FFMPEG_TARGETS[project.ffmpegTarget];
+    if (!target || !target[1]) return '';
+    const output = `../${Exporter.baseName(project)}.${target[1]}`;
+    const colour = project.ffmpegTarget === 'ffv1' ? '' : ` ${YUV_TAGS}`;
+    return `ffmpeg -framerate ${project.fps} -i frame_${percent}06d.png${colour} ${target[2]} "${output}"`;
+  }
+
+  static scripts(project) {
+    const command = PngOutput.command(project);
+    if (!command) return {};
+    return {
+      // %% because a .bat file reads a single % as a variable
+      'convert.bat': `@echo off\r\ncd /d "%~dp0"\r\n${PngOutput.command(project, '%%')}\r\npause\r\n`,
+      'convert.sh': `#!/bin/sh\ncd "$(dirname "$0")"\n${command}\n`,
+    };
+  }
+}
+
+/* ── Exporter: the render loop ── */
+const Exporter = {
+  running: false,
+  cancelled: false,
+
+  baseName(project) {
+    return `videoarray-${project.cols}x${project.rows}-${project.width}x${project.height}`;
+  },
+
+  /* Called from the Render button. The save dialog must open first, while the click still counts. */
+  async start() {
+    if (this.running) return;
+    const project = Project.data;
+    const report = (detail) => Bus.emit('export', detail);
+    let output;
+    try {
+      output = project.format === 'png' ? await PngOutput.choose(project) : await Mp4Output.choose(project);
+    } catch (error) {
+      report({ state: 'error', message: String(error && error.message ? error.message : error) });
+      return;
+    }
+    if (!output) return;
 
     this.running = true;
     this.cancelled = false;
     Preview.suspend();
-    const report = (detail) => Bus.emit('export', detail);
     const startedAt = performance.now();
     try {
-      const result = await this.render(project, target, report);
+      const result = await this.render(project, output, report);
       if (!result) {
-        if (writable) await writable.abort().catch(() => {});
+        await output.abort();
         report({ state: 'cancelled' });
         return;
       }
-      if (target instanceof Mediabunny.BufferTarget) this.download(target.buffer, name);
       const seconds = (performance.now() - startedAt) / 1000;
       report({
         state: 'done',
-        message: `Rendered ${result.frames} frames (${result.codec}) in ${fmtTime(seconds, 0)}`,
+        message: `Rendered ${result.frames} frames in ${fmtTime(seconds, 0)}: ${result.wrote}`,
       });
     } catch (error) {
       console.error(error);
-      if (writable) await writable.abort().catch(() => {});
+      await output.abort();
       report({ state: 'error', message: String(error && error.message ? error.message : error) });
     } finally {
       this.running = false;
@@ -139,17 +318,8 @@ const Exporter = {
     this.cancelled = true;
   },
 
-  async pickCodec(project) {
-    const size = { width: project.width, height: project.height };
-    if (await Mediabunny.canEncodeVideo(project.codec, size)) return project.codec;
-    const fallback = await Mediabunny.getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], size);
-    if (!fallback) throw new Error(`This browser can't encode ${project.width}×${project.height} video`);
-    return fallback;
-  },
-
-  /* → { frames, codec }, or null when cancelled */
-  async render(project, target, report) {
-    const codec = await this.pickCodec(project);
+  /* → { frames, wrote }, or null when cancelled */
+  async render(project, output, report) {
     const fps = project.fps;
     const frames = Math.max(1, Math.round(project.exportDuration * fps));
     const layout = Layout.compute(project);
@@ -158,22 +328,9 @@ const Exporter = {
     const canvas = new OffscreenCanvas(project.width, project.height);
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.imageSmoothingQuality = 'high';
+    await output.start(project, canvas);
 
-    const output = new Mediabunny.Output({
-      format: new Mediabunny.Mp4OutputFormat({
-        fastStart: target instanceof Mediabunny.BufferTarget ? 'in-memory' : false,
-      }),
-      target,
-    });
-    const source = new Mediabunny.CanvasSource(canvas, {
-      codec,
-      bitrate: (QUALITIES[project.quality] || QUALITIES['very-high'])(),
-      keyFrameInterval: 2,
-    });
-    output.addVideoTrack(source, { frameRate: fps });
-    await output.start();
-
-    const sinks = new Map();
+    const inputs = new Map();
     // per cell: schedule key → ClipReader. A cell mid-blend reads two clips at once.
     const readers = cells.map(() => new Map());
     const layersByCell = new Array(cells.length);
@@ -181,10 +338,7 @@ const Exporter = {
 
     try {
       for (let frame = 0; frame < frames; frame++) {
-        if (this.cancelled) {
-          await output.cancel();
-          return null;
-        }
+        if (this.cancelled) return null;
         const time = frame / fps;
         await Promise.all(
           cells.map(async (cell, index) => {
@@ -194,7 +348,7 @@ const Exporter = {
             layersByCell[index] = await Promise.all(
               layers.map(async (layer) => {
                 let reader = cellReaders.get(layer.key);
-                if (!reader) cellReaders.set(layer.key, (reader = new ClipReader(sinks)));
+                if (!reader) cellReaders.set(layer.key, (reader = new ClipReader(inputs)));
                 // stay inside the clip: its last frame starts a little before its end
                 const clip = layer.clip;
                 const fileTime = clip.start + Math.min(layer.time, Math.max(0, clip.duration - 0.001));
@@ -224,7 +378,7 @@ const Exporter = {
               : null
           )
         );
-        await source.add(time, 1 / fps);
+        await output.add(frame, time, 1 / fps);
 
         if (frame % 5 === 0 || frame === frames - 1) {
           const elapsed = (performance.now() - startedAt) / 1000;
@@ -239,14 +393,12 @@ const Exporter = {
           });
         }
       }
-      source.close();
-      await output.finalize();
-      return { frames, codec };
+      return { frames, wrote: await output.finish() };
     } finally {
       for (const cellReaders of readers) {
         for (const reader of cellReaders.values()) await reader.close().catch(() => {});
       }
-      for (const { input } of sinks.values()) input.dispose();
+      for (const { input } of inputs.values()) input.dispose();
     }
   },
 

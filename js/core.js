@@ -111,6 +111,8 @@ const Project = {
       swaps: Project.swapDefaults(),
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
       exportDuration: 30,
+      format: 'mp4', //      'mp4' (encoded in the browser) | 'png' (lossless frames + ffmpeg scripts)
+      ffmpegTarget: 'prores_hq', // what the PNG frames' convert scripts make: see FFMPEG_TARGETS
       codec: 'avc',
       quality: 'very-high',
       cells: Array.from({ length: 9 }, newCell),

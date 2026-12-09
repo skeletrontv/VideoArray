@@ -684,6 +684,29 @@ const UI = {
         Project.changed('export');
       }),
       loopNote: el('div.note'),
+      format: this.select(
+        [
+          ['mp4', 'MP4 (made in the browser)'],
+          ['png', 'PNG frames (lossless)'],
+        ],
+        (value) => {
+          p().format = value;
+          Project.changed('export');
+        }
+      ),
+      target: this.select(
+        Object.entries(FFMPEG_TARGETS).map(([value, [label]]) => [value, label]),
+        (value) => {
+          p().ffmpegTarget = value;
+          Project.changed('export');
+        }
+      ),
+      command: el('code.command'),
+      copy: this.button(
+        'Copy command',
+        () => navigator.clipboard.writeText(PngOutput.command(Project.data)).catch(() => {}),
+        '.small'
+      ),
       render: this.button('Render MP4…', () => Exporter.start(), '.primary.wide'),
       cancel: this.button('Cancel', () => Exporter.cancel(), '.wide.quiet'),
       bar: el('div.progress', {}, el('div.progress-fill')),
@@ -702,8 +725,21 @@ const UI = {
       ),
       (e.loopRow = this.row('Loop blend', e.loopBlend, el('span.unit', {}, 's'))),
       e.loopNote,
-      this.row('Codec', e.codec),
-      this.row('Quality', e.quality),
+      this.row('Format', e.format),
+      (e.codecRow = this.row('Codec', e.codec)),
+      (e.qualityRow = this.row('Quality', e.quality)),
+      (e.pngBox = el(
+        'div',
+        {},
+        this.row('Then make', e.target),
+        (e.commandBox = el(
+          'div.note',
+          {},
+          'Each render writes its frames into a new folder inside the one you pick, with convert.bat (Windows) and convert.sh (Mac, Linux) that run:',
+          e.command,
+          e.copy
+        ))
+      )),
       e.render,
       e.cancel,
       e.bar,
@@ -717,6 +753,15 @@ const UI = {
     e.duration.value = project.exportDuration;
     e.codec.value = project.codec;
     e.quality.value = project.quality;
+    const png = project.format === 'png';
+    e.format.value = project.format;
+    e.target.value = project.ffmpegTarget;
+    e.codecRow.hidden = png;
+    e.qualityRow.hidden = png;
+    e.pngBox.hidden = !png;
+    e.commandBox.hidden = !png || project.ffmpegTarget === 'none';
+    e.command.textContent = png ? PngOutput.command(project) : '';
+    e.render.textContent = png ? 'Render PNG frames…' : 'Render MP4…';
     e.loop.checked = project.loop.on;
     e.loopBlend.value = project.loop.blend;
     e.loopRow.hidden = !project.loop.on;

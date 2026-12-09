@@ -39,8 +39,19 @@ and write video, which other browsers don't fully support yet.
    - *All cells swap at the same moments* (random times only).
    - *Reroll*: a new random sequence. The sequence comes from a stored seed, so the same settings always give
      the same result: in the preview, in every render, and after reopening the project.
-6. **Render.** Set the duration, codec and quality, then *Render MP4…*. Chrome asks where to save and writes the
-   file as it renders. Rendering is frame by frame, not real time, so nothing is dropped however big the grid.
+6. **Render.** Set the duration and the format, then *Render…*. Rendering is frame by frame, not real time,
+   so nothing is dropped however big the grid.
+   - **MP4 (made in the browser):** H.264, HEVC, AV1 or VP9 at the chosen quality. Chrome asks where to save
+     and writes the file as it renders.
+   - **PNG frames (lossless):** pick a folder; each render writes its frames (`frame_000001.png` …) into a new
+     folder inside it, plus `convert.bat` (Windows: double-click it) and `convert.sh` (Mac, Linux:
+     `sh convert.sh`), which turn the frames into the format chosen under *Then make* with
+     [ffmpeg](https://ffmpeg.org) (install it first: browsers can't write these formats themselves):
+     ProRes 422 HQ, ProRes 4444, FFV1 (truly lossless: every frame identical to the PNGs), DNxHR HQ, or H.264
+     for players and devices. The file lands next to the frames folder. The command is also shown in the
+     panel, with a copy button. Every YUV format is converted and tagged as BT.709, video (limited) range,
+     which hardware players expect. MP4s made in the browser come out full range, which a few players show
+     washed out or too dark: if a device shows that, use this H.264 instead.
 7. **Seamless loop** (Export panel). The render's last frame flows into its first, so it can play on repeat
    with no jump. Over the first *Loop blend* seconds each cell blends from what it would show just after the
    end into its start, so frame 0 is exactly the frame that follows the last one. Cells that repeat exactly
@@ -74,7 +85,8 @@ js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two whi
 js/composite.js       Layout (grid geometry), Compositor (draws one frame; fit modes, 4:3 mode, blends)
 js/media.js           Library: adding files and folders, reading each clip's duration and size
 js/preview.js         Clock, CellPlayer (up to three <video> per cell), Preview (canvas, overlay, frame loop)
-js/export.js          ClipReader (decoded frames per cell), Exporter (frame-by-frame render to MP4)
+js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
+                      Exporter (the frame-by-frame render loop)
 js/ui.js              the panels, Fill presets, transport, drag and drop, keys
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
@@ -102,4 +114,5 @@ npm run vendor       # rebuild vendor/mediabunny.js after changing its version i
 
 ## Planned
 
-- Lossless / ProRes export through a small local `ffmpeg` helper (browsers can't encode lossless).
+- One-click lossless export: a small local helper that runs ffmpeg directly, instead of writing PNG frames
+  and a convert script.
