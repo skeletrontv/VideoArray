@@ -86,6 +86,7 @@ const ProxyMaker = {
   /* 'browser', 'helper', or null when the clip needs no proxy (or has the right one already) */
   wanted(clip, project = Project.data) {
     const settings = project.proxies;
+    if (clip.removed) return null;
     if (!settings.make || clip.status === 'probing' || clip.status === 'error') return null;
     const existing = Media.proxies.get(Media.proxyKey(clip.folderId, clip.name));
     if (existing && !existing.inApp) return null; // one from a "proxies" folder
@@ -154,8 +155,16 @@ const ProxyMaker = {
     this.changed();
   },
 
+  /* clips taken out of the library: stop waiting for them (and stop the one being made) */
+  forget() {
+    this.queue = this.queue.filter((clip) => !clip.removed);
+    if (this.current && this.current.clip.removed) this.current.cancel();
+    this.changed();
+  },
+
   /* register a finished proxy as the clip's proxy (Library reads it like any clip) */
   use(clip, record) {
+    if (clip.removed) return;
     const key = Media.proxyKey(clip.folderId, clip.name);
     const old = Media.proxies.get(key);
     if (old && !old.inApp) return;

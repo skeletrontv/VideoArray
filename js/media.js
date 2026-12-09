@@ -2,7 +2,8 @@
  *
  * Defines: Library
  *
- * Files come from the "Add folder" / "Add files" buttons or from drag and drop (folders included). Each clip is
+ * Files come from the "Add folder" / "Add files" buttons or from drag and drop (folders included), and leave with
+ * remove() / removeFolder() (the files on disk are never touched). Each clip is
  * opened with Mediabunny to read its duration, first timestamp and size, and to check that Chrome can decode
  * it (ProRes and HAP can't be: those clips show as unsupported and are skipped by every cell).
  */
@@ -84,6 +85,79 @@ const Library = {
     Bus.emit('media');
     this.pump();
     return videos.length;
+  },
+
+  /* ── taking clips out of the library (the files on disk stay as they are) ──
+     Cells and settings that named them keep the name and show "not loaded", as after reopening the app, so adding
+     the folder again brings them back. Their proxies from a "proxies" folder go too; proxies made in the app
+     stay kept for next time (Clear unused forgets them). */
+  removeFolder(folderId) {
+    const folder = Media.folder(folderId);
+    return folder ? this.remove([...folder.clipIds]) : 0; // the folder and its proxies go with its last clip
+  },
+
+  remove(clipIds) {
+    if (Exporter.running) return 0;
+    const gone = new Set();
+    const folders = new Set();
+    for (const id of clipIds) {
+      const clip = Media.clip(id);
+      if (!clip) continue;
+      Media.clips.delete(id);
+      clip.removed = true;
+      this.release(clip);
+      gone.add(id);
+      folders.add(clip.folderId);
+    }
+    if (!gone.size) return 0;
+    for (const folderId of folders) {
+      const folder = Media.folder(folderId);
+      if (!folder) continue;
+      folder.clipIds = folder.clipIds.filter((id) => !gone.has(id));
+      if (!folder.clipIds.length) Media.folders.delete(folderId);
+      this.dropProxies(folderId);
+    }
+    this.queue = this.queue.filter((item) => !item.removed);
+    this.thumbQueue = this.thumbQueue.filter((item) => !item.removed);
+    ProxyMaker.forget();
+    Media.trimCache.clear();
+    Schedule.mediaChanged();
+    Bus.emit('media');
+    return gone.size;
+  },
+
+  /* proxies in a folder that no clip there pairs with any more */
+  dropProxies(folderId) {
+    const folder = Media.folder(folderId);
+    const paired = new Set(
+      (folder ? folder.clipIds : []).map((id) => Media.proxyKey(folderId, Media.clip(id).name))
+    );
+    for (const [key, proxy] of Media.proxies) {
+      if (key.slice(0, key.lastIndexOf('/')) !== folderId || paired.has(key)) continue;
+      Media.proxies.delete(key);
+      proxy.removed = true;
+      this.release(proxy);
+    }
+  },
+
+  /* let go of a file's blob URL, a little later: a <video> may still be reading it until its cell moves on */
+  release(item) {
+    const url = item.url;
+    item.url = null;
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 10000);
+  },
+
+  /* How many places name what's about to be removed: cells (the working setup and saved scenes), the swaps'
+     transition folder and the logos. `match(source)` says whether a source is affected. */
+  usage(match, folderIds = []) {
+    let cells = 0;
+    let settings = 0;
+    for (const data of [Project.data, ...Project.data.scenes.map((scene) => scene.data || {})]) {
+      for (const cell of data.cells || []) if (cell.source && match(cell.source)) cells++;
+      if (data.swaps && folderIds.includes(data.swaps.transitionFolder)) settings++;
+      if (data.logos && data.logos.source && match(data.logos.source)) settings++;
+    }
+    return { cells, settings };
   },
 
   /* ── thumbnails: one small frame per clip, made one at a time when its row is first shown ── */

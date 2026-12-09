@@ -62,6 +62,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   "proxies" folder is never replaced. The preview's `CellPlayer` reopens a `<video>` in place when
   `Media.forPreview` names a different file, so a proxy arriving swaps in without restarting the cells. It pauses
   (and restarts the clip later) while `Exporter.running`.
+- Removing from the libraries (`Library.remove` / `removeFolder`, `Images.remove`) never edits the project:
+  cells and settings keep the name and show "not loaded", as after reopening the app. It marks the clip objects
+  `removed` (queues and `ProxyMaker` drop them) and revokes their blob URLs a little later.
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
   `Project.changed`, or the edit is folded into the next step.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
@@ -83,7 +86,17 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 
 ## Performance
 
-- Preview draws at screen resolution (`Preview.scale`), never the full output size.
+- Preview draws at screen resolution (`Preview.scale`), never the full output size, and only when `Preview.due`
+  says so: once per composition frame while playing, on `dirty` (set by Bus events) or `PAUSED_RATE` while
+  paused. Something that changes the picture while paused without a Bus event should set `Preview.dirty`.
+  `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped frames from
+  `getVideoPlaybackQuality`) for the transport's readout.
+- Measured in the test container (software canvas, no GPU): nearly all of a preview frame is drawing the cells'
+  video frames (`Compositor.cells`); the Look/Frame overlays cost under a millisecond; a colour filter
+  (`ctx.filter`) per cell doubles the cell drawing there (on a GPU canvas it is far cheaper). Seeks happen about
+  once per swap, not more. Software-decoding a 240p proxy with WebCodecs runs at ~2,200 frames a second on one
+  stream here, so decoding the preview on the CPU (instead of `<video>`, which uses the GPU's decoder) is an
+  option if the GPU's video decoder becomes the limit.
 - A cell's `<video>` elements hold decoders: `CellPlayer` opens a coming clip only `LEAD_PROXY` / `LEAD_FULL`
   seconds before it starts (the schedule's `upcoming[].in`), lets go of a file nobody used for `IDLE` seconds, and
   pauses the stand-in picture (`held`) instead of letting it decode on.

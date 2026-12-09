@@ -324,13 +324,13 @@ const UI = {
 
   SECTION_INFO: {
     images:
-      'Logos and other images (PNG, SVG, WebP, JPEG), kept apart from the clips. Images dropped on the page land here.\n\nUse them in the Logos section, or drag an image or a folder of them onto a cell to make it an image cell: the image on a colour, like a channel ident (a folder cycles through its images).',
+      'Logos and other images (PNG, SVG, WebP, JPEG), kept apart from the clips. Images dropped on the page land here. ✕ on a row removes it from the library (the files stay on your computer).\n\nUse them in the Logos section, or drag an image or a folder of them onto a cell to make it an image cell: the image on a colour, like a channel ident (a folder cycles through its images).',
     audio:
       "A soundtrack for the render, and what the picture does with it.\n\nLoad an audio file, or record an input: a microphone, a sound device (on Windows, a loopback input such as Stereo Mix records what the computer plays), or the sound of a browser tab or the whole screen (tick Share audio in the dialog).\n\nThe track is analysed for bass, mid, high and beats. The preview and the render read the same analysis, so they match. The track isn't saved with the project: load it again after reopening.",
     logos:
       'A logo (or a folder of logos) over every cell, chosen cells or once over the whole frame.\n\nTiming: always on, at intervals, when a cell swaps, or on the beat (Audio). With a folder, every cell can show the same logo, take turns, or pick at random; it changes each appearance.\n\nUnder textures puts grain, scanlines, dust and the vignette over the logo, so it sits in the footage.',
     library:
-      'Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.',
+      'Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.',
     project:
       "The composition is kept in this browser between visits. Clips aren't: add the same folders again and cells reconnect to them.\n\nSave project writes a .json file you can open later or on another machine.",
     composition:
@@ -522,7 +522,10 @@ const UI = {
         },
         el('span.twisty', {}, open ? '▾' : '▸'),
         el('span.name', {}, folder.name),
-        el('span.meta', {}, `${clips.length} · ${fmtTime(length, 0)}`)
+        el('span.meta', {}, `${clips.length} · ${fmtTime(length, 0)}`),
+        this.removeButton('Remove this folder from the library (the files stay on your computer)', () =>
+          this.removeLibraryFolder(folder)
+        )
       );
       list.append(head);
       if (!open) continue;
@@ -570,7 +573,10 @@ const UI = {
                     onclick: () => this.toggleFavourite(clip.id),
                   },
                   mark && mark.fav ? '★' : '☆'
-                )
+                ),
+            this.removeButton('Remove this clip from the library (the file stays on your computer)', () =>
+              this.removeClips([clip.id], `"${clip.name}"`)
+            )
           )
         );
       }
@@ -600,6 +606,87 @@ const UI = {
   refreshUndo() {
     this.undoButton.disabled = !Project.history.past.length;
     this.redoButton.disabled = !Project.history.future.length;
+  },
+
+  /* ── removing from the libraries (the files on the computer are never touched) ── */
+  removeButton(title, onClick) {
+    return el(
+      'button.remove',
+      {
+        type: 'button',
+        title,
+        'aria-label': title,
+        onclick: (event) => {
+          event.stopPropagation(); // a folder row would open or close
+          onClick();
+        },
+      },
+      '✕'
+    );
+  },
+
+  /* ask first when cells or settings use it; → whether to go ahead */
+  confirmRemoval(what, usage) {
+    if (Exporter.running) return false;
+    if (!usage.cells && !usage.settings) return true;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const users = [
+      usage.cells && plural(usage.cells, 'cell'),
+      usage.settings && plural(usage.settings, 'setting'),
+    ]
+      .filter(Boolean)
+      .join(' and ');
+    return window.confirm(
+      `Remove ${what} from the library?\n\n${users} use${usage.cells + usage.settings === 1 ? 's' : ''} it: ` +
+        'they\'ll show "not loaded" until you add it again.\n\nThe files on your computer won\'t be touched.'
+    );
+  },
+
+  removeClips(ids, what) {
+    const gone = new Set(ids);
+    const usage = Library.usage((source) => source.kind === 'clip' && gone.has(source.id));
+    if (!this.confirmRemoval(what, usage)) return;
+    if (gone.has(this.inspecting)) this.closeInspector();
+    Library.remove(ids);
+  },
+
+  removeLibraryFolder(folder) {
+    const gone = new Set(folder.clipIds);
+    const usage = Library.usage(
+      (source) =>
+        (source.kind === 'folder' && source.id === folder.id) ||
+        (source.kind === 'clip' && gone.has(source.id)),
+      [folder.id]
+    );
+    const what = `the folder "${folder.name}" (${folder.clipIds.length} clip${folder.clipIds.length === 1 ? '' : 's'})`;
+    if (!this.confirmRemoval(what, usage)) return;
+    if (gone.has(this.inspecting)) this.closeInspector();
+    this.openFolders.delete(folder.id);
+    Library.removeFolder(folder.id);
+  },
+
+  removeImages(ids, what, folderId = null) {
+    const gone = new Set(ids);
+    const usage = Library.usage(
+      (source) =>
+        (source.kind === 'image' && gone.has(source.id)) ||
+        (source.kind === 'images' && source.id === folderId)
+    );
+    if (!this.confirmRemoval(what, usage)) return;
+    if (folderId) this.openImageFolders.delete(folderId);
+    Images.remove(ids);
+  },
+
+  closeInspector() {
+    this.inspecting = null;
+    if (this.inspector) {
+      const video = this.inspector.video;
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      this.inspector = null;
+    }
+    this.refreshInspector();
   },
 
   /* ── the clip inspector: in/out points and favourite for the clip clicked in the library ── */
@@ -735,7 +822,7 @@ const UI = {
     list.textContent = '';
     const { ready, failed, total } = Images.counts();
     $('#image-status').textContent = total
-      ? `${ready} images${failed ? ` · ${failed} can't load` : ''}`
+      ? `${ready} image${ready === 1 ? '' : 's'}${failed ? ` · ${failed} can't load` : ''}`
       : 'No logos yet. Add a folder of PNG / SVG.';
     const drag = (source) => (event) => {
       event.dataTransfer.setData('application/x-videoarray', JSON.stringify(source));
@@ -757,7 +844,14 @@ const UI = {
           },
           el('span.twisty', {}, open ? '▾' : '▸'),
           el('span.name', {}, folder.name),
-          el('span.meta', {}, String(folder.imageIds.length))
+          el('span.meta', {}, String(folder.imageIds.length)),
+          this.removeButton('Remove this folder from the library (the files stay on your computer)', () =>
+            this.removeImages(
+              folder.imageIds,
+              `the folder "${folder.name}" (${folder.imageIds.length} images)`,
+              folder.id
+            )
+          )
         )
       );
       if (!open) continue;
@@ -774,7 +868,10 @@ const UI = {
             },
             image.url && !bad ? el('img.thumb', { src: image.url, alt: '' }) : el('span.thumb'),
             el('span.name', {}, image.name),
-            el('span.meta', {}, image.status === 'loading' ? '…' : bad ? "can't load" : '')
+            el('span.meta', {}, image.status === 'loading' ? '…' : bad ? "can't load" : ''),
+            this.removeButton('Remove this image from the library (the file stays on your computer)', () =>
+              this.removeImages([id], `"${image.name}"`)
+            )
           )
         );
       }
@@ -2635,6 +2732,30 @@ const UI = {
     this.scrub = $('#scrub');
     this.scrub.oninput = () => Clock.seek((Number(this.scrub.value) / 1000) * Project.data.exportDuration);
     this.timeLabel = $('#time');
+    this.fpsLabel = $('#fps');
+    Bus.on('stats', () => this.refreshFps());
+  },
+
+  /* the preview's frame rate, and how the clips' decoders keep up (Preview.measure) */
+  refreshFps() {
+    const stats = Preview.stats;
+    const label = this.fpsLabel;
+    if (!stats || !stats.live) {
+      label.textContent = '– fps';
+      label.classList.remove('warn');
+      label.title = 'Frame rate: shown while playing';
+      return;
+    }
+    const fps = Math.round(stats.fps);
+    const dropped = Math.round(stats.dropped * 100);
+    label.textContent = `${fps} fps${dropped ? ` · ${dropped}% dropped` : ''}`;
+    label.classList.toggle('warn', stats.fps < stats.target * 0.9 || stats.dropped > 0.05);
+    label.title =
+      `Preview: ${stats.fps.toFixed(1)} of ${stats.target} frames a second drawn (the composition's frame rate is ` +
+      `the most it draws).\nClips: ${stats.clipFps.toFixed(1)} frames a second each, on average, from ` +
+      `${stats.playing} playing videos (${stats.open} open).\nDropped: ${(stats.dropped * 100).toFixed(1)}% of ` +
+      `their frames came too late to show.\n\nIf the preview falls short or frames drop: make proxies, use ` +
+      `fewer cells or fewer blends at once, or turn off textures in the Look.`;
   },
 
   refreshTransport() {

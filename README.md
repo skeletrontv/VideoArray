@@ -32,7 +32,10 @@ and write video, which other browsers don't fully support yet.
    folder's own `proxies` folder (made by dragging it onto `make-proxies.bat`) still works and is used instead.
    Open a folder to see its clips with thumbnails. Click a clip to set its **in and out points** (type them,
    or play to a spot and _Set_): the clip then plays and loops only between them, everywhere it's used. **☆**
-   makes a clip a favourite: _★ Favourites_ can fill cells like a folder, and swaps can pick from it.
+   makes a clip a favourite: _★ Favourites_ can fill cells like a folder, and swaps can pick from it. **✕**
+   (on a row under the pointer) removes a clip or a whole folder from the library, and the same in Logos &
+   images. The files on your computer stay as they are. Cells and settings that used it show "not loaded" until
+   you add it again (you're asked first when something uses it).
 2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
    rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
    _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).
@@ -150,6 +153,11 @@ browser.
 · `Ctrl/Cmd+Shift+Z` or `Ctrl+Y` redo (also _Undo_ / _Redo_ under Project; quick edits of the same kind, like
 dragging a slider, make one step).
 
+**Frame rate:** the end of the transport bar shows how many frames a second the preview draws while playing
+(never more than the composition's frame rate), and what share of the clips' frames the video decoders dropped
+because they came too late. Hover it for the clips' own frame rate and how many videos are open. Red means the
+preview can't keep up: make proxies, use fewer cells or fewer blends at once.
+
 ### 16:9 → 4:3 mode
 
 For 4:3 monitors fed by devices that only send 16:9: each clip's centre 4:3 is cropped and stretched across the
@@ -225,7 +233,10 @@ tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test
   the Frame on top). Grain, dust and glitches come from a stored seed and the frame number. The preview plays `<video>` elements in real time;
   the export decodes the exact frame each cell needs at each output frame. So the render matches the preview,
   and shuffles are seeded per cell so they come out the same every time.
-- **Preview** draws at screen resolution, not the output size. Each cell keeps up to four `<video>` elements
+- **Preview** draws at screen resolution, not the output size, and only as often as there's something new:
+  once per frame of the composition's frame rate while playing (a 144 Hz screen doesn't make it draw 144 times a
+  second), a few times a second while paused, and not at all while the window is hidden (its videos pause too).
+  Each cell keeps up to four `<video>` elements
   (the clip on screen, one blending in, a transition clip, the next one loading) so switches have no gap. The
   next clip is only opened a moment before it starts (1 s for a proxy, 2.5 s for a full-size clip), and a file
   no element has used for a second is let go, so a cell playing one clip holds one decoder. Cells follow the

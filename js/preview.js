@@ -114,8 +114,9 @@ class CellPlayer {
     const busy = new Set();
     this.layers = [];
     if (!state) {
-      for (const video of this.videos) if (!video.paused) video.pause();
+      // an empty cell (or one whose clips were removed): its videos pause, then let go of their files
       this.held = null;
+      this.release(busy);
       return;
     }
 
@@ -159,6 +160,11 @@ class CellPlayer {
       video.pause();
       busy.add(video);
     }
+    this.release(busy);
+  }
+
+  /* videos not used this frame pause; ones unused for IDLE seconds let go of their file */
+  release(busy) {
     const now = performance.now();
     for (const video of this.videos) {
       if (busy.has(video)) {
@@ -253,7 +259,12 @@ const Preview = {
   scale: 1,
   selected: new Set([0]),
   suspended: false,
-  frames: 0,
+  frames: 0, //       animation frames seen (UI refreshes every few)
+  dirty: true, //     something changed while paused: draw on the next animation frame
+  lastDraw: 0,
+  lastFrameNo: -1,
+  PAUSED_RATE: 15, // draws a second while paused (seeking cells settle, live input shows)
+  stats: null, //     { fps, target, clipFps, dropped, playing, open } over the last second (see measure)
 
   init() {
     this.canvas = $('#preview-canvas');
@@ -269,13 +280,23 @@ const Preview = {
 
     new ResizeObserver(() => this.resize()).observe($('#preview-area'));
     Bus.on('project', () => this.rebuild());
-    Bus.on('media', () => this.drawOverlayLabels());
+    Bus.on('media', () => {
+      this.drawOverlayLabels();
+      this.dirty = true;
+    });
+    for (const name of ['clock', 'images', 'thumb']) Bus.on(name, () => (this.dirty = true));
+    // a hidden or minimised window draws nothing, so its videos needn't decode either (they resume on return)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      for (const player of this.players) for (const video of player.videos) video.pause();
+    });
     this.rebuild();
     requestAnimationFrame((now) => this.loop(now));
   },
 
   rebuild() {
     const project = Project.data;
+    this.dirty = true;
     this.clearAll = true; // the layout or background may have changed: repaint around the cells too
     this.layout = Layout.compute(project);
     this.shown = null; // draw() picks the scene again
@@ -315,8 +336,72 @@ const Preview = {
     Clock.tick(now);
     Sound.updateLive(Clock.time);
     Sound.sync(Clock.playing, Clock.time, Project.data);
-    this.draw();
+    if (this.due(now)) {
+      this.lastDraw = now;
+      this.dirty = false;
+      this.draw();
+      this.drawn = (this.drawn || 0) + 1;
+    }
+    this.measure(now);
     if (this.frames++ % 6 === 0) Bus.emit('tick');
+  },
+
+  /* Draw only when there's something new: playing, once per frame of the composition's frame rate (the clips
+     change no faster, and a 144 Hz screen would otherwise draw everything 144 times a second); paused, when
+     something changed, and a few times a second so seeking cells settle. */
+  due(now) {
+    if (Clock.playing) {
+      const frameNo = Math.floor(Clock.time * Project.data.fps + 1e-6);
+      if (frameNo === this.lastFrameNo) return false;
+      this.lastFrameNo = frameNo;
+      return true;
+    }
+    this.lastFrameNo = -1;
+    return this.dirty || now - this.lastDraw >= 1000 / this.PAUSED_RATE;
+  },
+
+  /* Once a second: how many frames the preview drew, how fast the playing clips delivered theirs, and how many
+     of those the video decoders dropped (late). Shown in the transport bar. */
+  measure(now) {
+    if (!this.statsSince) {
+      this.statsSince = now;
+      this.drawn = 0;
+      return;
+    }
+    const seconds = (now - this.statsSince) / 1000;
+    if (seconds < 1) return;
+    let frames = 0;
+    let dropped = 0;
+    let playing = 0;
+    let open = 0;
+    const last = this.videoCounts || new WeakMap();
+    const next = new WeakMap();
+    for (const player of this.players) {
+      for (const video of player.videos) {
+        if (!video.getAttribute('src')) continue;
+        open++;
+        const quality = video.getVideoPlaybackQuality();
+        next.set(video, quality);
+        const before = last.get(video);
+        if (video.paused || !before) continue;
+        playing++;
+        frames += Math.max(0, quality.totalVideoFrames - before.totalVideoFrames);
+        dropped += Math.max(0, quality.droppedVideoFrames - before.droppedVideoFrames);
+      }
+    }
+    this.videoCounts = next;
+    this.stats = {
+      fps: this.drawn / seconds,
+      target: Project.data.fps,
+      clipFps: playing ? frames / playing / seconds : 0,
+      dropped: frames ? dropped / frames : 0,
+      playing,
+      open,
+      live: Clock.playing,
+    };
+    this.statsSince = now;
+    this.drawn = 0;
+    Bus.emit('stats');
   },
 
   draw() {

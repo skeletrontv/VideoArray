@@ -214,6 +214,16 @@ const check = (ok, message) => {
   );
   check(playing === 9, `preview shows all 9 cells (${playing})`);
   await page.screenshot({ path: path.join(out, 'preview.png') });
+  // the preview draws no faster than the composition's frame rate, and says how fast it goes
+  const rate = await page.evaluate(() => ({
+    stats: Preview.stats,
+    label: $('#fps').textContent,
+    fps: Project.data.fps,
+  }));
+  check(
+    rate.stats && rate.stats.fps > 5 && rate.stats.fps <= rate.fps + 2 && /^\d+ fps/.test(rate.label),
+    `the transport shows the frame rate, at most the composition's ${rate.fps} (${rate.label})`
+  );
   await page.click('#play');
 
   const render = async (seconds, name) => {
@@ -1164,6 +1174,64 @@ const check = (ok, message) => {
   } finally {
     helper.kill();
   }
+
+  // removing from the libraries: a clip nothing uses goes straight away; a folder cells use asks first, and
+  // those cells then show "not loaded"; a folder's "proxies" go with it; images too
+  const removePage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+  removePage.on('pageerror', (error) => errors.push(error.message));
+  const asked = [];
+  removePage.on('dialog', (dialog) => {
+    asked.push(dialog.message());
+    dialog.accept();
+  });
+  await removePage.addInitScript(() => localStorage.clear());
+  await removePage.goto('file://' + path.join(root, 'index.html'));
+  await removePage.evaluate(() => {
+    Project.data.proxies.make = false;
+    Project.changed('proxies');
+  });
+  for (const folder of ['Set A', 'Proxied'])
+    await removePage
+      .locator('#library-actions input[webkitdirectory]')
+      .setInputFiles(path.join(clips, folder));
+  await removePage.locator('#image-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Logos'));
+  await removePage.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 11);
+  await removePage.evaluate(() => {
+    Project.data.cells[0].source = { kind: 'folder', id: 'Set A' };
+    Project.data.cells[1].source = { kind: 'clip', id: 'Set A/clip2.mp4' };
+    Project.changed();
+  });
+  const removeRow = async (row) => {
+    await row.hover();
+    await row.locator('button.remove').click();
+  };
+  await removePage.click('#library-list .folder:has-text("Set A")');
+  await removeRow(removePage.locator('#library-list .clip[data-clip="Set A/clip5.mp4"]'));
+  const askedForClip = asked.length;
+  await removeRow(removePage.locator('#library-list .folder:has-text("Set A")'));
+  await removeRow(removePage.locator('#library-list .folder:has-text("Proxied")'));
+  await removePage.click('#image-list .folder');
+  await removeRow(removePage.locator('#image-list .clip').first());
+  const removed = await removePage.evaluate(() => ({
+    clips: Media.clips.size,
+    folders: Media.folders.size,
+    proxies: Media.proxies.size,
+    images: Images.images.size,
+    label: $('#preview-overlay').textContent,
+  }));
+  check(
+    askedForClip === 0 && asked.length === 1 && /2 cells use it/.test(asked[0]),
+    `removing asks only when cells use it (${asked.length} asked: ${(asked[0] || '').split('\n')[0]})`
+  );
+  check(
+    removed.clips === 0 &&
+      removed.folders === 0 &&
+      removed.proxies === 0 &&
+      removed.images === 1 &&
+      /Set A \(not loaded\)/.test(removed.label),
+    `clips, folders, their proxies and an image are removed; cells show "not loaded" (${JSON.stringify(removed)})`
+  );
+  await removePage.close();
   await browser.close();
 
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

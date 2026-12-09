@@ -1,6 +1,6 @@
 /* images.js: the image library (logos and stills), kept apart from the video clips.
  *
- * Defines: IMAGE_EXTENSIONS, Images
+ * Defines: IMAGE_EXTENSIONS, Images (add, remove, removeFolder, listFor…)
  *
  * PNG, WebP, JPEG, GIF (first frame) and SVG files are decoded once into ImageBitmaps, which draw on both the
  * preview canvas and the export's OffscreenCanvas. SVGs are drawn at 2048 px on their long side so they stay
@@ -92,6 +92,36 @@ const Images = {
       folder.imageIds.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     if (files.length) Bus.emit('images');
     return files.length;
+  },
+
+  /* take images out of the library (the files on disk stay); what named them shows "not loaded" */
+  remove(ids) {
+    if (Exporter.running) return 0;
+    let count = 0;
+    for (const id of ids) {
+      const image = this.image(id);
+      if (!image) continue;
+      this.images.delete(id);
+      const folder = this.folder(image.folderId);
+      if (folder) {
+        folder.imageIds = folder.imageIds.filter((other) => other !== id);
+        if (!folder.imageIds.length) this.folders.delete(folder.id);
+      }
+      if (image.bitmap) image.bitmap.close();
+      Library.release(image);
+      count++;
+    }
+    if (!count) return 0;
+    this.tintCache.clear();
+    this.version++;
+    Bus.emit('images');
+    Bus.emit('project', 'images'); // repaint
+    return count;
+  },
+
+  removeFolder(folderId) {
+    const folder = this.folder(folderId);
+    return folder ? this.remove([...folder.imageIds]) : 0;
   },
 
   async load(image) {

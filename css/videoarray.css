@@ -879,3 +879,36 @@ button.star.on,
   align-items: center;
   flex-wrap: wrap;
 }
+
+/* ✕ on a library row (folder, clip or image): shown while the row is under the pointer */
+button.remove {
+  flex: 0 0 auto;
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1;
+  visibility: hidden;
+}
+.folder:hover button.remove,
+.clip:hover button.remove,
+button.remove:focus-visible {
+  visibility: visible;
+}
+button.remove:hover {
+  color: var(--fg);
+  text-shadow: var(--glow);
+}
+
+/* the preview's frame rate, at the end of the transport bar */
+#fps {
+  min-width: 15ch;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  cursor: help;
+}
+#fps.warn {
+  color: var(--danger);
+}
