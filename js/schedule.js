@@ -186,12 +186,25 @@ const Schedule = {
     const untilNext = Math.max(this.MIN_CLIP, clip.duration) - local;
     return {
       layers: [this.layer(`${passIndex}:${low}`, clip, local, 1, false)],
-      upcoming: untilNext < this.LOOKAHEAD ? [{ key: `${nextPass}:${nextIndex}`, clip: next, time: 0 }] : [],
+      upcoming:
+        untilNext < this.LOOKAHEAD
+          ? [{ key: `${nextPass}:${nextIndex}`, clip: next, time: next.inPoint || 0 }]
+          : [],
     };
   },
 
+  /* `time` counts from the clip's in point (Media.trimmed); the layer's time counts from the file's first frame */
   layer(key, clip, time, speed, loop) {
-    return { key, clip, time, speed, loop, frozen: false, alpha: 1, blend: 'crossfade' };
+    return {
+      key,
+      clip,
+      time: time + (clip.inPoint || 0),
+      speed,
+      loop,
+      frozen: false,
+      alpha: 1,
+      blend: 'crossfade',
+    };
   },
 
   /* ── swaps ── */
@@ -201,8 +214,10 @@ const Schedule = {
     if (settings.pool === 'library') {
       return [...Media.clips.values()]
         .filter((clip) => clip.status === 'ready' && clip.folderId !== settings.transitionFolder)
-        .sort((a, b) => a.id.localeCompare(b.id));
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .map((clip) => Media.trimmed(clip));
     }
+    if (settings.pool === 'favourites') return Media.favourites();
     return Media.playlistFor(cell.source);
   },
 
@@ -392,7 +407,11 @@ const Schedule = {
     const upcoming = [];
     const next = segments[low + 1];
     if (next && next.start - position < this.LOOKAHEAD) {
-      upcoming.push({ key: `s${next.index}`, clip: next.clip, time: next.inPoint });
+      upcoming.push({
+        key: `s${next.index}`,
+        clip: next.clip,
+        time: next.inPoint + (next.clip.inPoint || 0),
+      });
       if (current.overlayClip)
         upcoming.push({ key: `t${current.index}`, clip: current.overlayClip, time: 0 });
     }

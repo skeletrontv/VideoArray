@@ -134,10 +134,12 @@ class CellPlayer {
 
   /* Keep one element in step with its layer: nudge the speed for small drift, jump for big drift. */
   sync(video, layer, playing) {
-    video.loop = layer.loop;
+    // a clip with in/out points loops between them: the schedule's time jumps back, and the drift check follows
+    const native = layer.loop && !layer.clip.trimmed;
+    video.loop = native;
     const duration = layer.clip.duration;
     let drift = video.currentTime - layer.time;
-    if (layer.loop && duration > 0) {
+    if (native && duration > 0) {
       // the clip wraps round, so 0.1 s past the end is the same as 0.1 s in
       if (drift > duration / 2) drift -= duration;
       if (drift < -duration / 2) drift += duration;

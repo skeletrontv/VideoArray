@@ -211,6 +211,17 @@ const UI = {
       this.refreshAudio();
       this.refreshCell();
       this.refreshExport();
+      if (what === 'all') this.refreshLibrary();
+      if (what === 'marks' || what === 'all') {
+        this.refreshMarks();
+        this.refreshInspector();
+      }
+      this.refreshUndo();
+    });
+    Bus.on('thumb', (id) => {
+      const img = document.querySelector(`#library-list [data-clip="${CSS.escape(id)}"] img`);
+      const clip = Media.clip(id);
+      if (img && clip) img.src = clip.thumb;
     });
     Bus.on('selection', () => this.refreshCell());
     Bus.on('images', () => {
@@ -229,6 +240,7 @@ const UI = {
     Bus.on('helper', () => this.refreshExport());
 
     this.refreshLibrary();
+    this.refreshUndo();
     this.refreshSourceLists();
     this.refreshComposition();
     this.refreshSwaps();
@@ -271,6 +283,26 @@ const UI = {
     return button;
   },
   /* a 0–1 slider with its value beside it */
+  /* a slider over [min, max] with a formatted readout */
+  range(min, max, step, onInput, format = (value) => String(value)) {
+    const readout = el('span.unit.readout');
+    const input = el('input', {
+      type: 'range',
+      min,
+      max,
+      step,
+      oninput: (event) => {
+        readout.textContent = format(Number(event.target.value));
+        onInput(Number(event.target.value));
+      },
+    });
+    input.show = (value) => {
+      input.value = value;
+      readout.textContent = format(value);
+    };
+    input.readout = readout;
+    return input;
+  },
   amount(onInput) {
     const readout = el('span.unit.readout');
     const input = el('input', {
@@ -390,26 +422,176 @@ const UI = {
       );
       list.append(head);
       if (!open) continue;
+      const marks = Project.data.clipMarks;
       for (const clip of clips) {
         const problem = clip.status !== 'ready' && clip.status !== 'probing';
+        const mark = marks[clip.id];
+        const trimmed = clip.status === 'ready' ? Media.trimmed(clip) : clip;
+        const thumb = el('img.clip-thumb', { alt: '', src: clip.thumb || undefined });
+        if (!clip.thumb) Library.thumbnail(clip);
         list.append(
           el(
-            `div.clip${problem ? '.bad' : ''}`,
+            `div.clip${problem ? '.bad' : ''}${this.inspecting === clip.id ? '.inspecting' : ''}`,
             {
               draggable: !problem,
-              title: problem ? clip.problem : `${clip.name}\n${clip.width}×${clip.height} ${clip.codec}`,
+              dataset: { clip: clip.id },
+              title: problem
+                ? clip.problem
+                : `${clip.name}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`,
               ondragstart: dragSource({ kind: 'clip', id: clip.id }),
+              onclick: (event) => !problem && !event.target.closest('button') && this.inspectClip(clip.id),
             },
+            thumb,
             el('span.name', {}, clip.name),
             el(
               'span.meta',
               {},
-              clip.status === 'probing' ? '…' : problem ? "can't play" : fmtTime(clip.duration, 1)
-            )
+              clip.status === 'probing'
+                ? '…'
+                : problem
+                  ? "can't play"
+                  : `${trimmed.trimmed ? '[ ] ' : ''}${fmtTime(trimmed.duration, 1)}`
+            ),
+            problem
+              ? null
+              : el(
+                  `button.star${mark && mark.fav ? '.on' : ''}`,
+                  {
+                    type: 'button',
+                    title: 'Favourite: favourites can fill cells (★ Favourites) and feed swaps',
+                    onclick: () => this.toggleFavourite(clip.id),
+                  },
+                  mark && mark.fav ? '★' : '☆'
+                )
           )
         );
       }
     }
+  },
+
+  /* stars and lengths in the library rows, changed in place (a rebuild would swallow a click in progress) */
+  refreshMarks() {
+    const marks = Project.data.clipMarks;
+    for (const row of document.querySelectorAll('#library-list .clip[data-clip]')) {
+      const clip = Media.clip(row.dataset.clip);
+      if (!clip || clip.status !== 'ready') continue;
+      const mark = marks[clip.id];
+      const star = row.querySelector('button.star');
+      if (star) {
+        star.textContent = mark && mark.fav ? '★' : '☆';
+        star.classList.toggle('on', !!(mark && mark.fav));
+      }
+      const trimmed = Media.trimmed(clip);
+      row.querySelector('.meta').textContent =
+        `${trimmed.trimmed ? '[ ] ' : ''}${fmtTime(trimmed.duration, 1)}`;
+    }
+  },
+
+  refreshUndo() {
+    this.undoButton.disabled = !Project.history.past.length;
+    this.redoButton.disabled = !Project.history.future.length;
+  },
+
+  /* ── the clip inspector: in/out points and favourite for the clip clicked in the library ── */
+  inspecting: null,
+  inspectClip(id) {
+    this.inspecting = this.inspecting === id ? null : id;
+    for (const row of document.querySelectorAll('#library-list .clip[data-clip]'))
+      row.classList.toggle('inspecting', row.dataset.clip === this.inspecting);
+    this.refreshInspector();
+  },
+
+  marks(id) {
+    const marks = Project.data.clipMarks;
+    return marks[id] || (marks[id] = { in: 0, out: 0, fav: false });
+  },
+
+  /* drop marks that say nothing, so the project stays small */
+  tidyMarks(id) {
+    const marks = Project.data.clipMarks;
+    const mark = marks[id];
+    if (mark && !mark.fav && !(mark.in > 0) && !(mark.out > 0)) delete marks[id];
+  },
+
+  toggleFavourite(id) {
+    const mark = this.marks(id);
+    mark.fav = !mark.fav;
+    this.tidyMarks(id);
+    Project.changed('marks');
+  },
+
+  refreshInspector() {
+    const box = $('#clip-inspector');
+    const clip = this.inspecting && Media.clip(this.inspecting);
+    if (!clip || clip.status !== 'ready') {
+      box.hidden = true;
+      const video = box.querySelector('video');
+      if (video) video.pause();
+      return;
+    }
+    box.hidden = false;
+    let ui = this.inspector;
+    if (!ui || ui.id !== clip.id) {
+      box.textContent = '';
+      const set = (change) => {
+        change(this.marks(clip.id));
+        this.tidyMarks(clip.id);
+        Project.changed('marks');
+      };
+      const video = el('video', { src: Library.clipUrl(clip), controls: true, muted: true, preload: 'auto' });
+      video.muted = true;
+      ui = this.inspector = {
+        id: clip.id,
+        video,
+        in: this.number({ min: 0, step: 0.01 }, (value) =>
+          set((m) => (m.in = clamp(value || 0, 0, clip.duration)))
+        ),
+        out: this.number({ min: 0, step: 0.01 }, (value) =>
+          set((m) => (m.out = value > 0 ? clamp(value, 0, clip.duration) : 0))
+        ),
+        fav: this.button('☆', () => this.toggleFavourite(clip.id), '.small'),
+        length: el('span.unit'),
+      };
+      // play between the in and out points
+      video.addEventListener('timeupdate', () => {
+        const mark = Project.data.clipMarks[clip.id];
+        if (mark && mark.out > 0 && video.currentTime >= mark.out) video.currentTime = mark.in || 0;
+      });
+      box.append(
+        el(
+          'div.inspector-head',
+          {},
+          el('span.name', {}, clip.name),
+          ui.fav,
+          this.button('×', () => this.inspectClip(clip.id), '.small.quiet')
+        ),
+        video,
+        this.row(
+          'In',
+          ui.in,
+          this.button('Set', () => set((m) => (m.in = Math.round(video.currentTime * 100) / 100)), '.small')
+        ),
+        this.row(
+          'Out',
+          ui.out,
+          this.button('Set', () => set((m) => (m.out = Math.round(video.currentTime * 100) / 100)), '.small')
+        ),
+        el(
+          'div.buttons',
+          {},
+          ui.length,
+          this.button('Clear in/out', () => set((m) => Object.assign(m, { in: 0, out: 0 })), '.small.quiet')
+        )
+      );
+    }
+    const mark = Project.data.clipMarks[clip.id] || { in: 0, out: 0, fav: false };
+    if (document.activeElement !== ui.in) ui.in.value = mark.in || 0;
+    if (document.activeElement !== ui.out) ui.out.value = mark.out > 0 ? mark.out : '';
+    ui.out.placeholder = fmtTime(clip.duration, 2);
+    ui.fav.textContent = mark.fav ? '★' : '☆';
+    ui.fav.classList.toggle('on', !!mark.fav);
+    const trimmed = Media.trimmed(clip);
+    ui.length.textContent = `plays ${fmtTime(trimmed.duration, 2)} of ${fmtTime(clip.duration, 2)}`;
   },
 
   /* ── Logos & images library ── */
@@ -926,6 +1108,7 @@ const UI = {
     sourceSelect.textContent = '';
     sourceSelect.append(el('option', { value: '' }, '— empty —'));
     const folderGroup = el('optgroup', { label: 'Folders (play every clip)' });
+    folderGroup.append(el('option', { value: 'favourites:★' }, '★ Favourites'));
     for (const folder of folders)
       folderGroup.append(el('option', { value: `folder:${folder.id}` }, folder.id));
     sourceSelect.append(folderGroup);
@@ -1152,6 +1335,7 @@ const UI = {
         [
           ['cell', "Cell's folder"],
           ['library', 'Whole library'],
+          ['favourites', 'Favourites ★'],
         ],
         (value) => set((x) => (x.pool = value))
       ),
@@ -1732,6 +1916,7 @@ const UI = {
 
   /* ── Cell (the selected cells) ── */
   buildCell() {
+    const percent = (value) => `${Math.round(value * 100)}%`;
     const edit = (change) => {
       for (const index of Preview.selected) change(Project.data.cells[index]);
       Project.changed();
@@ -1823,6 +2008,24 @@ const UI = {
         oninput: (event) => edit((cell) => (cell.imageBackground = event.target.value)),
       }),
       imageSize: this.amount((value) => edit((cell) => (cell.imageSize = Math.max(0.05, value)))),
+      imageFit: this.select(
+        [
+          ['size', 'Sized'],
+          ['cover', 'Fill the cell'],
+        ],
+        (value) => edit((cell) => (cell.imageFit = value))
+      ),
+      imageMotion: this.amount((value) => edit((cell) => (cell.imageMotion = value))),
+      brightness: this.range(0, 2, 0.01, (value) => edit((cell) => (cell.brightness = value)), percent),
+      contrast: this.range(0, 2, 0.01, (value) => edit((cell) => (cell.contrast = value)), percent),
+      saturation: this.range(0, 3, 0.01, (value) => edit((cell) => (cell.saturation = value)), percent),
+      hue: this.range(
+        -180,
+        180,
+        1,
+        (value) => edit((cell) => (cell.hue = value)),
+        (value) => `${value}°`
+      ),
       info: el('div.note'),
     };
     const c = this.cell;
@@ -1852,7 +2055,23 @@ const UI = {
       this.row('Mosh', c.mosh),
       this.row('Frame', c.frame),
       this.row('Logo', c.logo),
-      (c.imageRow = this.row('Image', c.imageSize, c.imageSize.readout, c.imageBackground)),
+      (c.imageRow = this.row('Image', c.imageFit, c.imageBackground)),
+      (c.imageSizeRow = this.row('Size', c.imageSize, c.imageSize.readout)),
+      (c.imageMotionRow = this.row('Pan & zoom', c.imageMotion, c.imageMotion.readout)),
+      el(
+        'div.blend-head',
+        {},
+        'Adjust',
+        this.button(
+          'Reset',
+          () => edit((cell) => Object.assign(cell, { brightness: 1, contrast: 1, saturation: 1, hue: 0 })),
+          '.small.quiet'
+        )
+      ),
+      this.row('Brightness', c.brightness, c.brightness.readout),
+      this.row('Contrast', c.contrast, c.contrast.readout),
+      this.row('Saturation', c.saturation, c.saturation.readout),
+      this.row('Hue', c.hue, c.hue.readout),
       c.info
     );
   },
@@ -1939,6 +2158,11 @@ const UI = {
     c.imageRow.hidden = !cells.some((cell) => Logos.isImageSource(cell.source));
     c.imageSize.show(first.imageSize);
     c.imageBackground.value = first.imageBackground;
+    c.imageFit.value = same((cell) => cell.imageFit) ? first.imageFit : '';
+    c.imageMotion.show(first.imageMotion);
+    c.imageSizeRow.hidden = c.imageRow.hidden || first.imageFit === 'cover';
+    c.imageMotionRow.hidden = c.imageRow.hidden;
+    for (const key of ['brightness', 'contrast', 'saturation', 'hue']) c[key].show(first[key]);
     c.orderRow.hidden = !cells.some((cell) => cell.source && cell.source.kind === 'folder');
 
     if (cells.length === 1 && Logos.isImageSource(first.source)) {
@@ -2279,6 +2503,8 @@ const UI = {
         setTimeout(() => URL.revokeObjectURL(url), 5000);
       }),
       this.button('Open project', () => fileInput.click()),
+      (this.undoButton = this.button('↶ Undo', () => Project.undo())),
+      (this.redoButton = this.button('↷ Redo', () => Project.redo())),
       this.button('New', () => {
         if (
           confirm(
@@ -2340,6 +2566,16 @@ const UI = {
 
   bindKeys() {
     window.addEventListener('keydown', (event) => {
+      const typing = event.target.closest('input[type=text], input[type=number], textarea');
+      if ((event.ctrlKey || event.metaKey) && !typing) {
+        const key = event.key.toLowerCase();
+        if (key === 'z' || key === 'y') {
+          event.preventDefault();
+          if (key === 'y' || event.shiftKey) Project.redo();
+          else Project.undo();
+          return;
+        }
+      }
       if (event.target.closest('input, select, textarea')) return;
       if (event.code === 'Space') {
         event.preventDefault();

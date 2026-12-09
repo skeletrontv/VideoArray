@@ -62,6 +62,58 @@ const Library = {
     return videos.length;
   },
 
+  /* ── thumbnails: one small frame per clip, made one at a time when its row is first shown ── */
+  thumbQueue: [],
+  thumbBusy: false,
+  thumbnail(clip) {
+    if (clip.thumb || clip.thumbWanted || clip.status !== 'ready') return;
+    clip.thumbWanted = true;
+    this.thumbQueue.push(clip);
+    this.pumpThumbs();
+  },
+
+  async pumpThumbs() {
+    if (this.thumbBusy) return;
+    this.thumbBusy = true;
+    const video = document.createElement('video');
+    video.muted = true;
+    video.preload = 'auto';
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 54;
+    const ctx = canvas.getContext('2d');
+    while (this.thumbQueue.length) {
+      const clip = this.thumbQueue.shift();
+      try {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('timeout')), 8000);
+          video.onloadedmetadata = () => {
+            video.currentTime = Math.min(clip.duration * 0.25, 2);
+          };
+          video.onseeked = () => {
+            clearTimeout(timer);
+            const fit = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+            const w = video.videoWidth * fit;
+            const h = video.videoHeight * fit;
+            ctx.drawImage(video, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+            resolve();
+          };
+          video.onerror = () => {
+            clearTimeout(timer);
+            reject(new Error('unreadable'));
+          };
+          video.src = this.clipUrl(clip);
+        });
+        clip.thumb = canvas.toDataURL('image/jpeg', 0.75);
+        Bus.emit('thumb', clip.id);
+      } catch {}
+    }
+    video.onloadedmetadata = video.onseeked = video.onerror = null;
+    video.removeAttribute('src');
+    video.load();
+    this.thumbBusy = false;
+  },
+
   clipUrl(clip) {
     if (!clip.url) clip.url = URL.createObjectURL(clip.file);
     return clip.url;

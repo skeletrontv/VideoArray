@@ -98,6 +98,12 @@ function newCell() {
     mosh: 'auto', //      mosh trails and events: 'auto' | 'off'
     imageBackground: '#000000', // image cells (source kind 'image' / 'images'): the colour behind the image
     imageSize: 0.6, //    image cells: how much of the cell the image may fill
+    imageFit: 'size', //  image cells: 'size' (imageSize on the background) | 'cover' (fill the cell)
+    imageMotion: 0, //    image cells: 0–1, slow pan and zoom (each image drifts its own seeded way)
+    brightness: 1, //     0–2 (1 = as is)
+    contrast: 1, //       0–2
+    saturation: 1, //     0–3
+    hue: 0, //            degrees, -180–180
     seed: Math.floor(Math.random() * 1e9),
   };
 }
@@ -124,6 +130,7 @@ const Project = {
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
       timeline: Project.timelineDefaults(),
       batch: { sources: ['working'], copies: 1, fourThree: 'as' }, // see Batch
+      clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
@@ -270,6 +277,7 @@ const Project = {
       saved = JSON.parse(localStorage.getItem('videoarray.project'));
     } catch {}
     this.data = this.normalise(saved || this.defaults());
+    this.history.last = JSON.stringify(this.data);
   },
 
   normalise(data) {
@@ -283,6 +291,7 @@ const Project = {
     project.timeline = Object.assign(this.timelineDefaults(), data && data.timeline);
     project.scenes = Array.isArray(project.scenes) ? project.scenes : [];
     project.batch = Object.assign({ sources: ['working'], copies: 1, fourThree: 'as' }, data && data.batch);
+    project.clipMarks = project.clipMarks && typeof project.clipMarks === 'object' ? project.clipMarks : {};
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
     project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);
@@ -306,13 +315,62 @@ const Project = {
 
   /* Call after every edit: saves, and tells the preview and panels to refresh. */
   changed(what = 'cells') {
+    this.remember(what);
     this.save();
+    if (what === 'marks' || what === 'all') {
+      Media.trimCache.clear();
+      Schedule.mediaChanged();
+    }
     Bus.emit('project', what);
   },
 
   replace(data) {
     this.data = this.normalise(data);
     this.changed('all');
+  },
+
+  /* ── undo / redo: snapshots of the project, one per edit (quick edits of the same kind make one step) ── */
+  history: { past: [], future: [], last: null, lastWhat: '', lastAt: 0 },
+  UNDO_STEPS: 100,
+
+  remember(what) {
+    const h = this.history;
+    const now = JSON.stringify(this.data);
+    if (h.last === null) {
+      h.last = now;
+      return;
+    }
+    if (now === h.last) return;
+    const merge = what === h.lastWhat && performance.now() - h.lastAt < 800 && h.past.length;
+    if (!merge) {
+      h.past.push(h.last);
+      if (h.past.length > this.UNDO_STEPS) h.past.shift();
+    }
+    h.future = [];
+    h.last = now;
+    h.lastWhat = what;
+    h.lastAt = performance.now();
+  },
+
+  undo() {
+    this.step(this.history.past, this.history.future);
+  },
+
+  redo() {
+    this.step(this.history.future, this.history.past);
+  },
+
+  step(from, to) {
+    const h = this.history;
+    if (!from.length) return;
+    to.push(h.last);
+    h.last = from.pop();
+    h.lastWhat = '';
+    this.data = this.normalise(JSON.parse(h.last));
+    this.save();
+    Media.trimCache.clear();
+    Schedule.mediaChanged();
+    Bus.emit('project', 'all');
   },
 };
 
@@ -339,15 +397,52 @@ const Media = {
     if (!source) return [];
     if (source.kind === 'clip') {
       const clip = this.clip(source.id);
-      return clip && clip.status === 'ready' ? [clip] : [];
+      return clip && clip.status === 'ready' ? [this.trimmed(clip)] : [];
     }
+    if (source.kind === 'favourites') return this.favourites();
     const folder = this.folder(source.id);
     if (!folder) return [];
-    return folder.clipIds.map((id) => this.clips.get(id)).filter((clip) => clip && clip.status === 'ready');
+    return folder.clipIds
+      .map((id) => this.clips.get(id))
+      .filter((clip) => clip && clip.status === 'ready')
+      .map((clip) => this.trimmed(clip));
+  },
+
+  /* every ready favourite clip, in library order */
+  favourites() {
+    const marks = Project.data.clipMarks;
+    return [...this.clips.values()]
+      .filter((clip) => clip.status === 'ready' && marks[clip.id] && marks[clip.id].fav)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((clip) => this.trimmed(clip));
+  },
+
+  /* A clip as the schedule sees it: with in/out points, a view whose `duration` is out − in and whose
+     `inPoint` the schedule adds to its layer times (Schedule.layer), so every time stays a file time. */
+  trimCache: new Map(),
+  trimmed(clip) {
+    const mark = Project.data.clipMarks[clip.id];
+    const start = mark ? clamp(mark.in || 0, 0, clip.duration) : 0;
+    const end = mark && mark.out > 0 ? clamp(mark.out, start, clip.duration) : clip.duration;
+    if (end - start < 0.1 || (start <= 0 && end >= clip.duration)) return clip;
+    const key = `${clip.id}|${start}|${end}`;
+    let view = this.trimCache.get(key);
+    if (!view) {
+      view = Object.create(clip);
+      Object.assign(view, {
+        inPoint: start,
+        duration: end - start,
+        fileDuration: clip.duration,
+        trimmed: true,
+      });
+      this.trimCache.set(key, view);
+    }
+    return view;
   },
 
   sourceName(source) {
     if (!source) return '';
+    if (source.kind === 'favourites') return '★ Favourites';
     if (source.kind === 'images') return `${source.id.split('/').pop()} (images)`;
     const parts = source.id.split('/');
     return parts[parts.length - 1] || source.id;
@@ -357,6 +452,7 @@ const Media = {
     if (!source) return false;
     if (source.kind === 'image') return Images.images.has(source.id);
     if (source.kind === 'images') return Images.folders.has(source.id);
+    if (source.kind === 'favourites') return true;
     return source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id);
   },
 

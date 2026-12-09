@@ -736,6 +736,77 @@ const check = (ok, message) => {
     Project.changed('export');
   });
 
+  // quality of life: in/out points, favourites, undo/redo, thumbnails, cell adjustments, image pan & zoom
+  await page.click('#library-list .folder:has-text("Set A")');
+  await page.waitForFunction(() => [...Media.clips.values()].filter((clip) => clip.thumb).length >= 9, null, {
+    timeout: 30000,
+  });
+  check(true, 'clips in an open folder get thumbnails');
+  await page.click('#library-list .clip >> nth=0');
+  await page.locator('#clip-inspector input[type=number] >> nth=0').fill('1');
+  await page.locator('#clip-inspector input[type=number] >> nth=0').dispatchEvent('change');
+  await page.locator('#clip-inspector input[type=number] >> nth=1').fill('1.5');
+  await page.locator('#clip-inspector input[type=number] >> nth=1').dispatchEvent('change');
+  await page.click('#library-list .clip >> nth=2 >> button.star');
+  await page.click('#library-list .clip >> nth=4 >> button.star');
+  const qolCheck = await page.evaluate(() => {
+    const p = Project.data;
+    const cell = Object.assign({}, p.cells[0], { offset: 0, swaps: 'off' });
+    const times = [0, 0.25, 0.6].map((t) => Schedule.at(cell, t, p).layers[0].time.toFixed(2)).join(' ');
+    const favourites = Media.playlistFor({ kind: 'favourites', id: '★' })
+      .map((clip) => clip.name)
+      .join(',');
+    Object.assign(p.cells[1], { brightness: 1.2, contrast: 0.9, saturation: 0, hue: 30 });
+    const filter = Effects.cssFilter(p.cells[1], p);
+    Object.assign(p.cells[1], { brightness: 1, contrast: 1, saturation: 1, hue: 0 });
+    // an image cell that fills the cell and drifts
+    const image = { kind: 'image', id: 'Logos/acme.png' };
+    const imageCell = Object.assign(newCell(), { source: image, imageFit: 'cover', imageMotion: 1, seed: 5 });
+    const canvas = new OffscreenCanvas(320, 180);
+    const ctx = canvas.getContext('2d');
+    const rect = { x: 0, y: 0, w: 320, h: 180 };
+    const shot = (time) => {
+      Logos.drawCell(ctx, rect, imageCell, 0, p, time);
+      const data = ctx.getImageData(0, 0, 320, 180).data;
+      let hash = 0;
+      for (let i = 0; i < data.length; i += 61) hash = (Math.imul(hash, 31) + data[i]) | 0;
+      return hash;
+    };
+    const moves = shot(0) !== shot(1.5) && shot(1.5) === shot(1.5);
+    return { times, favourites, filter, moves };
+  });
+  check(
+    qolCheck.times === '1.00 1.25 1.10',
+    `a clip plays and loops between its in and out points (${qolCheck.times})`
+  );
+  check(
+    qolCheck.favourites === 'clip3.mp4,clip5.mp4',
+    `starred clips make the Favourites source (${qolCheck.favourites})`
+  );
+  check(
+    qolCheck.filter === 'brightness(1.2) contrast(0.9) saturate(0) hue-rotate(30deg)',
+    `cell adjustments become the cell's filter (${qolCheck.filter})`
+  );
+  check(qolCheck.moves, 'an image cell pans and zooms, the same at the same time');
+  const undoCheck = await page.evaluate(() => {
+    const before = Project.data.cols;
+    UI.setGrid(2, 2);
+    const after = Project.data.cols;
+    Project.undo();
+    const undone = Project.data.cols;
+    Project.redo();
+    const redone = Project.data.cols;
+    Project.undo();
+    return `${before} ${after} ${undone} ${redone}`;
+  });
+  check(undoCheck === '3 2 3 2', `undo and redo step through edits (${undoCheck})`);
+  probe = await render(1, 'marks.mp4');
+  check(probe === '1920,1080,30', `render with in/out points is 1920×1080, 30 frames (${probe})`);
+  await page.evaluate(() => {
+    Project.data.clipMarks = {};
+    Project.changed('marks');
+  });
+
   // PNG frames + ffmpeg scripts. Writing to a folder needs a secure origin, so this page gets the app from a
   // made-up https address answered from disk, and the folder picker hands over the browser's private storage.
   const pngPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });

@@ -49,6 +49,12 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   Settings a scene keeps are `SCENE_KEYS`; anything new that belongs to the look of a grid goes there too.
 - Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
   `null` rects everywhere.
+- In/out points: `Media.playlistFor` and the swap pools hand the schedule `Media.trimmed(clip)` views whose
+  `duration` is out − in; `Schedule.layer` adds `clip.inPoint`, so a layer's `time` is always a file time. Use
+  `clip.fileDuration || clip.duration` when clamping to the file. Editing marks calls
+  `Project.changed('marks')`, which drops cached views and swap timelines.
+- Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
+  `Project.changed`, or the edit is folded into the next step.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 

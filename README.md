@@ -13,6 +13,9 @@ and write video, which other browsers don't fully support yet.
 1. **Add clips.** _Add folder_ (or drop folders anywhere on the page). Every folder that directly holds videos
    becomes one folder in the library, so adding a parent folder with nine subfolders gives nine folders.
    MP4, MOV, M4V, WebM and MKV are read; clips Chrome can't decode (ProRes, HAP) are marked and skipped.
+   Open a folder to see its clips with thumbnails. Click a clip to set its **in and out points** (type them,
+   or play to a spot and _Set_): the clip then plays and loops only between them, everywhere it's used. **☆**
+   makes a clip a favourite: _★ Favourites_ can fill cells like a folder, and swaps can pick from it.
 2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
    rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
    _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).
@@ -25,8 +28,8 @@ and write video, which other browsers don't fully support yet.
    - Or drag a folder or clip from the library onto a cell. Click a cell to select it, shift-click to select
      several; a drop or a change in the Cell panel applies to every selected cell.
 4. **Per cell** (the _Cell_ group): source (a folder plays every clip, in order or shuffled; a clip loops),
-   start offset, fit (fill/crop, fit with bars, stretch), 16:9 → 4:3 mode, swaps, colour filter, and whether
-   the Look's textures and the Frame show on it.
+   start offset, fit (fill/crop, fit with bars, stretch), 16:9 → 4:3 mode, swaps, colour filter, whether
+   the Look's textures, Mosh and the Frame show on it, and _Adjust_: brightness, contrast, saturation, hue.
 5. **Random swaps and blends** (_Swaps & blends_ panel, for the whole grid; each cell can also be set to on or
    off on its own). Each cell keeps switching to a new clip and blends it in:
    - _Swap_: when the clip ends, at random times (_Every_ N seconds ± a random amount), or whichever comes first.
@@ -79,7 +82,8 @@ and write video, which other browsers don't fully support yet.
     mode, over or under the Look's textures. _Timing_: always, at intervals (show for _hold_ seconds every _N_;
     cells take turns), after each swap, or on the beat. Entrances: fade, glitch, CRT or cut. Give it a folder
     and it cycles through the logos in order or at random. A cell can also show an image instead of video
-    (drag an image or image folder onto it): sized on a background colour, cycling through a folder.
+    (drag an image or image folder onto it): sized on a background colour or filling the cell, cycling through
+    a folder, with an optional slow _Pan & zoom_ (each image drifts its own way).
 11. **Spans:** select a block of cells (shift-click) and _Merge into a span_: one clip plays across the whole
     block, like a video wall. _Gaps cut through spans_ (Composition) keeps the gaps between cells as bars over
     the span, as the bezels between real monitors would. _Split span_ undoes it.
@@ -125,7 +129,9 @@ Help for each panel is behind its **[i]** button: hover to read it, click to kee
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
 browser.
 
-**Keys:** `Space` play/pause · `Home` back to the start · `Ctrl/Cmd+A` select every cell.
+**Keys:** `Space` play/pause · `Home` back to the start · `Ctrl/Cmd+A` select every cell · `Ctrl/Cmd+Z` undo
+· `Ctrl/Cmd+Shift+Z` or `Ctrl+Y` redo (also _Undo_ / _Redo_ under Project; quick edits of the same kind, like
+dragging a slider, make one step).
 
 ### 16:9 → 4:3 mode
 

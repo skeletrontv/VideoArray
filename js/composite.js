@@ -185,12 +185,13 @@ const Compositor = {
       if (!layers) continue;
       const cell = project.cells[i];
       if (Logos.isImageSource(cell.source)) {
-        ctx.filter = FILTERS[Effects.filterFor(cell, project)][1];
+        ctx.filter = Effects.cssFilter(cell, project);
         Logos.drawCell(ctx, rect, cell, i, project, time);
         ctx.filter = 'none';
         continue;
       }
-      const [, filter, tint] = FILTERS[Effects.filterFor(cell, project)];
+      const tint = FILTERS[Effects.filterFor(cell, project)][2];
+      const filter = Effects.cssFilter(cell, project);
       const valid = layers.filter((layer) => layer && layer.width && layer.height);
       const t = valid.findIndex(
         (layer, index) =>

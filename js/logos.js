@@ -181,12 +181,46 @@ const Logos = {
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     if (!list.length) return;
     const every = Math.max(0.25, project.logos.every);
-    const position = time + (cell.offset || 0);
-    const image = list[Math.floor(Math.max(0, position) / every) % list.length];
+    const position = Math.max(0, time + (cell.offset || 0));
+    // a folder shows each image for `every` seconds; one image drifts over a longer, back-and-forth period
+    const single = list.length === 1;
+    const period = single ? Math.max(every, 8) : every;
+    const turn = Math.floor(position / period);
+    const image = list[turn % list.length];
+    const cover = cell.imageFit === 'cover';
     const share = clamp(cell.imageSize || 0.6, 0.05, 1);
-    const fit = Math.min((rect.w * share) / image.width, (rect.h * share) / image.height);
-    const w = image.width * fit;
-    const h = image.height * fit;
-    ctx.drawImage(image.bitmap, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2, w, h);
+    const fit = cover
+      ? Math.max(rect.w / image.width, rect.h / image.height)
+      : Math.min((rect.w * share) / image.width, (rect.h * share) / image.height);
+    let w = image.width * fit;
+    let h = image.height * fit;
+    let x = rect.x + (rect.w - w) / 2;
+    let y = rect.y + (rect.h - h) / 2;
+    const motion = clamp(cell.imageMotion || 0, 0, 1);
+    if (motion > 0) {
+      // slow pan and zoom: each turn of each cell zooms in or out and drifts its own seeded way
+      const random = seededRandom((cell.seed ^ Math.imul((single ? 0 : turn) + 1, 0x9e3779b1)) >>> 0);
+      let progress = (position % period) / period;
+      if (single) progress = 0.5 - 0.5 * Math.cos(Math.PI * 2 * (position / (period * 2)));
+      const zoomIn = random() < 0.5;
+      const near = 1 + 0.04 * motion;
+      const far = 1 + 0.28 * motion;
+      const zoom = zoomIn ? near + (far - near) * progress : far - (far - near) * progress;
+      const angle = random() * Math.PI * 2;
+      const reach = (zoom - 1) / 2; // stay inside the image's own edges when it fills the cell
+      const along = (progress - 0.5) * 2 * reach;
+      const cx = x + w / 2 + Math.cos(angle) * along * w;
+      const cy = y + h / 2 + Math.sin(angle) * along * h;
+      w *= zoom;
+      h *= zoom;
+      x = cx - w / 2;
+      y = cy - h / 2;
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.clip();
+    ctx.drawImage(image.bitmap, x, y, w, h);
+    ctx.restore();
   },
 };

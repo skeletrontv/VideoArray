@@ -517,7 +517,9 @@ const Exporter = {
                 if (!reader) cellReaders.set(layer.key, (reader = new ClipReader(inputs)));
                 // stay inside the clip: its last frame starts a little before its end
                 const clip = layer.clip;
-                const fileTime = clip.start + Math.min(layer.time, Math.max(0, clip.duration - 0.001));
+                const fileTime =
+                  clip.start +
+                  Math.min(layer.time, Math.max(0, (clip.fileDuration || clip.duration) - 0.001));
                 return { layer, sample: await reader.frameAt(clip, fileTime) };
               })
             );

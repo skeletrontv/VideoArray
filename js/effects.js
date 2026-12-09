@@ -42,6 +42,21 @@ const Effects = {
     const name = cell.filter && cell.filter !== 'auto' ? cell.filter : project.look.filter;
     return FILTERS[name] ? name : 'none';
   },
+  /* the CSS filter a cell is painted with: its colour filter after its brightness, contrast, saturation, hue */
+  cssFilter(cell, project) {
+    const parts = [];
+    const b = cell.brightness ?? 1;
+    const c = cell.contrast ?? 1;
+    const s = cell.saturation ?? 1;
+    const h = cell.hue || 0;
+    if (b !== 1) parts.push(`brightness(${b})`);
+    if (c !== 1) parts.push(`contrast(${c})`);
+    if (s !== 1) parts.push(`saturate(${s})`);
+    if (h) parts.push(`hue-rotate(${h}deg)`);
+    const filter = FILTERS[this.filterFor(cell, project)][1];
+    if (filter && filter !== 'none') parts.push(filter);
+    return parts.length ? parts.join(' ') : 'none';
+  },
   lookOn(cell, project) {
     const look = project.look;
     return cell.effects !== 'off' && (look.grain > 0 || look.dust > 0 || look.scanlines > 0 || look.vhs > 0);
