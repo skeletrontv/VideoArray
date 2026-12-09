@@ -245,8 +245,7 @@ const Mosh = {
           cs.event.held = true;
         }
         picture = cs.hold.canvas;
-      }
-      else if (event.type === 'stutter') {
+      } else if (event.type === 'stutter') {
         const k = Math.max(2, Math.round(mosh.stutterFrames));
         picture = past(startSeq - k + 1 + (since % k));
       } else if (event.type === 'rewind') picture = past(startSeq - Math.floor(since * mosh.rewindSpeed));
