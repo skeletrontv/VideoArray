@@ -2,8 +2,8 @@
  *
  * Defines: Clock, CellPlayer, Preview
  *
- * One master clock drives every cell. Each cell owns two <video> elements: the one on screen and one that loads
- * the next clip in the background, so a cell switches clips without a gap. Cells follow the clock by nudging
+ * One master clock drives every cell. Each cell owns up to three <video> elements: the clip on screen, a clip
+ * blending in over it, and the next clip loading in the background, so a cell switches clips without a gap. Cells follow the clock by nudging
  * their playback speed, and jump only when they drift far (after a seek, or when a slow disk falls behind).
  *
  * The preview canvas is drawn at screen resolution (not the full output size) to keep it light; the grid
@@ -48,79 +48,143 @@ const Clock = {
   },
 };
 
-/* ── CellPlayer: the two <video> elements of one cell ── */
+/* ── CellPlayer: the <video> elements of one cell ──
+   Each element holds one stretch of a clip (a schedule `key`). Up to three are in use: the clip on screen, the
+   one blending in over it, and the next one loading in the background so a switch has no gap. */
 class CellPlayer {
+  static MAX_VIDEOS = 3;
+
   constructor(holder) {
-    this.videos = [this.makeVideo(holder), this.makeVideo(holder)];
-    this.shown = null; // the element being drawn (it keeps showing while the next one gets ready)
+    this.holder = holder;
+    this.videos = [];
+    this.layers = []; // [{ video, layer }] for the current frame
+    this.held = null; // the bottom picture, kept on screen while its replacement loads
   }
 
-  makeVideo(holder) {
+  makeVideo() {
     const video = el('video', { muted: true, playsInline: true, preload: 'auto' });
     video.muted = true;
+    video.key = null;
     video.clipId = null;
-    holder.append(video);
+    this.holder.append(video);
+    this.videos.push(video);
     return video;
   }
 
-  load(video, clip, time) {
-    video.clipId = clip.id;
-    video.src = Library.clipUrl(clip);
+  /* An element that isn't needed this frame and isn't the held picture, made on demand; null if all are busy
+     (then the clip waits a frame or two, and what's on screen stays). */
+  freeVideo(busy) {
+    const free = this.videos.find((video) => !busy.has(video) && video !== this.held);
+    if (free) return free;
+    return this.videos.length < CellPlayer.MAX_VIDEOS ? this.makeVideo() : null;
+  }
+
+  load(video, key, clip, time) {
+    video.key = key;
+    if (video.clipId !== clip.id) {
+      video.clipId = clip.id;
+      video.src = Library.clipUrl(clip);
+    }
     video.currentTime = time;
   }
 
   isReady(video) {
-    return video.clipId && video.readyState >= 2 && !video.seeking;
+    return video && video.clipId && video.readyState >= 2 && !video.seeking;
   }
 
-  update(want, playing) {
-    if (!want) {
+  update(state, playing) {
+    const busy = new Set();
+    this.layers = [];
+    if (!state) {
       for (const video of this.videos) if (!video.paused) video.pause();
-      this.shown = null;
+      this.held = null;
       return;
     }
 
-    // the element holding the wanted clip, or the spare one loaded with it now
-    let active = this.videos.find((video) => video.clipId === want.clip.id);
-    if (!active) {
-      active = this.videos.find((video) => video !== this.shown) || this.videos[0];
-      this.load(active, want.clip, want.time);
+    for (const layer of state.layers) {
+      let video = this.videos.find((candidate) => candidate.key === layer.key);
+      if (!video) {
+        video = this.freeVideo(busy);
+        if (!video) continue;
+        this.load(video, layer.key, layer.clip, layer.time);
+      }
+      busy.add(video);
+      this.sync(video, layer, playing);
+      this.layers.push({ video, layer });
     }
-    active.loop = want.next === want.clip; // a single clip loops by itself, without a seek
-    if (this.isReady(active)) this.shown = active;
+    const bottom = this.layers[0];
+    if (bottom && this.isReady(bottom.video)) this.held = bottom.video;
+    if (this.held) busy.add(this.held);
 
-    const drift = active.currentTime - want.time;
-    if (playing) {
-      if (Math.abs(drift) > 0.5 && !active.seeking) {
-        active.currentTime = want.time + 0.05;
+    // load what's coming next, paused on its first frame
+    for (const next of state.upcoming) {
+      let video = this.videos.find((candidate) => candidate.key === next.key);
+      if (video) {
+        busy.add(video);
+        continue;
+      }
+      video = this.freeVideo(busy);
+      if (!video) continue;
+      this.load(video, next.key, next.clip, next.time);
+      video.pause();
+      busy.add(video);
+    }
+    for (const video of this.videos) if (!busy.has(video) && !video.paused) video.pause();
+  }
+
+  /* Keep one element in step with its layer: nudge the speed for small drift, jump for big drift. */
+  sync(video, layer, playing) {
+    video.loop = layer.loop;
+    const duration = layer.clip.duration;
+    let drift = video.currentTime - layer.time;
+    if (layer.loop && duration > 0) {
+      // the clip wraps round, so 0.1 s past the end is the same as 0.1 s in
+      if (drift > duration / 2) drift -= duration;
+      if (drift < -duration / 2) drift += duration;
+    }
+    const tolerance = 0.5 * Math.max(1, layer.speed);
+    if (playing && !layer.frozen) {
+      if (Math.abs(drift) > tolerance && !video.seeking) {
+        video.currentTime = layer.time + 0.05 * layer.speed;
       } else {
-        // small drift: catch up by playing up to 10% faster or slower
-        active.playbackRate = Math.abs(drift) > 0.03 ? clamp(1 - drift, 0.9, 1.1) : 1;
+        const correction = Math.abs(drift) > 0.03 ? clamp(1 - drift, 0.9, 1.1) : 1;
+        video.playbackRate = clamp(layer.speed * correction, 0.0625, 16);
       }
-      if (active.paused) active.play().catch(() => {});
+      if (video.paused) video.play().catch(() => {});
     } else {
-      if (!active.paused) active.pause();
-      if (Math.abs(drift) > 0.02 && !active.seeking) active.currentTime = want.time;
-    }
-
-    // whichever element isn't in use gets the next clip ready, paused on its first frame
-    const spare = this.videos.find((video) => video !== active);
-    if (spare !== this.shown) {
-      if (!spare.paused) spare.pause();
-      if (want.next && want.next !== want.clip && spare.clipId !== want.next.id && want.untilNext < 4) {
-        this.load(spare, want.next, 0);
-      }
+      if (!video.paused) video.pause();
+      if (Math.abs(drift) > 0.02 && !video.seeking) video.currentTime = layer.time;
     }
   }
 
-  picture(ctx) {
-    const video = this.shown;
-    if (!video || video.readyState < 2) return null;
-    return {
-      width: video.videoWidth,
-      height: video.videoHeight,
-      paint: (sx, sy, sw, sh, dx, dy, dw, dh) => ctx.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh),
-    };
+  /* → layers for Compositor.frame, or 'keep' (see there) */
+  pictures(ctx) {
+    const paintFrom = (video) => (sx, sy, sw, sh, dx, dy, dw, dh) =>
+      ctx.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh);
+    const out = [];
+    const bottom = this.layers[0];
+    const base = bottom && this.isReady(bottom.video) ? bottom : null;
+    const baseVideo = base ? base.video : this.held;
+    if (!baseVideo) return out;
+    // mid-seek a video has no picture: leave the cell's last frame on the canvas
+    if (baseVideo.readyState < 2 || baseVideo.seeking) return 'keep';
+    out.push({
+      width: baseVideo.videoWidth,
+      height: baseVideo.videoHeight,
+      paint: paintFrom(baseVideo),
+      alpha: 1,
+    });
+    for (const { video, layer } of this.layers.slice(1)) {
+      if (!this.isReady(video)) continue; // not loaded yet: the clip underneath carries on alone
+      out.push({
+        width: video.videoWidth,
+        height: video.videoHeight,
+        paint: paintFrom(video),
+        alpha: layer.alpha,
+        blend: layer.blend,
+      });
+    }
+    return out;
   }
 
   dispose() {
@@ -130,6 +194,7 @@ class CellPlayer {
       video.load();
       video.remove();
     }
+    this.videos = [];
   }
 }
 
@@ -162,6 +227,7 @@ const Preview = {
 
   rebuild() {
     const project = Project.data;
+    this.clearAll = true; // the layout or background may have changed: repaint around the cells too
     this.layout = Layout.compute(project);
     const count = project.cells.length;
     while (this.players.length < count) this.players.push(new CellPlayer(this.holder));
@@ -179,6 +245,7 @@ const Preview = {
     const cssW = Math.max(1, Math.floor(project.width * fit));
     const cssH = Math.max(1, Math.floor(project.height * fit));
     this.scale = Math.min(1, fit * ratio);
+    this.clearAll = true;
     this.canvas.width = Math.max(1, Math.round(project.width * this.scale));
     this.canvas.height = Math.max(1, Math.round(project.height * this.scale));
     for (const node of [this.canvas, this.overlay]) {
@@ -208,7 +275,8 @@ const Preview = {
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingQuality = 'high';
-    Compositor.frame(ctx, project, this.layout, (i) => this.players[i].picture(ctx));
+    Compositor.frame(ctx, project, this.layout, (i) => this.players[i].pictures(ctx), this.clearAll);
+    this.clearAll = false;
   },
 
   /* Stop playing and drawing (the export needs the decoders). */

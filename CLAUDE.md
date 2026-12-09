@@ -15,8 +15,12 @@ for what it does and where things are.
 ## Keep preview and export identical
 
 - What a cell shows is decided only by `Schedule.at(cell, time)`: a pure function of the project and the clip
-  durations. Anything random (shuffle, and later random swaps and blends) must come from a seed stored in the
-  project (`seededRandom`), never `Math.random()` at play time, or the render won't match the preview.
+  durations. Anything random (shuffle, swaps, blends, speeds) must come from a seed stored in the project
+  (`cell.seed`, `project.swaps.seed`, through `seededRandom`), never `Math.random()` at play time, or the render
+  won't match the preview. Swap timelines are generated forward from time 0 and cached
+  (`Schedule.swapCache`); the cache key includes every setting they depend on.
+- A layer's `key` names one stretch of one clip. The preview keeps one `<video>` per key and the export one
+  `ClipReader` per key, so a new key means a new player/decoder: keep keys stable while a clip plays on.
 - All drawing goes through `Compositor.frame` / `Compositor.placement`. A new effect belongs there (or in a
   function it calls), not in `preview.js` or `export.js`, so both paths get it.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first

@@ -108,16 +108,57 @@ const Compositor = {
     return { sx, sy, sw, sh, dx, dy, dw, dh };
   },
 
-  /* Draw a whole frame. `pictureFor(index)` → { width, height, paint(sx, sy, sw, sh, dx, dy, dw, dh) } or null
-     for a cell with nothing to show. */
-  frame(ctx, project, layout, pictureFor) {
+  /* Draw a whole frame. `layersFor(index)` → the cell's layers, bottom first, each
+     { width, height, paint(sx, sy, sw, sh, dx, dy, dw, dh), alpha, blend }; null / [] for an empty cell; or
+     'keep' to leave the cell's previous picture on the canvas (the preview, while a video seeks).
+     A second layer is a clip blending in (see Schedule.at). With `clearAll` false only the cells are painted:
+     the background around them is left as it was. */
+  frame(ctx, project, layout, layersFor, clearAll = true) {
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = project.background || '#000';
-    ctx.fillRect(0, 0, project.width, project.height);
+    if (clearAll) ctx.fillRect(0, 0, project.width, project.height);
     for (let i = 0; i < layout.rects.length; i++) {
-      const picture = pictureFor(i);
-      if (!picture || !picture.width || !picture.height) continue;
-      const p = this.placement(picture.width, picture.height, layout.rects[i], project.cells[i], project);
-      picture.paint(p.sx, p.sy, p.sw, p.sh, p.dx, p.dy, p.dw, p.dh);
+      const layers = layersFor(i);
+      if (layers === 'keep') continue;
+      const rect = layout.rects[i];
+      if (!clearAll) {
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      }
+      if (!layers) continue;
+      for (const layer of layers) {
+        if (!layer || !layer.width || !layer.height) continue;
+        this.drawLayer(ctx, layer, rect, project.cells[i], project);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  /* A blend mode on its own would leave the mix on screen at the end of the transition, so: the first half
+     blends the incoming clip in with the mode, the second half crossfades from that mix to the clean clip. */
+  drawLayer(ctx, layer, rect, cell, project) {
+    const p = this.placement(layer.width, layer.height, rect, cell, project);
+    const paint = () => layer.paint(p.sx, p.sy, p.sw, p.sh, p.dx, p.dy, p.dw, p.dh);
+    const alpha = layer.alpha === undefined ? 1 : layer.alpha;
+    if (alpha <= 0) return;
+    const operation = (BLEND_MODES[layer.blend] || BLEND_MODES.crossfade)[1];
+
+    if (alpha >= 1 || operation === 'source-over') {
+      ctx.globalAlpha = alpha;
+      ctx.globalCompositeOperation = 'source-over';
+      paint();
+      return;
+    }
+    ctx.globalAlpha = Math.min(1, alpha * 2);
+    ctx.globalCompositeOperation = operation;
+    paint();
+    if (alpha > 0.5) {
+      ctx.globalAlpha = alpha * 2 - 1;
+      ctx.globalCompositeOperation = 'source-over';
+      paint();
     }
   },
 };

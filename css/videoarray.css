@@ -220,6 +220,31 @@ button.quiet {
   display: none !important;
 }
 
+.blend-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+.blend-grid .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.blend-head {
+  margin-top: 10px;
+}
+input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.dimmed {
+  opacity: 0.45;
+}
+
 /* ── library ── */
 #library-list {
   margin-top: 10px;

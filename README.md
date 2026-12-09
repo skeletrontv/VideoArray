@@ -26,7 +26,20 @@ and write video, which other browsers don't fully support yet.
      several; a drop or a change in the Cell panel applies to every selected cell.
 4. **Per cell:** source (a folder plays every clip, in order or shuffled; a clip loops), start offset, fit
    (fill/crop, fit with bars, stretch) and 16:9 → 4:3 mode.
-5. **Render.** Set the duration, codec and quality, then *Render MP4…*. Chrome asks where to save and writes the
+5. **Random swaps and blends** (*Swaps & blends* panel, for the whole grid; each cell can also be set to on or
+   off on its own). Each cell keeps switching to a new clip and blends it in:
+   - *Swap*: when the clip ends, at random times (*Every* N seconds ± a random amount), or whichever comes first.
+   - *New clip from*: the cell's own folder, or any clip in the library. A cell given a single clip starts on it.
+   - *Starting*: the new clip starts from its beginning or at a random point.
+   - *Speed*: each new clip plays at a random speed in this range (1 to 1 = normal speed).
+   - *Blend over*: how long each blend takes (0 = hard cuts). *Blends*: one of the ticked modes is picked at
+     random for each swap. A blend mode (screen, difference…) mixes the new clip in over the first half of the
+     blend, then crossfades to the clean clip, so every swap ends on the new clip.
+   - *Freeze the outgoing clip*: the old clip stops on its last frame while the new one blends over it.
+   - *All cells swap at the same moments* (random times only).
+   - *Reroll*: a new random sequence. The sequence comes from a stored seed, so the same settings always give
+     the same result: in the preview, in every render, and after reopening the project.
+6. **Render.** Set the duration, codec and quality, then *Render MP4…*. Chrome asks where to save and writes the
    file as it renders. Rendering is frame by frame, not real time, so nothing is dropped however big the grid.
 
 **Keys:** `Space` play/pause · `Home` back to the start · `Ctrl/Cmd+A` select every cell.
@@ -50,10 +63,11 @@ hatched.
 index.html            markup + the ordered <script> tags (plain scripts, one shared scope: works from file://)
 css/videoarray.css    all styles
 js/core.js            helpers, seeded random, Bus (events), Project (the composition), Media (loaded clips)
-js/schedule.js        Schedule.at(cell, time): which clip a cell shows and how far into it
-js/composite.js       Layout (grid geometry), Compositor (draws one frame; fit modes and 4:3 mode)
+js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two while blending), and how far in;
+                      the seeded random swap timelines; BLEND_MODES
+js/composite.js       Layout (grid geometry), Compositor (draws one frame; fit modes, 4:3 mode, blends)
 js/media.js           Library: adding files and folders, reading each clip's duration and size
-js/preview.js         Clock, CellPlayer (two <video> per cell), Preview (canvas, grid overlay, frame loop)
+js/preview.js         Clock, CellPlayer (up to three <video> per cell), Preview (canvas, overlay, frame loop)
 js/export.js          ClipReader (decoded frames per cell), Exporter (frame-by-frame render to MP4)
 js/ui.js              the panels, Fill presets, transport, drag and drop, keys
 js/boot.js            start-up (loads last)
@@ -65,8 +79,10 @@ tools/                smoke test, vendor build
   the preview and the export draw through `Compositor.frame`. The preview plays `<video>` elements in real time;
   the export decodes the exact frame each cell needs at each output frame. So the render matches the preview,
   and shuffles are seeded per cell so they come out the same every time.
-- **Preview** draws at screen resolution, not the output size. Each cell keeps two `<video>` elements so the
-  next clip is ready before the switch, and cells follow the master clock by nudging their playback speed.
+- **Preview** draws at screen resolution, not the output size. Each cell keeps up to three `<video>` elements
+  (the clip on screen, one blending in, the next one loading) so switches have no gap, and cells follow the
+  master clock by nudging their playback speed. A cell that falls behind keeps its last frame while it jumps
+  back in step. The export never falls behind: it waits for every frame.
 - **Export** writes H.264 (or HEVC, AV1, VP9) MP4 with Chrome's hardware encoder where it has one.
 
 ## Development
@@ -80,6 +96,5 @@ npm run vendor       # rebuild vendor/mediabunny.js after changing its version i
 
 ## Planned
 
-- Random clip changes with blends and transitions (on clip end or at random), for mosh-style mashups.
 - Loop mode: the end of an export blends into its start so it loops seamlessly.
 - Lossless / ProRes export through a small local `ffmpeg` helper (browsers can't encode lossless).

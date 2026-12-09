@@ -2,7 +2,7 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4.
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4.
  */
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
@@ -89,34 +89,88 @@ const check = (ok, message) => {
   await page.click('#play');
   await page.waitForTimeout(2500);
   const playing = await page.evaluate(
-    () => Preview.players.filter((p) => p.shown && p.shown.readyState >= 2).length
+    () => Preview.players.filter((p) => p.held && p.held.readyState >= 2).length
   );
   check(playing === 9, `preview shows all 9 cells (${playing})`);
   await page.screenshot({ path: path.join(out, 'preview.png') });
   await page.click('#play');
 
-  // render 4 s
-  await page.fill('#export input[type=number]', '4');
-  await page.locator('#export input[type=number]').dispatchEvent('change');
-  const download = page.waitForEvent('download', { timeout: 180000 });
-  await page.click('text=Render MP4…');
-  const file = path.join(out, 'render.mp4');
-  await (await download).saveAs(file);
-  console.log('     ' + (await page.textContent('#export .note')));
+  const render = async (seconds, name) => {
+    await page.fill('#export input[type=number]', String(seconds));
+    await page.locator('#export input[type=number]').dispatchEvent('change');
+    const download = page.waitForEvent('download', { timeout: 300000 });
+    await page.click('text=Render MP4…');
+    const file = path.join(out, name);
+    await (await download).saveAs(file);
+    console.log('     ' + (await page.textContent('#export .note')));
+    return execFileSync('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=width,height,nb_frames',
+      '-of',
+      'csv=p=0',
+      file,
+    ])
+      .toString()
+      .trim();
+  };
+
+  let probe = await render(4, 'render.mp4');
+  check(probe === '1920,1080,120', `render is 1920×1080, 120 frames (${probe})`);
+
+  // random swaps: every blend mode, varied speed, clips from the whole library
+  await page.check('text=Random swaps in every cell');
+  await page.evaluate(() => {
+    Object.assign(Project.data.swaps, {
+      pool: 'library',
+      every: 1.5,
+      transition: 0.8,
+      speedMin: 0.5,
+      speedMax: 2,
+      blends: Object.keys(BLEND_MODES),
+      seed: 12345,
+    });
+    Project.changed('swaps');
+  });
+  const swapCheck = await page.evaluate(() => {
+    const problems = [];
+    let blending = 0;
+    const run = () => {
+      const lines = [];
+      for (let frame = 0; frame < 30 * 30; frame++) {
+        for (const cell of Project.data.cells) {
+          const state = Schedule.at(cell, frame / 30);
+          if (state.layers.length === 2) blending++;
+          for (const layer of state.layers) {
+            if (layer.time < 0 || layer.time > layer.clip.duration + 1e-6)
+              problems.push(`time ${layer.time}`);
+            if (layer.alpha < 0 || layer.alpha > 1) problems.push(`alpha ${layer.alpha}`);
+          }
+          lines.push(
+            state.layers
+              .map((l) => `${l.key}:${l.clip.id}:${l.time.toFixed(4)}:${l.alpha.toFixed(4)}`)
+              .join('|')
+          );
+        }
+      }
+      return lines.join('\n');
+    };
+    const first = run();
+    Schedule.mediaChanged(); // rebuild every timeline from its seed
+    return { problems: problems.slice(0, 3), blending, same: first === run() };
+  });
+  check(!swapCheck.problems.length, `swap times and blend amounts in range ${swapCheck.problems.join(' ')}`);
+  check(swapCheck.blending > 0, `swaps blend (${swapCheck.blending} cell-frames mid-blend)`);
+  check(swapCheck.same, 'the same seed gives the same swaps');
+  await page.click('#play');
+  await page.waitForTimeout(2500);
+  await page.click('#play');
+  await page.screenshot({ path: path.join(out, 'swaps.png') });
+  probe = await render(3, 'swaps.mp4');
+  check(probe === '1920,1080,90', `swap render is 1920×1080, 90 frames (${probe})`);
   await browser.close();
 
-  const probe = execFileSync('ffprobe', [
-    '-v',
-    'error',
-    '-show_entries',
-    'stream=width,height,nb_frames',
-    '-of',
-    'csv=p=0',
-    file,
-  ])
-    .toString()
-    .trim();
-  check(probe === '1920,1080,120', `render is 1920×1080, 120 frames (${probe})`);
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');

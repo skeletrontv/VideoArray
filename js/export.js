@@ -2,8 +2,8 @@
  *
  * Defines: ClipReader, Exporter
  *
- * Frame by frame, not in real time: for each output frame every cell asks the schedule which clip and time it
- * shows, decodes exactly that frame (WebCodecs, through Mediabunny), and the compositor draws them into an
+ * Frame by frame, not in real time: for each output frame every cell asks the schedule which clips and times
+ * it shows (two while one blends into another), decodes exactly those frames (WebCodecs, through Mediabunny), and the compositor draws them into an
  * off-screen canvas that is encoded. Nothing is dropped however heavy the grid, and the result matches the
  * preview frame for frame. In Chrome the file is written straight to disk as it renders (no size limit);
  * where that isn't available it is built in memory and downloaded at the end.
@@ -174,8 +174,9 @@ const Exporter = {
     await output.start();
 
     const sinks = new Map();
-    const readers = cells.map(() => new ClipReader(sinks));
-    const samples = new Array(cells.length);
+    // per cell: schedule key → ClipReader. A cell mid-blend reads two clips at once.
+    const readers = cells.map(() => new Map());
+    const layersByCell = new Array(cells.length);
     const startedAt = performance.now();
 
     try {
@@ -187,26 +188,42 @@ const Exporter = {
         const time = frame / fps;
         await Promise.all(
           cells.map(async (cell, index) => {
-            const want = Schedule.at(cell, time);
-            if (!want) {
-              samples[index] = null;
-              return;
+            const state = Schedule.at(cell, time, project);
+            const cellReaders = readers[index];
+            const layers = state ? state.layers : [];
+            layersByCell[index] = await Promise.all(
+              layers.map(async (layer) => {
+                let reader = cellReaders.get(layer.key);
+                if (!reader) cellReaders.set(layer.key, (reader = new ClipReader(sinks)));
+                // stay inside the clip: its last frame starts a little before its end
+                const clip = layer.clip;
+                const fileTime = clip.start + Math.min(layer.time, Math.max(0, clip.duration - 0.001));
+                return { layer, sample: await reader.frameAt(clip, fileTime) };
+              })
+            );
+            // let go of decoders for clips that have left the cell
+            for (const [key, reader] of cellReaders) {
+              if (!layers.some((layer) => layer.key === key)) {
+                cellReaders.delete(key);
+                await reader.close();
+              }
             }
-            // stay inside the clip: its last frame starts a little before its end
-            const fileTime = want.clip.start + Math.min(want.time, Math.max(0, want.clip.duration - 0.001));
-            samples[index] = await readers[index].frameAt(want.clip, fileTime);
           })
         );
 
-        Compositor.frame(ctx, project, layout, (index) => {
-          const sample = samples[index];
-          if (!sample) return null;
-          return {
-            width: sample.displayWidth,
-            height: sample.displayHeight,
-            paint: (sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(ctx, sx, sy, sw, sh, dx, dy, dw, dh),
-          };
-        });
+        Compositor.frame(ctx, project, layout, (index) =>
+          layersByCell[index].map(({ layer, sample }) =>
+            sample
+              ? {
+                  width: sample.displayWidth,
+                  height: sample.displayHeight,
+                  paint: (sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(ctx, sx, sy, sw, sh, dx, dy, dw, dh),
+                  alpha: layer.alpha,
+                  blend: layer.blend,
+                }
+              : null
+          )
+        );
         await source.add(time, 1 / fps);
 
         if (frame % 5 === 0 || frame === frames - 1) {
@@ -226,7 +243,9 @@ const Exporter = {
       await output.finalize();
       return { frames, codec };
     } finally {
-      await Promise.all(readers.map((reader) => reader.close().catch(() => {})));
+      for (const cellReaders of readers) {
+        for (const reader of cellReaders.values()) await reader.close().catch(() => {});
+      }
       for (const { input } of sinks.values()) input.dispose();
     }
   },

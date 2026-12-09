@@ -58,6 +58,7 @@ const UI = {
     this.buildLibrary();
     this.buildComposition();
     this.buildFill();
+    this.buildSwaps();
     this.buildCell();
     this.buildExport();
     this.buildProject();
@@ -72,6 +73,7 @@ const UI = {
     });
     Bus.on('project', (what) => {
       this.refreshComposition();
+      this.refreshSwaps();
       this.refreshCell();
       if (what === 'all') this.refreshExport();
     });
@@ -87,6 +89,7 @@ const UI = {
     this.refreshLibrary();
     this.refreshSourceLists();
     this.refreshComposition();
+    this.refreshSwaps();
     this.refreshCell();
     this.refreshExport();
   },
@@ -390,6 +393,136 @@ const UI = {
     );
   },
 
+  /* ── Swaps & blends ── */
+  buildSwaps() {
+    const settings = () => Project.data.swaps;
+    const set = (change) => {
+      change(settings());
+      Project.changed('swaps');
+    };
+    const s = (this.swap = {
+      on: el('input', { type: 'checkbox', onchange: (event) => set((x) => (x.on = event.target.checked)) }),
+      when: this.select(
+        [
+          ['both', 'Clip end or random time'],
+          ['end', 'When a clip ends'],
+          ['random', 'At random times'],
+        ],
+        (value) => set((x) => (x.when = value))
+      ),
+      every: this.number({ min: 0.25, max: 600, step: 0.25 }, (value) =>
+        set((x) => (x.every = clamp(value || 4, 0.25, 600)))
+      ),
+      jitter: el('input', {
+        type: 'range',
+        min: 0,
+        max: 100,
+        title: 'How much the time between swaps varies',
+        oninput: (event) => set((x) => (x.jitter = Number(event.target.value) / 100)),
+      }),
+      pool: this.select(
+        [
+          ['cell', "The cell's own folder"],
+          ['library', 'Any clip in the library'],
+        ],
+        (value) => set((x) => (x.pool = value))
+      ),
+      inPoint: this.select(
+        [
+          ['random', 'At a random point'],
+          ['start', 'From the start'],
+        ],
+        (value) => set((x) => (x.inPoint = value))
+      ),
+      speedMin: this.number({ min: 0.1, max: 8, step: 0.05 }, (value) =>
+        set((x) => (x.speedMin = clamp(value || 1, 0.1, 8)))
+      ),
+      speedMax: this.number({ min: 0.1, max: 8, step: 0.05 }, (value) =>
+        set((x) => (x.speedMax = clamp(value || 1, 0.1, 8)))
+      ),
+      transition: this.number({ min: 0, max: 30, step: 0.1 }, (value) =>
+        set((x) => (x.transition = clamp(value || 0, 0, 30)))
+      ),
+      freeze: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((x) => (x.freeze = event.target.checked)),
+      }),
+      together: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((x) => (x.together = event.target.checked)),
+      }),
+      blends: {},
+      note: el('div.note'),
+    });
+    const blendBox = el('div.blend-grid');
+    for (const [mode, [label]] of Object.entries(BLEND_MODES)) {
+      const box = el('input', {
+        type: 'checkbox',
+        onchange: () =>
+          set((x) => {
+            const chosen = Object.keys(BLEND_MODES).filter((name) => s.blends[name].checked);
+            x.blends = chosen.length ? chosen : ['crossfade'];
+          }),
+      });
+      s.blends[mode] = box;
+      blendBox.append(el('label.check', {}, box, el('span', {}, label)));
+    }
+    s.everyRow = this.row('Every', s.every, el('span.unit', {}, 's ±'), s.jitter);
+    s.togetherRow = el(
+      'label.row.check',
+      {},
+      s.together,
+      el('span', {}, 'All cells swap at the same moments')
+    );
+    s.body = el(
+      'div',
+      {},
+      this.row('Swap', s.when),
+      s.everyRow,
+      this.row('New clip from', s.pool),
+      this.row('Starting', s.inPoint),
+      this.row('Speed', s.speedMin, el('span.times', {}, 'to'), s.speedMax, el('span.unit', {}, '×')),
+      this.row('Blend over', s.transition, el('span.unit', {}, 's')),
+      el('div.row-label.blend-head', {}, 'Blends (one picked at random for each swap)'),
+      blendBox,
+      el('label.row.check', {}, s.freeze, el('span', {}, 'Freeze the outgoing clip while it blends')),
+      s.togetherRow,
+      el(
+        'div.buttons',
+        {},
+        this.button('Reroll', () => set((x) => (x.seed = Math.floor(Math.random() * 1e9))), '.small')
+      ),
+      s.note
+    );
+    $('#swaps').append(el('label.row.check', {}, s.on, el('span', {}, 'Random swaps in every cell')), s.body);
+  },
+
+  refreshSwaps() {
+    const x = Project.data.swaps;
+    const s = this.swap;
+    s.on.checked = x.on;
+    s.when.value = x.when;
+    s.every.value = x.every;
+    s.jitter.value = Math.round(x.jitter * 100);
+    s.pool.value = x.pool;
+    s.inPoint.value = x.inPoint;
+    s.speedMin.value = x.speedMin;
+    s.speedMax.value = x.speedMax;
+    s.transition.value = x.transition;
+    s.freeze.checked = x.freeze;
+    s.together.checked = x.together;
+    for (const [mode, box] of Object.entries(s.blends)) box.checked = x.blends.includes(mode);
+    s.everyRow.hidden = x.when === 'end';
+    s.togetherRow.hidden = x.when !== 'random';
+    const forced = Project.data.cells.filter((cell) => cell.swaps === 'on').length;
+    s.body.classList.toggle('dimmed', !x.on && !forced);
+    s.note.textContent = x.on
+      ? 'Reroll for a different random sequence. Cells can opt out in the Cell panel.'
+      : forced
+        ? `Off for the grid, on for ${forced} cell${forced === 1 ? '' : 's'} (set in the Cell panel).`
+        : 'Off. Turn on for the whole grid here, or for single cells in the Cell panel.';
+  },
+
   /* ── Cell (the selected cells) ── */
   buildCell() {
     const edit = (change) => {
@@ -438,6 +571,14 @@ const UI = {
         ],
         (value) => edit((cell) => (cell.fourThree = value))
       ),
+      swaps: this.select(
+        [
+          ['auto', 'As composition'],
+          ['on', 'On'],
+          ['off', 'Off'],
+        ],
+        (value) => edit((cell) => (cell.swaps = value))
+      ),
       info: el('div.note'),
     };
     const c = this.cell;
@@ -454,6 +595,7 @@ const UI = {
       this.row('Start at', c.offset, el('span.unit', {}, 's')),
       this.row('Fit', c.fit),
       this.row('4:3 mode', c.fourThree),
+      this.row('Swaps', c.swaps),
       c.info
     );
   },
@@ -482,6 +624,7 @@ const UI = {
     c.offset.placeholder = same((cell) => cell.offset) ? '' : 'mixed';
     c.fit.value = same((cell) => cell.fit) ? first.fit : '';
     c.fourThree.value = same((cell) => cell.fourThree) ? first.fourThree : '';
+    c.swaps.value = same((cell) => cell.swaps) ? first.swaps : '';
     c.orderRow.hidden = !cells.some((cell) => cell.source && cell.source.kind === 'folder');
 
     if (cells.length === 1) {

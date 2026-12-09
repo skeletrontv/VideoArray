@@ -90,6 +90,7 @@ function newCell() {
     offset: 0, //         seconds: the cell starts this far into its playlist
     fit: 'cover', //      'cover' (crop to fill) | 'contain' (letterbox) | 'stretch'
     fourThree: 'auto', // 16:9→4:3 mode: 'auto' (use the composition setting) | 'on' | 'off'
+    swaps: 'auto', //     random swaps: 'auto' (use the composition setting) | 'on' | 'off'
     seed: Math.floor(Math.random() * 1e9),
   };
 }
@@ -107,10 +108,30 @@ const Project = {
       gap: 0, //           pixels between cells
       background: '#000000',
       fourThree: false, // 16:9→4:3 mode for every cell left on 'auto'
+      swaps: Project.swapDefaults(),
       exportDuration: 30,
       codec: 'avc',
       quality: 'very-high',
       cells: Array.from({ length: 9 }, newCell),
+    };
+  },
+
+  /* Random swaps and blends (see schedule.js). Cells follow these unless set to on/off themselves. */
+  swapDefaults() {
+    return {
+      on: false,
+      when: 'both', //       'end' (when the clip ends) | 'random' (every so often) | 'both' (whichever is first)
+      every: 4, //           seconds between random swaps, on average
+      jitter: 0.6, //        0–1: how much that varies (0.6 → anywhere from 40% to 160% of `every`)
+      pool: 'cell', //       swap in clips from 'cell' (the cell's own folder) | 'library' (every clip)
+      inPoint: 'random', //  a new clip starts at its 'start' | a 'random' point
+      speedMin: 1, //        playback speed range for each new clip
+      speedMax: 1,
+      transition: 0.8, //    seconds each blend takes (0 = hard cut)
+      blends: ['crossfade', 'screen', 'difference'], // picked at random for each swap
+      freeze: false, //      the outgoing clip freezes on its last frame while the next blends over it
+      together: false, //    every cell swaps at the same moments (random timing only)
+      seed: Math.floor(Math.random() * 1e9),
     };
   },
 
@@ -126,6 +147,7 @@ const Project = {
 
   normalise(data) {
     const project = Object.assign(this.defaults(), data);
+    project.swaps = Object.assign(this.swapDefaults(), data && data.swaps);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
     return project;
