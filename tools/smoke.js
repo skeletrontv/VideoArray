@@ -614,6 +614,77 @@ const check = (ok, message) => {
     Project.changed('mosh');
   });
 
+  // scenes: a 3×3 scene and a green 2×2 scene, one second each, with a dip to black between them
+  await page.click('#composition button:text-is("3×3")');
+  await page.click('text=One clip per cell');
+  await page.click('text=Save as scene');
+  await page.click('#composition button:text-is("2×2")');
+  await page.evaluate(() => {
+    Project.data.look.filter = 'green';
+    Project.changed('look');
+  });
+  await page.click('text=Save as scene');
+  await page.click('text=+ Add');
+  await page.click('text=+ Add');
+  await page.evaluate(() => {
+    Project.data.timeline.items.forEach((item) => (item.length = 1));
+    Object.assign(Project.data.timeline, { transition: 'black', length: 0.4 });
+    Project.changed('scenes');
+  });
+  await page.click('text=Play the timeline');
+  await page.click('text=Fit render length');
+  const sceneCheck = await page.evaluate(() => {
+    const p = Project.data;
+    const a = Scenes.at(p, 0.5);
+    const b = Scenes.at(p, 1.5);
+    return {
+      grids: `${a.cols}×${a.rows} ${b.cols}×${b.rows}`,
+      looks: a.look.filter === 'none' && b.look.filter === 'green',
+      repeats: Scenes.at(p, 2.5) === a,
+      duration: p.exportDuration,
+      dip: Scenes.transitionAt(b, 1).amount,
+    };
+  });
+  check(
+    sceneCheck.grids === '3×3 2×2' && sceneCheck.looks && sceneCheck.repeats,
+    `the timeline plays each scene's own grid and look, then repeats (${sceneCheck.grids})`
+  );
+  check(
+    sceneCheck.duration === 2 && sceneCheck.dip === 0.5,
+    'Fit render length gives one pass of the timeline'
+  );
+  probe = await render(2, 'scenes.mp4');
+  check(probe === '1920,1080,60', `render with scenes is 1920×1080, 60 frames (${probe})`);
+  const pixel = (frame) => [
+    ...execFileSync('ffmpeg', [
+      '-loglevel',
+      'error',
+      '-i',
+      path.join(out, 'scenes.mp4'),
+      '-vf',
+      `select=eq(n\\,${frame}),scale=1:1:flags=area`,
+      '-frames:v',
+      '1',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgb24',
+      '-',
+    ]),
+  ];
+  const [first, dip, second] = [pixel(12), pixel(30), pixel(48)];
+  check(
+    Math.max(...dip) < 20 && second[1] > second[0] * 1.5 && second[1] > second[2] * 1.5 && first[0] > 40,
+    `the render dips to black between scenes and the second is green (${first} / ${dip} / ${second})`
+  );
+  await page.evaluate(() => {
+    Project.data.timeline.on = false;
+    Project.data.look.filter = 'none';
+    Project.changed('scenes');
+  });
+  await page.click('#composition button:text-is("3×3")');
+  await page.click('text=One clip per cell');
+
   // PNG frames + ffmpeg scripts. Writing to a folder needs a secure origin, so this page gets the app from a
   // made-up https address answered from disk, and the folder picker hands over the browser's private storage.
   const pngPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });

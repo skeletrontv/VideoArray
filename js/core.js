@@ -121,6 +121,8 @@ const Project = {
       logos: Project.logoDefaults(),
       audio: Project.audioDefaults(),
       mosh: Project.moshDefaults(),
+      scenes: [], //         saved setups: { id, name, data } (see Scenes)
+      timeline: Project.timelineDefaults(),
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
@@ -186,6 +188,15 @@ const Project = {
   },
 
   /* Logos over the cells or the frame (logos.js). */
+  timelineDefaults() {
+    return {
+      on: false,
+      items: [], //          { scene: id, length: seconds }
+      transition: 'black', // see SCENE_TRANSITIONS
+      length: 0.6, //        seconds, centred on each change
+    };
+  },
+
   moshDefaults() {
     return {
       on: false,
@@ -268,6 +279,8 @@ const Project = {
     project.frame = Object.assign(this.frameDefaults(), data && data.frame);
     project.logos = Object.assign(this.logoDefaults(), data && data.logos);
     project.mosh = Object.assign(this.moshDefaults(), data && data.mosh);
+    project.timeline = Object.assign(this.timelineDefaults(), data && data.timeline);
+    project.scenes = Array.isArray(project.scenes) ? project.scenes : [];
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
     project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);

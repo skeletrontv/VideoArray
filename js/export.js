@@ -375,8 +375,10 @@ const Exporter = {
   async render(project, output, report) {
     const fps = project.fps;
     const frames = Math.max(1, Math.round(project.exportDuration * fps));
-    const layout = Layout.compute(project);
-    const cells = project.cells;
+    // with the timeline on, each frame draws the scene playing then (Scenes.at), with its own grid
+    let shown = null;
+    let layout = null;
+    let cells = null;
 
     const canvas = new OffscreenCanvas(project.width, project.height);
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -389,8 +391,8 @@ const Exporter = {
 
     const inputs = new Map();
     // per cell: schedule key → ClipReader. A cell mid-blend reads two clips at once.
-    const readers = cells.map(() => new Map());
-    const layersByCell = new Array(cells.length);
+    const readers = [];
+    const layersByCell = [];
     const startedAt = performance.now();
     const mosh = Mosh.state();
     // loop mode with mosh: draw the last frames first (and throw them away), so frame 0 has the same past
@@ -401,9 +403,21 @@ const Exporter = {
         if (this.cancelled) return null;
         const frame = step < 0 ? frames + step : step;
         const time = frame / fps;
+        const scene = Scenes.at(project, time);
+        if (scene !== shown) {
+          shown = scene;
+          layout = Layout.compute(scene);
+          cells = scene.cells;
+          while (readers.length < cells.length) readers.push(new Map());
+          // cells the new scene doesn't have let go of their decoders
+          for (let index = cells.length; index < readers.length; index++) {
+            for (const reader of readers[index].values()) await reader.close();
+            readers[index].clear();
+          }
+        }
         await Promise.all(
           cells.map(async (cell, index) => {
-            const state = layout.rects[index] ? Schedule.at(cell, time, project) : null;
+            const state = layout.rects[index] ? Schedule.at(cell, time, scene) : null;
             const cellReaders = readers[index];
             const layers = state ? state.layers : [];
             layersByCell[index] = await Promise.all(
@@ -428,7 +442,7 @@ const Exporter = {
 
         Compositor.cells(
           baseCtx,
-          project,
+          scene,
           layout,
           (index) =>
             layersByCell[index].map(({ layer, sample }) =>
@@ -448,7 +462,7 @@ const Exporter = {
           true,
           time
         );
-        Compositor.finish(ctx, base, 1, project, layout, time, mosh);
+        Compositor.finish(ctx, base, 1, scene, layout, time, mosh);
         if (step < 0) continue;
         await output.add(frame, time, 1 / fps);
 

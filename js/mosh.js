@@ -139,6 +139,7 @@ const Mosh = {
       source.height,
       sourceScale,
       layout.rects.length,
+      project.sceneItem === undefined ? -1 : project.sceneItem,
       fps,
       JSON.stringify(project.mosh),
     ].join('|');

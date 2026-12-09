@@ -290,6 +290,7 @@ const Compositor = {
       ctx.fillStyle = project.background || '#000';
       for (const bezel of layout.bezels) ctx.fillRect(bezel.x, bezel.y, bezel.w, bezel.h);
     }
+    Scenes.drawTransition(ctx, project, time); // the timeline's scene changes, over everything
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },

@@ -763,3 +763,42 @@ select.react-input {
 .track {
   margin-top: 4px;
 }
+
+/* ── scenes ── */
+.scene-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+.scene-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.scene-row input[type='text'],
+.scene-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.scene-row input[type='number'] {
+  flex: 0 0 46px;
+  width: 46px;
+}
+.scene-row button {
+  flex: 0 0 auto;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+.scene-row .unit {
+  margin-left: -2px;
+}
+.scene-grid {
+  flex: 0 0 auto;
+  min-width: 26px;
+  color: var(--muted);
+  font-size: 11px;
+}
+#preview-overlay.timeline {
+  display: none;
+}

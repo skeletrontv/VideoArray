@@ -236,6 +236,7 @@ const Preview = {
     const project = Project.data;
     this.clearAll = true; // the layout or background may have changed: repaint around the cells too
     this.layout = Layout.compute(project);
+    this.shown = null; // draw() picks the scene again
     const count = project.cells.length;
     while (this.players.length < count) this.players.push(new CellPlayer(this.holder));
     while (this.players.length > count) this.players.pop().dispose();
@@ -277,28 +278,30 @@ const Preview = {
   },
 
   draw() {
-    const project = Project.data;
+    // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
+    const project = Scenes.at(Project.data, Clock.time);
+    if (project !== this.shown) {
+      this.shown = project;
+      this.drawLayout = project === Project.data ? this.layout : Layout.compute(project);
+      while (this.players.length < project.cells.length) this.players.push(new CellPlayer(this.holder));
+      this.clearAll = true;
+      this.overlay.classList.toggle('timeline', project !== Project.data);
+    }
+    const layout = this.drawLayout;
     const cells = project.cells;
     for (let i = 0; i < this.players.length; i++) {
-      const shown = this.layout.rects[i];
-      this.players[i].update(shown ? Schedule.at(cells[i], Clock.time) : null, Clock.playing);
+      const shown = i < cells.length && layout.rects[i];
+      this.players[i].update(shown ? Schedule.at(cells[i], Clock.time, project) : null, Clock.playing);
     }
     const base = this.baseCtx;
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     base.imageSmoothingQuality = 'high';
-    Compositor.cells(
-      base,
-      project,
-      this.layout,
-      (i) => this.players[i].pictures(),
-      this.clearAll,
-      Clock.time
-    );
+    Compositor.cells(base, project, layout, (i) => this.players[i].pictures(), this.clearAll, Clock.time);
     this.clearAll = false;
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingQuality = 'high';
-    Compositor.finish(ctx, this.base, this.scale, project, this.layout, Clock.time, this.mosh);
+    Compositor.finish(ctx, this.base, this.scale, project, layout, Clock.time, this.mosh);
   },
 
   /* Stop playing and drawing (the export needs the decoders). */

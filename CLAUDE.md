@@ -43,6 +43,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
   the moshed copy before anything else draws. Its events come from seeded time slots, never from frame counts
   of the renderer; the export renders from frame 0 (in loop mode after `Mosh.preroll` frames from the end).
+- With the timeline on, `Scenes.at(project, time)` is the project to draw (a cached copy built from the
+  scene playing then, with `sceneItem` set). The preview and the export call it every frame and draw with what
+  it returns, recomputing the layout when it changes; `Project.data` stays the working setup the panels edit.
+  Settings a scene keeps are `SCENE_KEYS`; anything new that belongs to the look of a grid goes there too.
 - Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
   `null` rects everywhere.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first

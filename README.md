@@ -106,6 +106,14 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
+14. **Scenes and the timeline** (left pane). _Save as scene_ keeps the grid as it is: its cells and sources,
+    spans, and the Swaps, Look, Frame, Logos and Mosh settings. _Load_ puts a scene back to edit, _Update_ saves
+    what you have now into it. On the _Timeline_, list scenes with a length each (_+ Add_, ↑ ↓ to reorder),
+    pick how they _Change_ (cut, dip to black or white, or a TV transition: static, channel change, CRT off/on,
+    VHS, roll) and tick _Play the timeline_: the preview and the render play the scenes in turn, repeating
+    after the last. _Fit render length_ sets the render to one pass. Output size, frame rate, sound and loop
+    are the same for every scene; clips keep running on the render's clock, so a scene that comes back carries
+    on. With _Seamless loop_ on, the change from the last scene back to the first is the loop point.
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
@@ -158,6 +166,7 @@ js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit mod
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
 js/transitions.js     TRANSITIONS, Transitions: the generated TV transitions
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
+js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the timeline, scene changes
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
