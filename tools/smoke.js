@@ -2,7 +2,7 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4.
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4.
  */
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
@@ -96,13 +96,13 @@ const check = (ok, message) => {
   await page.click('#play');
 
   const render = async (seconds, name) => {
-    await page.fill('#export input[type=number]', String(seconds));
-    await page.locator('#export input[type=number]').dispatchEvent('change');
+    await page.locator('#export input[type=number]').first().fill(String(seconds));
+    await page.locator('#export input[type=number]').first().dispatchEvent('change');
     const download = page.waitForEvent('download', { timeout: 300000 });
     await page.click('text=Render MP4…');
     const file = path.join(out, name);
     await (await download).saveAs(file);
-    console.log('     ' + (await page.textContent('#export .note')));
+    console.log('     ' + (await page.locator('#export .note').last().textContent()));
     return execFileSync('ffprobe', [
       '-v',
       'error',
@@ -169,6 +169,42 @@ const check = (ok, message) => {
   await page.screenshot({ path: path.join(out, 'swaps.png') });
   probe = await render(3, 'swaps.mp4');
   check(probe === '1920,1080,90', `swap render is 1920×1080, 90 frames (${probe})`);
+
+  // seamless loop: at frame 0 every cell must show exactly what it would show just after the end
+  const loopCheck = async () =>
+    page.evaluate(() => {
+      const project = Project.data;
+      project.loop.on = true;
+      Project.changed('export');
+      const duration = project.exportDuration;
+      const describe = (layer) =>
+        `${layer.key} ${layer.clip.id} ${layer.time.toFixed(4)} ${layer.alpha.toFixed(4)}`;
+      const problems = [];
+      project.cells.forEach((cell, index) => {
+        const start = Schedule.at(cell, 0);
+        const after = Schedule.at(cell, duration); // past the loop blend, so no blend applied
+        const tail = start.layers.slice(0, after.layers.length).map(describe).join(' + ');
+        const expected = after.layers.map(describe).join(' + ');
+        const head = start.layers.slice(after.layers.length);
+        if (head.length && tail !== expected) problems.push(`cell ${index + 1}: ${tail} ≠ ${expected}`);
+        if (head.some((layer) => layer.alpha !== 0))
+          problems.push(`cell ${index + 1}: the start shows at frame 0`);
+      });
+      return problems;
+    });
+  let loopProblems = await loopCheck();
+  check(
+    !loopProblems.length,
+    `loop point continues the swaps seamlessly ${loopProblems.slice(0, 2).join('; ')}`
+  );
+  await page.uncheck('text=Random swaps in every cell');
+  loopProblems = await loopCheck();
+  check(
+    !loopProblems.length,
+    `loop point continues the plain cells seamlessly ${loopProblems.slice(0, 2).join('; ')}`
+  );
+  probe = await render(3, 'loop.mp4');
+  check(probe === '1920,1080,90', `loop render is 1920×1080, 90 frames (${probe})`);
   await browser.close();
 
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

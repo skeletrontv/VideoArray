@@ -57,7 +57,69 @@ const Schedule = {
 
   at(cell, time, project = Project.data) {
     if (!cell.source) return null;
-    return this.swapsOn(cell, project) ? this.swapAt(cell, time, project) : this.playlistAt(cell, time);
+    const plain = (moment) =>
+      this.swapsOn(cell, project) ? this.swapAt(cell, moment, project) : this.playlistAt(cell, moment);
+    const blend = this.loopBlend(cell, project);
+    if (!blend || time < 0) return plain(time);
+    if (time >= blend.length) {
+      const state = plain(time);
+      if (!state || time < project.exportDuration - this.LOOKAHEAD) return state;
+      // nearly at the end: get the start's clips loaded for the loop point
+      const atStart = this.at(cell, 0, project);
+      const known = new Set(state.layers.map((layer) => layer.key));
+      const extra = atStart.layers.filter((layer) => !known.has(layer.key));
+      return {
+        layers: state.layers,
+        upcoming: [...state.upcoming, ...extra.map(({ key, clip, time }) => ({ key, clip, time }))],
+      };
+    }
+
+    // the loop point: blend from where the cell would carry on after the end into where it starts
+    const tail = plain(time + project.exportDuration);
+    const head = plain(time);
+    if (!tail || !head) return head;
+    const amount = clamp(time / blend.length, 0, 1);
+    const tailKeys = new Set(tail.layers.map((layer) => layer.key));
+    const headLayers = head.layers.map((layer, index) => ({
+      ...layer,
+      // the same stretch of clip at two different times needs two players
+      key: tailKeys.has(layer.key) ? `w${layer.key}` : layer.key,
+      alpha: layer.alpha * amount,
+      blend: index === 0 ? blend.mode : layer.blend,
+    }));
+    return { layers: [...tail.layers, ...headLayers], upcoming: head.upcoming };
+  },
+
+  /* ── loop mode ──
+     A render of duration D loops if its first frame follows on from its last. Each cell's first `length`
+     seconds blend from what it would show just after D (time + D) into what it shows from 0, so at frame 0
+     the picture is exactly the one that follows frame D − 1. Cells need no blend when they repeat exactly
+     within D (a 3 s clip in a 30 s render). Swapping cells are generated so nothing new starts close to D,
+     and the loop point is blended like one more swap (its length is the swap blend; 0 = a cut, as elsewhere).
+     → { length, mode } or null */
+  loopBlend(cell, project) {
+    const loop = project.loop;
+    const duration = project.exportDuration;
+    if (!loop || !loop.on || !(duration > 0)) return null;
+    if (this.swapsOn(cell, project)) {
+      const line = this.timeline(cell, 0, project);
+      const last = line && line.segments[line.segments.length - 1];
+      const length = Math.min(project.swaps.transition, duration / 2);
+      return last && length > 0 ? { length, mode: last.blend } : null;
+    }
+    if (this.repeatsWithin(cell, duration, project.fps)) return null;
+    const length = Math.min(loop.blend, duration / 2);
+    return length > 0 ? { length, mode: 'crossfade' } : null;
+  },
+
+  /* True when the cell shows exactly the same thing at t and t + duration (to within half a frame). */
+  repeatsWithin(cell, duration, fps) {
+    const clips = Media.playlistFor(cell.source);
+    if (!clips.length) return false;
+    if (clips.length > 1 && cell.order === 'shuffle' && cell.source.kind === 'folder') return false;
+    const period = this.cycleLength(cell);
+    const cycles = Math.round(duration / period);
+    return cycles >= 1 && Math.abs(duration - cycles * period) < 0.5 / fps;
   },
 
   /* ── playlists ── */
@@ -144,7 +206,10 @@ const Schedule = {
      moment can be looked up, and the same seeds always give the same timeline). */
   timeline(cell, time, project) {
     const settings = project.swaps;
-    const key = `${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${JSON.stringify(settings)}`;
+    const loop = project.loop && project.loop.on ? project.exportDuration : 0;
+    const key = `${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
+      settings
+    )}`;
     let line = this.swapCache.get(key);
     if (!line) {
       const pool = this.swapPool(cell, settings);
@@ -156,6 +221,9 @@ const Schedule = {
         // "all cells at once": the swap times come from the shared seed, so every cell cuts together
         timing: seededRandom(settings.together ? settings.seed : (cell.seed ^ settings.seed) >>> 0),
         segments: [],
+        // loop mode: the last segment runs from before the end to past it, with no swap near the loop point
+        loopAt: loop || null,
+        loopEnd: loop ? loop + Math.min(Math.max(0, settings.transition), loop / 2) : null,
       };
       // a cell given a single clip starts on it; otherwise the first clip is random too
       const startClip = cell.source.kind === 'clip' ? Media.playlistFor(cell.source)[0] : null;
@@ -165,6 +233,7 @@ const Schedule = {
     }
     while (line.segments[line.segments.length - 1].start <= time + this.LOOKAHEAD) {
       const last = line.segments[line.segments.length - 1];
+      if (last.final) break;
       this.addSegment(line, last.end - last.fade, null, last.clip);
     }
     return line;
@@ -196,6 +265,16 @@ const Schedule = {
     const transition = Math.max(0, settings.transition);
     length = Math.max(length, this.MIN_SEGMENT, transition * 2);
 
+    let final = false;
+    if (line.loopAt) {
+      // don't start a segment too close to the loop point: stretch this one across it instead
+      const margin = Math.max(this.MIN_SEGMENT, transition, Math.min(settings.every, 2));
+      if (start + length >= line.loopAt - margin) {
+        length = line.loopEnd - start;
+        final = true;
+      }
+    }
+
     const modes = settings.blends.filter((mode) => BLEND_MODES[mode]);
     const blend = modes.length ? modes[Math.floor(random() * modes.length)] : 'crossfade';
     line.segments.push({
@@ -208,6 +287,7 @@ const Schedule = {
       fade: Math.min(transition, length / 2), // how long this segment blends into the next
       blend, // how the NEXT segment blends in over this one
       loop: inPoint + length * speed > duration + 0.001, // plays past its end (random timing), so it wraps
+      final, // loop mode: the segment that crosses the loop point
     });
   },
 
@@ -227,7 +307,9 @@ const Schedule = {
   },
 
   swapAt(cell, time, project) {
-    const position = Math.max(0, time + (cell.offset || 0));
+    // (in loop mode the timeline is built around the render's own start and end, so no offset)
+    const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
+    const position = Math.max(0, time + offset);
     const line = this.timeline(cell, position, project);
     if (!line) return null;
     const segments = line.segments;

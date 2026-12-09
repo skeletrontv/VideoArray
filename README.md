@@ -41,6 +41,12 @@ and write video, which other browsers don't fully support yet.
      the same result: in the preview, in every render, and after reopening the project.
 6. **Render.** Set the duration, codec and quality, then *Render MP4…*. Chrome asks where to save and writes the
    file as it renders. Rendering is frame by frame, not real time, so nothing is dropped however big the grid.
+7. **Seamless loop** (Export panel). The render's last frame flows into its first, so it can play on repeat
+   with no jump. Over the first *Loop blend* seconds each cell blends from what it would show just after the
+   end into its start, so frame 0 is exactly the frame that follows the last one. Cells that repeat exactly
+   within the duration (a 3 s clip in a 30 s render) need no blend and are left alone. Swapping cells avoid
+   starting anything near the end, and their loop point is blended like one more swap (their swap blend
+   length and a mode from their ticked blends). The preview plays the same loop.
 
 **Keys:** `Space` play/pause · `Home` back to the start · `Ctrl/Cmd+A` select every cell.
 
@@ -96,5 +102,4 @@ npm run vendor       # rebuild vendor/mediabunny.js after changing its version i
 
 ## Planned
 
-- Loop mode: the end of an export blends into its start so it loops seamlessly.
 - Lossless / ProRes export through a small local `ffmpeg` helper (browsers can't encode lossless).

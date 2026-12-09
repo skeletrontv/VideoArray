@@ -109,6 +109,7 @@ const Project = {
       background: '#000000',
       fourThree: false, // 16:9→4:3 mode for every cell left on 'auto'
       swaps: Project.swapDefaults(),
+      loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
       exportDuration: 30,
       codec: 'avc',
       quality: 'very-high',
@@ -148,6 +149,7 @@ const Project = {
   normalise(data) {
     const project = Object.assign(this.defaults(), data);
     project.swaps = Object.assign(this.swapDefaults(), data && data.swaps);
+    project.loop = Object.assign({ on: false, blend: 1 }, data && data.loop);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
     return project;

@@ -67,6 +67,7 @@ const UI = {
     this.bindKeys();
 
     Bus.on('media', () => {
+      this.refreshExport();
       this.refreshLibrary();
       this.refreshSourceLists();
       this.refreshCell();
@@ -75,7 +76,7 @@ const UI = {
       this.refreshComposition();
       this.refreshSwaps();
       this.refreshCell();
-      if (what === 'all') this.refreshExport();
+      this.refreshExport();
     });
     Bus.on('selection', () => this.refreshCell());
     Bus.on('assign', ({ cells, source }) => {
@@ -671,6 +672,18 @@ const UI = {
           Project.changed('export');
         }
       ),
+      loop: el('input', {
+        type: 'checkbox',
+        onchange: (event) => {
+          p().loop.on = event.target.checked;
+          Project.changed('export');
+        },
+      }),
+      loopBlend: this.number({ min: 0, max: 30, step: 0.1 }, (value) => {
+        p().loop.blend = clamp(value || 0, 0, 30);
+        Project.changed('export');
+      }),
+      loopNote: el('div.note'),
       render: this.button('Render MP4…', () => Exporter.start(), '.primary.wide'),
       cancel: this.button('Cancel', () => Exporter.cancel(), '.wide.quiet'),
       bar: el('div.progress', {}, el('div.progress-fill')),
@@ -681,6 +694,14 @@ const UI = {
     e.bar.hidden = true;
     $('#export').append(
       this.row('Duration', e.duration, el('span.unit', {}, 's')),
+      el(
+        'label.row.check',
+        { title: 'The end of the render flows into its start, so it can play on repeat with no jump' },
+        e.loop,
+        el('span', {}, 'Seamless loop')
+      ),
+      (e.loopRow = this.row('Loop blend', e.loopBlend, el('span.unit', {}, 's'))),
+      e.loopNote,
       this.row('Codec', e.codec),
       this.row('Quality', e.quality),
       e.render,
@@ -692,9 +713,40 @@ const UI = {
 
   refreshExport() {
     const project = Project.data;
-    this.exp.duration.value = project.exportDuration;
-    this.exp.codec.value = project.codec;
-    this.exp.quality.value = project.quality;
+    const e = this.exp;
+    e.duration.value = project.exportDuration;
+    e.codec.value = project.codec;
+    e.quality.value = project.quality;
+    e.loop.checked = project.loop.on;
+    e.loopBlend.value = project.loop.blend;
+    e.loopRow.hidden = !project.loop.on;
+    e.loopNote.hidden = !project.loop.on;
+    if (!project.loop.on) return;
+
+    // how each filled cell meets the loop point
+    let own = 0;
+    let swapping = 0;
+    let blended = 0;
+    for (const cell of project.cells) {
+      if (!cell.source || !Media.playlistFor(cell.source).length) continue;
+      if (Schedule.swapsOn(cell, project)) swapping++;
+      else if (Schedule.repeatsWithin(cell, project.exportDuration, project.fps)) own++;
+      else blended++;
+    }
+    const parts = [];
+    if (own)
+      parts.push(`${own} repeat${own === 1 ? 's' : ''} exactly and need${own === 1 ? 's' : ''} no blend`);
+    if (blended) parts.push(`${blended} crossfade${blended === 1 ? 's' : ''} over the loop blend`);
+    if (swapping) {
+      parts.push(
+        `${swapping} swapping: the loop point is one more swap (${
+          project.swaps.transition > 0 ? `a ${project.swaps.transition} s blend` : 'a cut'
+        })`
+      );
+    }
+    e.loopNote.textContent = parts.length
+      ? `The first frames blend from what follows the end into the start. Cells: ${parts.join('; ')}.`
+      : 'The first frames blend from what follows the end into the start.';
   },
 
   showExport({ state, progress, message }) {

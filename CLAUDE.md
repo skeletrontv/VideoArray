@@ -19,6 +19,9 @@ for what it does and where things are.
   (`cell.seed`, `project.swaps.seed`, through `seededRandom`), never `Math.random()` at play time, or the render
   won't match the preview. Swap timelines are generated forward from time 0 and cached
   (`Schedule.swapCache`); the cache key includes every setting they depend on.
+- Loop mode lives in `Schedule.at` too (`loopBlend`): near time 0 a cell's layers are its state at
+  `time + duration` with its state at `time` blended in. Anything that changes what a cell shows must keep
+  `at(0)`'s bottom layers equal to `at(duration)`'s; `npm test` checks this.
 - A layer's `key` names one stretch of one clip. The preview keeps one `<video>` per key and the export one
   `ClipReader` per key, so a new key means a new player/decoder: keep keys stable while a clip plays on.
 - All drawing goes through `Compositor.frame` / `Compositor.placement`. A new effect belongs there (or in a
