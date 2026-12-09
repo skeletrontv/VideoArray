@@ -1,0 +1,202 @@
+/* core.js: shared helpers, the project (what the composition is) and the media library (the clips loaded).
+ *
+ * Defines: $, el, clamp, fmtTime, uid, seededRandom, shuffled, Bus,
+ *          VIDEO_EXTENSIONS, Project, newCell, Media
+ *
+ * Nothing here draws or plays video: the schedule (schedule.js) and the compositor (composite.js) read these
+ * objects, and the preview (preview.js) and the export (export.js) both drive the compositor.
+ */
+'use strict';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+
+/* el('div.cell', { title: 'x' }, 'text', child) → element */
+function el(tagAndClasses, attributes = {}, ...children) {
+  const [tag, ...classes] = tagAndClasses.split('.');
+  const node = document.createElement(tag || 'div');
+  if (classes.length) node.className = classes.join(' ');
+  for (const [key, value] of Object.entries(attributes)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key === 'dataset') Object.assign(node.dataset, value);
+    else if (key in node && key !== 'list') node[key] = value;
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+/* 75.4 → "1:15.4" */
+function fmtTime(seconds, decimals = 1) {
+  if (!isFinite(seconds)) return '–';
+  const sign = seconds < 0 ? '-' : '';
+  seconds = Math.abs(seconds);
+  const minutes = Math.floor(seconds / 60);
+  const rest = (seconds - minutes * 60).toFixed(decimals).padStart(decimals ? 3 + decimals : 2, '0');
+  return `${sign}${minutes}:${rest}`;
+}
+
+let uidCounter = 0;
+const uid = (prefix) => `${prefix}${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
+
+/* Small deterministic random generator (mulberry32): the same seed gives the same sequence, so a shuffled cell
+   plays in the same order in the preview, in the export and after reloading the project. */
+function seededRandom(seed) {
+  let state = seed >>> 0 || 1;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled(list, seed) {
+  const random = seededRandom(seed);
+  const copy = list.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/* ── Bus: tiny event hub between the panels, preview and export ── */
+const Bus = {
+  handlers: {},
+  on(name, handler) {
+    (this.handlers[name] ||= []).push(handler);
+  },
+  emit(name, detail) {
+    for (const handler of this.handlers[name] || []) handler(detail);
+  },
+};
+
+const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'mkv'];
+
+/* ── Project: the composition ──
+   Saved to localStorage on every change (and to a .json file on demand). Media is not saved: cells point at
+   clips and folders by their path inside the folder you added, so adding the same folders again relinks them. */
+function newCell() {
+  return {
+    source: null, //      { kind: 'folder' | 'clip', id } (ids are paths, see Media)
+    order: 'sequence', // folder playback: 'sequence' | 'shuffle'
+    offset: 0, //         seconds: the cell starts this far into its playlist
+    fit: 'cover', //      'cover' (crop to fill) | 'contain' (letterbox) | 'stretch'
+    fourThree: 'auto', // 16:9→4:3 mode: 'auto' (use the composition setting) | 'on' | 'off'
+    seed: Math.floor(Math.random() * 1e9),
+  };
+}
+
+const Project = {
+  defaults() {
+    return {
+      version: 1,
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      cols: 3,
+      rows: 3,
+      cellShape: '16:9', // '16:9' keeps every cell 16:9 (the grid is centred, bars fill the rest) | 'fill'
+      gap: 0, //           pixels between cells
+      background: '#000000',
+      fourThree: false, // 16:9→4:3 mode for every cell left on 'auto'
+      exportDuration: 30,
+      codec: 'avc',
+      quality: 'very-high',
+      cells: Array.from({ length: 9 }, newCell),
+    };
+  },
+
+  data: null,
+
+  load() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem('videoarray.project'));
+    } catch {}
+    this.data = this.normalise(saved || this.defaults());
+  },
+
+  normalise(data) {
+    const project = Object.assign(this.defaults(), data);
+    project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
+    this.resizeCells(project);
+    return project;
+  },
+
+  /* Keep one cell per grid slot. Growing the grid adds empty cells; shrinking keeps the first ones. */
+  resizeCells(project = this.data) {
+    const count = project.cols * project.rows;
+    while (project.cells.length < count) project.cells.push(newCell());
+    project.cells.length = count;
+  },
+
+  save() {
+    try {
+      localStorage.setItem('videoarray.project', JSON.stringify(this.data));
+    } catch {}
+  },
+
+  /* Call after every edit: saves, and tells the preview and panels to refresh. */
+  changed(what = 'cells') {
+    this.save();
+    Bus.emit('project', what);
+  },
+
+  replace(data) {
+    this.data = this.normalise(data);
+    this.changed('all');
+  },
+};
+
+/* ── Media: the clips you added ──
+   A clip's id is its path ("Holiday/day 1/a.mp4"); a folder's id is its path too ("Holiday/day 1"). Every folder
+   that directly holds video files becomes one folder in the library, so adding a parent folder with nine
+   subfolders gives nine folders, ready for "a folder per cell". Single files go into "Loose files". */
+const Media = {
+  clips: new Map(), //   id → { id, name, folderId, file, url, duration, start, width, height, codec, status }
+  folders: new Map(), // id → { id, name, clipIds: [] }
+
+  LOOSE: 'Loose files',
+
+  clip(id) {
+    return this.clips.get(id) || null;
+  },
+
+  folder(id) {
+    return this.folders.get(id) || null;
+  },
+
+  /* Clips a cell can play (only those that are ready), in folder order. */
+  playlistFor(source) {
+    if (!source) return [];
+    if (source.kind === 'clip') {
+      const clip = this.clip(source.id);
+      return clip && clip.status === 'ready' ? [clip] : [];
+    }
+    const folder = this.folder(source.id);
+    if (!folder) return [];
+    return folder.clipIds.map((id) => this.clips.get(id)).filter((clip) => clip && clip.status === 'ready');
+  },
+
+  sourceName(source) {
+    if (!source) return '';
+    const parts = source.id.split('/');
+    return parts[parts.length - 1] || source.id;
+  },
+
+  sourceExists(source) {
+    return source && (source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id));
+  },
+
+  folderList() {
+    return [...this.folders.values()].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  },
+};

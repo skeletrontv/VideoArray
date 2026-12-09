@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VideoArray</title>
+    <link rel="stylesheet" href="css/videoarray.css" />
+  </head>
+  <body>
+    <aside id="left" class="panel">
+      <header class="brand">VideoArray</header>
+      <section>
+        <h2>Library</h2>
+        <div id="library-actions" class="buttons"></div>
+        <div id="library-status" class="note"></div>
+        <div id="library-list"></div>
+      </section>
+      <section>
+        <h2>Project</h2>
+        <div id="project-actions" class="buttons"></div>
+        <div class="note">
+          The composition is kept in this browser between visits. Clips aren't: add the same folders again and
+          cells reconnect to them.
+        </div>
+      </section>
+    </aside>
+
+    <main id="center">
+      <div id="preview-area">
+        <div id="preview-stack">
+          <canvas id="preview-canvas"></canvas>
+          <div id="preview-overlay"></div>
+        </div>
+        <div id="exporting-cover">Rendering… the preview is paused until it finishes.</div>
+      </div>
+      <div id="transport">
+        <button id="to-start" type="button" title="Back to the start (Home)">⏮</button>
+        <button id="play" type="button" title="Play / pause (Space)">Play</button>
+        <input id="scrub" type="range" min="0" max="1000" value="0" />
+        <span id="time">0:00.0</span>
+      </div>
+    </main>
+
+    <aside id="right" class="panel">
+      <section>
+        <h2>Composition</h2>
+        <div id="composition"></div>
+      </section>
+      <section>
+        <h2>Fill the grid</h2>
+        <div id="fill"></div>
+      </section>
+      <section>
+        <h2>Cell</h2>
+        <div id="cell"></div>
+      </section>
+      <section>
+        <h2>Export</h2>
+        <div id="export"></div>
+      </section>
+    </aside>
+
+    <div id="video-holder" aria-hidden="true"></div>
+    <div id="drop-hint">Drop folders or videos to add them</div>
+
+    <script src="vendor/mediabunny.js"></script>
+    <script src="js/core.js"></script>
+    <script src="js/schedule.js"></script>
+    <script src="js/composite.js"></script>
+    <script src="js/media.js"></script>
+    <script src="js/preview.js"></script>
+    <script src="js/export.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/boot.js"></script>
+  </body>
+</html>
