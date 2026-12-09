@@ -52,6 +52,7 @@ and write video, which other browsers don't fully support yet.
      panel, with a copy button. Every YUV format is converted and tagged as BT.709, video (limited) range,
      which hardware players expect. MP4s made in the browser come out full range, which a few players show
      washed out or too dark: if a device shows that, use this H.264 instead.
+   - **Straight to ffmpeg:** the same formats in one step, with no PNG folder: see below.
 7. **Seamless loop** (Export panel). The render's last frame flows into its first, so it can play on repeat
    with no jump. Over the first *Loop blend* seconds each cell blends from what it would show just after the
    end into its start, so frame 0 is exactly the frame that follows the last one. Cells that repeat exactly
@@ -74,6 +75,26 @@ Clips are never saved: cells refer to clips by their path inside the folder you 
 (`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them. Cells whose clips aren't loaded show
 hatched.
 
+### The ffmpeg helper (one-click ProRes, FFV1, DNxHR, H.264)
+
+Browsers can't write these formats, so a small helper on your computer does it with
+[ffmpeg](https://ffmpeg.org):
+
+1. Install ffmpeg once. **Windows:** `winget install ffmpeg` in a terminal, or download a build and put
+   `ffmpeg.exe` in the VideoArray folder. **Mac:** `brew install ffmpeg`.
+2. **Windows:** double-click `start-ffmpeg-helper.bat`. **Mac:** double-click `start-ffmpeg-helper.command`
+   (Linux: `python3 tools/ffmpeg-helper.py`). A window opens; keep it open while you render. It shows
+   ffmpeg's progress.
+3. In the Export panel pick **Straight to ffmpeg**: it says *Helper ready* once it finds the helper. Pick the
+   format under *Make* and click *Render with ffmpeg*. The file is saved in `Videos\VideoArray` (Mac:
+   `Movies/VideoArray`); the panel shows the folder. Cancelling stops ffmpeg and deletes the unfinished file.
+
+Each frame goes from the page to the helper as raw pixels and straight into ffmpeg, so the result is exactly the
+rendered frames (FFV1 matches the PNG export bit for bit). The helper listens on this computer only
+(`localhost:47800`), answers only the VideoArray page, never runs a command it is sent (the page names one of its
+own formats), and only writes into its output folder. To save somewhere else, start it with
+`start-ffmpeg-helper.bat -OutDir D:\Renders` (Mac/Linux: `--out ~/Renders`).
+
 ## How it works
 
 ```
@@ -87,10 +108,12 @@ js/media.js           Library: adding files and folders, reading each clip's dur
 js/preview.js         Clock, CellPlayer (up to three <video> per cell), Preview (canvas, overlay, frame loop)
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
                       Exporter (the frame-by-frame render loop)
+js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "Straight to ffmpeg" export)
 js/ui.js              the panels, Fill presets, transport, drag and drop, keys
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
-tools/                smoke test, vendor build
+start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)
+tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test, vendor build
 ```
 
 - **One schedule, one compositor.** What each cell shows is a pure function of time (`Schedule.at`), and both
@@ -108,11 +131,6 @@ tools/                smoke test, vendor build
 ```sh
 npm install          # Prettier, esbuild, Mediabunny (only needed to rebuild vendor/)
 npm run format
-npm test             # needs Playwright and ffmpeg: renders a test grid and checks it
+npm test             # needs Playwright, ffmpeg and python3: renders a test grid and checks it
 npm run vendor       # rebuild vendor/mediabunny.js after changing its version in package.json
 ```
-
-## Planned
-
-- One-click lossless export: a small local helper that runs ffmpeg directly, instead of writing PNG frames
-  and a convert script.

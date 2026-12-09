@@ -11,6 +11,7 @@
  *   PngOutput: one lossless PNG per frame into a folder you pick, plus convert.bat / convert.sh, which turn
  *     the frames into ProRes, FFV1, DNxHR or a player-friendly H.264 with ffmpeg (browsers can't encode
  *     those themselves).
+ *   HelperOutput (helper.js): the same formats in one step, through the local ffmpeg helper.
  */
 'use strict';
 
@@ -281,7 +282,12 @@ const Exporter = {
     const report = (detail) => Bus.emit('export', detail);
     let output;
     try {
-      output = project.format === 'png' ? await PngOutput.choose(project) : await Mp4Output.choose(project);
+      output =
+        project.format === 'png'
+          ? await PngOutput.choose(project)
+          : project.format === 'ffmpeg'
+            ? await HelperOutput.choose(project)
+            : await Mp4Output.choose(project);
     } catch (error) {
       report({ state: 'error', message: String(error && error.message ? error.message : error) });
       return;

@@ -33,8 +33,13 @@ for what it does and where things are.
 
 `Exporter.render` draws each frame into an OffscreenCanvas and hands it to an output object with
 `start(project, canvas)`, `add(frame, time, duration)`, `finish()` → description, `abort()`. `Mp4Output` encodes
-in the browser; `PngOutput` writes PNGs and the ffmpeg scripts (`FFMPEG_TARGETS`, `PngOutput.command`). A new
-format is a new output object. YUV ffmpeg targets must keep the BT.709 limited-range conversion and tags
+in the browser; `PngOutput` writes PNGs and the ffmpeg scripts (`FFMPEG_TARGETS`, `PngOutput.command`). `HelperOutput`
+(`helper.js`) posts RGBA frames to the local ffmpeg helper. A new format is a new output object.
+
+The ffmpeg helper exists twice, `tools/ffmpeg-helper.ps1` (Windows PowerShell 5.1: keep it plain ASCII, no
+`??`/ternary) and `tools/ffmpeg-helper.py` (Mac, Linux). Same protocol (in both headers), same format table,
+same safety rules: localhost only, origin check, the page names a format and never sends a command, output only
+into the helper's folder under a cleaned name. Change both together; `npm test` runs the Python one. YUV ffmpeg targets must keep the BT.709 limited-range conversion and tags
 (`YUV_TAGS`): the PNGs are full-range RGB.
 
 ## Performance

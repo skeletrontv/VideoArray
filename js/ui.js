@@ -86,6 +86,7 @@ const UI = {
     Bus.on('tick', () => this.refreshTransport());
     Bus.on('clock', () => this.refreshTransport());
     Bus.on('export', (detail) => this.showExport(detail));
+    Bus.on('helper', () => this.refreshExport());
 
     this.refreshLibrary();
     this.refreshSourceLists();
@@ -688,12 +689,15 @@ const UI = {
         [
           ['mp4', 'MP4 (made in the browser)'],
           ['png', 'PNG frames (lossless)'],
+          ['ffmpeg', 'Straight to ffmpeg'],
         ],
         (value) => {
           p().format = value;
           Project.changed('export');
         }
       ),
+      helperStatus: el('div.note.helper-status'),
+      helperCheck: this.button('Check again', () => FfmpegHelper.check(), '.small'),
       target: this.select(
         Object.entries(FFMPEG_TARGETS).map(([value, [label]]) => [value, label]),
         (value) => {
@@ -731,7 +735,8 @@ const UI = {
       (e.pngBox = el(
         'div',
         {},
-        this.row('Then make', e.target),
+        (e.targetRow = this.row('Then make', e.target)),
+        (e.helperBox = el('div', {}, e.helperStatus, e.helperCheck)),
         (e.commandBox = el(
           'div.note',
           {},
@@ -754,14 +759,48 @@ const UI = {
     e.codec.value = project.codec;
     e.quality.value = project.quality;
     const png = project.format === 'png';
+    const helper = project.format === 'ffmpeg';
     e.format.value = project.format;
+    // the helper offers its own list of formats (no "PNG frames only")
+    const targets = helper
+      ? Object.entries((FfmpegHelper.status && FfmpegHelper.status.targets) || {})
+      : Object.entries(FFMPEG_TARGETS).map(([value, [label]]) => [value, label]);
+    const options = targets.length
+      ? targets
+      : Object.entries(FFMPEG_TARGETS)
+          .filter(([value]) => value !== 'none')
+          .map(([value, [label]]) => [value, label]);
+    const optionKey = options.map(([value]) => value).join();
+    if (e.target.dataset.options !== optionKey) {
+      e.target.textContent = '';
+      for (const [value, label] of options) e.target.append(el('option', { value }, label));
+      e.target.dataset.options = optionKey;
+    }
     e.target.value = project.ffmpegTarget;
-    e.codecRow.hidden = png;
-    e.qualityRow.hidden = png;
-    e.pngBox.hidden = !png;
+    if (e.target.selectedIndex < 0) e.target.selectedIndex = 0;
+    e.targetRow.querySelector('.row-label').textContent = helper ? 'Make' : 'Then make';
+    e.codecRow.hidden = png || helper;
+    e.qualityRow.hidden = png || helper;
+    e.pngBox.hidden = !png && !helper;
     e.commandBox.hidden = !png || project.ffmpegTarget === 'none';
     e.command.textContent = png ? PngOutput.command(project) : '';
-    e.render.textContent = png ? 'Render PNG frames…' : 'Render MP4…';
+    e.helperBox.hidden = !helper;
+    if (helper) {
+      const status = FfmpegHelper.status;
+      e.helperStatus.classList.toggle('error', FfmpegHelper.checked && (!status || !status.ffmpeg));
+      e.helperStatus.textContent = !FfmpegHelper.checked
+        ? 'Looking for the ffmpeg helper…'
+        : !status
+          ? "The ffmpeg helper isn't running. Double-click start-ffmpeg-helper.bat in the VideoArray folder (Mac: start-ffmpeg-helper.command) and keep its window open. This panel notices when it starts."
+          : !status.ffmpeg
+            ? "The helper is running but can't find ffmpeg. Install it (Windows: winget install ffmpeg, or put ffmpeg.exe in the VideoArray folder; Mac: brew install ffmpeg), then close the helper window and start it again."
+            : `Helper ready (${status.ffmpeg.replace(/ Copyright.*/, '')}). Renders are saved in ${status.output}`;
+    }
+    if (helper !== this.watchingHelper) {
+      this.watchingHelper = helper;
+      FfmpegHelper.watch(helper);
+    }
+    e.render.textContent = png ? 'Render PNG frames…' : helper ? 'Render with ffmpeg' : 'Render MP4…';
     e.loop.checked = project.loop.on;
     e.loopBlend.value = project.loop.blend;
     e.loopRow.hidden = !project.loop.on;

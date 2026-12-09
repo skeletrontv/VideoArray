@@ -2,10 +2,10 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, png/.
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, png/, helper/.
  */
 const { chromium } = require('playwright');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -273,6 +273,66 @@ const check = (ok, message) => {
         .trim()
     : 'no file';
   check(probe === 'prores,HQ,30', `convert.sh makes a 30-frame ProRes 422 HQ file (${probe})`);
+
+  // the ffmpeg helper (the Python one; the PowerShell one speaks the same protocol): render the same second
+  // straight to FFV1 and check every frame is identical to the PNG frames above
+  const helperOut = path.join(out, 'helper');
+  fs.rmSync(helperOut, { recursive: true, force: true });
+  const helper = spawn('python3', [path.join(root, 'tools', 'ffmpeg-helper.py'), '--out', helperOut], {
+    stdio: 'ignore',
+  });
+  try {
+    const helperPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+    helperPage.on('pageerror', (error) => errors.push(error.message));
+    await helperPage.addInitScript(() => localStorage.clear());
+    await helperPage.goto('file://' + path.join(root, 'index.html'));
+    await helperPage
+      .locator('#library-actions input[webkitdirectory]')
+      .setInputFiles(path.join(clips, 'Set A'));
+    await helperPage.waitForFunction(() => Library.counts().ready === 9);
+    await helperPage.click('text=One clip per cell');
+    await helperPage.selectOption('#export select >> nth=0', 'ffmpeg');
+    await helperPage.waitForFunction(() => FfmpegHelper.status && FfmpegHelper.status.ffmpeg, null, {
+      timeout: 15000,
+    });
+    await helperPage.locator('#export select:visible').nth(1).selectOption('ffv1');
+    await helperPage.locator('#export input[type=number]').first().fill('1');
+    await helperPage.locator('#export input[type=number]').first().dispatchEvent('change');
+    await helperPage.click('text=Render with ffmpeg');
+    await helperPage.waitForFunction(
+      () => !Exporter.running && /Rendered|Failed/.test(document.body.textContent),
+      null,
+      {
+        timeout: 300000,
+      }
+    );
+    console.log('     ' + (await helperPage.locator('#export .note').last().textContent()));
+    const md5s = (args) =>
+      execFileSync('ffmpeg', ['-loglevel', 'error', ...args, '-f', 'framemd5', '-pix_fmt', 'rgb24', '-'])
+        .toString()
+        .split('\n')
+        .filter((line) => line && !line.startsWith('#'))
+        .map((line) => line.split(',').pop().trim());
+    const made = fs.existsSync(helperOut)
+      ? fs.readdirSync(helperOut).find((name) => name.endsWith('.mkv'))
+      : null;
+    const helperFrames = made ? md5s(['-i', path.join(helperOut, made)]) : [];
+    const pngFrames = md5s(['-framerate', '30', '-i', path.join(pngDir, 'frame_%06d.png')]);
+    check(
+      helperFrames.length === 30 && helperFrames.join() === pngFrames.join(),
+      `ffmpeg helper's FFV1 matches the PNG frames exactly (${helperFrames.length} frames)`
+    );
+
+    helper.kill();
+    await helperPage.click('text=Check again');
+    await helperPage.waitForFunction(() => !FfmpegHelper.status, null, { timeout: 10000 });
+    check(
+      /isn.t running/.test(await helperPage.textContent('.helper-status')),
+      'the panel says when the helper is not running'
+    );
+  } finally {
+    helper.kill();
+  }
   await browser.close();
 
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
