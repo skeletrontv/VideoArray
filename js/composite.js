@@ -2,9 +2,10 @@
  *
  * Defines: Layout, Compositor
  *
- * The preview and the export both draw through Compositor.frame, so what you see is what renders. The caller
- * supplies, per cell, a picture (its size and a paint function) taken from a <video> element (preview) or a
- * decoded VideoSample (export).
+ * The preview and the export both draw through Compositor.cells and then Compositor.finish, so what you see is
+ * what renders. The caller supplies, per cell, a picture (its size and a paint function) taken from a <video>
+ * element (preview) or a decoded VideoSample (export). Colour filters are applied in cells(); grain, dust, VHS
+ * and the frame overlays in finish() (effects.js).
  *
  * 16:9→4:3 mode: take the centre 4:3 of the clip (trimming the sides, or the top and bottom of anything taller
  * than 4:3) and stretch it across the whole 16:9 frame. It looks too wide on a 16:9 screen and right on a 4:3
@@ -108,12 +109,12 @@ const Compositor = {
     return { sx, sy, sw, sh, dx, dy, dw, dh };
   },
 
-  /* Draw a whole frame. `layersFor(index)` → the cell's layers, bottom first, each
+  /* Draw the cells' pictures. `layersFor(index)` → the cell's layers, bottom first, each
      { width, height, paint(sx, sy, sw, sh, dx, dy, dw, dh), alpha, blend }; null / [] for an empty cell; or
      'keep' to leave the cell's previous picture on the canvas (the preview, while a video seeks).
      A second layer is a clip blending in (see Schedule.at). With `clearAll` false only the cells are painted:
      the background around them is left as it was. */
-  frame(ctx, project, layout, layersFor, clearAll = true) {
+  cells(ctx, project, layout, layersFor, clearAll = true) {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = project.background || '#000';
@@ -128,11 +129,39 @@ const Compositor = {
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       }
       if (!layers) continue;
+      const cell = project.cells[i];
+      const [, filter, tint] = FILTERS[Effects.filterFor(cell, project)];
+      ctx.filter = filter;
       for (const layer of layers) {
         if (!layer || !layer.width || !layer.height) continue;
-        this.drawLayer(ctx, layer, rect, project.cells[i], project);
+        this.drawLayer(ctx, layer, rect, cell, project);
+      }
+      ctx.filter = 'none';
+      if (tint && layers.length) {
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = tint;
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.fillStyle = project.background || '#000';
       }
     }
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  /* Copy the cells' picture from `source` (drawn by cells(), `sourceScale` source pixels per output pixel) onto
+     ctx, then draw the Look and the Frame over it for composition time `time`. ctx draws in output pixels. */
+  finish(ctx, source, sourceScale, project, layout, time) {
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
+    ctx.drawImage(source, 0, 0, project.width, project.height);
+    if (!Effects.any(project)) return;
+    layout.rects.forEach((rect, index) =>
+      Effects.cell(ctx, source, sourceScale, rect, project.cells[index], index, project, time)
+    );
+    Effects.frame(ctx, project, time);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },

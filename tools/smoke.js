@@ -2,7 +2,8 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, png/, helper/.
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4,
+ * png/, helper/.
  */
 const { chromium } = require('playwright');
 const { execFileSync, spawn } = require('child_process');
@@ -226,6 +227,59 @@ const check = (ok, message) => {
   );
   probe = await render(3, 'loop.mp4');
   check(probe === '1920,1080,90', `loop render is 1920×1080, 90 frames (${probe})`);
+
+  // Look and Frame: the overlays are a pure function of the picture, the settings and the frame number
+  const lookCheck = await page.evaluate(() => {
+    const project = Project.data;
+    const layout = Layout.compute(project);
+    const base = new OffscreenCanvas(project.width, project.height);
+    const b = base.getContext('2d');
+    const gradient = b.createLinearGradient(0, 0, project.width, project.height);
+    gradient.addColorStop(0, '#204060');
+    gradient.addColorStop(1, '#e0c080');
+    b.fillStyle = gradient;
+    b.fillRect(0, 0, project.width, project.height);
+    const pixels = (time) => {
+      const canvas = new OffscreenCanvas(project.width, project.height);
+      const ctx = canvas.getContext('2d');
+      Compositor.finish(ctx, base, 1, project, layout, time);
+      return ctx.getImageData(0, 0, project.width, project.height).data;
+    };
+    const same = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
+    const plain = same(pixels(1.3), b.getImageData(0, 0, project.width, project.height).data);
+    Object.assign(project.look, { grain: 0.5, dust: 0.6, scanlines: 0.4, vhs: 0.6, filter: 'sepia' });
+    Object.assign(project.frame, {
+      vignette: 0.6,
+      border: 'corners',
+      label: true,
+      rec: true,
+      timecode: true,
+    });
+    project.cells[2].filter = 'red';
+    Project.changed('look');
+    const first = pixels(1.3);
+    return {
+      plain,
+      repeatable: same(first, pixels(1.3)),
+      changes: !same(first, pixels(1.4)),
+      timecode: Effects.timecode(30 * 83 + 12, 30),
+    };
+  });
+  check(lookCheck.plain, 'with no Look or Frame the picture passes through unchanged');
+  check(
+    lookCheck.repeatable && lookCheck.changes,
+    'grain, dust and VHS are the same for the same frame, and move'
+  );
+  check(lookCheck.timecode === '00:01:23:12', `timecode counts frames (${lookCheck.timecode})`);
+  probe = await render(1, 'look.mp4');
+  check(probe === '1920,1080,30', `render with Look and Frame is 1920×1080, 30 frames (${probe})`);
+  await page.evaluate(() => {
+    Project.data.look = Project.lookDefaults();
+    Project.data.frame = Project.frameDefaults();
+    Project.data.cells[2].filter = 'auto';
+    Project.data.loop.on = false;
+    Project.changed('look');
+  });
 
   // PNG frames + ffmpeg scripts. Writing to a folder needs a secure origin, so this page gets the app from a
   // made-up https address answered from disk, and the folder picker hands over the browser's private storage.

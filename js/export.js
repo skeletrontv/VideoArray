@@ -334,6 +334,10 @@ const Exporter = {
     const canvas = new OffscreenCanvas(project.width, project.height);
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.imageSmoothingQuality = 'high';
+    // the cells are drawn here, then copied onto `canvas` with the Look and the Frame (Compositor.finish)
+    const base = new OffscreenCanvas(project.width, project.height);
+    const baseCtx = base.getContext('2d', { alpha: false });
+    baseCtx.imageSmoothingQuality = 'high';
     await output.start(project, canvas);
 
     const inputs = new Map();
@@ -371,19 +375,21 @@ const Exporter = {
           })
         );
 
-        Compositor.frame(ctx, project, layout, (index) =>
+        Compositor.cells(baseCtx, project, layout, (index) =>
           layersByCell[index].map(({ layer, sample }) =>
             sample
               ? {
                   width: sample.displayWidth,
                   height: sample.displayHeight,
-                  paint: (sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(ctx, sx, sy, sw, sh, dx, dy, dw, dh),
+                  paint: (sx, sy, sw, sh, dx, dy, dw, dh) =>
+                    sample.draw(baseCtx, sx, sy, sw, sh, dx, dy, dw, dh),
                   alpha: layer.alpha,
                   blend: layer.blend,
                 }
               : null
           )
         );
+        Compositor.finish(ctx, base, 1, project, layout, time);
         await output.add(frame, time, 1 / fps);
 
         if (frame % 5 === 0 || frame === frames - 1) {

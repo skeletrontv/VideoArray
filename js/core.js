@@ -91,6 +91,9 @@ function newCell() {
     fit: 'cover', //      'cover' (crop to fill) | 'contain' (letterbox) | 'stretch'
     fourThree: 'auto', // 16:9→4:3 mode: 'auto' (use the composition setting) | 'on' | 'off'
     swaps: 'auto', //     random swaps: 'auto' (use the composition setting) | 'on' | 'off'
+    filter: 'auto', //    colour filter: 'auto' (the composition's) | a FILTERS name
+    effects: 'auto', //   grain, dust, scanlines, VHS: 'auto' | 'off'
+    frame: 'auto', //     vignette, border and text when they're per cell: 'auto' | 'off'
     seed: Math.floor(Math.random() * 1e9),
   };
 }
@@ -109,6 +112,8 @@ const Project = {
       background: '#000000',
       fourThree: false, // 16:9→4:3 mode for every cell left on 'auto'
       swaps: Project.swapDefaults(),
+      look: Project.lookDefaults(),
+      frame: Project.frameDefaults(),
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
       exportDuration: 30,
       format: 'mp4', //      'mp4' (encoded in the browser) | 'png' (lossless frames + ffmpeg scripts)
@@ -116,6 +121,34 @@ const Project = {
       codec: 'avc',
       quality: 'very-high',
       cells: Array.from({ length: 9 }, newCell),
+    };
+  },
+
+  /* Colour filter and overlays on every cell (effects.js). Cells can pick their own filter or turn these off. */
+  lookDefaults() {
+    return {
+      filter: 'none', // see FILTERS
+      grain: 0, //       0–1 each
+      dust: 0,
+      scanlines: 0,
+      vhs: 0,
+      seed: Math.floor(Math.random() * 1e9),
+    };
+  },
+
+  /* Vignette, border and camera-style text (effects.js), on each cell or once over the whole frame. */
+  frameDefaults() {
+    const now = new Date();
+    return {
+      scope: 'cell', // 'cell' | 'frame'
+      vignette: 0, //   0–1
+      border: 'none', // see BORDERS
+      colour: '#ffffff',
+      label: false, //  CAM 01
+      rec: false, //    ● REC
+      timecode: false,
+      date: false,
+      dateText: `${now.toLocaleString('en', { month: 'short' }).toUpperCase()} ${String(now.getDate()).padStart(2, '0')} ${now.getFullYear()}`,
     };
   },
 
@@ -152,6 +185,8 @@ const Project = {
     const project = Object.assign(this.defaults(), data);
     project.swaps = Object.assign(this.swapDefaults(), data && data.swaps);
     project.loop = Object.assign({ on: false, blend: 1 }, data && data.loop);
+    project.look = Object.assign(this.lookDefaults(), data && data.look);
+    project.frame = Object.assign(this.frameDefaults(), data && data.frame);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
     return project;

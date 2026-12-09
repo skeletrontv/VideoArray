@@ -177,6 +177,8 @@ const UI = {
     this.buildComposition();
     this.buildFill();
     this.buildSwaps();
+    this.buildLook();
+    this.buildFrame();
     this.buildCell();
     this.buildExport();
     this.buildProject();
@@ -195,6 +197,7 @@ const UI = {
     Bus.on('project', (what) => {
       this.refreshComposition();
       this.refreshSwaps();
+      this.refreshLook();
       this.refreshCell();
       this.refreshExport();
     });
@@ -212,6 +215,7 @@ const UI = {
     this.refreshSourceLists();
     this.refreshComposition();
     this.refreshSwaps();
+    this.refreshLook();
     this.refreshCell();
     this.refreshExport();
   },
@@ -243,6 +247,22 @@ const UI = {
     button.tip = text;
     return button;
   },
+  /* a 0–1 slider with its value beside it */
+  amount(onInput) {
+    const readout = el('span.unit.readout');
+    const input = el('input', {
+      type: 'range',
+      min: 0,
+      max: 100,
+      oninput: (event) => onInput(Number(event.target.value) / 100),
+    });
+    input.show = (value) => {
+      input.value = Math.round(value * 100);
+      readout.textContent = String(Math.round(value * 100)).padStart(3, ' ');
+    };
+    input.readout = readout;
+    return input;
+  },
   check(input, label, tip) {
     return el('label.row.check', {}, input, el('span', {}, label), tip ? this.info(tip) : '');
   },
@@ -255,6 +275,9 @@ const UI = {
     composition:
       "Output size, grid and frame rate for the whole composition.\n\n16:9 cells keeps every cell 16:9 and adds bars if the grid doesn't fit the output; Fill the frame stretches the cells to fill it.",
     fill: 'Quick ways to fill the whole grid:\n\nOne clip per cell: a folder of 9 on a 3×3 grid puts a different clip in each cell.\n\nWhole folder in every cell: every cell plays the folder, each starting at a different point.\n\nA different folder per cell: cell 1 plays the first folder, cell 2 the second, and so on.',
+    look: 'A colour filter and texture over every cell: film grain, dust and scratches, scanlines, VHS tracking and tearing.\n\nThe noise follows a stored seed, so the render matches the preview. Cells can pick their own filter or turn the textures off in the Cell group.',
+    frame:
+      'Camera-monitor overlays: a soft vignette, a border, and text: camera label, blinking REC, timecode and a camcorder date stamp.\n\nOn each cell, or once over the whole frame. Cells can turn them off in the Cell group.',
     swaps:
       'Cells jump to a new clip from time to time and blend into it.\n\nThe random sequence is stored with the project, so the preview and every render match. Reroll for a different one.\n\nCells can opt in or out in the Cell group.',
     cell: 'Settings for the selected cells. Click a cell in the preview to select it; Shift-click to add or remove cells; Ctrl+A selects all.\n\nChanges apply to every selected cell.',
@@ -682,6 +705,98 @@ const UI = {
         : '';
   },
 
+  /* ── Look: filter and textures ── */
+  buildLook() {
+    const set = (change) => {
+      change(Project.data.look);
+      Project.changed('look');
+    };
+    const l = (this.look = {
+      filter: this.select(
+        Object.entries(FILTERS).map(([value, [label]]) => [value, label]),
+        (value) => set((x) => (x.filter = value))
+      ),
+      grain: this.amount((value) => set((x) => (x.grain = value))),
+      dust: this.amount((value) => set((x) => (x.dust = value))),
+      scanlines: this.amount((value) => set((x) => (x.scanlines = value))),
+      vhs: this.amount((value) => set((x) => (x.vhs = value))),
+    });
+    $('#look').append(
+      this.row('Filter', l.filter),
+      this.row('Grain', l.grain, l.grain.readout),
+      this.row('Dust', l.dust, l.dust.readout),
+      this.row('Scanlines', l.scanlines, l.scanlines.readout),
+      this.row('VHS', l.vhs, l.vhs.readout),
+      el(
+        'div.buttons',
+        {},
+        this.button('Reroll noise', () => set((x) => (x.seed = Math.floor(Math.random() * 1e9))), '.small')
+      )
+    );
+  },
+
+  /* ── Frame: vignette, border, camera text ── */
+  buildFrame() {
+    const set = (change) => {
+      change(Project.data.frame);
+      Project.changed('look');
+    };
+    const box = (key) =>
+      el('input', { type: 'checkbox', onchange: (event) => set((x) => (x[key] = event.target.checked)) });
+    const f = (this.frameUi = {
+      scope: this.select(
+        [
+          ['cell', 'Each cell'],
+          ['frame', 'Whole frame'],
+        ],
+        (value) => set((x) => (x.scope = value))
+      ),
+      vignette: this.amount((value) => set((x) => (x.vignette = value))),
+      border: this.select(Object.entries(BORDERS), (value) => set((x) => (x.border = value))),
+      colour: el('input', { type: 'color', oninput: (event) => set((x) => (x.colour = event.target.value)) }),
+      label: box('label'),
+      rec: box('rec'),
+      timecode: box('timecode'),
+      date: box('date'),
+      dateText: el('input', {
+        type: 'text',
+        maxLength: 24,
+        spellcheck: false,
+        onchange: (event) => set((x) => (x.dateText = event.target.value.toUpperCase())),
+      }),
+    });
+    $('#frame').append(
+      this.row('On', f.scope),
+      this.row('Vignette', f.vignette, f.vignette.readout),
+      this.row('Border', f.border, f.colour),
+      el(
+        'div.blend-grid',
+        {},
+        el('label.check', {}, f.label, el('span', {}, 'CAM label')),
+        el('label.check', {}, f.rec, el('span', {}, '● REC')),
+        el('label.check', {}, f.timecode, el('span', {}, 'Timecode')),
+        el('label.check', {}, f.date, el('span', {}, 'Date'))
+      ),
+      (f.dateRow = this.row('Date text', f.dateText))
+    );
+  },
+
+  refreshLook() {
+    const look = Project.data.look;
+    const l = this.look;
+    l.filter.value = look.filter;
+    for (const key of ['grain', 'dust', 'scanlines', 'vhs']) l[key].show(look[key]);
+    const frame = Project.data.frame;
+    const f = this.frameUi;
+    f.scope.value = frame.scope;
+    f.vignette.show(frame.vignette);
+    f.border.value = frame.border;
+    f.colour.value = frame.colour;
+    for (const key of ['label', 'rec', 'timecode', 'date']) f[key].checked = frame[key];
+    if (document.activeElement !== f.dateText) f.dateText.value = frame.dateText;
+    f.dateRow.hidden = !frame.date;
+  },
+
   /* ── Cell (the selected cells) ── */
   buildCell() {
     const edit = (change) => {
@@ -737,6 +852,24 @@ const UI = {
         ],
         (value) => edit((cell) => (cell.swaps = value))
       ),
+      filter: this.select(
+        [['auto', 'As composition'], ...Object.entries(FILTERS).map(([value, [label]]) => [value, label])],
+        (value) => edit((cell) => (cell.filter = value))
+      ),
+      effects: this.select(
+        [
+          ['auto', 'As composition'],
+          ['off', 'Off'],
+        ],
+        (value) => edit((cell) => (cell.effects = value))
+      ),
+      frame: this.select(
+        [
+          ['auto', 'As composition'],
+          ['off', 'Off'],
+        ],
+        (value) => edit((cell) => (cell.frame = value))
+      ),
       info: el('div.note'),
     };
     const c = this.cell;
@@ -750,6 +883,9 @@ const UI = {
       this.row('Fit', c.fit),
       this.row('4:3 mode', c.fourThree),
       this.row('Swaps', c.swaps),
+      this.row('Filter', c.filter),
+      this.row('Textures', c.effects),
+      this.row('Frame', c.frame),
       c.info
     );
   },
@@ -779,6 +915,9 @@ const UI = {
     c.fit.value = same((cell) => cell.fit) ? first.fit : '';
     c.fourThree.value = same((cell) => cell.fourThree) ? first.fourThree : '';
     c.swaps.value = same((cell) => cell.swaps) ? first.swaps : '';
+    c.filter.value = same((cell) => cell.filter) ? first.filter : '';
+    c.effects.value = same((cell) => cell.effects) ? first.effects : '';
+    c.frame.value = same((cell) => cell.frame) ? first.frame : '';
     c.orderRow.hidden = !cells.some((cell) => cell.source && cell.source.kind === 'folder');
 
     if (cells.length === 1) {

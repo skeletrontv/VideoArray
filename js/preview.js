@@ -214,6 +214,10 @@ const Preview = {
   init() {
     this.canvas = $('#preview-canvas');
     this.ctx = this.canvas.getContext('2d', { alpha: false });
+    // cells are drawn here first (a cell whose video is seeking keeps its last picture), then copied to the
+    // visible canvas with the Look and the Frame on top
+    this.base = document.createElement('canvas');
+    this.baseCtx = this.base.getContext('2d', { alpha: false });
     this.overlay = $('#preview-overlay');
     // the video elements sit in a tiny on-screen box: Chrome may stop decoding videos it thinks are hidden
     this.holder = $('#video-holder');
@@ -246,8 +250,8 @@ const Preview = {
     const cssH = Math.max(1, Math.floor(project.height * fit));
     this.scale = Math.min(1, fit * ratio);
     this.clearAll = true;
-    this.canvas.width = Math.max(1, Math.round(project.width * this.scale));
-    this.canvas.height = Math.max(1, Math.round(project.height * this.scale));
+    this.canvas.width = this.base.width = Math.max(1, Math.round(project.width * this.scale));
+    this.canvas.height = this.base.height = Math.max(1, Math.round(project.height * this.scale));
     for (const node of [this.canvas, this.overlay]) {
       node.style.width = `${cssW}px`;
       node.style.height = `${cssH}px`;
@@ -272,11 +276,15 @@ const Preview = {
     for (let i = 0; i < this.players.length; i++) {
       this.players[i].update(Schedule.at(cells[i], Clock.time), Clock.playing);
     }
+    const base = this.baseCtx;
+    base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    base.imageSmoothingQuality = 'high';
+    Compositor.cells(base, project, this.layout, (i) => this.players[i].pictures(base), this.clearAll);
+    this.clearAll = false;
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingQuality = 'high';
-    Compositor.frame(ctx, project, this.layout, (i) => this.players[i].pictures(ctx), this.clearAll);
-    this.clearAll = false;
+    Compositor.finish(ctx, this.base, this.scale, project, this.layout, Clock.time);
   },
 
   /* Stop playing and drawing (the export needs the decoders). */

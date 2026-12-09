@@ -704,3 +704,17 @@ body.dropping #drop-hint {
   padding: 40px;
   color: var(--muted);
 }
+
+/* ── look and frame ── */
+.readout {
+  min-width: 3ch;
+  text-align: right;
+  white-space: pre;
+}
+input[type='text'] {
+  min-width: 0;
+  width: 100%;
+  padding: 3px 6px;
+  background: var(--ink);
+  border: 1px solid var(--line-strong);
+}
