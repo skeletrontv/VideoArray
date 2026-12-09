@@ -156,8 +156,10 @@ const Library = {
       const end = await input.computeDuration([track]);
       clip.duration = Math.max(0, end - clip.start);
       if (!(await track.canDecode())) {
+        const named = await this.codecName(clip.file);
         clip.status = 'unsupported';
-        clip.problem = `Chrome can't decode ${clip.codec}`;
+        clip.problem = `Chrome can't decode ${named || clip.codec}. Convert it to H.264 (see the [i] help).`;
+        clip.codecLabel = named || clip.codec;
         return;
       }
       clip.status = clip.duration > 0 ? 'ready' : 'error';
@@ -165,6 +167,65 @@ const Library = {
     } finally {
       input.dispose();
     }
+  },
+
+  /* The codec a MOV/MP4 says it holds, from its sample description (its four-letter code), for a clear
+     "can't play" message: Chrome decodes 8-bit 4:2:0 H.264, HEVC (with hardware support), VP8/9 and AV1, but not
+     ProRes, DNxHR, HAP or 10-bit / 4:2:2 H.264, which cameras and editing software often write into MOVs. */
+  CODEC_NAMES: {
+    apco: 'ProRes 422 Proxy',
+    apcs: 'ProRes 422 LT',
+    apcn: 'ProRes 422',
+    apch: 'ProRes 422 HQ',
+    ap4h: 'ProRes 4444',
+    ap4x: 'ProRes 4444 XQ',
+    AVdh: 'DNxHR',
+    AVdn: 'DNxHD',
+    Hap1: 'HAP',
+    Hap5: 'HAP Alpha',
+    HapY: 'HAP Q',
+    HapM: 'HAP Q Alpha',
+    avc1: 'H.264 (10-bit or 4:2:2)',
+    avc3: 'H.264 (10-bit or 4:2:2)',
+    hvc1: 'HEVC (this PC has no HEVC decoder for it)',
+    hev1: 'HEVC (this PC has no HEVC decoder for it)',
+    mjpa: 'Motion JPEG',
+    mjpb: 'Motion JPEG',
+    jpeg: 'Motion JPEG',
+    dvh1: 'Dolby Vision',
+    cfhd: 'GoPro CineForm',
+    'raw ': 'uncompressed video',
+    v210: 'uncompressed 10-bit video',
+    r10k: 'uncompressed 10-bit RGB',
+    png: 'PNG frames',
+    'png ': 'PNG frames',
+    mp4v: 'MPEG-4 Part 2',
+    dvc: 'DV',
+    'dvc ': 'DV',
+    dvcp: 'DV',
+    dvpp: 'DV',
+    xdvc: 'XDCAM',
+    xd5b: 'XDCAM HD422',
+  },
+
+  async codecName(file) {
+    const CHUNK = 4 * 1024 * 1024;
+    const parts = [file.slice(0, CHUNK)];
+    if (file.size > CHUNK) parts.push(file.slice(Math.max(CHUNK, file.size - CHUNK)));
+    for (const part of parts) {
+      const bytes = new Uint8Array(await part.arrayBuffer());
+      // ... 'stsd' version+flags(4) count(4) entrySize(4) fourcc(4)
+      for (let i = 0; i + 20 <= bytes.length; i++) {
+        if (bytes[i] !== 0x73 || bytes[i + 1] !== 0x74 || bytes[i + 2] !== 0x73 || bytes[i + 3] !== 0x64)
+          continue;
+        const code = String.fromCharCode(...bytes.subarray(i + 16, i + 20));
+        if (/^[\x20-\x7e]{4}$/.test(code) && !/^(soun|mp4a|sowt|twos|lpcm|in24|ipcm|tmcd)$/.test(code)) {
+          if (/^ai[0-9a-z]{2}$/.test(code)) return 'AVC-Intra (10-bit H.264)';
+          return this.CODEC_NAMES[code] || `the "${code.trim()}" codec`;
+        }
+      }
+    }
+    return null;
   },
 
   /* ── reading dropped folders ── */

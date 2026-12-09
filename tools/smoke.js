@@ -80,6 +80,21 @@ function makeClips() {
       path.join(clips, 'Audio', 'clicks120.wav')
     );
   }
+  if (!fs.existsSync(path.join(clips, 'Unplayable', 'prores.mov'))) {
+    // a clip Chrome can't decode
+    fs.mkdirSync(path.join(clips, 'Unplayable'), { recursive: true });
+    ffmpeg(
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=640x360:rate=25:duration=1',
+      '-c:v',
+      'prores_ks',
+      '-profile:v',
+      '3',
+      path.join(clips, 'Unplayable', 'prores.mov')
+    );
+  }
   if (fs.existsSync(path.join(clips, 'Set B', 'bars3.mov'))) return;
   fs.mkdirSync(path.join(clips, 'Set A'), { recursive: true });
   fs.mkdirSync(path.join(clips, 'Set B'), { recursive: true });
@@ -806,6 +821,20 @@ const check = (ok, message) => {
     Project.data.clipMarks = {};
     Project.changed('marks');
   });
+
+  // a clip Chrome can't decode is marked with its codec by name
+  await page
+    .locator('#library-actions input[type=file]:not([webkitdirectory])')
+    .setInputFiles(path.join(clips, 'Unplayable', 'prores.mov'));
+  await page.waitForFunction(() => Library.counts().waiting === 0);
+  const unplayable = await page.evaluate(() => {
+    const clip = Media.clip('prores.mov') || [...Media.clips.values()].find((c) => c.name === 'prores.mov');
+    return clip ? `${clip.status}: ${clip.problem}` : 'missing';
+  });
+  check(
+    /^unsupported: .*ProRes 422 HQ/.test(unplayable),
+    `a ProRes clip is marked with its codec (${unplayable})`
+  );
 
   // PNG frames + ffmpeg scripts. Writing to a folder needs a secure origin, so this page gets the app from a
   // made-up https address answered from disk, and the folder picker hands over the browser's private storage.

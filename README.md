@@ -12,7 +12,11 @@ and write video, which other browsers don't fully support yet.
 
 1. **Add clips.** _Add folder_ (or drop folders anywhere on the page). Every folder that directly holds videos
    becomes one folder in the library, so adding a parent folder with nine subfolders gives nine folders.
-   MP4, MOV, M4V, WebM and MKV are read; clips Chrome can't decode (ProRes, HAP) are marked and skipped.
+   MP4, MOV, M4V, WebM and MKV are read. Clips Chrome can't decode are shown in red with their codec (ProRes,
+   DNxHR, HAP, AVC-Intra, 10-bit or 4:2:2 H.264…) and skipped. To get copies that play, drag the folder onto
+   `make-playable-copies.bat` (needs ffmpeg): it writes high-quality H.264 MP4s into a `playable` folder beside
+   the originals, skipping clips that already play (Mac, Linux:
+   `pwsh tools/make-playable.ps1 <folder>`, or convert with ffmpeg yourself).
    Open a folder to see its clips with thumbnails. Click a clip to set its **in and out points** (type them,
    or play to a spot and _Set_): the clip then plays and loops only between them, everywhere it's used. **☆**
    makes a clip a favourite: _★ Favourites_ can fill cells like a folder, and swaps can pick from it.
@@ -193,6 +197,7 @@ js/ui.js              the panels, Fill presets, [i] popovers (Tip), theme and fo
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
 start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)
+make-playable-copies.bat  drag a folder onto it: H.264 copies of clips Chrome can't play (tools/make-playable.ps1)
 tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test, vendor build
 ```
 

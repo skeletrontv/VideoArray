@@ -36,8 +36,13 @@ function fmtTime(seconds, decimals = 1) {
   if (!isFinite(seconds)) return '–';
   const sign = seconds < 0 ? '-' : '';
   seconds = Math.abs(seconds);
-  const minutes = Math.floor(seconds / 60);
-  const rest = (seconds - minutes * 60).toFixed(decimals).padStart(decimals ? 3 + decimals : 2, '0');
+  // round first, so 59.97 s shows as 1:00.0, not 0:60.0
+  const factor = 10 ** decimals;
+  const total = Math.round(seconds * factor) / factor;
+  const minutes = Math.floor(total / 60 + 1e-9);
+  const rest = Math.max(0, total - minutes * 60)
+    .toFixed(decimals)
+    .padStart(decimals ? 3 + decimals : 2, '0');
   return `${sign}${minutes}:${rest}`;
 }
 
