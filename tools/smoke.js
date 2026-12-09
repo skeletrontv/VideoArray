@@ -69,6 +69,17 @@ function makeClips() {
       '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="80" fill="none" stroke="#33ccff" stroke-width="24"/><rect x="85" y="40" width="30" height="120" fill="#ffcc00"/></svg>'
     );
   }
+  if (!fs.existsSync(path.join(clips, 'Audio', 'clicks120.wav'))) {
+    // a 120 BPM bass click track, 8 s
+    fs.mkdirSync(path.join(clips, 'Audio'), { recursive: true });
+    ffmpeg(
+      '-f',
+      'lavfi',
+      '-i',
+      'aevalsrc=0.8*sin(2*PI*70*t)*exp(-mod(t\\,0.5)*25):s=44100:d=8',
+      path.join(clips, 'Audio', 'clicks120.wav')
+    );
+  }
   if (fs.existsSync(path.join(clips, 'Set B', 'bars3.mov'))) return;
   fs.mkdirSync(path.join(clips, 'Set A'), { recursive: true });
   fs.mkdirSync(path.join(clips, 'Set B'), { recursive: true });
@@ -463,6 +474,78 @@ const check = (ok, message) => {
     Project.changed('look');
   });
 
+  // audio: a click track gives 120 BPM, beats every 0.5 s, swaps on the beat, and a sound track in the render
+  await page.locator('#audio input[type=file]').setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
+  await page.waitForFunction(() => Sound.buffer && Sound.analysis, null, { timeout: 30000 });
+  const audioCheck = await page.evaluate(() => {
+    const p = Project.data;
+    const near = (value, step) => Math.abs(value / step - Math.round(value / step)) * step < 0.03;
+    const grid = Sound.beats(p);
+    p.audio.beatSource = 'hits';
+    Schedule.mediaChanged();
+    const hits = Sound.beats(p);
+    p.audio.beatSource = 'grid';
+    Schedule.mediaChanged();
+    Object.assign(p.swaps, {
+      on: true,
+      when: 'beats',
+      everyBeats: 2,
+      jitter: 0,
+      transition: 0,
+      blends: ['crossfade'],
+    });
+    p.cells.forEach((cell) => (cell.swaps = 'on'));
+    Project.changed('swaps');
+    const swaps = [];
+    for (let t = 0.1; t < 7.5; t += 0.1) {
+      const swap = Schedule.lastSwap(p.cells[0], t, p);
+      if (swap && !swaps.includes(swap.time)) swaps.push(swap.time);
+    }
+    p.audio.react.pulse.amount = 0.6;
+    p.audio.react.flash.amount = 0.3;
+    Project.changed('audio');
+    const values = Sound.values(p, 2.01);
+    return {
+      bpm: Sound.analysis.bpm,
+      on: p.audio.on,
+      grid: grid.length >= 15 && grid.slice(0, 15).every((t) => near(t, 0.5)),
+      hits: hits.length >= 14 && hits.every((t) => near(t, 0.5)),
+      swaps: swaps.length >= 3 && swaps.every((t) => near(t, 1)),
+      swapTimes: swaps.map((t) => t.toFixed(2)).join(' '),
+      beat: values.beat > 0.8 && values.bass > 0.3,
+      track: /clicks120/.test(document.querySelector('#audio .track').textContent),
+    };
+  });
+  check(audioCheck.on && audioCheck.track, 'loading a track turns sound on and names it');
+  check(Math.abs(audioCheck.bpm - 120) < 1, `click track reads as 120 BPM (${audioCheck.bpm})`);
+  check(audioCheck.grid && audioCheck.hits, 'beat grid and detected hits land every 0.5 s');
+  check(audioCheck.swaps, `swaps every 2 beats land on the beat (${audioCheck.swapTimes})`);
+  check(audioCheck.beat, 'the reactions see the beat and the bass');
+  await render(2, 'audio.mp4');
+  probe = execFileSync('ffprobe', [
+    '-v',
+    'error',
+    '-show_entries',
+    'stream=codec_type,codec_name',
+    '-of',
+    'csv=p=0',
+    path.join(out, 'audio.mp4'),
+  ])
+    .toString()
+    .trim()
+    .replace(/\n/g, ' ');
+  check(/audio/.test(probe), `render with sound has a sound track (${probe})`);
+  await page.evaluate(() => {
+    Sound.clear();
+    Project.data.audio = Project.audioDefaults();
+    Project.data.swaps.on = false;
+    Project.changed('audio');
+  });
+  check(
+    (await page.evaluate(() => Sound.exporting(Project.data))) === false,
+    'removing the track takes sound out of renders'
+  );
+
   // PNG frames + ffmpeg scripts. Writing to a folder needs a secure origin, so this page gets the app from a
   // made-up https address answered from disk, and the folder picker hands over the browser's private storage.
   const pngPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
@@ -480,6 +563,8 @@ const check = (ok, message) => {
   await pngPage.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
   await pngPage.waitForFunction(() => Library.counts().ready === 9);
   await pngPage.click('text=One clip per cell');
+  await pngPage.locator('#audio input[type=file]').setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
+  await pngPage.waitForFunction(() => Sound.buffer);
   await pngPage.selectOption('#export select >> nth=0', 'png');
   await pngPage.locator('#export input[type=number]').first().fill('1');
   await pngPage.locator('#export input[type=number]').first().dispatchEvent('change');
@@ -509,6 +594,10 @@ const check = (ok, message) => {
   const frameFiles = Object.keys(pngFiles).filter((name) => name.endsWith('.png'));
   check(frameFiles.length === 30, `PNG render wrote 30 frames (${frameFiles.length})`);
   check('convert.bat' in pngFiles && 'convert.sh' in pngFiles, 'PNG render wrote convert.bat and convert.sh');
+  check(
+    'audio.wav' in pngFiles && /-i audio\.wav/.test(Buffer.from(pngFiles['convert.sh'], 'base64').toString()),
+    'PNG render wrote audio.wav and the scripts use it'
+  );
   const pngDir = path.join(out, 'png', 'frames');
   fs.rmSync(path.join(out, 'png'), { recursive: true, force: true });
   fs.mkdirSync(pngDir, { recursive: true });
@@ -522,6 +611,8 @@ const check = (ok, message) => {
         'error',
         '-show_entries',
         'stream=codec_name,profile,nb_frames',
+        '-select_streams',
+        'v',
         '-of',
         'csv=p=0',
         path.join(out, 'png', converted),
@@ -548,6 +639,10 @@ const check = (ok, message) => {
       .setInputFiles(path.join(clips, 'Set A'));
     await helperPage.waitForFunction(() => Library.counts().ready === 9);
     await helperPage.click('text=One clip per cell');
+    await helperPage
+      .locator('#audio input[type=file]')
+      .setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
+    await helperPage.waitForFunction(() => Sound.buffer);
     await helperPage.selectOption('#export select >> nth=0', 'ffmpeg');
     await helperPage.waitForFunction(() => FfmpegHelper.status && FfmpegHelper.status.ffmpeg, null, {
       timeout: 15000,
@@ -573,7 +668,26 @@ const check = (ok, message) => {
     const made = fs.existsSync(helperOut)
       ? fs.readdirSync(helperOut).find((name) => name.endsWith('.mkv'))
       : null;
-    const helperFrames = made ? md5s(['-i', path.join(helperOut, made)]) : [];
+    const helperFrames = made ? md5s(['-i', path.join(helperOut, made), '-map', '0:v']) : [];
+    const helperAudio = made
+      ? execFileSync('ffprobe', [
+          '-v',
+          'error',
+          '-select_streams',
+          'a',
+          '-show_entries',
+          'stream=codec_name',
+          '-of',
+          'csv=p=0',
+          path.join(helperOut, made),
+        ])
+          .toString()
+          .trim()
+      : '';
+    check(
+      helperAudio === 'flac',
+      `ffmpeg helper puts the sound in the file as FLAC (${helperAudio || 'none'})`
+    );
     const pngFrames = md5s(['-framerate', '30', '-i', path.join(pngDir, 'frame_%06d.png')]);
     check(
       helperFrames.length === 30 && helperFrames.join() === pngFrames.join(),

@@ -87,6 +87,12 @@ class HelperOutput {
     this.target = targets[project.ffmpegTarget]
       ? project.ffmpegTarget
       : Object.keys(targets)[0] || 'prores_hq';
+    // the sound goes first, as a WAV file the helper keeps until the render ends (helpers from version 2)
+    let audio;
+    if (Sound.exporting(project) && FfmpegHelper.status.audio) {
+      audio = (await FfmpegHelper.post('/audio', Sound.wav(project), 'audio/wav')).audio;
+    }
+    this.withoutSound = Sound.exporting(project) && !FfmpegHelper.status.audio;
     const answer = await FfmpegHelper.post(
       '/start',
       JSON.stringify({
@@ -95,6 +101,7 @@ class HelperOutput {
         fps: project.fps,
         target: this.target,
         name: Exporter.baseName(project),
+        audio,
       })
     );
     this.job = answer.job;
@@ -114,7 +121,9 @@ class HelperOutput {
   async finish() {
     if (this.sending) await this.sending;
     const answer = await FfmpegHelper.post(`/finish?job=${this.job}`, '');
-    return `saved ${answer.file}`;
+    return `saved ${answer.file}${
+      this.withoutSound ? ' (without sound: restart the helper window to get the version that adds it)' : ''
+    }`;
   }
 
   async abort() {

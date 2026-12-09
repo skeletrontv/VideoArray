@@ -73,6 +73,30 @@ and write video, which other browsers don't fully support yet.
    within the duration (a 3 s clip in a 30 s render) need no blend and are left alone. Swapping cells avoid
    starting anything near the end, and their loop point is blended like one more swap (their swap blend
    length and a mode from their ticked blends). The preview plays the same loop.
+10. **Logos & images** (their own library, left pane): add a folder of logos (PNG, SVG, WebP, JPG). The
+    _Logos_ panel puts one over every cell, chosen cells (set per cell in the Cell group) or once over the
+    whole frame: one of nine positions, margin, size, opacity, original colour or white/black/a tint, a blend
+    mode, over or under the Look's textures. _Timing_: always, at intervals (show for _hold_ seconds every _N_;
+    cells take turns), after each swap, or on the beat. Entrances: fade, glitch, CRT or cut. Give it a folder
+    and it cycles through the logos in order or at random. A cell can also show an image instead of video
+    (drag an image or image folder onto it): sized on a background colour, cycling through a folder.
+11. **Spans:** select a block of cells (shift-click) and _Merge into a span_: one clip plays across the whole
+    block, like a video wall. _Gaps cut through spans_ (Composition) keeps the gaps between cells as bars over
+    the span, as the bezels between real monitors would. _Split span_ undoes it.
+12. **Audio:** a soundtrack and what the picture does with it.
+    - _Load track_ (MP3, WAV, M4A, OGG, FLAC…), or record an input: _Listen_ to the default microphone, a
+      sound device (on Windows, a loopback input such as _Stereo Mix_ hears what the computer plays) or _Tab or
+      screen sound_ (tick _Share audio_ in Chrome's dialog), then _● Record_. Recording starts the preview from
+      the top, so what you record lines up with the picture.
+    - _React to live input_: the preview reacts to what the input hears right now (renders use the track).
+    - _Beats_: a steady grid at a BPM (0 = the detected tempo) or the hits detected in the track, with an
+      _Offset_ to line the track up.
+    - _Reactions_: zoom pulse, flash, VHS glitch, grain and shake, each following the beat, bass, mid, high
+      or overall level, on all cells or one cell per beat. Swaps can land on the beat (_Swap: On the beat_,
+      every N beats), and logos can flash on it.
+    - The track goes into the render: in the MP4 (AAC, or Opus where Chrome has no AAC encoder), as
+      `audio.wav` beside PNG frames (the convert scripts add it), and through the ffmpeg helper (PCM in MOV,
+      FLAC in MKV, AAC in MP4). The track isn't saved in the project: load it again after reopening.
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
@@ -124,6 +148,9 @@ js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two whi
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
 js/transitions.js     TRANSITIONS, Transitions: the generated TV transitions
+js/images.js          Images: the logos & images library
+js/logos.js           Logos: logo placement and timing, image cells
+js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip's duration and size
 js/preview.js         Clock, CellPlayer (up to four <video> per cell), Preview (canvas, overlay, frame loop)
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),

@@ -268,10 +268,12 @@ const Compositor = {
   /* Copy the cells' picture from `source` (drawn by cells(), `sourceScale` source pixels per output pixel) onto
      ctx, then draw the Look and the Frame over it for composition time `time`. ctx draws in output pixels. */
   finish(ctx, source, sourceScale, project, layout, time) {
+    project = Sound.reactProject(project, time); // the sound can push the Look's VHS and grain
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
     ctx.drawImage(source, 0, 0, project.width, project.height);
+    Sound.drawReactive(ctx, source, sourceScale, project, layout, time);
     Logos.draw(ctx, project, layout, time, 'under');
     if (Effects.any(project)) {
       layout.rects.forEach(

@@ -2,7 +2,7 @@
 """VideoArray ffmpeg helper for Mac and Linux (Python 3, standard library only).
 
 Started by start-ffmpeg-helper.command (Mac) or `python3 tools/ffmpeg-helper.py`. While it runs, VideoArray's
-"Straight to ffmpeg" export sends each rendered frame here and this pipes it into ffmpeg, which writes ProRes,
+"ffmpeg helper" export sends each rendered frame here and this pipes it into ffmpeg, which writes ProRes,
 FFV1, DNxHR or H.264 straight into the output folder (~/Movies/VideoArray on a Mac, ~/Videos/VideoArray
 elsewhere, unless --out says otherwise). Stop it with Ctrl+C or by closing the window.
 
@@ -11,8 +11,9 @@ localhost), never runs a command it is sent (the page picks one of the formats b
 into the output folder, under a cleaned-up file name.
 
 Same protocol as ffmpeg-helper.ps1 (Windows): keep the two in step.
-  GET  /status                -> { app, version, ffmpeg, output, targets, busy }
-  POST /start   (JSON)        { width, height, fps, target, name } -> { job, file }
+  GET  /status                -> { app, version, ffmpeg, output, targets, busy, audio }
+  POST /audio   (WAV bytes)   the render's sound, kept in a temporary file until the render ends -> { audio }
+  POST /start   (JSON)        { width, height, fps, target, name, audio? } -> { job, file }
   POST /frame?job=ID  (bytes) one frame, width x height x 4 bytes of RGBA -> { ok }
   POST /finish?job=ID         closes ffmpeg's input, waits for it -> { ok, file }
   POST /cancel?job=ID         stops ffmpeg and deletes the unfinished file -> { ok }
@@ -24,13 +25,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 1
+VERSION = 2  # 2: sound (/audio)
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
@@ -47,6 +49,9 @@ TARGETS = {
     'h264': ('H.264 for players and devices (.mp4)', 'mp4',
              YUV + '-c:v libx264 -preset slow -crf 14 -pix_fmt yuv420p -movflags +faststart'.split()),
 }
+# how the sound is stored, by file type
+AUDIO = {'mov': ['-c:a', 'pcm_s16le'], 'mkv': ['-c:a', 'flac'], 'mp4': ['-c:a', 'aac', '-b:a', '320k']}
+MAX_AUDIO_BYTES = 2 * 1024 ** 3
 ALLOWED_ORIGIN = re.compile(r'^(null|https?://(localhost|127\.0\.0\.1)(:\d+)?)$')
 
 
@@ -73,8 +78,41 @@ class Helper:
             self.ffmpeg = None
         self.out_dir = out_dir
         os.makedirs(out_dir, exist_ok=True)
-        self.job = None  # dict: id, process, file, frame_bytes, frames, last_seen
+        self.job = None  # dict: id, process, file, frame_bytes, frames, last_seen, audio
+        self.audio = None  # (token, path) of the sound posted for the next render
         self.lock = threading.Lock()
+
+    def drop_audio(self, path=None):
+        path = path or (self.audio and self.audio[1])
+        if self.audio and self.audio[1] == path:
+            self.audio = None
+        if path and os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    def save_audio(self, stream, length):
+        if not 44 < length <= MAX_AUDIO_BYTES:
+            raise ValueError('That sound file is empty or too big.')
+        head = stream.read(12)
+        if head[:4] != b'RIFF' or head[8:12] != b'WAVE':
+            stream.read(length - len(head))
+            raise ValueError('The sound must be a WAV file.')
+        self.drop_audio()
+        token = uuid.uuid4().hex
+        path = os.path.join(tempfile.gettempdir(), f'videoarray-{token}.wav')
+        with open(path, 'wb') as out:
+            out.write(head)
+            remaining = length - len(head)
+            while remaining:
+                chunk = stream.read(min(remaining, 1 << 20))
+                if not chunk:
+                    raise ValueError('The sound was cut short.')
+                out.write(chunk)
+                remaining -= len(chunk)
+        self.audio = (token, path)
+        return {'audio': token}
 
     def stop(self, delete_file):
         job, self.job = self.job, None
@@ -89,6 +127,7 @@ class Helper:
         job['process'].wait(timeout=5)
         if delete_file and os.path.exists(job['file']):
             os.remove(job['file'])
+        self.drop_audio(job.get('audio'))
 
     def start(self, options):
         width, height, fps = int(options.get('width', 0)), int(options.get('height', 0)), float(options.get('fps', 0))
@@ -114,12 +153,22 @@ class Helper:
         while os.path.exists(file):
             file = os.path.join(self.out_dir, f'{name}-{n}.{extension}')
             n += 1
+        # the sound posted to /audio, if the page names it
+        audio = None
+        token = options.get('audio')
+        if token:
+            if not self.audio or self.audio[0] != token:
+                raise ValueError('The sound for this render is missing; render again.')
+            audio = self.audio[1]
+            self.audio = None
+        sound = ['-i', audio] if audio else []
+        sound_out = ['-map', '0:v', '-map', '1:a', *AUDIO[extension], '-shortest'] if audio else []
         command = [self.ffmpeg, '-hide_banner', '-loglevel', 'warning', '-stats', '-n',
                    '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{width}x{height}', '-framerate', f'{fps:g}',
-                   '-i', '-', *options_after, file]
+                   '-i', '-', *sound, *sound_out, *options_after, file]
         # frames go in on stdin; ffmpeg's progress shows in this window
         process = subprocess.Popen(command, stdin=subprocess.PIPE)
-        self.job = {'id': uuid.uuid4().hex, 'process': process, 'file': file,
+        self.job = {'id': uuid.uuid4().hex, 'process': process, 'file': file, 'audio': audio,
                     'frame_bytes': width * height * 4, 'frames': 0, 'last_seen': time.time()}
         print(f'  Rendering {label} to {file}', flush=True)
         return {'job': self.job['id'], 'file': file}
@@ -181,7 +230,7 @@ def make_handler(helper):
             if urlparse(self.path).path == '/status':
                 self.send(200, {'app': 'videoarray-ffmpeg-helper', 'version': VERSION, 'ffmpeg': helper.version,
                                 'output': helper.out_dir, 'targets': {k: v[0] for k, v in TARGETS.items()},
-                                'busy': bool(helper.job)})
+                                'busy': bool(helper.job), 'audio': True})
             else:
                 self.send(404, {'error': 'Not found'})
 
@@ -195,7 +244,9 @@ def make_handler(helper):
             url = urlparse(self.path)
             job_id = parse_qs(url.query).get('job', [''])[0]
             try:
-                if url.path == '/start':
+                if url.path == '/audio':
+                    self.send(200, helper.save_audio(self.rfile, int(self.headers.get('Content-Length') or 0)))
+                elif url.path == '/start':
                     self.send(200, helper.start(json.loads(self.body() or b'{}')))
                 elif url.path == '/frame':
                     job = helper.running(job_id)
@@ -223,6 +274,7 @@ def make_handler(helper):
                     helper.job = None
                     job['process'].stdin.close()
                     code = job['process'].wait()
+                    helper.drop_audio(job.get('audio'))
                     if code != 0:
                         if os.path.exists(job['file']):
                             os.remove(job['file'])

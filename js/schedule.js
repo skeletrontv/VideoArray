@@ -211,9 +211,10 @@ const Schedule = {
   timeline(cell, time, project) {
     const settings = project.swaps;
     const loop = project.loop && project.loop.on ? project.exportDuration : 0;
+    const beats = settings.when === 'beats';
     const key = `${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
       settings
-    )}`;
+    )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}`;
     let line = this.swapCache.get(key);
     if (!line) {
       const pool = this.swapPool(cell, settings);
@@ -225,6 +226,7 @@ const Schedule = {
         // "all cells at once": the swap times come from the shared seed, so every cell cuts together
         timing: seededRandom(settings.together ? settings.seed : (cell.seed ^ settings.seed) >>> 0),
         segments: [],
+        beats: beats && Sound.active(project) ? Sound.beats(project) : null,
         transitionPool: settings.transitionFolder
           ? Media.playlistFor({ kind: 'folder', id: settings.transitionFolder })
           : [],
@@ -268,7 +270,9 @@ const Schedule = {
         ? untilEnd
         : settings.when === 'random'
           ? randomLength
-          : Math.min(untilEnd, randomLength);
+          : settings.when === 'beats'
+            ? this.beatLength(line, start, timing)
+            : Math.min(untilEnd, randomLength);
     const transition = Math.max(0, settings.transition);
     // long enough for the transition coming in (a transition clip can be longer) and the one going out
     length = Math.max(
@@ -312,6 +316,31 @@ const Schedule = {
       loop: inPoint + length * speed > duration + 0.001, // plays past its end (random timing), so it wraps
       final, // loop mode: the segment that crosses the loop point
     });
+  },
+
+  /* swaps on the beat: from `start`, run to the beat `everyBeats` beats ahead, so the transition is centred on
+     it. Without a track, every 0.5 s × everyBeats (a 120 BPM guess). */
+  beatLength(line, start, timing) {
+    const settings = line.settings;
+    let count = Math.max(1, Math.round(settings.everyBeats));
+    const roll = timing();
+    if (roll < settings.jitter / 2) count = Math.max(1, Math.round(count / 2));
+    else if (roll > 1 - settings.jitter / 2) count *= 2;
+    const half = Math.max(0, settings.transition) / 2;
+    const beats = line.beats;
+    if (!beats || !beats.length) return count * 0.5;
+    // the first beat clearly after this segment's own transition in
+    let low = 0;
+    let high = beats.length;
+    const after = start + half * 2 + 0.05;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (beats[mid] < after) low = mid + 1;
+      else high = mid;
+    }
+    const index = low + count - 1;
+    if (index >= beats.length) return count * 0.5;
+    return beats[index] + half - start;
   },
 
   segmentLayer(segment, time, settings, outgoing) {

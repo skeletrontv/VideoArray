@@ -36,6 +36,11 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - A swap's `blend` is a `BLEND_MODES` name, a `TRANSITIONS` name or `'clip'` (a transition clip: a third layer
   with `overlay: true`). Layer `paint` functions take the target context first, because transitions paint the
   two sides into scratch canvases.
+- Sound is analysed once into bands and beats at 100 values a second (`Sound.analysis`); reactions and beat
+  timing read that, never the live analyser, so renders match the preview. Live input only drives the preview.
+  Anything that depends on beats goes into the swap cache key (`Sound.version` + `project.audio`).
+- Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
+  `null` rects everywhere.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 

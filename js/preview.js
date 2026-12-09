@@ -269,6 +269,8 @@ const Preview = {
     requestAnimationFrame((next) => this.loop(next));
     if (this.suspended) return;
     Clock.tick(now);
+    Sound.updateLive(Clock.time);
+    Sound.sync(Clock.playing, Clock.time, Project.data);
     this.draw();
     if (this.frames++ % 6 === 0) Bus.emit('tick');
   },
@@ -301,6 +303,7 @@ const Preview = {
   /* Stop playing and drawing (the export needs the decoders). */
   suspend() {
     Clock.pause();
+    Sound.stopPlayback();
     this.suspended = true;
     for (const player of this.players) player.update(null, false);
   },

@@ -1,5 +1,5 @@
 # VideoArray ffmpeg helper for Windows (no installs needed beyond ffmpeg: uses the PowerShell built into Windows).
-# Started by start-ffmpeg-helper.bat. While it runs, VideoArray's "Straight to ffmpeg" export sends each rendered
+# Started by start-ffmpeg-helper.bat. While it runs, VideoArray's "ffmpeg helper" export sends each rendered
 # frame here and this pipes it into ffmpeg, which writes ProRes, FFV1, DNxHR or H.264 straight into the output
 # folder (Videos\VideoArray unless -OutDir says otherwise). Close the window to stop it.
 #
@@ -8,8 +8,9 @@
 # writes into the output folder, under a cleaned-up file name.
 #
 # The same protocol is implemented by ffmpeg-helper.py (Mac, Linux): keep the two in step.
-#   GET  /status                -> { app, version, ffmpeg, output, targets, busy }
-#   POST /start   (JSON)        { width, height, fps, target, name } -> { job, file }
+#   GET  /status                -> { app, version, ffmpeg, output, targets, busy, audio }
+#   POST /audio   (WAV bytes)   the render's sound, kept in a temporary file until the render ends -> { audio }
+#   POST /start   (JSON)        { width, height, fps, target, name, audio? } -> { job, file }
 #   POST /frame?job=ID  (bytes) one frame, width x height x 4 bytes of RGBA -> { ok }
 #   POST /finish?job=ID         closes ffmpeg's input, waits for it -> { ok, file }
 #   POST /cancel?job=ID         stops ffmpeg and deletes the unfinished file -> { ok }
@@ -20,7 +21,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = 1
+$Version = 2 # 2: sound (/audio)
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 # -- formats: name -> label, file extension, ffmpeg options after the input --
@@ -32,6 +33,10 @@ $Targets = [ordered]@{
   'dnxhr_hq'    = @('DNxHR HQ (.mov)', 'mov', "$Yuv -c:v dnxhd -profile:v dnxhr_hq -pix_fmt yuv422p")
   'h264'        = @('H.264 for players and devices (.mp4)', 'mp4', "$Yuv -c:v libx264 -preset slow -crf 14 -pix_fmt yuv420p -movflags +faststart")
 }
+
+# -- how the sound is stored, by file type --
+$AudioCodecs = @{ 'mov' = '-c:a pcm_s16le'; 'mkv' = '-c:a flac'; 'mp4' = '-c:a aac -b:a 320k' }
+$MaxAudioBytes = [long]2 * 1024 * 1024 * 1024
 
 # -- find ffmpeg: next to this script, in the VideoArray folder, or on the PATH --
 function Find-Ffmpeg {
@@ -57,7 +62,45 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 
 # -- the render in progress (one at a time) --
-$Job = $null # @{ id; process; stdin; file; frameBytes; frames; lastSeen }
+$Job = $null # @{ id; process; stdin; file; frameBytes; frames; lastSeen; audio }
+$Audio = $null # @{ token; path }: the sound posted for the next render
+
+function Remove-Audio([string]$path) {
+  if (-not $path -and $script:Audio) { $path = $script:Audio.path }
+  if ($script:Audio -and $script:Audio.path -eq $path) { $script:Audio = $null }
+  if ($path -and (Test-Path -LiteralPath $path)) { try { Remove-Item -LiteralPath $path -Force } catch {} }
+}
+
+function Save-Audio($request) {
+  $length = $request.ContentLength64
+  if ($length -le 44 -or $length -gt $MaxAudioBytes) { throw 'That sound file is empty or too big.' }
+  $head = New-Object byte[] 12
+  $read = 0
+  while ($read -lt 12) {
+    $n = $request.InputStream.Read($head, $read, 12 - $read)
+    if ($n -le 0) { throw 'The sound was cut short.' }
+    $read += $n
+  }
+  if ([Text.Encoding]::ASCII.GetString($head, 0, 4) -ne 'RIFF' -or [Text.Encoding]::ASCII.GetString($head, 8, 4) -ne 'WAVE') {
+    throw 'The sound must be a WAV file.'
+  }
+  Remove-Audio $null
+  $token = [guid]::NewGuid().ToString('N')
+  $path = Join-Path ([IO.Path]::GetTempPath()) "videoarray-$token.wav"
+  $file = [IO.File]::Create($path)
+  try {
+    $file.Write($head, 0, 12)
+    $request.InputStream.CopyTo($file)
+  } finally {
+    $file.Close()
+  }
+  if ((Get-Item -LiteralPath $path).Length -ne $length) {
+    Remove-Item -LiteralPath $path -Force
+    throw 'The sound was cut short.'
+  }
+  $script:Audio = @{ token = $token; path = $path }
+  return @{ audio = $token }
+}
 
 function Stop-Render([bool]$deleteFile) {
   if (-not $script:Job) { return }
@@ -65,6 +108,7 @@ function Stop-Render([bool]$deleteFile) {
   try { if (-not $script:Job.process.HasExited) { $script:Job.process.Kill() } } catch {}
   try { $script:Job.process.WaitForExit(5000) | Out-Null } catch {}
   if ($deleteFile -and (Test-Path -LiteralPath $script:Job.file)) { Remove-Item -LiteralPath $script:Job.file -Force }
+  if ($script:Job.audio) { Remove-Audio $script:Job.audio }
   $script:Job = $null
 }
 
@@ -106,9 +150,18 @@ function Start-Render($options) {
   $spec = $Targets[$target]
   $file = Unique-File (Clean-Name ([string]$options.name)) $spec[1]
   $fpsText = $fps.ToString([Globalization.CultureInfo]::InvariantCulture)
+  # the sound posted to /audio, if the page names it
+  $audioPath = $null
+  $sound = ''
+  if ($options.audio) {
+    if (-not $script:Audio -or $script:Audio.token -ne [string]$options.audio) { throw 'The sound for this render is missing; render again.' }
+    $audioPath = $script:Audio.path
+    $script:Audio = $null
+    $sound = "-i `"$audioPath`" -map 0:v -map 1:a $($AudioCodecs[$spec[1]]) -shortest "
+  }
   $info = New-Object System.Diagnostics.ProcessStartInfo
   $info.FileName = $Ffmpeg
-  $info.Arguments = "-hide_banner -loglevel warning -stats -n -f rawvideo -pix_fmt rgba -s ${width}x${height} -framerate $fpsText -i - $($spec[2]) `"$file`""
+  $info.Arguments = "-hide_banner -loglevel warning -stats -n -f rawvideo -pix_fmt rgba -s ${width}x${height} -framerate $fpsText -i - $sound$($spec[2]) `"$file`""
   $info.UseShellExecute = $false
   $info.RedirectStandardInput = $true # frames go in here; ffmpeg's progress shows in this window
   $process = [System.Diagnostics.Process]::Start($info)
@@ -116,7 +169,7 @@ function Start-Render($options) {
   $id = [guid]::NewGuid().ToString('N')
   $script:Job = @{
     id = $id; process = $process; stdin = $process.StandardInput.BaseStream; file = $file
-    frameBytes = [long]$width * $height * 4; frames = 0; lastSeen = Get-Date
+    frameBytes = [long]$width * $height * 4; frames = 0; lastSeen = Get-Date; audio = $audioPath
   }
   Write-Host "  Rendering $($spec[0]) to $file"
   return @{ job = $id; file = $file }
@@ -196,8 +249,10 @@ try {
         foreach ($key in $Targets.Keys) { $list[$key] = $Targets[$key][0] }
         Send $response 200 @{
           app = 'videoarray-ffmpeg-helper'; version = $Version; ffmpeg = $FfmpegVersion
-          output = $OutDir; targets = $list; busy = [bool]$Job
+          output = $OutDir; targets = $list; busy = [bool]$Job; audio = $true
         } $origin
+      } elseif ($request.HttpMethod -eq 'POST' -and $path -eq '/audio') {
+        Send $response 200 (Save-Audio $request) $origin
       } elseif ($request.HttpMethod -eq 'POST' -and $path -eq '/start') {
         Send $response 200 (Start-Render (Read-Json $request)) $origin
       } elseif ($request.HttpMethod -eq 'POST' -and $path -eq '/frame') {
@@ -223,6 +278,7 @@ try {
         $code = $render.process.ExitCode
         $file = $render.file
         $frames = $render.frames
+        if ($render.audio) { Remove-Audio $render.audio }
         $script:Job = $null
         if ($code -ne 0) {
           if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }

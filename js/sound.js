@@ -1,0 +1,603 @@
+/* sound.js: the soundtrack: loading or recording it, analysing it, playing it with the preview, and what the
+ * picture does with it.
+ *
+ * Defines: Sound, REACT_TARGETS, AUDIO_INPUTS
+ *
+ * A track comes from an audio file, or is recorded from a microphone, a sound device (a loopback input such as
+ * "Stereo Mix"), or the sound of a tab or the whole screen (Chrome's share dialog: tick "Share audio").
+ * It's analysed once, offline, into 100 values a second: overall level, bass, mid and high, and the beats (the
+ * detected hits, or a steady grid at the detected or a typed BPM). Everything the picture does with the sound
+ * reads those arrays at the composition time (`Sound.values`, `Sound.beats`), so the render matches the preview.
+ *
+ * Live mode: while recording, or with "React to live input" on, the preview reacts to what the input hears
+ * right now. A render always uses the analysed track (record first).
+ *
+ * The track isn't saved with the project (only its name and settings); load it again after reopening.
+ */
+'use strict';
+
+/* what reacts, and to what: name → label */
+const REACT_TARGETS = {
+  pulse: 'Zoom pulse',
+  flash: 'Flash',
+  glitch: 'VHS glitch',
+  grain: 'Grain',
+  shake: 'Shake',
+};
+const AUDIO_INPUTS = { beat: 'Beat', bass: 'Bass', mid: 'Mid', high: 'High', level: 'Level' };
+
+const Sound = {
+  RATE: 100, // analysis values per second
+  ctx: null,
+  buffer: null, //   the track (AudioBuffer)
+  name: '',
+  analysis: null, // { level, bass, mid, high, onset (Float32Array), bpm, phase, duration }
+  version: 0, //     bumped when the track changes: caches key on it
+  rendering: false, // the export is reading: never use live values
+  live: null, //     { stream, analyser, recorder, chunks, values, beats, recording }
+
+  context() {
+    if (!this.ctx) this.ctx = new AudioContext();
+    return this.ctx;
+  },
+
+  /* the project uses a track that's loaded */
+  active(project = Project.data) {
+    return !!(project.audio.on && this.buffer && this.analysis);
+  },
+
+  /* ── loading ── */
+  async loadFile(file) {
+    const data = await file.arrayBuffer();
+    const buffer = await this.context().decodeAudioData(data);
+    await this.setTrack(buffer, file.name);
+  },
+
+  async setTrack(buffer, name) {
+    this.stopPlayback();
+    this.buffer = buffer;
+    this.name = name;
+    this.analysis = await this.analyse(buffer);
+    this.version++;
+    this.beatCache = null;
+    Schedule.mediaChanged(); // swaps timed to beats
+    const audio = Project.data.audio;
+    audio.name = name;
+    audio.on = true;
+    Project.changed('audio');
+    Bus.emit('sound');
+  },
+
+  clear() {
+    this.stopPlayback();
+    this.buffer = null;
+    this.analysis = null;
+    this.name = '';
+    this.version++;
+    this.beatCache = null;
+    Schedule.mediaChanged();
+    Project.data.audio.name = '';
+    Project.changed('audio');
+    Bus.emit('sound');
+  },
+
+  /* ── analysis ── */
+  async analyse(buffer) {
+    const rate = 22050;
+    const length = Math.ceil(buffer.duration * rate);
+    if (!length) throw new Error('The track is empty.');
+    const render = async (filter) => {
+      const offline = new OfflineAudioContext(1, length, rate);
+      const source = offline.createBufferSource();
+      source.buffer = buffer; // resampled and mixed down to one channel by the context
+      let node = source;
+      if (filter) {
+        const biquad = offline.createBiquadFilter();
+        Object.assign(biquad, { type: filter[0] });
+        biquad.frequency.value = filter[1];
+        biquad.Q.value = filter[2] || 0.707;
+        source.connect(biquad);
+        node = biquad;
+      }
+      node.connect(offline.destination);
+      source.start();
+      return (await offline.startRendering()).getChannelData(0);
+    };
+    const [full, bass, mid, high] = await Promise.all([
+      render(null),
+      render(['lowpass', 160]),
+      render(['bandpass', 1200, 0.6]),
+      render(['highpass', 4000]),
+    ]);
+    const hop = rate / this.RATE;
+    const frames = Math.ceil(length / hop);
+    const rms = (signal) => {
+      const out = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) {
+        let sum = 0;
+        const from = Math.floor(i * hop);
+        const to = Math.min(signal.length, Math.floor((i + 1) * hop));
+        for (let j = from; j < to; j++) sum += signal[j] * signal[j];
+        out[i] = Math.sqrt(sum / Math.max(1, to - from));
+      }
+      return out;
+    };
+    const raw = { level: rms(full), bass: rms(bass), mid: rms(mid), high: rms(high) };
+
+    // onset strength: how much the (mostly bass) energy jumps
+    const onset = new Float32Array(frames);
+    for (let i = 1; i < frames; i++) {
+      const now = Math.sqrt(raw.bass[i]) * 0.7 + Math.sqrt(raw.level[i]) * 0.3;
+      const before = Math.sqrt(raw.bass[i - 1]) * 0.7 + Math.sqrt(raw.level[i - 1]) * 0.3;
+      onset[i] = Math.max(0, now - before);
+    }
+
+    // 0–1 levels: scaled to the loud end of the track, falling back slowly so pulses are visible
+    const shape = (values) => {
+      const sorted = Float32Array.from(values).sort();
+      const top = sorted[Math.floor(sorted.length * 0.98)] || 1e-9;
+      const out = new Float32Array(values.length);
+      let held = 0;
+      for (let i = 0; i < values.length; i++) {
+        held = Math.max(Math.min(1, values[i] / top), held * 0.9);
+        out[i] = held;
+      }
+      return out;
+    };
+
+    // tempo: the onset pattern repeats every beat; try 70–180 BPM
+    let bestLag = 50;
+    let bestScore = -1;
+    for (let lag = Math.round((60 / 180) * this.RATE); lag <= Math.round((60 / 70) * this.RATE); lag++) {
+      let score = 0;
+      for (let i = lag; i < frames; i++) score += onset[i] * onset[i - lag];
+      // a slight preference for 90–140 BPM, where most music sits
+      const bpm = (60 * this.RATE) / lag;
+      score *= bpm >= 90 && bpm <= 140 ? 1.08 : 1;
+      if (score > bestScore) {
+        bestScore = score;
+        bestLag = lag;
+      }
+    }
+    let bestPhase = 0;
+    let phaseScore = -1;
+    for (let phase = 0; phase < bestLag; phase++) {
+      let score = 0;
+      for (let i = phase; i < frames; i += bestLag) score += onset[i];
+      if (score > phaseScore) {
+        phaseScore = score;
+        bestPhase = phase;
+      }
+    }
+    return {
+      level: shape(raw.level),
+      bass: shape(raw.bass),
+      mid: shape(raw.mid),
+      high: shape(raw.high),
+      onset,
+      bpm: Math.round(((60 * this.RATE) / bestLag) * 10) / 10,
+      phase: bestPhase / this.RATE,
+      duration: buffer.duration,
+    };
+  },
+
+  /* ── reading: beats and levels at composition time ── */
+
+  /* beat times in composition seconds (the track's offset applied), sorted */
+  beats(project = Project.data) {
+    if (!this.active(project)) return [];
+    const audio = project.audio;
+    const key = `${this.version}|${audio.offset}|${audio.beatSource}|${audio.bpm}|${audio.sensitivity}`;
+    if (this.beatCache && this.beatCache.key === key) return this.beatCache.times;
+    const a = this.analysis;
+    const times = [];
+    if (audio.beatSource === 'hits') {
+      // peaks in the onset strength that stand out from the second around them
+      const onset = a.onset;
+      const window = this.RATE;
+      const strictness = 3 - 1.8 * clamp(audio.sensitivity, 0, 1);
+      let sum = 0;
+      let sumSq = 0;
+      const n = onset.length;
+      const prefix = new Float64Array(n + 1);
+      const prefixSq = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) {
+        sum += onset[i];
+        sumSq += onset[i] * onset[i];
+        prefix[i + 1] = sum;
+        prefixSq[i + 1] = sumSq;
+      }
+      let last = -Infinity;
+      for (let i = 1; i < n - 1; i++) {
+        const value = onset[i];
+        if (value <= onset[i - 1] || value < onset[i + 1]) continue;
+        const from = Math.max(0, i - window);
+        const to = Math.min(n, i + window);
+        const count = to - from;
+        const mean = (prefix[to] - prefix[from]) / count;
+        const variance = Math.max(0, (prefixSq[to] - prefixSq[from]) / count - mean * mean);
+        if (value < mean + strictness * Math.sqrt(variance) || value < 1e-4) continue;
+        const time = i / this.RATE;
+        if (time - last < 0.11) continue;
+        last = time;
+        times.push(time - audio.offset);
+      }
+    } else {
+      const bpm = audio.bpm > 0 ? audio.bpm : a.bpm;
+      const period = 60 / bpm;
+      const phase = audio.bpm > 0 ? a.phase % period : a.phase;
+      for (let time = phase; time < a.duration; time += period) times.push(time - audio.offset);
+    }
+    this.beatCache = { key, times };
+    return times;
+  },
+
+  /* the latest beat at or before `time` → { index, time }, or null */
+  lastBeat(project, time) {
+    if (this.liveOn() && this.live.beats.length) {
+      const last = this.live.beats[this.live.beats.length - 1];
+      return { index: this.live.beats.length, time: Math.min(time, last.clock) };
+    }
+    const times = this.beats(project);
+    let low = 0;
+    let high = times.length - 1;
+    if (high < 0 || times[0] > time) return null;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (times[mid] <= time) low = mid;
+      else high = mid - 1;
+    }
+    return { index: low, time: times[low] };
+  },
+
+  /* the first beat at or after `time`, or null */
+  nextBeat(project, time) {
+    const times = this.beats(project);
+    let low = 0;
+    let high = times.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (times[mid] < time) low = mid + 1;
+      else high = mid;
+    }
+    return low < times.length ? { index: low, time: times[low] } : null;
+  },
+
+  /* → { level, bass, mid, high, beat } (each 0–1; beat is a pulse that dies away after each beat) */
+  values(project, time) {
+    if (this.liveOn()) return this.live.values;
+    if (!this.active(project)) return null;
+    const a = this.analysis;
+    const index = clamp(Math.floor((time + project.audio.offset) * this.RATE), 0, a.level.length - 1);
+    const inside = time + project.audio.offset >= 0 && time + project.audio.offset < a.duration;
+    const beat = this.lastBeat(project, time);
+    return {
+      level: inside ? a.level[index] : 0,
+      bass: inside ? a.bass[index] : 0,
+      mid: inside ? a.mid[index] : 0,
+      high: inside ? a.high[index] : 0,
+      beat: beat ? Math.exp(-(time - beat.time) / 0.12) : 0,
+      beatIndex: beat ? beat.index : -1,
+    };
+  },
+
+  /* ── what reacts: a copy of the project with the Look turned up, and the drawn effects ── */
+
+  /* how much reaction `name` gets now: its amount × its input, or 0 */
+  amount(project, values, name) {
+    const r = project.audio.react[name];
+    if (!r || !(r.amount > 0) || !values) return 0;
+    return r.amount * (values[r.input] || 0);
+  },
+
+  /* the project with the Look's VHS and grain pushed by the sound (null-safe: returns the project as is) */
+  reactProject(project, time) {
+    if (!project.audio.on || !(this.active(project) || this.liveOn())) return project;
+    const values = this.values(project, time);
+    const glitch = this.amount(project, values, 'glitch');
+    const grain = this.amount(project, values, 'grain');
+    if (!glitch && !grain) return project;
+    return {
+      ...project,
+      look: {
+        ...project.look,
+        vhs: clamp(project.look.vhs + glitch, 0, 1),
+        grain: clamp(project.look.grain + grain, 0, 1),
+      },
+    };
+  },
+
+  /* zoom pulse, shake and flash, drawn from `source` (the cells' picture) over each cell */
+  drawReactive(ctx, source, sourceScale, project, layout, time) {
+    if (!project.audio.on || !(this.active(project) || this.liveOn())) return;
+    const values = this.values(project, time);
+    const pulse = this.amount(project, values, 'pulse');
+    const flash = this.amount(project, values, 'flash');
+    const shake = this.amount(project, values, 'shake');
+    if (!pulse && !flash && !shake) return;
+    const audio = project.audio;
+    // 'one': each beat picks one cell (seeded by the beat number)
+    let only = -1;
+    if (audio.spread === 'one') {
+      const cells = layout.rects.map((rect, index) => (rect ? index : -1)).filter((index) => index >= 0);
+      const pick = seededRandom(
+        (project.look.seed ^ Math.imul((values.beatIndex || 0) + 3, 0x9e3779b1)) >>> 0
+      )();
+      only = cells[Math.floor(pick * cells.length)];
+    }
+    const random = seededRandom((Math.floor(time * project.fps + 1e-6) * 2654435761) >>> 0);
+    layout.rects.forEach((rect, index) => {
+      if (!rect || (only >= 0 && index !== only)) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.clip();
+      if (pulse || shake) {
+        const zoom = 1 + pulse * 0.25;
+        const dx = (random() - 0.5) * rect.w * 0.06 * shake;
+        const dy = (random() - 0.5) * rect.h * 0.06 * shake;
+        const w = rect.w * zoom;
+        const h = rect.h * zoom;
+        ctx.drawImage(
+          source,
+          rect.x * sourceScale,
+          rect.y * sourceScale,
+          rect.w * sourceScale,
+          rect.h * sourceScale,
+          rect.x - (w - rect.w) / 2 + dx,
+          rect.y - (h - rect.h) / 2 + dy,
+          w,
+          h
+        );
+      }
+      if (flash) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = clamp(flash * 0.7, 0, 1);
+        ctx.fillStyle = audio.flashColour || '#ffffff';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      }
+      ctx.restore();
+    });
+  },
+
+  /* ── playing the track with the preview ── */
+  node: null,
+  sync(playing, time, project) {
+    const want = playing && project.audio.on && this.buffer && !this.liveOn() && project.audio.monitor;
+    if (!want) {
+      this.stopPlayback();
+      return;
+    }
+    const ctx = this.context();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const at = time + project.audio.offset;
+    if (this.node) {
+      const position = this.node.startAt + (ctx.currentTime - this.node.startedAt);
+      if (Math.abs(position - at) < 0.12 && this.node.volume === project.audio.volume) return;
+      this.stopPlayback();
+    }
+    if (at >= this.buffer.duration) return;
+    const source = ctx.createBufferSource();
+    source.buffer = this.buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = project.audio.volume;
+    source.connect(gain).connect(ctx.destination);
+    const from = Math.max(0, at);
+    source.start(ctx.currentTime + Math.max(0, -at), from);
+    // (a negative offset: the track starts -at seconds from now)
+    this.node = {
+      source,
+      startedAt: ctx.currentTime + Math.max(0, -at),
+      startAt: from,
+      volume: project.audio.volume,
+    };
+  },
+
+  stopPlayback() {
+    if (!this.node) return;
+    try {
+      this.node.source.stop();
+    } catch {}
+    this.node = null;
+  },
+
+  /* ── live input and recording ── */
+  liveOn() {
+    return !!(this.live && this.live.analyser && !this.rendering && (this.live.recording || this.live.react));
+  },
+
+  async inputs() {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      return devices.filter((device) => device.kind === 'audioinput');
+    } catch {
+      return [];
+    }
+  },
+
+  /* device: a deviceId, '' for the default input, or 'screen' for a tab's or the screen's sound */
+  async openInput(device) {
+    this.closeInput();
+    let stream;
+    if (device === 'screen') {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      for (const track of stream.getVideoTracks()) track.stop();
+      if (!stream.getAudioTracks().length)
+        throw new Error('No sound was shared: tick "Share audio" (or "Share system audio") in the dialog.');
+    } else {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: device ? { exact: device } : undefined,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+      });
+    }
+    const ctx = this.context();
+    if (ctx.state === 'suspended') await ctx.resume();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.5;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    this.live = {
+      stream,
+      analyser,
+      bins: new Float32Array(analyser.frequencyBinCount),
+      values: { level: 0, bass: 0, mid: 0, high: 0, beat: 0, beatIndex: -1 },
+      peaks: { level: 1e-6, bass: 1e-6, mid: 1e-6, high: 1e-6 },
+      average: 0,
+      beats: [],
+      lastBeat: -1,
+      recording: false,
+      react: false,
+    };
+    for (const track of stream.getAudioTracks()) track.onended = () => this.closeInput();
+    Bus.emit('sound');
+  },
+
+  closeInput() {
+    if (!this.live) return;
+    if (this.live.recorder && this.live.recorder.state !== 'inactive') this.live.recorder.stop();
+    for (const track of this.live.stream.getTracks()) track.stop();
+    this.live = null;
+    Bus.emit('sound');
+  },
+
+  /* Called every preview frame while an input is open: band levels and beats from what it hears now. */
+  updateLive(clockTime) {
+    const live = this.live;
+    if (!live) return;
+    const ctx = this.context();
+    live.analyser.getFloatFrequencyData(live.bins);
+    const binHz = ctx.sampleRate / live.analyser.fftSize;
+    const band = (low, high) => {
+      let sum = 0;
+      let count = 0;
+      for (
+        let i = Math.max(1, Math.floor(low / binHz));
+        i <= Math.min(live.bins.length - 1, high / binHz);
+        i++
+      ) {
+        sum += Math.pow(10, live.bins[i] / 20);
+        count++;
+      }
+      return count ? sum / count : 0;
+    };
+    const raw = {
+      bass: band(20, 160),
+      mid: band(400, 2500),
+      high: band(4000, 12000),
+      level: band(20, 12000),
+    };
+    const values = live.values;
+    for (const key of ['level', 'bass', 'mid', 'high']) {
+      live.peaks[key] = Math.max(raw[key], live.peaks[key] * 0.9995); // slowly forgets loud moments
+      values[key] = Math.max(clamp(raw[key] / live.peaks[key], 0, 1), values[key] * 0.9);
+    }
+    // a beat: the bass jumps well above its recent average
+    const now = ctx.currentTime;
+    live.average = live.average * 0.95 + raw.bass * 0.05;
+    const strictness = 1.9 - 0.8 * clamp(Project.data.audio.sensitivity, 0, 1);
+    if (
+      raw.bass > live.average * strictness &&
+      raw.bass > live.peaks.bass * 0.3 &&
+      now - live.lastBeat > 0.15
+    ) {
+      live.lastBeat = now;
+      live.beats.push({ clock: clockTime });
+      if (live.beats.length > 64) live.beats.shift();
+      values.beatIndex = (values.beatIndex || 0) + 1;
+    }
+    values.beat = live.lastBeat >= 0 ? Math.exp(-(now - live.lastBeat) / 0.12) : 0;
+  },
+
+  /* Record the open input; the preview plays from the start so the recording lines up with time 0. */
+  startRecording() {
+    const live = this.live;
+    if (!live || live.recording) return;
+    live.chunks = [];
+    live.recorder = new MediaRecorder(new MediaStream(live.stream.getAudioTracks()));
+    live.recorder.ondataavailable = (event) => event.data.size && live.chunks.push(event.data);
+    live.recording = true;
+    live.recordStarted = new Date();
+    live.recorder.start(250);
+    Clock.seek(0);
+    Clock.play();
+    Bus.emit('sound');
+  },
+
+  async stopRecording() {
+    const live = this.live;
+    if (!live || !live.recording) return;
+    const stopped = new Promise((resolve) => (live.recorder.onstop = resolve));
+    live.recorder.stop();
+    await stopped;
+    live.recording = false;
+    Clock.pause();
+    const blob = new Blob(live.chunks, { type: live.recorder.mimeType });
+    const buffer = await this.context().decodeAudioData(await blob.arrayBuffer());
+    const stamp = live.recordStarted.toTimeString().slice(0, 8);
+    Project.data.audio.offset = 0;
+    await this.setTrack(buffer, `Recording ${stamp}`);
+  },
+
+  /* ── export: the part of the track the render covers ── */
+
+  /* `seconds` of the render's sound from composition time `from`, as an AudioBuffer (silence where the track
+     doesn't reach), at the track's rate and channel count (stereo at most) */
+  slice(project, from, seconds) {
+    const buffer = this.buffer;
+    const rate = buffer.sampleRate;
+    const channels = Math.min(2, buffer.numberOfChannels);
+    const length = Math.max(1, Math.round(seconds * rate));
+    const out = new AudioBuffer({ length, numberOfChannels: channels, sampleRate: rate });
+    const start = Math.round((from + project.audio.offset) * rate);
+    const gain = project.audio.volume;
+    for (let channel = 0; channel < channels; channel++) {
+      const input = buffer.getChannelData(channel);
+      const output = out.getChannelData(channel);
+      for (let i = 0; i < length; i++) {
+        const j = start + i;
+        output[i] = j >= 0 && j < input.length ? input[j] * gain : 0;
+      }
+    }
+    return out;
+  },
+
+  /* the render's sound as a 16-bit WAV file */
+  wav(project) {
+    const audio = this.slice(project, 0, project.exportDuration);
+    const channels = audio.numberOfChannels;
+    const frames = audio.length;
+    const bytes = new DataView(new ArrayBuffer(44 + frames * channels * 2));
+    const text = (offset, value) => [...value].forEach((c, i) => bytes.setUint8(offset + i, c.charCodeAt(0)));
+    text(0, 'RIFF');
+    bytes.setUint32(4, 36 + frames * channels * 2, true);
+    text(8, 'WAVEfmt ');
+    bytes.setUint32(16, 16, true);
+    bytes.setUint16(20, 1, true);
+    bytes.setUint16(22, channels, true);
+    bytes.setUint32(24, audio.sampleRate, true);
+    bytes.setUint32(28, audio.sampleRate * channels * 2, true);
+    bytes.setUint16(32, channels * 2, true);
+    bytes.setUint16(34, 16, true);
+    text(36, 'data');
+    bytes.setUint32(40, frames * channels * 2, true);
+    const data = [...Array(channels)].map((_, channel) => audio.getChannelData(channel));
+    let offset = 44;
+    for (let i = 0; i < frames; i++) {
+      for (let channel = 0; channel < channels; channel++) {
+        const v = clamp(data[channel][i], -1, 1);
+        bytes.setInt16(offset, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+        offset += 2;
+      }
+    }
+    return new Blob([bytes.buffer], { type: 'audio/wav' });
+  },
+
+  /* the render includes the sound */
+  exporting(project) {
+    return this.active(project) && project.audio.export;
+  },
+};

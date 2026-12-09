@@ -747,3 +747,19 @@ button.pos.on {
 .clip.image-row {
   padding-left: 18px;
 }
+
+/* ── audio ── */
+.meter {
+  margin: 6px 0;
+  color: var(--fg);
+  font-size: 11px;
+  white-space: pre;
+  text-shadow: var(--glow);
+}
+select.react-input {
+  flex: 0 0 76px;
+  width: 76px;
+}
+.track {
+  margin-top: 4px;
+}

@@ -1,6 +1,6 @@
 /* export.js: render a set duration of the composition to an MP4 file or a lossless PNG sequence.
  *
- * Defines: ClipReader, Mp4Output, PngOutput, FFMPEG_TARGETS, Exporter
+ * Defines: ClipReader, QUALITIES, Mp4Output, PngOutput, FFMPEG_TARGETS, AUDIO_CODECS, YUV_TAGS, Exporter
  *
  * Frame by frame, not in real time: for each output frame every cell asks the schedule which clips and times
  * it shows (two while one blends into another), decodes exactly those frames (WebCodecs, through Mediabunny), and the compositor draws them into an
@@ -134,18 +134,53 @@ class Mp4Output {
       keyFrameInterval: 2,
     });
     this.output.addVideoTrack(this.source, { frameRate: project.fps });
+    this.project = project;
+    this.audioCodec = null;
+    if (Sound.exporting(project)) {
+      this.audioCodec = await Mediabunny.getFirstEncodableAudioCodec(
+        this.output.format.getSupportedAudioCodecs().filter((codec) => codec === 'aac' || codec === 'opus'),
+        { numberOfChannels: Math.min(2, Sound.buffer.numberOfChannels), sampleRate: Sound.buffer.sampleRate }
+      );
+      if (this.audioCodec) {
+        this.audio = new Mediabunny.AudioBufferSource({
+          codec: this.audioCodec,
+          bitrate: Mediabunny.QUALITY_HIGH,
+        });
+        this.output.addAudioTrack(this.audio);
+        this.audioDone = 0; // seconds of sound added so far
+      }
+    }
     await this.output.start();
   }
 
-  add(frame, time, duration) {
-    return this.source.add(time, duration);
+  async add(frame, time, duration) {
+    await this.source.add(time, duration);
+    await this.addSound(time + duration);
+  }
+
+  /* the sound, a second at a time, kept just ahead of the picture */
+  async addSound(until) {
+    if (!this.audio) return;
+    const total = this.project.exportDuration;
+    while (this.audioDone < Math.min(until, total) - 1e-6) {
+      const seconds = Math.min(1, total - this.audioDone);
+      await this.audio.add(Sound.slice(this.project, this.audioDone, seconds));
+      this.audioDone += seconds;
+    }
   }
 
   async finish() {
+    await this.addSound(Infinity);
+    if (this.audio) this.audio.close();
     this.source.close();
     await this.output.finalize();
     if (this.target instanceof Mediabunny.BufferTarget) Exporter.download(this.target.buffer, this.name);
-    return `${this.name} (${this.codec.toUpperCase()})`;
+    const sound = this.audioCodec
+      ? ` + ${this.audioCodec.toUpperCase()} sound`
+      : Sound.exporting(this.project)
+        ? ", no sound: this browser can't encode AAC or Opus"
+        : '';
+    return `${this.name} (${this.codec.toUpperCase()}${sound})`;
   }
 
   async abort() {
@@ -173,6 +208,8 @@ const FFMPEG_TARGETS = {
     '-c:v libx264 -preset slow -crf 14 -pix_fmt yuv420p -movflags +faststart',
   ],
 };
+/* how the sound is stored, by file type */
+const AUDIO_CODECS = { mov: '-c:a pcm_s16le', mkv: '-c:a flac', mp4: '-c:a aac -b:a 320k' };
 const YUV_TAGS =
   '-vf scale=out_color_matrix=bt709:out_range=tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv';
 
@@ -230,6 +267,13 @@ class PngOutput {
 
   async finish() {
     await Promise.all(this.pending);
+    if (Sound.exporting(this.project)) {
+      const writable = await (
+        await this.folder.getFileHandle('audio.wav', { create: true })
+      ).createWritable();
+      await writable.write(Sound.wav(this.project));
+      await writable.close();
+    }
     const scripts = PngOutput.scripts(this.project);
     for (const [name, text] of Object.entries(scripts)) {
       const writable = await (await this.folder.getFileHandle(name, { create: true })).createWritable();
@@ -252,7 +296,8 @@ class PngOutput {
     if (!target || !target[1]) return '';
     const output = `../${Exporter.baseName(project)}.${target[1]}`;
     const colour = project.ffmpegTarget === 'ffv1' ? '' : ` ${YUV_TAGS}`;
-    return `ffmpeg -framerate ${project.fps} -i frame_${percent}06d.png${colour} ${target[2]} "${output}"`;
+    const sound = Sound.exporting(project) ? ` -i audio.wav ${AUDIO_CODECS[target[1]]} -shortest` : '';
+    return `ffmpeg -framerate ${project.fps} -i frame_${percent}06d.png${sound}${colour} ${target[2]} "${output}"`;
   }
 
   static scripts(project) {
@@ -297,6 +342,7 @@ const Exporter = {
     this.running = true;
     this.cancelled = false;
     Preview.suspend();
+    Sound.rendering = true;
     const startedAt = performance.now();
     try {
       const result = await this.render(project, output, report);
@@ -316,6 +362,7 @@ const Exporter = {
       report({ state: 'error', message: String(error && error.message ? error.message : error) });
     } finally {
       this.running = false;
+      Sound.rendering = false;
       Preview.resume();
     }
   },

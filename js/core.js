@@ -118,6 +118,7 @@ const Project = {
       look: Project.lookDefaults(),
       frame: Project.frameDefaults(),
       logos: Project.logoDefaults(),
+      audio: Project.audioDefaults(),
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
@@ -155,6 +156,30 @@ const Project = {
       timecode: false,
       date: false,
       dateText: `${now.toLocaleString('en', { month: 'short' }).toUpperCase()} ${String(now.getDate()).padStart(2, '0')} ${now.getFullYear()}`,
+    };
+  },
+
+  /* The soundtrack and what reacts to it (sound.js). The track itself isn't saved, only its name. */
+  audioDefaults() {
+    return {
+      on: false,
+      name: '', //          the loaded track's name (reload it after reopening the project)
+      offset: 0, //         seconds into the track at composition time 0
+      volume: 1,
+      monitor: true, //     play it with the preview
+      export: true, //      put it in the render
+      beatSource: 'grid', // 'grid' (steady beats at the BPM) | 'hits' (detected hits)
+      bpm: 0, //            0 = the detected tempo
+      sensitivity: 0.5, //  0–1: more hits / live beats
+      spread: 'all', //     reactions on 'all' cells | 'one' random cell per beat
+      flashColour: '#ffffff',
+      react: {
+        pulse: { amount: 0, input: 'beat' },
+        flash: { amount: 0, input: 'beat' },
+        glitch: { amount: 0, input: 'bass' },
+        grain: { amount: 0, input: 'level' },
+        shake: { amount: 0, input: 'beat' },
+      },
     };
   },
 
@@ -197,6 +222,7 @@ const Project = {
       blends: ['crossfade', 'screen', 'difference'], // picked at random for each swap
       freeze: false, //      the outgoing clip freezes on its last frame while the next blends over it
       together: false, //    every cell swaps at the same moments (random timing only)
+      everyBeats: 4, //      when: 'beats': swap every this many beats (jitter halves or doubles it at random)
       transitionFolder: '', // library folder of transition clips, for the blend 'clip'
       transitionBlend: 'screen', // how a transition clip is drawn over the cut: a BLEND_MODES name
       seed: Math.floor(Math.random() * 1e9),
@@ -220,6 +246,9 @@ const Project = {
     project.look = Object.assign(this.lookDefaults(), data && data.look);
     project.frame = Object.assign(this.frameDefaults(), data && data.frame);
     project.logos = Object.assign(this.logoDefaults(), data && data.logos);
+    const audio = this.audioDefaults();
+    project.audio = Object.assign(audio, data && data.audio);
+    project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
     return project;
