@@ -95,6 +95,24 @@ function makeClips() {
       path.join(clips, 'Unplayable', 'prores.mov')
     );
   }
+  if (!fs.existsSync(path.join(clips, 'Proxied', 'proxies', 'b.mp4'))) {
+    // a folder with proxies: a playable clip and a ProRes clip, each with a 240p copy in "proxies"
+    fs.mkdirSync(path.join(clips, 'Proxied', 'proxies'), { recursive: true });
+    const source = ['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=25:duration=2'];
+    ffmpeg(...source, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(clips, 'Proxied', 'a.mp4'));
+    ffmpeg(...source, '-c:v', 'prores_ks', path.join(clips, 'Proxied', 'b.mov'));
+    for (const name of ['a', 'b'])
+      ffmpeg(
+        ...source,
+        '-vf',
+        'scale=-2:240,setsar=1',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        path.join(clips, 'Proxied', 'proxies', `${name}.mp4`)
+      );
+  }
   if (fs.existsSync(path.join(clips, 'Set B', 'bars3.mov'))) return;
   fs.mkdirSync(path.join(clips, 'Set A'), { recursive: true });
   fs.mkdirSync(path.join(clips, 'Set B'), { recursive: true });
@@ -821,6 +839,45 @@ const check = (ok, message) => {
     Project.data.clipMarks = {};
     Project.changed('marks');
   });
+
+  // proxies: paired by name, played by the preview, used by the render in single cells, and a clip Chrome can't
+  // decode plays from its proxy
+  await page.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Proxied'));
+  await page.waitForFunction(() => Library.counts().waiting === 0);
+  const proxyCheck = await page.evaluate(() => {
+    const a = Media.clip('Proxied/a.mp4');
+    const b = Media.clip('Proxied/b.mov');
+    const p = Project.data;
+    const modes = ['cells', 'all', 'never'].map((mode) => {
+      p.proxies.render = mode;
+      return [Media.forRender(a, false, p), Media.forRender(a, true, p)]
+        .map((f) => (f.isProxy ? 'p' : 'o'))
+        .join('');
+    });
+    p.proxies.render = 'cells';
+    p.cells[0].source = { kind: 'clip', id: b.id };
+    Project.changed();
+    return {
+      folders: Media.folderList()
+        .filter((folder) => folder.id.startsWith('Proxied'))
+        .map((folder) => folder.id),
+      a: `${a.status} ${Media.forPreview(a).isProxy ? 'proxy' : 'original'}`,
+      b: `${b.status}${b.proxyOnly ? ' proxyOnly' : ''}`,
+      modes: modes.join(' '),
+      proxies: Library.counts().proxies,
+    };
+  });
+  check(
+    proxyCheck.folders.join() === 'Proxied' && proxyCheck.proxies === 2,
+    `proxies pair with their clips and stay out of the library (${proxyCheck.folders} · ${proxyCheck.proxies} proxies)`
+  );
+  check(
+    proxyCheck.a === 'ready proxy' && proxyCheck.b === 'ready proxyOnly',
+    `the preview plays proxies, and a ProRes clip plays from its proxy (${proxyCheck.a} / ${proxyCheck.b})`
+  );
+  check(proxyCheck.modes === 'po pp oo', `render picks proxies by setting: cell/span (${proxyCheck.modes})`);
+  probe = await render(1, 'proxies.mp4');
+  check(probe === '1920,1080,30', `render with a proxy-only clip is 1920×1080, 30 frames (${probe})`);
 
   // a clip Chrome can't decode is marked with its codec by name
   await page

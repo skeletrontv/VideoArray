@@ -25,6 +25,30 @@ const Library = {
     videos.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
     for (const { file, path } of videos) {
       const slash = path.lastIndexOf('/');
+      // a clip in a "proxies" folder is a small copy of the clip with the same name one folder up (Media.proxies)
+      const parent = slash > 0 ? path.slice(0, slash) : '';
+      const parentSlash = parent.lastIndexOf('/');
+      if (parentSlash > 0 && /^proxies?$/i.test(parent.slice(parentSlash + 1))) {
+        const key = Media.proxyKey(parent.slice(0, parentSlash), file.name);
+        const old = Media.proxies.get(key);
+        if (old && old.url) URL.revokeObjectURL(old.url);
+        const proxy = {
+          id: `proxy:${path}`,
+          name: file.name,
+          file,
+          url: null,
+          duration: 0,
+          start: 0,
+          width: 0,
+          height: 0,
+          codec: '',
+          status: 'probing',
+          isProxy: true,
+        };
+        Media.proxies.set(key, proxy);
+        this.queue.push(proxy);
+        continue;
+      }
       const folderId = slash > 0 ? path.slice(0, slash) : Media.LOOSE;
       const id = slash > 0 ? path : `${Media.LOOSE}/${path}`;
 
@@ -67,6 +91,7 @@ const Library = {
   thumbBusy: false,
   thumbnail(clip) {
     if (clip.thumb || clip.thumbWanted || clip.status !== 'ready') return;
+    if (Media.proxyFor(clip)) clip.thumbFrom = Media.proxyFor(clip); // smaller, so quicker
     clip.thumbWanted = true;
     this.thumbQueue.push(clip);
     this.pumpThumbs();
@@ -102,7 +127,7 @@ const Library = {
             clearTimeout(timer);
             reject(new Error('unreadable'));
           };
-          video.src = this.clipUrl(clip);
+          video.src = this.clipUrl(clip.thumbFrom || clip);
         });
         clip.thumb = canvas.toDataURL('image/jpeg', 0.75);
         Bus.emit('thumb', clip.id);
@@ -130,6 +155,7 @@ const Library = {
         })
         .finally(() => {
           this.running--;
+          Media.linkProxies();
           Schedule.mediaChanged();
           Bus.emit('media');
           this.pump();
@@ -276,6 +302,11 @@ const Library = {
       else if (clip.status === 'probing') waiting++;
       else failed++;
     }
-    return { ready, waiting, failed };
+    let proxies = 0;
+    for (const proxy of Media.proxies.values()) {
+      if (proxy.status === 'probing') waiting++;
+      else if (proxy.status === 'ready') proxies++;
+    }
+    return { ready, waiting, failed, proxies };
   },
 };

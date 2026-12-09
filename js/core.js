@@ -135,6 +135,7 @@ const Project = {
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
       timeline: Project.timelineDefaults(),
       batch: { sources: ['working'], copies: 1, fourThree: 'as' }, // see Batch
+      proxies: { preview: true, render: 'cells' }, // see Media.forPreview / forRender: 'cells' | 'all' | 'never'
       clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
@@ -297,6 +298,7 @@ const Project = {
     project.scenes = Array.isArray(project.scenes) ? project.scenes : [];
     project.batch = Object.assign({ sources: ['working'], copies: 1, fourThree: 'as' }, data && data.batch);
     project.clipMarks = project.clipMarks && typeof project.clipMarks === 'object' ? project.clipMarks : {};
+    project.proxies = Object.assign({ preview: true, render: 'cells' }, data && data.proxies);
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
     project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);
@@ -385,6 +387,7 @@ const Project = {
    subfolders gives nine folders, ready for "a folder per cell". Single files go into "Loose files". */
 const Media = {
   clips: new Map(), //   id → { id, name, folderId, file, url, duration, start, width, height, codec, status }
+  proxies: new Map(), // proxyKey → a clip-like proxy: a small copy found in a "proxies" folder (see proxyFor)
   folders: new Map(), // id → { id, name, clipIds: [] }
 
   LOOSE: 'Loose files',
@@ -395,6 +398,55 @@ const Media = {
 
   folder(id) {
     return this.folders.get(id) || null;
+  },
+
+  /* ── proxies: small copies (made by make-proxies.bat) that the preview, and the render where they're
+     sharp enough, play instead of the clip. "Holiday/proxies/a.mp4" is the proxy of "Holiday/a.<any>". ── */
+  proxyKey(folderId, fileName) {
+    return `${folderId}/${fileName.replace(/\.[^.]*$/, '').toLowerCase()}`;
+  },
+
+  proxyFor(clip) {
+    if (!this.proxies.size) return null;
+    const proxy = this.proxies.get(this.proxyKey(clip.folderId, clip.name));
+    return proxy && proxy.status === 'ready' ? proxy : null;
+  },
+
+  /* A clip Chrome can't decode plays from its proxy (preview and render). */
+  linkProxies() {
+    for (const clip of this.clips.values()) {
+      const proxy = this.proxyFor(clip);
+      if (clip.status === 'unsupported' && proxy) {
+        Object.assign(clip, {
+          status: 'ready',
+          proxyOnly: true,
+          duration: proxy.duration,
+          start: proxy.start,
+          width: clip.width || proxy.width,
+          height: clip.height || proxy.height,
+        });
+      } else if (clip.proxyOnly && !proxy) {
+        clip.status = 'unsupported';
+        clip.proxyOnly = false;
+      }
+    }
+  },
+
+  /* the file the preview plays for `clip` */
+  forPreview(clip, project = Project.data) {
+    const proxy = this.proxyFor(clip);
+    return proxy && (clip.proxyOnly || project.proxies.preview) ? proxy : clip;
+  },
+
+  /* the file the render reads for `clip` in a cell or span; `spanning` when it covers several cells */
+  forRender(clip, spanning, project = Project.data) {
+    const proxy = this.proxyFor(clip);
+    if (!proxy) return clip;
+    if (clip.proxyOnly) return proxy;
+    const mode = project.proxies.render;
+    if (mode === 'all') return proxy;
+    if (mode === 'cells') return spanning ? clip : proxy;
+    return clip;
   },
 
   /* Clips a cell can play (only those that are ready), in folder order. */

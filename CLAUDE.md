@@ -53,6 +53,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `duration` is out − in; `Schedule.layer` adds `clip.inPoint`, so a layer's `time` is always a file time. Use
   `clip.fileDuration || clip.duration` when clamping to the file. Editing marks calls
   `Project.changed('marks')`, which drops cached views and swap timelines.
+- Proxies: a clip's playback file is `Media.forPreview(clip)` in the preview and `Media.forRender(clip, spanning)`
+  in the export, never `clip.file` directly. Proxies count time from their first frame like any clip, so layer
+  times work for both; `clip.proxyOnly` marks a clip Chrome can't decode that plays from its proxy.
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
   `Project.changed`, or the edit is folded into the next step.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first

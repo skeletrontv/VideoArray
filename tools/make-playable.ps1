@@ -21,6 +21,11 @@ function Find-Tool([string]$Name) {
   }
   $command = Get-Command $Name -ErrorAction SilentlyContinue
   if ($command) { return $command.Source }
+  # winget puts its command links here; a window opened before the install doesn't have it on the PATH yet
+  if ($env:LOCALAPPDATA) {
+    $linked = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links\$Name.exe"
+    if (Test-Path -LiteralPath $linked -PathType Leaf) { return $linked }
+  }
   return $null
 }
 

@@ -383,6 +383,45 @@ const UI = {
       this.button('Add folder', () => folderInput.click(), '.primary'),
       this.button('Add files', () => fileInput.click())
     );
+    // proxies: small copies for speed (shown once some are loaded)
+    const set = (change) => {
+      change(Project.data.proxies);
+      Schedule.mediaChanged();
+      Project.changed('proxies');
+    };
+    const P = (this.proxyUi = {
+      preview: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((x) => (x.preview = event.target.checked)),
+      }),
+      render: this.select(
+        [
+          ['cells', 'Proxy, not spans'],
+          ['all', 'Proxy everywhere'],
+          ['never', 'Full-size clips'],
+        ],
+        (value) => set((x) => (x.render = value))
+      ),
+    });
+    P.box = el(
+      'div',
+      { id: 'proxy-box' },
+      this.check(
+        P.preview,
+        'Preview with proxies',
+        'Proxies are small copies of your clips (make them by dragging a folder onto make-proxies.bat; they go into a "proxies" folder inside it). Add the folder as usual: proxies are paired with their clips by name and never show in the library.\n\nDecoding small copies is far lighter than full-size clips, so the preview stays smooth with many cells.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips. A clip Chrome can\'t play at all (ProRes, DVCPRO HD…) plays from its proxy everywhere.'
+      ),
+      this.row('Render with', P.render)
+    );
+    $('#library-status').after(P.box);
+  },
+
+  refreshProxies() {
+    const P = this.proxyUi;
+    const proxies = Project.data.proxies;
+    P.box.hidden = !Media.proxies.size;
+    P.preview.checked = proxies.preview;
+    P.render.value = proxies.render;
   },
 
   openFolders: new Set(),
@@ -392,9 +431,13 @@ const UI = {
     list.textContent = '';
     const folders = Media.folderList();
     const { ready, waiting, failed } = Library.counts();
+    const { proxies } = Library.counts();
     $('#library-status').textContent = folders.length
-      ? `${ready} clips ready${waiting ? ` · reading ${waiting}` : ''}${failed ? ` · ${failed} can't play` : ''}`
+      ? `${ready} clips ready${proxies ? ` · ${proxies} proxies` : ''}${waiting ? ` · reading ${waiting}` : ''}${
+          failed ? ` · ${failed} can't play` : ''
+        }`
       : 'No clips yet. Add or drop a folder.';
+    this.refreshProxies();
 
     const dragSource = (source) => (event) => {
       event.dataTransfer.setData('application/x-videoarray', JSON.stringify(source));
@@ -450,7 +493,9 @@ const UI = {
                 ? '…'
                 : problem
                   ? `✕ ${(clip.codecLabel || "can't play").replace(/ \(.*\)$/, '')}`
-                  : `${trimmed.trimmed ? '[ ] ' : ''}${fmtTime(trimmed.duration, 1)}`
+                  : `${Media.proxyFor(clip) ? `${Media.proxyFor(clip).height}p ` : ''}${
+                      trimmed.trimmed ? '[ ] ' : ''
+                    }${fmtTime(trimmed.duration, 1)}`
             ),
             problem
               ? null
@@ -482,8 +527,10 @@ const UI = {
         star.classList.toggle('on', !!(mark && mark.fav));
       }
       const trimmed = Media.trimmed(clip);
-      row.querySelector('.meta').textContent =
-        `${trimmed.trimmed ? '[ ] ' : ''}${fmtTime(trimmed.duration, 1)}`;
+      const proxy = Media.proxyFor(clip);
+      row.querySelector('.meta').textContent = `${proxy ? `${proxy.height}p ` : ''}${
+        trimmed.trimmed ? '[ ] ' : ''
+      }${fmtTime(trimmed.duration, 1)}`;
     }
   },
 

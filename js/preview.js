@@ -81,9 +81,10 @@ class CellPlayer {
 
   load(video, key, clip, time) {
     video.key = key;
-    if (video.clipId !== clip.id) {
-      video.clipId = clip.id;
-      video.src = Library.clipUrl(clip);
+    const file = Media.forPreview(clip); // a proxy when there is one
+    if (video.clipId !== file.id) {
+      video.clipId = file.id;
+      video.src = Library.clipUrl(file);
     }
     video.currentTime = time;
   }
@@ -229,12 +230,28 @@ const Preview = {
 
     new ResizeObserver(() => this.resize()).observe($('#preview-area'));
     Bus.on('project', () => this.rebuild());
-    Bus.on('media', () => this.drawOverlayLabels());
+    Bus.on('media', () => {
+      this.drawOverlayLabels();
+      this.checkFiles();
+    });
     this.rebuild();
     requestAnimationFrame((now) => this.loop(now));
   },
 
+  /* Players keep the file they opened: when proxies arrive or the proxy setting changes, start them afresh */
+  checkFiles() {
+    const stamp = `${Library.counts().proxies}|${Project.data.proxies.preview}`;
+    if (stamp === this.filesStamp) return;
+    const first = this.filesStamp === undefined;
+    this.filesStamp = stamp;
+    if (first) return;
+    for (const player of this.players) player.dispose();
+    this.players = this.players.map(() => new CellPlayer(this.holder));
+    this.clearAll = true;
+  },
+
   rebuild() {
+    this.checkFiles();
     const project = Project.data;
     this.clearAll = true; // the layout or background may have changed: repaint around the cells too
     this.layout = Layout.compute(project);

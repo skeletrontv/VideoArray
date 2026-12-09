@@ -18,6 +18,14 @@ and write video, which other browsers don't fully support yet.
    the originals (deinterlaced, and stretched to square pixels where the source is squeezed, as DVCPRO HD is),
    skipping clips that already play (Mac, Linux:
    `pwsh tools/make-playable.ps1 <folder>`, or convert with ffmpeg yourself).
+   **Proxies** keep the preview smooth: drag a folder onto `make-proxies.bat` (needs ffmpeg) and it makes a
+   240p copy of every clip in a `proxies` folder inside it (`-Height 360` for bigger ones:
+   `powershell -ExecutionPolicy Bypass -File tools\make-proxies.ps1 -Height 360 <folder>`). Add the folder as
+   usual: each clip is paired with its proxy by name (its row shows `240p`), and the proxies don't appear as
+   clips. The preview plays the proxies (_Preview with proxies_); renders use them in single cells and the
+   full-size clip where a clip spans several cells (_Render with_: or proxies everywhere, or never). Chrome
+   decodes every frame at full size before anything can scale it, so small copies are the way to lighten the
+   load. A clip Chrome can't play at all (ProRes, DVCPRO HD…) plays from its proxy everywhere.
    Open a folder to see its clips with thumbnails. Click a clip to set its **in and out points** (type them,
    or play to a spot and _Set_): the clip then plays and loops only between them, everywhere it's used. **☆**
    makes a clip a favourite: _★ Favourites_ can fill cells like a folder, and swaps can pick from it.
@@ -198,6 +206,7 @@ js/ui.js              the panels, Fill presets, [i] popovers (Tip), theme and fo
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
 start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)
+make-proxies.bat      drag a folder onto it: 240p proxies in a "proxies" folder (tools/make-proxies.ps1)
 make-playable-copies.bat  drag a folder onto it: H.264 copies of clips Chrome can't play (tools/make-playable.ps1)
 tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test, vendor build
 ```

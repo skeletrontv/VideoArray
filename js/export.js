@@ -516,10 +516,12 @@ const Exporter = {
                 let reader = cellReaders.get(layer.key);
                 if (!reader) cellReaders.set(layer.key, (reader = new ClipReader(inputs)));
                 // stay inside the clip: its last frame starts a little before its end
-                const clip = layer.clip;
-                const fileTime =
-                  clip.start +
-                  Math.min(layer.time, Math.max(0, (clip.fileDuration || clip.duration) - 0.001));
+                // the proxy where it's sharp enough (Media.forRender); both count time from their first frame
+                const rect = layout.rects[index];
+                const spanning = rect.w > layout.cellW + 1 || rect.h > layout.cellH + 1;
+                const clip = Media.forRender(layer.clip, spanning, scene);
+                const length = clip.isProxy ? clip.duration : layer.clip.fileDuration || layer.clip.duration;
+                const fileTime = clip.start + Math.min(layer.time, Math.max(0, length - 0.001));
                 return { layer, sample: await reader.frameAt(clip, fileTime) };
               })
             );
