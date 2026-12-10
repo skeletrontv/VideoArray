@@ -1,11 +1,12 @@
-/* export.js: render a set duration of the composition to an MP4 file or a lossless PNG sequence.
+/* export.js: render a set duration of the composition to an MP4 file, a lossless PNG sequence, or
+ * (through the ffmpeg helper) ProRes, FFV1, DNxHR or H.264.
  *
  * Defines: ClipReader, QUALITIES, Mp4Output, PngOutput, FFMPEG_TARGETS, AUDIO_CODECS, YUV_TAGS, Exporter
  *
- * Frame by frame, not in real time: for each output frame every cell asks the schedule which clips and times
- * it shows (two while one blends into another), decodes exactly those frames (WebCodecs, through Mediabunny), and the compositor draws them into an
- * off-screen canvas, which goes to one of two outputs. Nothing is dropped however heavy the grid, and the
- * result matches the preview frame for frame.
+ * Frame by frame, not in real time: for each output frame every cell asks the schedule which clips and times it
+ * shows (two while one blends into another), decodes exactly those frames (WebCodecs, through Mediabunny), and the
+ * compositor draws them into an off-screen canvas, which goes to an output. Nothing is dropped however heavy the
+ * grid, and the result matches the preview frame for frame.
  *   Mp4Output: H.264 / HEVC / AV1 / VP9 through Chrome's encoder, written straight to disk as it renders
  *     (built in memory and downloaded where the save dialog isn't available).
  *   PngOutput: one lossless PNG per frame into a folder you pick, plus convert.bat / convert.sh, which turn

@@ -1,11 +1,13 @@
-/* media.js: adding clips and folders, and reading each clip's length and size.
+/* media.js: adding clips and folders to the library, reading each clip, and taking them out again.
  *
  * Defines: Library
  *
- * Files come from the "Add folder" / "Add files" buttons or from drag and drop (folders included), and leave with
- * remove() / removeFolder() (the files on disk are never touched). Each clip is
- * opened with Mediabunny to read its duration, first timestamp and size, and to check that Chrome can decode
- * it (ProRes and HAP can't be: those clips show as unsupported and are skipped by every cell).
+ * Files come from the Add folder / Add files buttons or from drag and drop (folders included); images among them
+ * go to Images (images.js). Each clip is opened with Mediabunny (probe) to read its length, first timestamp, size,
+ * frame rate and codec, and to check that Chrome can decode it. One it can't (ProRes, DVCPRO HD, HAP…) shows in
+ * red with its codec; it can still play once it has a proxy (ProxyMaker). A "proxies" folder inside an added
+ * folder pairs its files with the clips of the same name. remove() / removeFolder() take clips out of the library
+ * (never off the disk). What's loaded is kept in Media (core.js).
  */
 'use strict';
 

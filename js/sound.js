@@ -252,19 +252,6 @@ const Sound = {
     return { index: low, time: times[low] };
   },
 
-  /* the first beat at or after `time`, or null */
-  nextBeat(project, time) {
-    const times = this.beats(project);
-    let low = 0;
-    let high = times.length;
-    while (low < high) {
-      const mid = (low + high) >> 1;
-      if (times[mid] < time) low = mid + 1;
-      else high = mid;
-    }
-    return low < times.length ? { index: low, time: times[low] } : null;
-  },
-
   /* → { level, bass, mid, high, beat } (each 0–1; beat is a pulse that dies away after each beat) */
   values(project, time) {
     if (this.liveOn()) return this.live.values;

@@ -1,13 +1,12 @@
-/*
- * Batch render: several renders in one go, one after another, into one folder.
+/* batch.js: batch renders: several renders in one go, one after another, into one folder.
+ *
+ * Defines: Batch
  *
  * The batch is a list of variations (Batch.variations): each thing ticked (the working setup, the timeline,
  * saved scenes) × copies (copy 1 keeps the seeds you have; each further copy gets new seeds for swaps,
  * shuffles, noise, logos and mosh, made from the copy number, so the same batch renders the same files
  * again) × 16:9 → 4:3 mode as set, or both off and on. Every variation is a full project copy handed to
  * Exporter.render with its own file name (project.renderName).
- *
- * Defines: Batch
  */
 'use strict';
 

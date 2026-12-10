@@ -1,5 +1,6 @@
-/*
- * Scenes and the timeline.
+/* scenes.js: scenes (saved setups) and the timeline that plays them in turn.
+ *
+ * Defines: SCENE_KEYS, SCENE_TRANSITIONS, Scenes
  *
  * A scene is a saved setup: the grid, the cells and their sources, and the Swaps, Look, Frame, Logos and Mosh
  * settings (SCENE_KEYS). Output size, frame rate, sound, render length and loop stay the project's. The timeline
@@ -11,8 +12,6 @@
  * made from the scene playing then, cached until the project changes. Clips keep counting the project's time,
  * so a scene that comes back carries on where its clips would be. Compositor.finish draws the transitions
  * (Scenes.drawTransition), so the preview and the render get the same ones.
- *
- * Defines: SCENE_KEYS, SCENE_TRANSITIONS, Scenes
  */
 'use strict';
 

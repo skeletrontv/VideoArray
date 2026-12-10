@@ -3,9 +3,10 @@
  * Defines: Layout, Compositor
  *
  * The preview and the export both draw through Compositor.cells and then Compositor.finish, so what you see is
- * what renders. The caller supplies, per cell, a picture (its size and a paint function) taken from a <video>
- * element (preview) or a decoded VideoSample (export). Colour filters are applied in cells(); grain, dust, VHS
- * and the frame overlays in finish() (effects.js).
+ * what renders. The caller supplies, per cell, its layers: each a picture (its size and a paint function, from a
+ * preview deck or a decoded VideoSample in the export) with its alpha and blend. cells() draws them with the fit
+ * mode, 4:3 mode, colour filter, cell adjustments, blends and TV transitions; finish() copies the cells onto the
+ * output and draws mosh, logos, the Look's textures and the Frame on top (effects.js, logos.js, mosh.js).
  *
  * 16:9→4:3 mode: take the centre 4:3 of the clip (trimming the sides, or the top and bottom of anything taller
  * than 4:3) and stretch it across the whole 16:9 frame. It looks too wide on a 16:9 screen and right on a 4:3

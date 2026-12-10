@@ -1,5 +1,6 @@
-/*
- * Mosh: datamosh-style effects on the finished cell pictures.
+/* mosh.js: datamosh-style effects on the finished cell pictures.
+ *
+ * Defines: MOSH_EVENTS, TRAIL_BLENDS, Mosh
  *
  * Runs in Compositor.finish, before anything is drawn over the cells, and works on what was drawn, not on the
  * clips, so it needs no decoder seeks and the preview and the render behave the same:
@@ -11,8 +12,6 @@
  * Freeze, stutter and rewind read a short history of each cell (at most HISTORY_SECONDS, at most
  * MAX_WIDTH pixels wide). The history is built as frames are drawn, so the export renders from its first
  * frame on (in loop mode it first draws the end once, so frame 0 has the same past as the frame after the end).
- *
- * Defines: MOSH_EVENTS, TRAIL_BLENDS, Mosh
  */
 
 const MOSH_EVENTS = {

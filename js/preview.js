@@ -1,13 +1,20 @@
 /* preview.js: live playback of the composition in the page.
  *
- * Defines: Clock, CellPlayer, Preview
+ * Defines: Clock, VideoDeck, FrameDeck, CellPlayer, Preview
  *
- * One master clock drives every cell. Each cell owns up to three <video> elements: the clip on screen, a clip
- * blending in over it, and the next clip loading in the background, so a cell switches clips without a gap. Cells follow the clock by nudging
- * their playback speed, and jump only when they drift far (after a seek, or when a slow disk falls behind).
+ * One master clock (Clock) drives every cell. Each frame, Preview asks the schedule what each cell shows
+ * (Schedule.at: one clip, or two while one blends into the next), and the cell's CellPlayer keeps a deck playing
+ * each of those clips. A deck is one of two kinds with the same interface:
+ *   VideoDeck: a <video> element, decoded by the graphics card. It plays by itself; the deck nudges its speed to
+ *     stay with the clock and jumps when it drifts far (after a seek, or when a slow disk falls behind).
+ *   FrameDeck: our own decoder on the processor (WebCodecs through Mediabunny), for proxies and other small
+ *     clips with Decode: Processor (the default). It always shows the exact frame for the clock's time.
+ * A cell keeps up to four decks (the clip on screen, one blending in, a transition clip, the next one loading)
+ * so it switches clips without a gap, and lets go of the ones it no longer needs.
  *
- * The preview canvas is drawn at screen resolution (not the full output size) to keep it light; the grid
- * overlay above it handles clicking, selecting and dropping clips onto cells.
+ * Preview draws the frame through the same Compositor as the export, at screen resolution (not the full output
+ * size) and only as often as needed; the grid overlay above the canvas handles clicking, selecting and dropping
+ * clips onto cells. Preview.settings (decode, frame-rate cap, size) are this computer's, kept in the browser.
  */
 'use strict';
 
@@ -408,8 +415,12 @@ class FrameDeck {
    Each deck holds one stretch of a clip (a schedule `key`). Up to three are in use: the clip on screen, the one
    blending in over it, and the next one loading in the background so a switch has no gap. A deck is a <video>
    element (VideoDeck) or, with Decode set to Processor, a FrameDeck for proxies and small files. */
+/* ── CellPlayer: the decks of one cell ──
+   Each frame, update() takes the cell's state from the schedule (the layers it shows now, and the clips coming up)
+   and makes sure a deck plays each layer, opens a coming clip shortly before it starts, and pauses or lets go of
+   the rest. pictures() then hands the compositor what the decks show. */
 class CellPlayer {
-  static MAX_DECKS = 4;
+  static MAX_DECKS = 4; // the clip on screen, one blending in, a transition clip, the next one loading
   /* How early a coming clip is opened (seconds): a proxy seeks in a blink, a full-size clip may need longer. Until
      then it holds no decoder. */
   static LEAD_PROXY = 1;
@@ -429,6 +440,7 @@ class CellPlayer {
     return Preview.settings.decode === 'cpu' && FrameDeck.suits(file) ? 'cpu' : 'gpu';
   }
 
+  /* A new deck of `kind` ('cpu' or 'gpu'). */
   makeDeck(kind) {
     const deck = kind === 'cpu' ? new FrameDeck() : new VideoDeck(this.holder);
     this.decks.push(deck);
@@ -454,6 +466,7 @@ class CellPlayer {
     return this.makeDeck(kind);
   }
 
+  /* The deck plays `key` from `file`, starting at `time`. */
   load(deck, key, file, time) {
     deck.key = key;
     deck.idleSince = 0;
@@ -481,8 +494,9 @@ class CellPlayer {
     return deck;
   }
 
+  /* One frame: `state` is Schedule.at's { layers, upcoming } for this cell (null for an empty cell). */
   update(state, playing) {
-    const busy = new Set();
+    const busy = new Set(); // decks in use this frame
     this.layers = [];
     if (!state) {
       // an empty cell (or one whose clips were removed): its decks pause, then let go of their files
@@ -668,6 +682,7 @@ const Preview = {
     requestAnimationFrame((now) => this.loop(now));
   },
 
+  /* After any change to the project: a player per cell, the layout, and the canvas size. */
   rebuild() {
     const project = Project.data;
     this.dirty = true;
@@ -683,6 +698,7 @@ const Preview = {
     this.resize();
   },
 
+  /* Fit the canvas to the preview area, at screen resolution (× the Size setting), never above the output size. */
   resize() {
     const project = Project.data;
     const area = $('#preview-area');
