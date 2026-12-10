@@ -34,25 +34,38 @@ const Transitions = {
       if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;
       ctx.drawImage(picture, sx * scale, sy * scale, sw * scale, sh * scale, dx, dy, dw, dh);
     };
+    // draw a whole picture, by default over the whole rect
     const whole = (picture, dx = x, dy = y, dw = w, dh = h) => img(picture, 0, 0, w, h, dx, dy, dw, dh);
-    const peak = amount < 0.5 ? amount * 2 : (1 - amount) * 2; // 0 → 1 → 0
-    const picture = amount < 0.5 ? from : to;
+    const picture = amount < 0.5 ? from : to; // the side showing: before or after the cut
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
     ctx.fillStyle = '#000';
+    const paint = this.painters[name];
+    if (paint) {
+      const peak = amount < 0.5 ? amount * 2 : (1 - amount) * 2; // 0 → 1 → 0: strongest at the cut
+      paint.call(this, { ctx, rect, from, to, picture, amount, peak, random, id, img, whole });
+    } else whole(picture); // 'clip': a cut (the transition clip is its own layer on top)
+    ctx.restore();
+  },
 
-    if (name === 'clip') {
-      whole(picture);
-    } else if (name === 'static') {
+  /* One function per transition. Each gets { ctx, rect, from, to, picture, amount, peak, random, id, img,
+     whole } (see draw) and draws inside `rect`, on black. */
+  painters: {
+    /* snow over the picture, strongest at the cut, with a flash */
+    static({ ctx, rect, picture, peak, random, whole }) {
       whole(picture);
       this.snow(ctx, rect, Math.min(1, peak * 1.4), random);
       ctx.globalAlpha = peak * 0.18;
       ctx.fillStyle = '#fff';
-      ctx.fillRect(x, y, w, h);
-    } else if (name === 'channel') {
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    },
+
+    /* the old channel loses sync and breaks up into snow; the new one rolls in and settles, with its number */
+    channel({ ctx, rect, from, to, amount, random, id, img, whole }) {
+      const { x, y, w, h } = rect;
       if (amount < 0.3) {
         // the old channel loses sync: jumps and slips
         const k = amount / 0.3;
@@ -61,6 +74,7 @@ const Transitions = {
         whole(from, x + (random() - 0.5) * w * 0.04 * k, y + dy);
         this.snow(ctx, rect, k * 0.6, random);
       } else if (amount < 0.6) {
+        // between channels
         ctx.fillRect(x, y, w, h);
         this.snow(ctx, rect, amount < 0.45 ? 1 : 0.35, random);
       } else {
@@ -70,7 +84,11 @@ const Transitions = {
         this.snow(ctx, rect, k * 0.5, random);
       }
       if (amount > 0.2) this.osd(ctx, rect, `CH ${String(2 + (this.hash(id) % 97)).padStart(2, '0')}`);
-    } else if (name === 'power') {
+    },
+
+    /* the old picture collapses to a bright line, then a dot; the new one opens out the same way */
+    power({ ctx, rect, picture, peak, whole }) {
+      const { x, y, w, h } = rect;
       ctx.fillRect(x, y, w, h);
       const t = peak; // 0: full picture, 1: dark
       const cx = x + w / 2;
@@ -95,7 +113,11 @@ const Transitions = {
         ctx.globalAlpha = 1 - k * 0.6;
         ctx.fillRect(cx - lineW / 2, cy - lineH / 2, lineW, lineH);
       }
-    } else if (name === 'vhs') {
+    },
+
+    /* a ghost to the side, torn slices from both pictures, a noise band and a colour cast */
+    vhs({ ctx, rect, from, to, picture, amount, peak, random, img, whole }) {
+      const { x, y, w, h } = rect;
       whole(picture);
       ctx.globalCompositeOperation = 'lighten';
       ctx.globalAlpha = 0.6 * peak;
@@ -115,9 +137,12 @@ const Transitions = {
       ctx.globalAlpha = 0.25 * peak;
       ctx.fillStyle = random() < 0.5 ? '#ff00c8' : '#00e5ff';
       ctx.fillRect(x, y, w, h);
-    } else if (name === 'roll') {
-      // the picture loses vertical hold and rolls up into the next one
-      const k = amount * amount * (3 - 2 * amount);
+    },
+
+    /* the picture loses vertical hold and rolls up into the next one */
+    roll({ ctx, rect, from, to, amount, peak, random, whole }) {
+      const { x, y, w, h } = rect;
+      const k = amount * amount * (3 - 2 * amount); // eased
       const gap = h * 0.1;
       const offset = k * (h + gap);
       ctx.fillRect(x, y, w, h);
@@ -128,10 +153,7 @@ const Transitions = {
       const bar = y - offset + h;
       ctx.globalAlpha = 0.5;
       Effects.noiseBand(ctx, x, bar, w, gap, 0.6, random);
-    } else {
-      whole(amount < 0.5 ? from : to);
-    }
-    ctx.restore();
+    },
   },
 
   /* the picture shifted up by `k` of its height and wrapped round, with a black bar at the seam */

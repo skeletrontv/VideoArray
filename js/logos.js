@@ -115,6 +115,8 @@ const Logos = {
     });
   },
 
+  /* Draw one logo into `rect` (a cell, or the whole frame with `index` -1): placed, sized and coloured by the
+     Logos settings, and faded in or brought in with its entrance. */
   drawOne(ctx, project, rect, index, time) {
     const state = this.state(project, index, time);
     if (!state || state.alpha <= 0) return;

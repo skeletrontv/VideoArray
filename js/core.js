@@ -1,6 +1,6 @@
 /* core.js: shared helpers, the project (what the composition is) and the media library (the clips loaded).
  *
- * Defines: $, el, clamp, plural, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
+ * Defines: $, el, clamp, plural, errorText, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
  *          VIDEO_EXTENSIONS, Project, newCell, Media
  *
  * Nothing here draws or plays video: the schedule (schedule.js) and the compositor (composite.js) read these
@@ -33,6 +33,9 @@ const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 /* plural(3, 'clip') → "3 clips"; plural(1, 'clip') → "1 clip" */
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/* what went wrong, for a message: an Error's text, or whatever was thrown */
+const errorText = (error) => String((error && error.message) || error);
 
 /* 75.4 → "1:15.4" */
 function fmtTime(seconds, decimals = 1) {
@@ -122,6 +125,8 @@ function newCell() {
 }
 
 const Project = {
+  /* A new project: an empty 3×3 grid at 1920×1080, 30 fps, every effect off. Each section's settings come
+     from its own …Defaults() below, which normalise() also uses to fill in what an older project lacks. */
   defaults() {
     return {
       version: 1,
@@ -295,6 +300,8 @@ const Project = {
     this.history.last = JSON.stringify(this.data);
   },
 
+  /* A saved (or older) project → a complete one: every setting it lacks gets its default, so projects saved
+     by older versions keep opening. */
   normalise(data) {
     const project = Object.assign(this.defaults(), data);
     project.swaps = Object.assign(this.swapDefaults(), data && data.swaps);
@@ -352,6 +359,8 @@ const Project = {
   history: { past: [], future: [], last: null, lastWhat: '', lastAt: 0 },
   UNDO_STEPS: 100,
 
+  /* Record an undo step after an edit (changed() calls this). Edits of the same kind less than 0.8 s apart
+     are one step, so dragging a slider doesn't fill the history. */
   remember(what) {
     const h = this.history;
     const now = JSON.stringify(this.data);
@@ -379,6 +388,8 @@ const Project = {
     this.step(this.history.future, this.history.past);
   },
 
+  /* Undo (from `past` to `future`) or redo (the other way): the current state goes onto `to`, and the last
+     state in `from` comes back. */
   step(from, to) {
     const h = this.history;
     if (!from.length) return;
@@ -491,6 +502,9 @@ const Media = {
   /* A clip as the schedule sees it: with in/out points, a view whose `duration` is out − in and whose
      `inPoint` the schedule adds to its layer times (Schedule.layer), so every time stays a file time. */
   trimCache: new Map(),
+  /* A clip as the schedule sees it with its in/out points: a view (cached) whose `duration` is out − in, with
+     `inPoint` where it starts in the file and `fileDuration` the whole file's length. A clip without marks is
+     returned as it is. */
   trimmed(clip) {
     const mark = Project.data.clipMarks[clip.id];
     const start = mark ? clamp(mark.in || 0, 0, clip.duration) : 0;

@@ -218,7 +218,7 @@ own formats), and only writes into its output folder. To save somewhere else, st
 ```
 index.html            markup + the ordered <script> tags (plain scripts, one shared scope: works from file://)
 css/videoarray.css    all styles
-js/core.js            helpers, seeded random, Bus (events), Project (the composition), Media (loaded clips)
+js/core.js            helpers, seeded random, Bus (events), Project (the composition, undo), Media (loaded clips)
 js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two while blending), and how far in;
                       the seeded random swap timelines; BLEND_MODES
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)
@@ -229,7 +229,7 @@ js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the t
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
-js/media.js           Library: adding files and folders, reading each clip's duration and size
+js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes proxies after clips are added)
 js/preview.js         Clock, VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to
                       four decks per cell), Preview (canvas, overlay, frame loop, Preview settings)
@@ -237,8 +237,10 @@ js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput
                       Exporter (the frame-by-frame render loop)
 js/batch.js           Batch: the variations of a batch render (Exporter.startBatch renders them)
 js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "ffmpeg helper" export)
-js/ui.js              the panels, Fill presets, [i] popovers (Tip), theme and folding (Chrome), transport,
-                      drag and drop, keys
+js/ui.js              start-up of the panels, the shared form helpers, [i] popovers (Tip), theme and folding
+                      (Chrome), drag and drop, keys
+js/panels/*.js        one file per side-panel section: library, images, scenes, project, preview (+ transport),
+                      composition (+ Fill), swaps, logos, audio, mosh, look (+ Frame), cell, export (+ batch)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
 start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)
@@ -247,11 +249,15 @@ make-playable-copies.bat  drag a folder onto it: H.264 copies of clips Chrome ca
 tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test, vendor build
 ```
 
+Every `js/` file starts with a comment saying what it's for, what it defines and how its parts fit together.
+Each panel file has a `build…` function (makes its controls once) and a `refresh…` function (shows the project's
+values in them; called on every change, so it never rebuilds a control you're typing in).
+
 - **One schedule, one compositor.** What each cell shows is a pure function of time (`Schedule.at`), and both
   the preview and the export draw through `Compositor.cells` (the clips) and `Compositor.finish` (the Look and
-  the Frame on top). Grain, dust and glitches come from a stored seed and the frame number. The preview plays `<video>` elements in real time;
-  the export decodes the exact frame each cell needs at each output frame. So the render matches the preview,
-  and shuffles are seeded per cell so they come out the same every time.
+  the Frame on top). Grain, dust and glitches come from a stored seed and the frame number. The preview plays
+  the clips in real time; the export decodes the exact frame each cell needs at each output frame. So the render
+  matches the preview, and shuffles are seeded per cell so they come out the same every time.
 - **Preview** draws at screen resolution (or half, with _Size: Half_), not the output size, and only as often as
   there's something new: once per frame of the composition's frame rate (or the Preview cap, if lower) while
   playing (a 144 Hz screen doesn't make it draw 144 times a second), a few times a second while paused, and not at

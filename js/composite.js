@@ -189,67 +189,86 @@ const Compositor = {
         ctx.filter = Effects.cssFilter(cell, project);
         Logos.drawCell(ctx, rect, cell, i, project, time);
         ctx.filter = 'none';
-        continue;
-      }
-      const tint = FILTERS[Effects.filterFor(cell, project)][2];
-      const filter = Effects.cssFilter(cell, project);
-      const valid = layers.filter((layer) => layer && layer.width && layer.height);
-      const t = valid.findIndex(
-        (layer, index) =>
-          index > 0 && Transitions.isTransition(layer.blend) && layer.alpha > 0 && layer.alpha < 1
-      );
-      ctx.filter = filter;
-      if (t < 0) {
-        for (const layer of valid) this.drawLayer(ctx, layer, rect, cell, project);
-      } else {
-        const scale = Math.abs(ctx.getTransform().a) || 1;
-        const local = { x: 0, y: 0, w: rect.w, h: rect.h };
-        const from = this.scratch(0, rect, scale);
-        const to = this.scratch(1, rect, scale);
-        const paintInto = (canvas, list) => {
-          const s = canvas.getContext('2d', { alpha: false });
-          s.setTransform(1, 0, 0, 1, 0, 0);
-          s.globalAlpha = 1;
-          s.globalCompositeOperation = 'source-over';
-          s.filter = 'none';
-          s.fillStyle = project.background || '#000';
-          s.fillRect(0, 0, canvas.width, canvas.height);
-          s.setTransform(scale, 0, 0, scale, 0, 0);
-          s.imageSmoothingQuality = 'high';
-          s.filter = filter;
-          for (const layer of list) this.drawLayer(s, layer, local, cell, project);
-          s.filter = 'none';
-        };
-        paintInto(from, valid.slice(0, t));
-        paintInto(to, [{ ...valid[t], alpha: 1, blend: 'crossfade' }]);
-        ctx.filter = 'none';
-        const incoming = valid[t];
-        Transitions.draw(
-          ctx,
-          incoming.blend,
-          from,
-          to,
-          scale,
-          rect,
-          incoming.alpha,
-          Effects.random(project, i, frameNo, 11),
-          String(incoming.id || '')
-        );
-        ctx.filter = filter;
-        for (const layer of valid.slice(t + 1)) this.drawLayer(ctx, layer, rect, cell, project);
-      }
-      ctx.filter = 'none';
-      if (tint && layers.length) {
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'multiply';
-        ctx.fillStyle = tint;
-        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-        ctx.fillStyle = project.background || '#000';
-      }
+      } else this.drawCell(ctx, layers, rect, cell, i, project, frameNo);
     }
     ctx.filter = 'none';
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+  },
+
+  /* One cell's clip layers, with its colour filter and adjustments, and its tint (FILTERS) multiplied over */
+  drawCell(ctx, layers, rect, cell, index, project, frameNo) {
+    const filter = Effects.cssFilter(cell, project);
+    const valid = layers.filter((layer) => layer && layer.width && layer.height);
+    // a clip coming in with a TV transition (never the bottom layer, which has nothing to come in over)
+    const t = valid.findIndex(
+      (layer, i) => i > 0 && Transitions.isTransition(layer.blend) && layer.alpha > 0 && layer.alpha < 1
+    );
+    ctx.filter = filter;
+    if (t < 0) {
+      for (const layer of valid) this.drawLayer(ctx, layer, rect, cell, project);
+    } else {
+      this.drawTransition(ctx, valid, t, rect, cell, index, project, frameNo, filter);
+      ctx.filter = filter;
+      for (const layer of valid.slice(t + 1)) this.drawLayer(ctx, layer, rect, cell, project);
+    }
+    ctx.filter = 'none';
+    const tint = FILTERS[Effects.filterFor(cell, project)][2];
+    if (tint && layers.length) {
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = tint;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.fillStyle = project.background || '#000';
+    }
+  },
+
+  /* A TV transition: the layers under the incoming clip (`valid[t]`) go into one scratch canvas, the clip into
+     another, and Transitions.draw mixes the two into the cell */
+  drawTransition(ctx, valid, t, rect, cell, index, project, frameNo, filter) {
+    const scale = Math.abs(ctx.getTransform().a) || 1; // the preview draws at screen size
+    const from = this.scratch(0, rect, scale);
+    const to = this.scratch(1, rect, scale);
+    this.paintScratch(from, valid.slice(0, t), rect, scale, cell, project, filter);
+    this.paintScratch(
+      to,
+      [{ ...valid[t], alpha: 1, blend: 'crossfade' }],
+      rect,
+      scale,
+      cell,
+      project,
+      filter
+    );
+    ctx.filter = 'none';
+    const incoming = valid[t];
+    Transitions.draw(
+      ctx,
+      incoming.blend,
+      from,
+      to,
+      scale,
+      rect,
+      incoming.alpha,
+      Effects.random(project, index, frameNo, 11),
+      String(incoming.id || '')
+    );
+  },
+
+  /* paint layers into a scratch canvas as the cell would show them, from its top-left corner */
+  paintScratch(canvas, layers, rect, scale, cell, project, filter) {
+    const local = { x: 0, y: 0, w: rect.w, h: rect.h };
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
+    ctx.fillStyle = project.background || '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.filter = filter;
+    for (const layer of layers) this.drawLayer(ctx, layer, local, cell, project);
+    ctx.filter = 'none';
   },
 
   /* Two reusable canvases for the pictures either side of a transition, at least the cell's size in pixels. */

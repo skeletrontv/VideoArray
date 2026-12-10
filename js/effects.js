@@ -79,6 +79,7 @@ const Effects = {
 
   /* ── textures: made once, from a fixed seed ── */
   textures: null,
+  /* The grain and scanline textures, made once from a fixed seed, so every render has the same grain. */
   texture() {
     if (this.textures) return this.textures;
     const random = seededRandom(1234567);
@@ -157,6 +158,7 @@ const Effects = {
     ctx.restore();
   },
 
+  /* Film grain over the rect: the grain texture at a new random offset each frame, overlaid. */
   grain(ctx, rect, amount, random) {
     const pattern = this.pattern(ctx, 'grain');
     const scale = Math.max(1, rect.h / 540); // grain the same size relative to the cell
@@ -264,6 +266,7 @@ const Effects = {
     this.noiseBand(ctx, x, y + h - hs, w, hs, amount * 0.8, random);
   },
 
+  /* A band of VHS noise with a few white streaks (the VHS look, and the VHS and roll transitions). */
   noiseBand(ctx, x, y, w, h, amount, random) {
     const pattern = this.pattern(ctx, 'grain');
     pattern.setTransform(new DOMMatrix().translate(x + random() * 256, y + random() * 256).scale(1, 0.25));
@@ -282,27 +285,36 @@ const Effects = {
 
   /* ── the Frame: vignette, border, labels ── */
   frameItems(ctx, rect, project, time, frameNo, label) {
-    const f = project.frame;
-    const { x, y, w, h } = rect;
-    if (f.vignette > 0) {
-      ctx.save();
-      ctx.translate(x + w / 2, y + h / 2);
-      ctx.scale(w / 2, h / 2);
-      const gradient = ctx.createRadialGradient(0, 0, 0.35, 0, 0, 1.45);
-      gradient.addColorStop(0, 'rgba(0,0,0,0)');
-      gradient.addColorStop(0.45, `rgba(0,0,0,${(0.35 * f.vignette).toFixed(3)})`);
-      gradient.addColorStop(1, `rgba(0,0,0,${Math.min(1, f.vignette * 1.1).toFixed(3)})`);
-      ctx.fillStyle = gradient;
-      ctx.fillRect(-1, -1, 2, 2);
-      ctx.restore();
-    }
+    const frame = project.frame;
+    if (frame.vignette > 0) this.vignette(ctx, rect, frame.vignette);
+    this.border(ctx, rect, frame);
+    if (frame.timecode || frame.rec || frame.date || frame.label)
+      this.labels(ctx, rect, project, time, frameNo, label);
+  },
 
-    const unit = h / 540;
+  /* a soft black vignette; `amount` 0–1 */
+  vignette(ctx, rect, amount) {
+    const { x, y, w, h } = rect;
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.scale(w / 2, h / 2);
+    const gradient = ctx.createRadialGradient(0, 0, 0.35, 0, 0, 1.45);
+    gradient.addColorStop(0, 'rgba(0,0,0,0)');
+    gradient.addColorStop(0.45, `rgba(0,0,0,${(0.35 * amount).toFixed(3)})`);
+    gradient.addColorStop(1, `rgba(0,0,0,${Math.min(1, amount * 1.1).toFixed(3)})`);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  },
+
+  /* the border (see BORDERS), inset from the edges, in the frame's colour */
+  border(ctx, rect, frame) {
+    const { x, y, w, h } = rect;
+    const unit = h / 540; // a pixel of a 540-line picture: sizes follow the cell, not the output resolution
     const margin = Math.round(h * 0.05);
-    const thick = Math.max(1, Math.round(2 * unit));
-    ctx.strokeStyle = f.colour;
-    ctx.fillStyle = f.colour;
-    ctx.lineWidth = thick;
+    ctx.strokeStyle = frame.colour;
+    ctx.fillStyle = frame.colour;
+    ctx.lineWidth = Math.max(1, Math.round(2 * unit));
     ctx.lineCap = 'square';
     const left = x + margin;
     const top = y + margin;
@@ -314,22 +326,22 @@ const Effects = {
       for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
       ctx.stroke();
     };
-    if (f.border === 'line') {
+    if (frame.border === 'line') {
       ctx.strokeRect(left, top, right - left, bottom - top);
-    } else if (f.border === 'corners' || f.border === 'crosshair') {
+    } else if (frame.border === 'corners' || frame.border === 'crosshair') {
       const arm = Math.round(Math.min(w, h) * 0.08);
       line([left, top + arm, left, top, left + arm, top]);
       line([right - arm, top, right, top, right, top + arm]);
       line([left, bottom - arm, left, bottom, left + arm, bottom]);
       line([right - arm, bottom, right, bottom, right, bottom - arm]);
-      if (f.border === 'crosshair') {
+      if (frame.border === 'crosshair') {
         const cx = x + w / 2;
         const cy = y + h / 2;
         const c = arm * 0.45;
         line([cx - c, cy, cx + c, cy]);
         line([cx, cy - c, cx, cy + c]);
       }
-    } else if (f.border === 'thirds') {
+    } else if (frame.border === 'thirds') {
       ctx.globalAlpha = 0.6;
       ctx.lineWidth = Math.max(1, Math.round(unit));
       for (let i = 1; i < 3; i++) {
@@ -338,9 +350,16 @@ const Effects = {
       }
       ctx.globalAlpha = 1;
     }
+  },
 
-    if (!(f.timecode || f.rec || f.date || f.label)) return;
+  /* the camera label and ● REC at the top, the timecode and the date stamp at the bottom */
+  labels(ctx, rect, project, time, frameNo, label) {
+    const frame = project.frame;
+    const { x, y, w, h } = rect;
+    const unit = h / 540;
+    const margin = Math.round(h * 0.05);
     const size = Math.max(8, Math.round(h * 0.045));
+    ctx.fillStyle = frame.colour;
     ctx.font = `bold ${size}px ui-monospace, Consolas, 'DejaVu Sans Mono', Menlo, monospace`;
     ctx.textBaseline = 'alphabetic';
     ctx.shadowColor = 'rgba(0,0,0,0.65)';
@@ -350,12 +369,12 @@ const Effects = {
     const textTop = y + inset + size * 0.8;
     const textBottom = y + h - inset;
 
-    if (f.label) {
+    if (frame.label) {
       ctx.textAlign = 'left';
       ctx.fillText(label, x + inset, textTop);
     }
-    if (f.rec) {
-      // blinks once a second; the word stays
+    if (frame.rec) {
+      // the dot blinks once a second; the word stays
       ctx.textAlign = 'right';
       const word = 'REC';
       ctx.fillText(word, x + w - inset, textTop);
@@ -365,18 +384,18 @@ const Effects = {
         ctx.beginPath();
         ctx.arc(x + w - inset - wordW - size * 0.55, textTop - size * 0.35, size * 0.3, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = f.colour;
+        ctx.fillStyle = frame.colour;
       }
     }
-    if (f.timecode) {
+    if (frame.timecode) {
       ctx.textAlign = 'left';
       ctx.fillText(this.timecode(frameNo, project.fps), x + inset, textBottom);
     }
-    if (f.date) {
+    if (frame.date) {
       ctx.textAlign = 'right';
       ctx.fillStyle = '#ffb43b';
-      ctx.fillText(f.dateText || '', x + w - inset, textBottom);
-      ctx.fillStyle = f.colour;
+      ctx.fillText(frame.dateText || '', x + w - inset, textBottom);
+      ctx.fillStyle = frame.colour;
     }
     ctx.shadowColor = 'transparent';
     ctx.textAlign = 'left';

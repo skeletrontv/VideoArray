@@ -80,7 +80,7 @@ const Images = {
       this.load(image)
         .catch((error) => {
           image.status = 'error';
-          image.problem = String((error && error.message) || error);
+          image.problem = errorText(error);
         })
         .finally(() => {
           this.version++;
@@ -124,6 +124,8 @@ const Images = {
     return folder ? this.remove([...folder.imageIds]) : 0;
   },
 
+  /* Read an image file into a bitmap. An SVG is drawn at 2048 pixels on its long side, so it stays sharp when
+     a logo is shown large. */
   async load(image) {
     image.url = URL.createObjectURL(image.file);
     if (/\.svg$/i.test(image.name)) {
@@ -148,6 +150,7 @@ const Images = {
 
   /* The image in one solid colour, keeping its transparency (logo modes white / black / tint). Cached. */
   tintCache: new Map(),
+  /* The image in one flat colour with its transparency kept (a logo in white, black or a tint); cached. */
   tinted(image, colour) {
     const key = `${image.id}|${colour}|${this.version}`;
     let canvas = this.tintCache.get(key);

@@ -143,7 +143,7 @@ Object.assign(UI, {
       await Sound.loadFile(file);
       this.audioMessage('');
     } catch (error) {
-      this.audioMessage(`Couldn't read that file: ${error.message}`, true);
+      this.audioMessage(`Couldn't read that file: ${errorText(error)}`, true);
     }
   },
 
@@ -153,7 +153,7 @@ Object.assign(UI, {
       await Sound.stopRecording();
       this.audioMessage('');
     } catch (error) {
-      this.audioMessage(`Recording failed: ${error.message}`, true);
+      this.audioMessage(`Recording failed: ${errorText(error)}`, true);
     }
   },
 
@@ -181,7 +181,7 @@ Object.assign(UI, {
       this.audioMessage(
         error && error.name === 'NotAllowedError'
           ? 'The browser was refused access to the input.'
-          : `Couldn't open the input: ${error.message}`,
+          : `Couldn't open the input: ${errorText(error)}`,
         true
       );
     }

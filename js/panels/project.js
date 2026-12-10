@@ -53,7 +53,7 @@ Object.assign(UI, {
     try {
       Project.replace(JSON.parse(await file.text()));
     } catch (error) {
-      alert(`That file isn't a VideoArray project.\n${error.message}`);
+      alert(`That file isn't a VideoArray project.\n${errorText(error)}`);
     }
   },
 

@@ -18,6 +18,7 @@ const ProxyStore = {
   STORE: 'proxies',
   opening: null,
 
+  /* The IndexedDB database, opened once. */
   open() {
     if (!this.opening) {
       this.opening = new Promise((resolve, reject) => {
@@ -36,6 +37,7 @@ const ProxyStore = {
   },
 
   /* run one request in a transaction → its result */
+  /* One request in its own transaction → the request's result. */
   async run(mode, use) {
     const db = await this.open();
     return new Promise((resolve, reject) => {
@@ -120,6 +122,7 @@ const ProxyMaker = {
     this.considering = setTimeout(() => this.scan(), 250);
   },
 
+  /* Look for clips that need a proxy. A scan asked for while one is running runs again after it. */
   async scan() {
     if (this.scanning) {
       this.rescan = true;
@@ -137,6 +140,8 @@ const ProxyMaker = {
     }
   },
 
+  /* Queue every clip that wants a proxy at the current size and has none. A proxy kept from before is used
+     straight away instead; one that failed isn't tried again. */
   async scanOnce() {
     const height = Project.data.proxies.height;
     const waiting = new Set(this.queue.map((clip) => clip.id));
@@ -236,6 +241,8 @@ const ProxyMaker = {
     }
   },
 
+  /* Make one clip's proxy (in the browser, or through the helper), keep it for next time and play from it. A
+     render starting meanwhile cancels it, and the clip goes back to the front of the queue. */
   async make(clip) {
     const height = Project.data.proxies.height;
     const key = this.key(clip, height);
@@ -258,12 +265,16 @@ const ProxyMaker = {
     const watch = setInterval(() => {
       if (Exporter.running && !cancelled) job.cancel();
     }, 300);
+    // after a cancel: make it again later, unless it isn't wanted any more
+    const again = () => {
+      if (this.wanted(clip) && clip.proxyWanted === key) this.queue.unshift(clip);
+    };
     this.changed();
     try {
       const made =
         way === 'helper' ? await this.withHelper(job, height, rate) : await this.inBrowser(job, height, rate);
       if (cancelled || !made) {
-        if (this.wanted(clip) && clip.proxyWanted === key) this.queue.unshift(clip);
+        again();
         return;
       }
       const record = {
@@ -277,27 +288,30 @@ const ProxyMaker = {
         made: Date.now(),
         name: `${clip.name.replace(/\.[^.]*$/, '')}.mp4`,
       };
-      try {
-        await ProxyStore.put(record);
-        // the same clip's proxies at other sizes aren't needed any more
-        const others = (await ProxyStore.all()).filter((r) => r.id === record.id && r.key !== key);
-        if (others.length) await ProxyStore.remove(others.map((r) => r.key));
-      } catch (error) {
-        this.storeProblem = `Couldn't keep proxies for next time (${error && error.name ? error.name : error}).`;
-      }
+      await this.keep(record);
       this.made++;
       this.use(clip, record);
     } catch (error) {
-      if (cancelled) {
-        if (this.wanted(clip) && clip.proxyWanted === key) this.queue.unshift(clip);
-      } else {
-        this.failed.set(key, String((error && error.message) || error));
+      if (cancelled) again();
+      else {
+        this.failed.set(key, errorText(error));
         clip.proxyProblem = this.failed.get(key);
       }
     } finally {
       clearInterval(watch);
       this.current = null;
       this.measure();
+    }
+  },
+
+  /* store a finished proxy for next time, and forget the same clip's proxies at other sizes */
+  async keep(record) {
+    try {
+      await ProxyStore.put(record);
+      const others = (await ProxyStore.all()).filter((r) => r.id === record.id && r.key !== record.key);
+      if (others.length) await ProxyStore.remove(others.map((r) => r.key));
+    } catch (error) {
+      this.storeProblem = `Couldn't keep proxies for next time (${error && error.name ? error.name : error}).`;
     }
   },
 

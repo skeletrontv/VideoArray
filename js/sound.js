@@ -53,6 +53,7 @@ const Sound = {
     await this.setTrack(buffer, file.name);
   },
 
+  /* Use a decoded track as the soundtrack. */
   async setTrack(buffer, name) {
     // analyse first: the rest of the app treats `buffer` as ready to use
     const analysis = await this.analyse(buffer);
@@ -70,6 +71,7 @@ const Sound = {
     Bus.emit('sound');
   },
 
+  /* Take the track away. */
   clear() {
     this.stopPlayback();
     this.buffer = null;
@@ -84,103 +86,128 @@ const Sound = {
   },
 
   /* ── analysis ── */
+
+  /* the track → { level, bass, mid, high (0–1), onset, bpm, phase (seconds), duration }; the arrays hold RATE
+     values a second */
   async analyse(buffer) {
-    const rate = 22050;
+    const rate = 22050; // plenty for loudness and beats
     const length = Math.ceil(buffer.duration * rate);
     if (!length) throw new Error('The track is empty.');
-    const render = async (filter) => {
-      const offline = new OfflineAudioContext(1, length, rate);
-      const source = offline.createBufferSource();
-      source.buffer = buffer; // resampled and mixed down to one channel by the context
-      let node = source;
-      if (filter) {
-        const biquad = offline.createBiquadFilter();
-        Object.assign(biquad, { type: filter[0] });
-        biquad.frequency.value = filter[1];
-        biquad.Q.value = filter[2] || 0.707;
-        source.connect(biquad);
-        node = biquad;
-      }
-      node.connect(offline.destination);
-      source.start();
-      return (await offline.startRendering()).getChannelData(0);
-    };
     const [full, bass, mid, high] = await Promise.all([
-      render(null),
-      render(['lowpass', 160]),
-      render(['bandpass', 1200, 0.6]),
-      render(['highpass', 4000]),
+      this.band(buffer, rate, length, null),
+      this.band(buffer, rate, length, ['lowpass', 160]),
+      this.band(buffer, rate, length, ['bandpass', 1200, 0.6]),
+      this.band(buffer, rate, length, ['highpass', 4000]),
     ]);
-    const hop = rate / this.RATE;
+    const hop = rate / this.RATE; // samples per value
     const frames = Math.ceil(length / hop);
-    const rms = (signal) => {
-      const out = new Float32Array(frames);
-      for (let i = 0; i < frames; i++) {
-        let sum = 0;
-        const from = Math.floor(i * hop);
-        const to = Math.min(signal.length, Math.floor((i + 1) * hop));
-        for (let j = from; j < to; j++) sum += signal[j] * signal[j];
-        out[i] = Math.sqrt(sum / Math.max(1, to - from));
-      }
-      return out;
+    const raw = {
+      level: this.loudness(full, frames, hop),
+      bass: this.loudness(bass, frames, hop),
+      mid: this.loudness(mid, frames, hop),
+      high: this.loudness(high, frames, hop),
     };
-    const raw = { level: rms(full), bass: rms(bass), mid: rms(mid), high: rms(high) };
+    const onset = this.onsets(raw, frames);
+    const tempo = this.tempo(onset, frames);
+    return {
+      level: this.levels(raw.level),
+      bass: this.levels(raw.bass),
+      mid: this.levels(raw.mid),
+      high: this.levels(raw.high),
+      onset,
+      bpm: Math.round(((60 * this.RATE) / tempo.lag) * 10) / 10,
+      phase: tempo.phase / this.RATE,
+      duration: buffer.duration,
+    };
+  },
 
-    // onset strength: how much the (mostly bass) energy jumps
+  /* the track mixed down to one channel at `rate`, through a filter ([type, frequency, Q]) or none */
+  async band(buffer, rate, length, filter) {
+    const offline = new OfflineAudioContext(1, length, rate);
+    const source = offline.createBufferSource();
+    source.buffer = buffer; // resampled and mixed down by the context
+    let node = source;
+    if (filter) {
+      const biquad = offline.createBiquadFilter();
+      Object.assign(biquad, { type: filter[0] });
+      biquad.frequency.value = filter[1];
+      biquad.Q.value = filter[2] || 0.707;
+      source.connect(biquad);
+      node = biquad;
+    }
+    node.connect(offline.destination);
+    source.start();
+    return (await offline.startRendering()).getChannelData(0);
+  },
+
+  /* the loudness (root mean square) of each stretch of `hop` samples */
+  loudness(signal, frames, hop) {
+    const out = new Float32Array(frames);
+    for (let i = 0; i < frames; i++) {
+      let sum = 0;
+      const from = Math.floor(i * hop);
+      const to = Math.min(signal.length, Math.floor((i + 1) * hop));
+      for (let j = from; j < to; j++) sum += signal[j] * signal[j];
+      out[i] = Math.sqrt(sum / Math.max(1, to - from));
+    }
+    return out;
+  },
+
+  /* onset strength: how much the (mostly bass) energy jumps from one value to the next */
+  onsets(raw, frames) {
     const onset = new Float32Array(frames);
     for (let i = 1; i < frames; i++) {
       const now = Math.sqrt(raw.bass[i]) * 0.7 + Math.sqrt(raw.level[i]) * 0.3;
       const before = Math.sqrt(raw.bass[i - 1]) * 0.7 + Math.sqrt(raw.level[i - 1]) * 0.3;
       onset[i] = Math.max(0, now - before);
     }
+    return onset;
+  },
 
-    // 0–1 levels: scaled to the loud end of the track, falling back slowly so pulses are visible
-    const shape = (values) => {
-      const sorted = Float32Array.from(values).sort();
-      const top = sorted[Math.floor(sorted.length * 0.98)] || 1e-9;
-      const out = new Float32Array(values.length);
-      let held = 0;
-      for (let i = 0; i < values.length; i++) {
-        held = Math.max(Math.min(1, values[i] / top), held * 0.9);
-        out[i] = held;
-      }
-      return out;
-    };
+  /* 0–1 levels: scaled to the loud end of the track, falling back slowly so pulses stay visible */
+  levels(values) {
+    const sorted = Float32Array.from(values).sort();
+    const top = sorted[Math.floor(sorted.length * 0.98)] || 1e-9;
+    const out = new Float32Array(values.length);
+    let held = 0;
+    for (let i = 0; i < values.length; i++) {
+      held = Math.max(Math.min(1, values[i] / top), held * 0.9);
+      out[i] = held;
+    }
+    return out;
+  },
 
-    // tempo: the onset pattern repeats every beat; try 70–180 BPM
-    let bestLag = 50;
-    let bestScore = -1;
-    for (let lag = Math.round((60 / 180) * this.RATE); lag <= Math.round((60 / 70) * this.RATE); lag++) {
+  /* the tempo: the onset pattern repeats every beat. Tries 70–180 BPM → { lag: values per beat, phase: the
+     value the beats line up on } */
+  tempo(onset, frames) {
+    let lag = 50;
+    let best = -1;
+    for (
+      let tryLag = Math.round((60 / 180) * this.RATE);
+      tryLag <= Math.round((60 / 70) * this.RATE);
+      tryLag++
+    ) {
       let score = 0;
-      for (let i = lag; i < frames; i++) score += onset[i] * onset[i - lag];
+      for (let i = tryLag; i < frames; i++) score += onset[i] * onset[i - tryLag];
       // a slight preference for 90–140 BPM, where most music sits
-      const bpm = (60 * this.RATE) / lag;
+      const bpm = (60 * this.RATE) / tryLag;
       score *= bpm >= 90 && bpm <= 140 ? 1.08 : 1;
-      if (score > bestScore) {
-        bestScore = score;
-        bestLag = lag;
+      if (score > best) {
+        best = score;
+        lag = tryLag;
       }
     }
-    let bestPhase = 0;
-    let phaseScore = -1;
-    for (let phase = 0; phase < bestLag; phase++) {
+    let phase = 0;
+    best = -1;
+    for (let tryPhase = 0; tryPhase < lag; tryPhase++) {
       let score = 0;
-      for (let i = phase; i < frames; i += bestLag) score += onset[i];
-      if (score > phaseScore) {
-        phaseScore = score;
-        bestPhase = phase;
+      for (let i = tryPhase; i < frames; i += lag) score += onset[i];
+      if (score > best) {
+        best = score;
+        phase = tryPhase;
       }
     }
-    return {
-      level: shape(raw.level),
-      bass: shape(raw.bass),
-      mid: shape(raw.mid),
-      high: shape(raw.high),
-      onset,
-      bpm: Math.round(((60 * this.RATE) / bestLag) * 10) / 10,
-      phase: bestPhase / this.RATE,
-      duration: buffer.duration,
-    };
+    return { lag, phase };
   },
 
   /* ── reading: beats and levels at composition time ── */
@@ -351,6 +378,7 @@ const Sound = {
 
   /* ── playing the track with the preview ── */
   node: null,
+  /* Keep the track playing in step with the preview, while it plays with "Play in preview" on. */
   sync(playing, time, project) {
     const want = playing && project.audio.on && this.buffer && !this.liveOn() && project.audio.monitor;
     if (!want) {
@@ -516,6 +544,7 @@ const Sound = {
     Bus.emit('sound');
   },
 
+  /* Stop recording: what was recorded becomes the track. */
   async stopRecording() {
     const live = this.live;
     if (!live || !live.recording) return;

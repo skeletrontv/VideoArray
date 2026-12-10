@@ -87,6 +87,7 @@ const Chrome = {
   KEY: 'videoarray.ui', // localStorage: { theme, collapsed: [data-key…] }
   THEMES: ['white', 'green', 'red'],
 
+  /* Apply the saved theme and collapsed sections, and make the theme buttons and section headings work. */
   init() {
     try {
       this.state = JSON.parse(localStorage.getItem(this.KEY)) || {};

@@ -224,6 +224,8 @@ class FrameDeck {
     this.late = 0;
   }
 
+  /* Show `file` (the clip or its proxy) from `time`: open the file (shared with other decks) and start
+     decoding there. */
   open(file, time) {
     if (this.fileId !== file.id) {
       this.closeFile();
@@ -258,6 +260,8 @@ class FrameDeck {
     return this.loopFrom === null ? 0 : this.loopTo - this.loopFrom;
   }
 
+  /* Keep up with the schedule: note where the layer is (counting laps of a looping clip, so time only moves
+     forward), start again after a jump, show the latest frame due and wake the decoding pump. */
   follow(layer, playing) {
     const clip = layer.clip;
     if (layer.loop) {
@@ -615,6 +619,7 @@ const Preview = {
     size: 1, //      1: the canvas at screen resolution | 0.5: half (the picture is scaled up)
   },
 
+  /* This computer's Preview settings (localStorage), with the defaults for anything not saved. */
   loadSettings() {
     let saved = {};
     try {
@@ -630,6 +635,7 @@ const Preview = {
     };
   },
 
+  /* Change one Preview setting, save it, and redraw. */
   setSetting(name, value) {
     this.settings[name] = value;
     try {
@@ -653,6 +659,7 @@ const Preview = {
     return cap > 0 && !Mosh.on(project) ? Math.min(project.fps, cap) : project.fps;
   },
 
+  /* Find the preview canvas and its parts, follow the events that change the picture, and start drawing. */
   init() {
     this.loadSettings();
     this.canvas = $('#preview-canvas');
@@ -800,6 +807,8 @@ const Preview = {
     Bus.emit('stats');
   },
 
+  /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
+     picture), then the base onto the screen with mosh, logos, the Look and the Frame (Compositor.finish). */
   draw() {
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
     const project = Scenes.at(Project.data, Clock.time);
@@ -874,6 +883,7 @@ const Preview = {
     this.drawOverlayLabels();
   },
 
+  /* The label over each cell: its number and what it plays; marked when selected, empty or "not loaded". */
   drawOverlayLabels() {
     const cells = Project.data.cells;
     for (const node of this.overlay.children) {

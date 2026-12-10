@@ -28,6 +28,7 @@ class ClipReader {
     this.upcoming = null;
   }
 
+  /* The file's frame reader, opened once and shared by every cell that reads the file. */
   sinkFor(clip) {
     let entry = this.inputs.get(clip.id);
     if (!entry) {
@@ -121,6 +122,7 @@ class Mp4Output {
     this.writable = writable;
   }
 
+  /* Set up the encoder for the frames, and for the sound if the render has any. */
   async start(project, canvas) {
     this.codec = await Mp4Output.pickCodec(project);
     this.output = new Mediabunny.Output({
@@ -170,6 +172,7 @@ class Mp4Output {
     }
   }
 
+  /* Add the rest of the sound and close the file (downloaded if built in memory) → what was written */
   async finish() {
     await this.addSound(Infinity);
     if (this.audio) this.audio.close();
@@ -240,6 +243,7 @@ class PngOutput {
     this.pending = new Set();
   }
 
+  /* A new folder for this render's frames. */
   async start(project, canvas) {
     this.project = project;
     this.canvas = canvas;
@@ -266,6 +270,7 @@ class PngOutput {
     if (this.pending.size >= PngOutput.WRITES_AT_ONCE) await Promise.race(this.pending);
   }
 
+  /* Wait for the last frames, then write the sound and the convert scripts beside them → what was written. */
   async finish() {
     await Promise.all(this.pending);
     if (Sound.exporting(this.project)) {
@@ -330,48 +335,59 @@ const Exporter = {
     const report = (detail) => Bus.emit('export', detail);
     let output;
     try {
-      output =
-        project.format === 'png'
-          ? await PngOutput.choose(project)
-          : project.format === 'ffmpeg'
-            ? await HelperOutput.choose(project)
-            : await Mp4Output.choose(project);
+      output = await this.chooseOutput(project);
     } catch (error) {
-      report({ state: 'error', message: String(error && error.message ? error.message : error) });
+      report({ state: 'error', message: errorText(error) });
       return;
     }
-    if (!output) return;
+    if (!output) return; // the dialog was closed
 
+    await this.whileRendering(async () => {
+      const startedAt = performance.now();
+      try {
+        const result = await this.render(project, output, report);
+        if (!result) {
+          await output.abort();
+          report({ state: 'cancelled' });
+          return;
+        }
+        const seconds = (performance.now() - startedAt) / 1000;
+        report({
+          state: 'done',
+          message: `Rendered ${result.frames} frames in ${fmtTime(seconds, 0)}: ${result.wrote}`,
+        });
+      } catch (error) {
+        console.error(error);
+        await output.abort();
+        report({ state: 'error', message: errorText(error) });
+      }
+    });
+  },
+
+  cancel() {
+    this.cancelled = true;
+  },
+
+  /* ask where the render goes, by the project's format → the output, or null if the dialog was closed */
+  chooseOutput(project) {
+    if (project.format === 'png') return PngOutput.choose(project);
+    if (project.format === 'ffmpeg') return HelperOutput.choose(project);
+    return Mp4Output.choose(project);
+  },
+
+  /* run `task` with the preview paused and the sound reading the analysed track, never the live input */
+  async whileRendering(task) {
     this.running = true;
     this.cancelled = false;
     Preview.suspend();
     Sound.rendering = true;
-    const startedAt = performance.now();
     try {
-      const result = await this.render(project, output, report);
-      if (!result) {
-        await output.abort();
-        report({ state: 'cancelled' });
-        return;
-      }
-      const seconds = (performance.now() - startedAt) / 1000;
-      report({
-        state: 'done',
-        message: `Rendered ${result.frames} frames in ${fmtTime(seconds, 0)}: ${result.wrote}`,
-      });
-    } catch (error) {
-      console.error(error);
-      await output.abort();
-      report({ state: 'error', message: String(error && error.message ? error.message : error) });
+      await task();
     } finally {
       this.running = false;
       Sound.rendering = false;
       Preview.resume();
     }
-  },
-
-  cancel() {
-    this.cancelled = true;
   },
 
   /* Called from the Render batch button: one folder (or the helper) for every render, then each in turn. */
@@ -381,115 +397,103 @@ const Exporter = {
     const report = (detail) => Bus.emit('export', detail);
     const list = Batch.variations(project);
     if (!list.length) return;
-    // where the files go: asked once, straight after the click
     let makeOutput;
     try {
-      if (project.format === 'ffmpeg') {
-        await HelperOutput.choose(project);
-        makeOutput = async () => new HelperOutput();
-      } else {
-        let folder = null;
-        if (window.showDirectoryPicker) {
-          try {
-            folder = await window.showDirectoryPicker({ id: 'videoarray-batch', mode: 'readwrite' });
-          } catch (error) {
-            if (error && error.name === 'AbortError') return;
-            throw error;
-          }
-        } else if (project.format === 'png') {
-          throw new Error('This browser cannot write to a folder; use Chrome or Edge.');
-        }
-        makeOutput = async (variant) => {
-          const name = Exporter.baseName(variant);
-          if (project.format === 'png') return new PngOutput(folder, name);
-          if (!folder) return new Mp4Output(`${name}.mp4`, new Mediabunny.BufferTarget(), null);
-          const handle = await folder.getFileHandle(`${name}.mp4`, { create: true });
-          const writable = await handle.createWritable();
-          return new Mp4Output(
-            `${name}.mp4`,
-            new Mediabunny.StreamTarget(writable, { chunked: true }),
-            writable
-          );
-        };
-      }
+      makeOutput = await this.chooseBatchOutput(project);
     } catch (error) {
-      report({ state: 'error', message: String(error && error.message ? error.message : error) });
+      report({ state: 'error', message: errorText(error) });
       return;
     }
+    if (!makeOutput) return; // the folder dialog was closed
 
-    this.running = true;
-    this.cancelled = false;
-    Preview.suspend();
-    Sound.rendering = true;
-    const startedAt = performance.now();
-    const done = [];
-    let output = null;
-    try {
-      for (let index = 0; index < list.length; index++) {
-        const { label, project: variant } = list[index];
-        output = await makeOutput(variant);
-        const prefix = `[${index + 1}/${list.length}] ${label}: `;
-        const result = await this.render(variant, output, (detail) =>
-          report(
-            Object.assign({}, detail, {
-              progress: (index + (detail.progress || 0)) / list.length,
-              message: prefix + (detail.message || ''),
-            })
-          )
-        );
-        if (!result) {
-          await output.abort();
-          report({
-            state: 'cancelled',
-            message: done.length ? `Cancelled after ${done.length} renders.` : '',
-          });
-          return;
+    await this.whileRendering(async () => {
+      const startedAt = performance.now();
+      const done = [];
+      let output = null;
+      try {
+        for (let index = 0; index < list.length; index++) {
+          const { label, project: variant } = list[index];
+          output = await makeOutput(variant);
+          // the progress of this render, as part of the whole batch
+          const prefix = `[${index + 1}/${list.length}] ${label}: `;
+          const result = await this.render(variant, output, (detail) =>
+            report(
+              Object.assign({}, detail, {
+                progress: (index + (detail.progress || 0)) / list.length,
+                message: prefix + (detail.message || ''),
+              })
+            )
+          );
+          if (!result) {
+            await output.abort();
+            report({
+              state: 'cancelled',
+              message: done.length ? `Cancelled after ${done.length} renders.` : '',
+            });
+            return;
+          }
+          done.push(result.wrote);
+          output = null;
         }
-        done.push(result.wrote);
-        output = null;
+        const seconds = (performance.now() - startedAt) / 1000;
+        report({
+          state: 'done',
+          message: `Rendered ${done.length} in ${fmtTime(seconds, 0)}: ${done.join(' · ')}`,
+        });
+      } catch (error) {
+        console.error(error);
+        if (output) await output.abort();
+        report({ state: 'error', message: errorText(error) });
       }
-      report({
-        state: 'done',
-        message: `Rendered ${done.length} in ${fmtTime((performance.now() - startedAt) / 1000, 0)}: ${done.join(' · ')}`,
-      });
-    } catch (error) {
-      console.error(error);
-      if (output) await output.abort();
-      report({ state: 'error', message: String(error && error.message ? error.message : error) });
-    } finally {
-      this.running = false;
-      Sound.rendering = false;
-      Preview.resume();
-    }
+    });
   },
 
-  /* → { frames, wrote }, or null when cancelled */
+  /* Where a batch's files go, asked once, straight after the click → (variant project) → its output; or null
+     if the folder dialog was closed. Without a folder picker, MP4s are built in memory and downloaded. */
+  async chooseBatchOutput(project) {
+    if (project.format === 'ffmpeg') {
+      await HelperOutput.choose(project); // throws if the helper can't render
+      return async () => new HelperOutput();
+    }
+    let folder = null;
+    if (window.showDirectoryPicker) {
+      try {
+        folder = await window.showDirectoryPicker({ id: 'videoarray-batch', mode: 'readwrite' });
+      } catch (error) {
+        if (error && error.name === 'AbortError') return null;
+        throw error;
+      }
+    } else if (project.format === 'png') {
+      throw new Error('This browser cannot write to a folder; use Chrome or Edge.');
+    }
+    return async (variant) => {
+      const name = Exporter.baseName(variant);
+      if (project.format === 'png') return new PngOutput(folder, name);
+      if (!folder) return new Mp4Output(`${name}.mp4`, new Mediabunny.BufferTarget(), null);
+      const handle = await folder.getFileHandle(`${name}.mp4`, { create: true });
+      const writable = await handle.createWritable();
+      return new Mp4Output(`${name}.mp4`, new Mediabunny.StreamTarget(writable, { chunked: true }), writable);
+    };
+  },
+
+  /* Draw every frame of `project` and hand it to `output` → { frames, wrote }, or null when cancelled.
+     With the timeline on, each frame draws the scene playing then (Scenes.at), with its own grid. */
   async render(project, output, report) {
     const fps = project.fps;
     const frames = Math.max(1, Math.round(project.exportDuration * fps));
-    // with the timeline on, each frame draws the scene playing then (Scenes.at), with its own grid
-    let shown = null;
-    let layout = null;
-    let cells = null;
+    // the cells are drawn into `base`, then copied onto `out` with the Look and the Frame (Compositor.finish)
+    const out = this.drawingCanvas(project);
+    const base = this.drawingCanvas(project);
+    await output.start(project, out.canvas);
 
-    const canvas = new OffscreenCanvas(project.width, project.height);
-    const ctx = canvas.getContext('2d', { alpha: false });
-    ctx.imageSmoothingQuality = 'high';
-    // the cells are drawn here, then copied onto `canvas` with the Look and the Frame (Compositor.finish)
-    const base = new OffscreenCanvas(project.width, project.height);
-    const baseCtx = base.getContext('2d', { alpha: false });
-    baseCtx.imageSmoothingQuality = 'high';
-    await output.start(project, canvas);
-
-    const inputs = new Map();
-    // per cell: schedule key → ClipReader. A cell mid-blend reads two clips at once.
-    const readers = [];
-    const layersByCell = [];
-    const startedAt = performance.now();
+    // files open for decoding (shared), and per cell: layer key → ClipReader (two while a cell blends)
+    const reading = { inputs: new Map(), readers: [] };
     const mosh = Mosh.state();
     // loop mode with mosh: draw the last frames first (and throw them away), so frame 0 has the same past
     const preroll = Mosh.preroll(project);
-
+    const startedAt = performance.now();
+    let shown = null; // the scene drawn last frame
+    let layout = null;
     try {
       for (let step = -preroll; step < frames; step++) {
         if (this.cancelled) return null;
@@ -499,89 +503,103 @@ const Exporter = {
         if (scene !== shown) {
           shown = scene;
           layout = Layout.compute(scene);
-          cells = scene.cells;
-          while (readers.length < cells.length) readers.push(new Map());
-          // cells the new scene doesn't have let go of their decoders
-          for (let index = cells.length; index < readers.length; index++) {
-            for (const reader of readers[index].values()) await reader.close();
-            readers[index].clear();
-          }
+          await this.fitReaders(reading, scene.cells.length);
         }
-        await Promise.all(
-          cells.map(async (cell, index) => {
-            const state = layout.rects[index] ? Schedule.at(cell, time, scene) : null;
-            const cellReaders = readers[index];
-            const layers = state ? state.layers : [];
-            layersByCell[index] = await Promise.all(
-              layers.map(async (layer) => {
-                let reader = cellReaders.get(layer.key);
-                if (!reader) cellReaders.set(layer.key, (reader = new ClipReader(inputs)));
-                // stay inside the clip: its last frame starts a little before its end
-                // the proxy where it's sharp enough (Media.forRender); both count time from their first frame
-                const rect = layout.rects[index];
-                const spanning = rect.w > layout.cellW + 1 || rect.h > layout.cellH + 1;
-                const clip = Media.forRender(layer.clip, spanning, scene);
-                const length = clip.isProxy ? clip.duration : layer.clip.fileDuration || layer.clip.duration;
-                const fileTime = clip.start + Math.min(layer.time, Math.max(0, length - 0.001));
-                return { layer, sample: await reader.frameAt(clip, fileTime) };
-              })
-            );
-            // let go of decoders for clips that have left the cell
-            for (const [key, reader] of cellReaders) {
-              if (!layers.some((layer) => layer.key === key)) {
-                cellReaders.delete(key);
-                await reader.close();
-              }
-            }
-          })
-        );
-
-        Compositor.cells(
-          baseCtx,
-          scene,
-          layout,
-          (index) =>
-            layersByCell[index].map(({ layer, sample }) =>
-              sample
-                ? {
-                    width: sample.displayWidth,
-                    height: sample.displayHeight,
-                    paint: (target, sx, sy, sw, sh, dx, dy, dw, dh) =>
-                      sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh),
-                    alpha: layer.alpha,
-                    blend: layer.blend,
-                    overlay: layer.overlay,
-                    id: layer.key,
-                  }
-                : null
-            ),
-          true,
-          time
-        );
-        Compositor.finish(ctx, base, 1, scene, layout, time, mosh);
+        const pictures = await this.readCells(reading, scene, layout, time);
+        Compositor.cells(base.ctx, scene, layout, (index) => pictures[index], true, time);
+        Compositor.finish(out.ctx, base.canvas, 1, scene, layout, time, mosh);
         if (step < 0) continue;
         await output.add(frame, time, 1 / fps);
-
-        if (frame % 5 === 0 || frame === frames - 1) {
-          const elapsed = (performance.now() - startedAt) / 1000;
-          const done = (frame + 1) / frames;
-          report({
-            state: 'running',
-            progress: done,
-            message: `Frame ${frame + 1} / ${frames} · ${((frame + 1) / elapsed).toFixed(1)} fps · ${fmtTime(
-              (elapsed / done) * (1 - done),
-              0
-            )} left`,
-          });
-        }
+        if (frame % 5 === 0 || frame === frames - 1) this.progress(report, frame, frames, startedAt);
       }
       return { frames, wrote: await output.finish() };
     } finally {
-      for (const cellReaders of readers) {
-        for (const reader of cellReaders.values()) await reader.close().catch(() => {});
+      for (const readers of reading.readers) {
+        for (const reader of readers.values()) await reader.close().catch(() => {});
       }
-      for (const { input } of inputs.values()) input.dispose();
+      for (const { input } of reading.inputs.values()) input.dispose();
     }
+  },
+
+  /* an off-screen canvas the size of the output → { canvas, ctx } */
+  drawingCanvas(project) {
+    const canvas = new OffscreenCanvas(project.width, project.height);
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.imageSmoothingQuality = 'high';
+    return { canvas, ctx };
+  },
+
+  /* one set of readers per cell; cells a new scene doesn't have let go of their decoders */
+  async fitReaders(reading, count) {
+    while (reading.readers.length < count) reading.readers.push(new Map());
+    for (let index = count; index < reading.readers.length; index++) {
+      for (const reader of reading.readers[index].values()) await reader.close();
+      reading.readers[index].clear();
+    }
+  },
+
+  /* decode what every cell shows at `time` → per cell, its layers as pictures for Compositor.cells */
+  readCells(reading, scene, layout, time) {
+    return Promise.all(
+      scene.cells.map(async (cell, index) => {
+        const rect = layout.rects[index];
+        const state = rect ? Schedule.at(cell, time, scene) : null;
+        const layers = state ? state.layers : [];
+        const readers = reading.readers[index];
+        // a clip across several cells reads the full-size file where the proxy isn't sharp enough
+        const spanning = !!rect && (rect.w > layout.cellW + 1 || rect.h > layout.cellH + 1);
+        const pictures = await Promise.all(
+          layers.map(async (layer) => {
+            let reader = readers.get(layer.key);
+            if (!reader) readers.set(layer.key, (reader = new ClipReader(reading.inputs)));
+            const sample = await this.readLayer(reader, layer, spanning, scene);
+            return sample ? this.picture(layer, sample) : null;
+          })
+        );
+        // let go of decoders for clips that have left the cell
+        for (const [key, reader] of readers) {
+          if (!layers.some((layer) => layer.key === key)) {
+            readers.delete(key);
+            await reader.close();
+          }
+        }
+        return pictures;
+      })
+    );
+  },
+
+  /* the decoded frame a layer shows (a VideoSample, kept open by its reader), or null */
+  readLayer(reader, layer, spanning, scene) {
+    // the proxy where it's sharp enough (Media.forRender); both count time from their first frame
+    const clip = Media.forRender(layer.clip, spanning, scene);
+    // stay inside the clip: its last frame starts a little before its end
+    const length = clip.isProxy ? clip.duration : layer.clip.fileDuration || layer.clip.duration;
+    return reader.frameAt(clip, clip.start + Math.min(layer.time, Math.max(0, length - 0.001)));
+  },
+
+  /* a decoded frame as a picture for Compositor.cells */
+  picture(layer, sample) {
+    return {
+      width: sample.displayWidth,
+      height: sample.displayHeight,
+      paint: (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh),
+      alpha: layer.alpha,
+      blend: layer.blend,
+      overlay: layer.overlay,
+      id: layer.key,
+    };
+  },
+
+  /* the progress line: frames done, speed and time left */
+  progress(report, frame, frames, startedAt) {
+    const elapsed = (performance.now() - startedAt) / 1000;
+    const done = (frame + 1) / frames;
+    const left = fmtTime((elapsed / done) * (1 - done), 0);
+    report({
+      state: 'running',
+      progress: done,
+      message: `Frame ${frame + 1} / ${frames} · ${((frame + 1) / elapsed).toFixed(1)} fps · ${left} left`,
+    });
   },
 
   download(buffer, name) {

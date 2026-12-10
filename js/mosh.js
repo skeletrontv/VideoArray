@@ -33,7 +33,9 @@ const Mosh = {
   MAX_WIDTH: 512,
   HISTORY_SECONDS: 1,
 
-  /* one per renderer (the preview has one, each export makes one) */
+  /* One per renderer (the preview has one, each export makes one). `key`: the settings it was built for (a
+     change starts it afresh); `time`, `frameNo`: the last frame drawn; `seq` counts the frames drawn; `cells`:
+     each cell's memory (see cellMemory); `out`: the moshed copy of the picture. */
   state() {
     return { key: '', time: null, frameNo: null, seq: -1, cells: [], out: null, outCtx: null };
   },
@@ -178,130 +180,168 @@ const Mosh = {
     return state.out;
   },
 
+  /* One cell's picture for this frame, drawn into `state.out`: the cell as drawn (or a past frame, during a
+     freeze, stutter or rewind), then the smear or the bleed, then the trails. */
   cell(state, index, source, sourceScale, rect, project, time, frameNo, history) {
-    const mosh = project.mosh;
-    const sx = Math.round(rect.x * sourceScale);
-    const sy = Math.round(rect.y * sourceScale);
-    const w = Math.max(1, Math.round(rect.w * sourceScale));
-    const h = Math.max(1, Math.round(rect.h * sourceScale));
-    let cs = state.cells[index];
-    if (!cs || cs.w !== w || cs.h !== h || cs.history !== history) {
-      const hw = Math.min(w, this.MAX_WIDTH);
-      const hh = Math.max(1, Math.round((h * hw) / w));
-      cs = state.cells[index] = {
-        w,
-        h,
-        history,
-        ring: Array.from({ length: history }, () => this.canvas(hw, hh)),
-        ringSeq: new Array(history).fill(-1),
-        prev: this.canvas(w, h),
-        cur: this.canvas(w, h),
-        curSeq: -1,
-        event: null,
-        hold: null, // freeze: the frame it holds, at full size
-      };
-    }
+    // where the cell is in `source` (the preview draws at screen size, so `source` can be smaller than the output)
+    const area = {
+      x: Math.round(rect.x * sourceScale),
+      y: Math.round(rect.y * sourceScale),
+      w: Math.max(1, Math.round(rect.w * sourceScale)),
+      h: Math.max(1, Math.round(rect.h * sourceScale)),
+    };
     const seq = state.seq;
-    // a new frame: the last output becomes `prev` (the same frame again is drawn afresh from the same `prev`)
-    if (cs.curSeq !== seq) {
-      if (cs.curSeq === seq - 1) [cs.prev, cs.cur] = [cs.cur, cs.prev];
-      else cs.prev.ctx.clearRect(0, 0, w, h);
-      cs.prevValid = cs.curSeq === seq - 1;
-      cs.curSeq = seq;
-    }
-    // remember this frame
-    const slotIndex = seq % history;
-    const slot = cs.ring[slotIndex];
-    slot.ctx.drawImage(source, sx, sy, w, h, 0, 0, slot.canvas.width, slot.canvas.height);
-    cs.ringSeq[slotIndex] = seq;
+    const memory = this.cellMemory(state, index, area, history);
+    this.nextFrame(memory, seq);
+    this.remember(memory, source, area, seq);
+    const event = this.follow(memory, project, index, time, seq);
 
+    const ctx = memory.cur.ctx;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    const past = event && this.pastPicture(memory, event, project, source, area, seq);
+    if (past) ctx.drawImage(past, 0, 0, area.w, area.h);
+    else ctx.drawImage(source, area.x, area.y, area.w, area.h, 0, 0, area.w, area.h);
+    if (event && event.type === 'smear') this.smear(ctx, source, area, event.random);
+    if (event && event.type === 'bleed' && memory.prevValid)
+      this.bleed(ctx, memory, area, event, project, index, time, frameNo);
+    if (project.mosh.trails > 0 && memory.prevValid) this.trails(ctx, memory, project.mosh);
+
+    state.outCtx.drawImage(memory.cur.canvas, area.x, area.y);
+  },
+
+  /* what a cell keeps between frames; made afresh when its size or the length of its history changes */
+  cellMemory(state, index, area, history) {
+    const kept = state.cells[index];
+    if (kept && kept.w === area.w && kept.h === area.h && kept.history === history) return kept;
+    const smallW = Math.min(area.w, this.MAX_WIDTH);
+    const smallH = Math.max(1, Math.round((area.h * smallW) / area.w));
+    return (state.cells[index] = {
+      w: area.w,
+      h: area.h,
+      history,
+      ring: Array.from({ length: history }, () => this.canvas(smallW, smallH)), // the last frames, small
+      ringSeq: new Array(history).fill(-1), // the frame (state.seq) each of them holds
+      prev: this.canvas(area.w, area.h), //    the picture this cell showed last frame
+      cur: this.canvas(area.w, area.h), //     the picture being made now
+      curSeq: -1,
+      prevValid: false, //                     `prev` is the frame just before this one
+      event: null, //                          the event playing: { slot, startSeq, held }
+      hold: null, //                           freeze: the frame it holds, at full size
+    });
+  },
+
+  /* a new frame: the last picture becomes `prev` (drawing the same frame again starts from the same `prev`) */
+  nextFrame(memory, seq) {
+    if (memory.curSeq === seq) return;
+    if (memory.curSeq === seq - 1) [memory.prev, memory.cur] = [memory.cur, memory.prev];
+    else memory.prev.ctx.clearRect(0, 0, memory.w, memory.h);
+    memory.prevValid = memory.curSeq === seq - 1;
+    memory.curSeq = seq;
+  },
+
+  /* keep a small copy of this frame, for freeze, stutter and rewind */
+  remember(memory, source, area, seq) {
+    const slot = seq % memory.history;
+    const copy = memory.ring[slot];
+    copy.ctx.drawImage(source, area.x, area.y, area.w, area.h, 0, 0, copy.canvas.width, copy.canvas.height);
+    memory.ringSeq[slot] = seq;
+  },
+
+  /* the event playing in the cell now (see eventAt), or null. One that started before this renderer was
+     watching counts from the frame it started on. */
+  follow(memory, project, index, time, seq) {
     const event = this.eventAt(project, index, time);
-    if (event && (!cs.event || cs.event.slot !== event.slot)) {
-      // started now, or before this renderer was watching (then from the frame it started on)
-      cs.event = {
+    if (!event) memory.event = null;
+    else if (!memory.event || memory.event.slot !== event.slot) {
+      memory.event = {
         held: false,
         slot: event.slot,
         startSeq: seq - Math.max(0, Math.round((time - event.start) * project.fps)),
       };
     }
-    if (!event) cs.event = null;
-    const startSeq = cs.event ? cs.event.startSeq : seq;
-    const past = (wanted) => {
-      let s = Math.min(seq, Math.max(wanted, seq - history + 1));
-      for (; s < seq; s++) if (cs.ringSeq[s % history] === s) return cs.ring[s % history].canvas;
-      return null;
-    };
+    return event;
+  },
 
-    const ctx = cs.cur.ctx;
+  /* freeze, stutter and rewind show a frame from the past → that picture, or null to show this frame */
+  pastPicture(memory, event, project, source, area, seq) {
+    const startSeq = memory.event.startSeq;
+    const since = seq - startSeq; // frames since the event started
+    if (event.type === 'freeze') {
+      if (!memory.event.held) {
+        if (!memory.hold) memory.hold = this.canvas(area.w, area.h);
+        memory.hold.ctx.drawImage(source, area.x, area.y, area.w, area.h, 0, 0, area.w, area.h);
+        memory.event.held = true;
+      }
+      return memory.hold.canvas;
+    }
+    if (event.type === 'stutter') {
+      const frames = Math.max(2, Math.round(project.mosh.stutterFrames));
+      return this.pastFrame(memory, seq, startSeq - frames + 1 + (since % frames));
+    }
+    if (event.type === 'rewind')
+      return this.pastFrame(memory, seq, startSeq - Math.floor(since * project.mosh.rewindSpeed));
+    return null;
+  },
+
+  /* the kept copy of frame `wanted`, or of the oldest frame after it that is still kept; null if none is */
+  pastFrame(memory, seq, wanted) {
+    const history = memory.history;
+    for (let s = Math.min(seq, Math.max(wanted, seq - history + 1)); s < seq; s++) {
+      if (memory.ringSeq[s % history] === s) return memory.ring[s % history].canvas;
+    }
+    return null;
+  },
+
+  /* smear: one row or column, picked when the event starts, stretched over the rest of the cell */
+  smear(ctx, source, area, random) {
+    const { x: sx, y: sy, w, h } = area;
+    const vertical = random() < 0.5;
+    const at = 0.2 + 0.6 * random();
+    const forward = random() < 0.5;
+    if (vertical) {
+      const y = Math.floor(h * at);
+      if (forward) ctx.drawImage(source, sx, sy + y, w, 1, 0, y, w, h - y);
+      else ctx.drawImage(source, sx, sy + y, w, 1, 0, 0, w, y + 1);
+    } else {
+      const x = Math.floor(w * at);
+      if (forward) ctx.drawImage(source, sx + x, sy, 1, h, x, 0, w - x, h);
+      else ctx.drawImage(source, sx + x, sy, 1, h, 0, 0, x + 1, h);
+    }
+  },
+
+  /* block bleed: blocks of the last frame drift over this one, like a broken P-frame. More blocks join as the
+     event runs, and as each frame starts from the last, they build on each other. */
+  bleed(ctx, memory, area, event, project, index, time, frameNo) {
+    const { w, h } = area;
+    const random = event.random; // the same for the whole event: the direction and the speed of the drift
+    const angle = random() * Math.PI * 2;
+    const drift = (0.004 + 0.012 * random()) * w;
+    const size = Math.max(8, Math.round(project.mosh.blockSize * w));
+    const progress = clamp((time - event.start) / Math.max(0.05, event.end - event.start), 0, 1);
+    const share = 0.35 + 0.6 * progress; // of the blocks that move this frame
+    const frame = this.random(project, index, frameNo, 0xb1ee); // new each frame: which blocks, and jitter
+    for (let y = 0; y < h; y += size) {
+      for (let x = 0; x < w; x += size) {
+        if (frame() > share) continue;
+        const jitter = (frame() - 0.5) * drift;
+        const dx = Math.cos(angle) * drift + jitter;
+        const dy = Math.sin(angle) * drift + jitter;
+        const bw = Math.min(size, w - x);
+        const bh = Math.min(size, h - y);
+        const fromX = clamp(x - dx, 0, w - bw);
+        const fromY = clamp(y - dy, 0, h - bh);
+        ctx.drawImage(memory.prev.canvas, fromX, fromY, bw, bh, x, y, bw, bh);
+      }
+    }
+  },
+
+  /* trails: some of the last picture stays on (feedback) */
+  trails(ctx, memory, mosh) {
+    ctx.globalAlpha = clamp(mosh.trails, 0, 0.97);
+    ctx.globalCompositeOperation = (TRAIL_BLENDS[mosh.trailBlend] || TRAIL_BLENDS.normal)[1];
+    ctx.drawImage(memory.prev.canvas, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    let picture = null;
-    if (event) {
-      const since = seq - startSeq;
-      if (event.type === 'freeze') {
-        if (!cs.event.held) {
-          if (!cs.hold) cs.hold = this.canvas(w, h);
-          cs.hold.ctx.drawImage(source, sx, sy, w, h, 0, 0, w, h);
-          cs.event.held = true;
-        }
-        picture = cs.hold.canvas;
-      } else if (event.type === 'stutter') {
-        const k = Math.max(2, Math.round(mosh.stutterFrames));
-        picture = past(startSeq - k + 1 + (since % k));
-      } else if (event.type === 'rewind') picture = past(startSeq - Math.floor(since * mosh.rewindSpeed));
-    }
-    if (picture) ctx.drawImage(picture, 0, 0, w, h);
-    else ctx.drawImage(source, sx, sy, w, h, 0, 0, w, h);
-
-    if (event && event.type === 'smear') {
-      // one row or column, picked when the event starts, stretched over the rest of the cell
-      const random = event.random;
-      const vertical = random() < 0.5;
-      const at = 0.2 + 0.6 * random();
-      const forward = random() < 0.5;
-      if (vertical) {
-        const y = Math.floor(h * at);
-        if (forward) ctx.drawImage(source, sx, sy + y, w, 1, 0, y, w, h - y);
-        else ctx.drawImage(source, sx, sy + y, w, 1, 0, 0, w, y + 1);
-      } else {
-        const x = Math.floor(w * at);
-        if (forward) ctx.drawImage(source, sx + x, sy, 1, h, x, 0, w - x, h);
-        else ctx.drawImage(source, sx + x, sy, 1, h, 0, 0, x + 1, h);
-      }
-    }
-
-    if (event && event.type === 'bleed' && cs.prevValid) {
-      // blocks of the last frame drift over this one; they build on each other as the event runs
-      const random = event.random;
-      const angle = random() * Math.PI * 2;
-      const drift = (0.004 + 0.012 * random()) * w;
-      const size = Math.max(8, Math.round(mosh.blockSize * w));
-      const progress = clamp((time - event.start) / Math.max(0.05, event.end - event.start), 0, 1);
-      const share = 0.35 + 0.6 * progress;
-      const frame = this.random(project, index, frameNo, 0xb1ee);
-      for (let y = 0; y < h; y += size) {
-        for (let x = 0; x < w; x += size) {
-          if (frame() > share) continue;
-          const jitter = (frame() - 0.5) * drift;
-          const dx = Math.cos(angle) * drift + jitter;
-          const dy = Math.sin(angle) * drift + jitter;
-          const bw = Math.min(size, w - x);
-          const bh = Math.min(size, h - y);
-          const fromX = clamp(x - dx, 0, w - bw);
-          const fromY = clamp(y - dy, 0, h - bh);
-          ctx.drawImage(cs.prev.canvas, fromX, fromY, bw, bh, x, y, bw, bh);
-        }
-      }
-    }
-
-    if (mosh.trails > 0 && cs.prevValid) {
-      ctx.globalAlpha = clamp(mosh.trails, 0, 0.97);
-      ctx.globalCompositeOperation = (TRAIL_BLENDS[mosh.trailBlend] || TRAIL_BLENDS.normal)[1];
-      ctx.drawImage(cs.prev.canvas, 0, 0);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    }
-
-    state.outCtx.drawImage(cs.cur.canvas, sx, sy);
   },
 };

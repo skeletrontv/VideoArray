@@ -14,6 +14,7 @@ const FfmpegHelper = {
   status: null, // the last /status answer, or null when the helper isn't reachable
   checked: false,
 
+  /* Ask the helper how it is → its status ({ app, ffmpeg, targets, busy, … }), or null if it isn't running */
   async check() {
     try {
       const response = await fetch(`${this.URL}/status`, {
@@ -79,6 +80,7 @@ class HelperOutput {
     return new HelperOutput();
   }
 
+  /* Start a render in the helper: the format, the size, and the sound (sent first, as a WAV). */
   async start(project, canvas) {
     this.ctx = canvas.getContext('2d');
     this.width = canvas.width;
@@ -118,6 +120,7 @@ class HelperOutput {
     this.sending = FfmpegHelper.post(`/frame?job=${this.job}`, pixels, 'application/octet-stream');
   }
 
+  /* Wait for the last frame, then let ffmpeg finish the file → where it was saved. */
   async finish() {
     if (this.sending) await this.sending;
     const answer = await FfmpegHelper.post(`/finish?job=${this.job}`, '');

@@ -3,12 +3,13 @@
  * Defines: Schedule, BLEND_MODES
  *
  * Schedule.at(cell, time) → { layers, upcoming } or null:
- *   layers:   [{ key, clip, time, speed, loop, frozen, alpha, blend }] (1 layer, or 2 during a transition:
- *             the outgoing clip first, then the incoming one with its alpha 0→1 and blend mode)
+ *   layers:   [{ key, clip, time, speed, loop, frozen, alpha, blend, overlay }], bottom first: 1 layer, or 2
+ *             during a transition (the outgoing clip, then the incoming one with its alpha 0→1 and its blend),
+ *             plus a transition clip on top (`overlay`) for the blend 'clip'
  *   upcoming: [{ key, clip, time, in }]: clips about to start (`in` seconds from now), so the preview can have
  *     them loaded in time.
  * `key` names one stretch of one clip; the preview and export keep one player/decoder per key.
- * `time` counts from the clip's first frame.
+ * `time` is a time in the clip's file, counted from its first frame (in points included: see Schedule.layer).
  *
  * Two kinds of cell:
  *   Playlist: one clip on repeat, or a folder in order / shuffled (seeded, reshuffled on each pass), starting
@@ -59,6 +60,9 @@ const Schedule = {
     return cell.swaps === 'on' || (cell.swaps !== 'off' && project.swaps.on);
   },
 
+  /* What a cell shows at `time` → { layers, upcoming } (see the top of this file), or null for an empty cell
+     or an image cell. In loop mode, near time 0 the cell's state at time + duration blends into its state at
+     `time` (see loopBlend). */
   at(cell, time, project = Project.data) {
     if (!cell.source || Logos.isImageSource(cell.source)) return null; // image cells: see Logos.drawCell
     const plain = (moment) =>
@@ -165,6 +169,8 @@ const Schedule = {
     return this.pass(cell, 0).total;
   },
 
+  /* A playlist cell: the clip playing at `time` (one clip on repeat, or a folder pass after pass), and the
+     next one once it's near. */
   playlistAt(cell, time) {
     const first = this.pass(cell, 0);
     if (!first.clips.length) return null;
@@ -203,6 +209,8 @@ const Schedule = {
   },
 
   /* `time` counts from the clip's in point (Media.trimmed); the layer's time counts from the file's first frame */
+  /* A layer showing `clip` at `time` seconds into its playable part. The in point is added here, so a layer's
+     time is always a time in the file. */
   layer(key, clip, time, speed, loop) {
     return {
       key,
@@ -272,6 +280,11 @@ const Schedule = {
     return line;
   },
 
+  /* Add the next segment of a swap timeline, starting at `start`: its clip (`clip`, or one from the pool that
+     isn't `previous`), in point, speed, length, and how the segment after it blends in. `previousFade`: how long
+     the last segment takes to blend into this one.
+     Keep the random() and timing() calls in this order: a saved project's swaps are whatever they draw, so
+     reordering them would change every existing composition. */
   addSegment(line, start, clip, previous, previousFade = 0) {
     const { settings, pool, random, timing } = line;
     if (!clip) {
@@ -367,6 +380,8 @@ const Schedule = {
     return beats[index] + half - start;
   },
 
+  /* The layer a swap segment shows at `time`. With Freeze on, an outgoing segment holds the frame its
+     transition began on. */
   segmentLayer(segment, time, settings, outgoing) {
     const duration = Math.max(this.MIN_CLIP, segment.clip.duration);
     let local = time;
@@ -382,6 +397,8 @@ const Schedule = {
     return layer;
   },
 
+  /* A swap cell: the segment playing at `time`, and during a transition the next one blending in over it
+     (with its transition clip on top for the blend 'clip'). */
   swapAt(cell, time, project) {
     // (in loop mode the timeline is built around the render's own start and end, so no offset)
     const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
@@ -450,6 +467,7 @@ const Schedule = {
   },
 
   /* the transition clip over the cut from `segment` to the next, `elapsed` seconds into the transition */
+  /* The transition clip played over a cut (the blend 'clip'), drawn on top with swaps.transitionBlend. */
   overlayLayer(segment, elapsed, settings) {
     const clip = segment.overlayClip;
     const time = clamp(elapsed, 0, Math.max(0, clip.duration - 0.001));

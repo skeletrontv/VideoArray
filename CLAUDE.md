@@ -11,8 +11,17 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - **Plain scripts, one global scope, load order matters.** Every `js/` file is a classic `<script>` listed in
   `index.html`, so the app runs from `file://` with no server or build. No ES modules, no workers loaded from
   files (they don't work from `file://`). Keep each file's header comment (purpose + `Defines:` list) up to date.
+- **The side panels are one file per section** (`js/panels/*.js`, loaded after `ui.js`). Each sets
+  `UI.SECTION_INFO.<key>` and adds its functions to `UI` with `Object.assign(UI, { … })`, listed under
+  `Adds to UI:` in its header: `build…` makes the controls once (from the helpers in `ui.js`: `row`, `select`,
+  `number`, `range`, `amount`, `check`, `button`, `info`, `folderOption`), `refresh…` shows the project's values
+  in them and is called from `UI.refreshSettings` / the Bus wiring in `UI.init`. Shared helpers: `plural`,
+  `errorText`, `newSeed` (core.js), `UI.sourceValue` / `UI.sourceFromValue` (a cell source ↔ a select value).
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg).
+- **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
+  `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
+  compositions. Refactor around them, and compare rendered frames before and after.
 - `vendor/mediabunny.js` is generated (`npm run vendor`); don't edit it by hand.
 
 ## Keep preview and export identical

@@ -28,57 +28,13 @@ const Library = {
     videos.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
     for (const { file, path } of videos) {
       const slash = path.lastIndexOf('/');
+      const folderPath = slash > 0 ? path.slice(0, slash) : '';
+      const above = folderPath.lastIndexOf('/');
       // a clip in a "proxies" folder is a small copy of the clip with the same name one folder up (Media.proxies)
-      const parent = slash > 0 ? path.slice(0, slash) : '';
-      const parentSlash = parent.lastIndexOf('/');
-      if (parentSlash > 0 && /^proxies?$/i.test(parent.slice(parentSlash + 1))) {
-        const key = Media.proxyKey(parent.slice(0, parentSlash), file.name);
-        const old = Media.proxies.get(key);
-        if (old && old.url) URL.revokeObjectURL(old.url);
-        const proxy = {
-          id: `proxy:${path}`,
-          name: file.name,
-          file,
-          url: null,
-          duration: 0,
-          start: 0,
-          width: 0,
-          height: 0,
-          codec: '',
-          status: 'probing',
-          isProxy: true,
-        };
-        Media.proxies.set(key, proxy);
-        this.queue.push(proxy);
-        continue;
-      }
-      const folderId = slash > 0 ? path.slice(0, slash) : Media.LOOSE;
-      const id = slash > 0 ? path : `${Media.LOOSE}/${path}`;
-
-      let folder = Media.folder(folderId);
-      if (!folder) {
-        folder = { id: folderId, name: folderId.split('/').pop(), clipIds: [] };
-        Media.folders.set(folderId, folder);
-      }
-      const existing = Media.clip(id);
-      if (existing && existing.url) URL.revokeObjectURL(existing.url);
-      if (!existing) folder.clipIds.push(id);
-
-      const clip = {
-        id,
-        name: file.name,
-        folderId,
-        file,
-        url: null,
-        duration: 0,
-        start: 0,
-        width: 0,
-        height: 0,
-        codec: '',
-        status: 'probing',
-      };
-      Media.clips.set(id, clip);
-      this.queue.push(clip);
+      if (above > 0 && /^proxies?$/i.test(folderPath.slice(above + 1)))
+        this.addProxy(file, path, folderPath.slice(0, above));
+      else if (slash > 0) this.addClip(file, path, folderPath);
+      else this.addClip(file, `${Media.LOOSE}/${path}`, Media.LOOSE);
     }
     for (const folder of Media.folders.values()) {
       folder.clipIds.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -87,6 +43,46 @@ const Library = {
     Bus.emit('media');
     this.pump();
     return videos.length;
+  },
+
+  /* a video file → a clip in the library (replacing one with the same path), queued to be read */
+  addClip(file, id, folderId) {
+    let folder = Media.folder(folderId);
+    if (!folder) {
+      folder = { id: folderId, name: folderId.split('/').pop(), clipIds: [] };
+      Media.folders.set(folderId, folder);
+    }
+    const existing = Media.clip(id);
+    if (existing && existing.url) URL.revokeObjectURL(existing.url);
+    if (!existing) folder.clipIds.push(id);
+    const clip = { id, folderId, ...this.unread(file) };
+    Media.clips.set(id, clip);
+    this.queue.push(clip);
+  },
+
+  /* a file from a "proxies" folder → the proxy of the clip with the same name in `folderId`, queued to be read */
+  addProxy(file, path, folderId) {
+    const key = Media.proxyKey(folderId, file.name);
+    const old = Media.proxies.get(key);
+    if (old && old.url) URL.revokeObjectURL(old.url);
+    const proxy = { id: `proxy:${path}`, ...this.unread(file), isProxy: true };
+    Media.proxies.set(key, proxy);
+    this.queue.push(proxy);
+  },
+
+  /* what is known about a file before probe() has read it */
+  unread(file) {
+    return {
+      name: file.name,
+      file,
+      url: null,
+      duration: 0,
+      start: 0,
+      width: 0,
+      height: 0,
+      codec: '',
+      status: 'probing',
+    };
   },
 
   /* ── taking clips out of the library (the files on disk stay as they are) ──
@@ -98,6 +94,7 @@ const Library = {
     return folder ? this.remove([...folder.clipIds]) : 0; // the folder and its proxies go with its last clip
   },
 
+  /* Take clips out of the library → how many went. Not while a render is reading them. */
   remove(clipIds) {
     if (Exporter.running) return 0;
     const gone = new Set();
@@ -173,6 +170,7 @@ const Library = {
     this.pumpThumbs();
   },
 
+  /* Make the waiting thumbnails one at a time, from a hidden <video>. */
   async pumpThumbs() {
     if (this.thumbBusy) return;
     this.thumbBusy = true;
@@ -220,6 +218,7 @@ const Library = {
     return clip.url;
   },
 
+  /* Read the queued clips, PROBES_AT_ONCE at a time. */
   pump() {
     while (this.running < this.PROBES_AT_ONCE && this.queue.length) {
       const clip = this.queue.shift();
@@ -227,7 +226,7 @@ const Library = {
       this.probe(clip)
         .catch((error) => {
           clip.status = 'error';
-          clip.problem = String(error && error.message ? error.message : error);
+          clip.problem = errorText(error);
         })
         .finally(() => {
           this.running--;
@@ -239,6 +238,8 @@ const Library = {
     }
   },
 
+  /* Open a clip with Mediabunny: its length, first timestamp, size, frame rate and codec, and whether Chrome
+     can decode it. */
   async probe(clip) {
     const input = new Mediabunny.Input({
       source: new Mediabunny.BlobSource(clip.file),
@@ -323,6 +324,8 @@ const Library = {
     xd5b: 'XDCAM HD422',
   },
 
+  /* The name of a file's codec, from the four-letter code in its sample description ('stsd'), for clips
+     Chrome can't decode, which Mediabunny can't always name (ProRes, DVCPRO HD, HAP…) → the name, or null */
   async codecName(file) {
     const CHUNK = 4 * 1024 * 1024;
     const parts = [file.slice(0, CHUNK)];
@@ -354,6 +357,7 @@ const Library = {
     return entries;
   },
 
+  /* Every file in a dropped folder and its subfolders, with its path, added to `out`. */
   async walk(entry, parent, out) {
     const path = parent ? `${parent}/${entry.name}` : entry.name;
     if (entry.isFile) {
@@ -374,6 +378,8 @@ const Library = {
     return [...fileList].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
   },
 
+  /* → { ready, waiting, failed, proxies }: clips read, clips still being read, clips that can't be used, and
+     proxies from "proxies" folders. */
   counts() {
     let ready = 0;
     let waiting = 0;
