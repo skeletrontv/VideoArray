@@ -14,4 +14,5 @@
   Preview.init();
   UI.init();
   ProxyMaker.init();
+  Library.restoreFolders(); // the folders added last time, where Chrome still allows reading them
 })();

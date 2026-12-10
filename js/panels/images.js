@@ -33,7 +33,7 @@ Object.assign(UI, {
     $('#image-actions').append(
       folderInput,
       fileInput,
-      this.button('Add folder', () => folderInput.click()),
+      this.button('Add folder', () => this.addFolder('images', folderInput)),
       this.button('Add files', () => fileInput.click())
     );
   },

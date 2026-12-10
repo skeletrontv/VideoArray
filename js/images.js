@@ -98,6 +98,7 @@ const Images = {
   remove(ids) {
     if (Exporter.running) return 0;
     let count = 0;
+    const emptied = []; // folders with nothing left: remembered ones are forgotten
     for (const id of ids) {
       const image = this.image(id);
       if (!image) continue;
@@ -105,13 +106,17 @@ const Images = {
       const folder = this.folder(image.folderId);
       if (folder) {
         folder.imageIds = folder.imageIds.filter((other) => other !== id);
-        if (!folder.imageIds.length) this.folders.delete(folder.id);
+        if (!folder.imageIds.length) {
+          this.folders.delete(folder.id);
+          emptied.push(folder.id);
+        }
       }
       if (image.bitmap) image.bitmap.close();
       Library.release(image);
       count++;
     }
     if (!count) return 0;
+    Library.forgetEmptied('images', emptied, this.folders);
     this.tintCache.clear();
     this.version++;
     Bus.emit('images');

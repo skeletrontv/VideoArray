@@ -480,6 +480,22 @@ button.quiet {
 #library-list {
   margin-top: 8px;
 }
+.reconnect {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 6px;
+  border: 1px dashed var(--line-strong);
+}
+.reconnect .note {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .library-find {
   display: flex;
   align-items: center;

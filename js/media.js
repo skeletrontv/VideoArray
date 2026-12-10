@@ -1,6 +1,7 @@
-/* media.js: adding clips and folders to the library, reading each clip, and taking them out again.
+/* media.js: adding clips and folders to the library, reading each clip, taking them out again, and remembering
+ * the folders so they reconnect next time.
  *
- * Defines: Library
+ * Defines: FolderStore, Library
  *
  * Files come from the Add folder / Add files buttons or from drag and drop (folders included); images among them
  * go to Images (images.js). Each clip is opened with Mediabunny (probe) to read its length, first timestamp, size,
@@ -8,13 +9,67 @@
  * red with its codec; it can still play once it has a proxy (ProxyMaker). A "proxies" folder inside an added
  * folder pairs its files with the clips of the same name. remove() / removeFolder() take clips out of the library
  * (never off the disk). What's loaded is kept in Media (core.js).
+ *
+ * Remembered folders: a folder picked with Chrome's folder picker (showDirectoryPicker) or dropped on the page
+ * comes with a handle, which FolderStore keeps in IndexedDB. Next time, restoreFolders reads each one again by
+ * itself if Chrome still allows it (queryPermission), or lists it for the Reconnect button, whose click asks
+ * Chrome (requestPermission; Chrome may want a click per folder). Taking a folder out of the library forgets it.
  */
 'use strict';
+
+/* ── FolderStore: the handles of remembered folders, in IndexedDB ──
+   A record: { key: "clips:Name" | "images:Name", kind: 'clips' | 'images', name, handle, added } */
+const FolderStore = {
+  NAME: 'videoarray-folders',
+  STORE: 'folders',
+  opening: null,
+
+  open() {
+    if (!this.opening) {
+      this.opening = new Promise((resolve, reject) => {
+        const request = indexedDB.open(this.NAME, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore(this.STORE, { keyPath: 'key' });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      }).catch((error) => {
+        this.opening = null;
+        throw error;
+      });
+    }
+    return this.opening;
+  },
+
+  /* One request in its own transaction → the request's result. */
+  async run(mode, use) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(this.STORE, mode);
+      const request = use(transaction.objectStore(this.STORE));
+      transaction.oncomplete = () => resolve(request ? request.result : undefined);
+      transaction.onerror = transaction.onabort = () => reject(transaction.error);
+    });
+  },
+
+  all() {
+    return this.run('readonly', (store) => store.getAll());
+  },
+
+  put(record) {
+    return this.run('readwrite', (store) => store.put(record));
+  },
+
+  remove(keys) {
+    return this.run('readwrite', (store) => {
+      for (const key of keys) store.delete(key);
+    });
+  },
+};
 
 const Library = {
   PROBES_AT_ONCE: 4,
   queue: [],
   running: 0,
+  waitingFolders: [], // remembered folders Chrome wants a click for: records of FolderStore (see reconnect)
 
   isVideo(name) {
     const extension = name.split('.').pop().toLowerCase();
@@ -116,6 +171,8 @@ const Library = {
       if (!folder.clipIds.length) Media.folders.delete(folderId);
       this.dropProxies(folderId);
     }
+    // a remembered folder with nothing of it left in the library is forgotten
+    this.forgetEmptied('clips', folders, Media.folders);
     this.queue = this.queue.filter((item) => !item.removed);
     this.thumbQueue = this.thumbQueue.filter((item) => !item.removed);
     ProxyMaker.forget();
@@ -347,17 +404,34 @@ const Library = {
   },
 
   /* ── reading dropped folders ── */
-  async fromDataTransfer(dataTransfer) {
+
+  /* A drop → { entries: [{ file, path }], handles: the dropped folders' handles, to remember them }. Read through
+     Chrome's handles where it gives them, the older entries API otherwise. Everything is asked for before the
+     first await: a drop's items can't be read once its event is over. */
+  async fromDrop(dataTransfer) {
+    const items = [...dataTransfer.items].filter((item) => item.kind === 'file');
+    const asking = items.map((item) =>
+      item.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : null
+    );
+    const roots = items.map((item) => item.webkitGetAsEntry && item.webkitGetAsEntry());
+    const files = [...dataTransfer.files];
+    const handles = await Promise.all(asking);
+    const folders = handles.filter((handle) => handle && handle.kind === 'directory');
     const entries = [];
-    const roots = [...dataTransfer.items].map((item) => item.webkitGetAsEntry && item.webkitGetAsEntry());
-    for (const root of roots.filter(Boolean)) await this.walk(root, '', entries);
-    if (!entries.length) {
-      for (const file of dataTransfer.files) entries.push({ file, path: file.name });
+    if (handles.length && handles.every(Boolean)) {
+      try {
+        for (const handle of handles) await this.readHandle(handle, '', entries);
+        return { entries, handles: folders };
+      } catch {
+        entries.length = 0; // read them the older way instead
+      }
     }
-    return entries;
+    for (const root of roots.filter(Boolean)) await this.walk(root, '', entries);
+    if (!entries.length) for (const file of files) entries.push({ file, path: file.name });
+    return { entries, handles: folders };
   },
 
-  /* Every file in a dropped folder and its subfolders, with its path, added to `out`. */
+  /* Every file in a dropped folder and its subfolders (the older entries API), with its path, added to `out`. */
   async walk(entry, parent, out) {
     const path = parent ? `${parent}/${entry.name}` : entry.name;
     if (entry.isFile) {
@@ -376,6 +450,127 @@ const Library = {
 
   fromInput(fileList) {
     return [...fileList].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
+  },
+
+  /* ── remembered folders ── */
+
+  /* Chrome's own folder picker, which gives a handle to remember. Not where it isn't available, or where it
+     once refused (pickerRefused, kept with the interface choices): the Add folder buttons fall back to the
+     classic picker, which gives files but no handle. */
+  canPickFolders() {
+    return typeof window.showDirectoryPicker === 'function' && !Chrome.state.pickerRefused;
+  },
+
+  /* Pick a folder with Chrome's picker → its handle, or null if the dialog was closed. Throws if Chrome refuses
+     the picker here (and remembers that, so the next click uses the classic one). */
+  async pickFolder() {
+    try {
+      return await window.showDirectoryPicker({ id: 'videoarray-media', mode: 'read' });
+    } catch (error) {
+      if (error && error.name === 'AbortError') return null;
+      Chrome.state.pickerRefused = true;
+      Chrome.save();
+      throw error;
+    }
+  },
+
+  /* Every file under a folder handle → entries [{ file, path }], paths starting with the folder's name. */
+  async readHandle(handle, parent = '', out = []) {
+    const path = parent ? `${parent}/${handle.name}` : handle.name;
+    if (handle.kind === 'file') {
+      out.push({ file: await handle.getFile(), path });
+      return out;
+    }
+    for await (const child of handle.values()) await this.readHandle(child, path, out);
+    return out;
+  },
+
+  /* Read a folder handle into a library ('clips': the clips and images in it, as a drop does; 'images': its
+     images only, as the Logos & images section's Add folder does), and remember it. → how many files */
+  async addHandle(handle, kind) {
+    const entries = await this.readHandle(handle);
+    if (kind === 'images') Images.add(entries);
+    else this.add(entries);
+    this.remember(handle, kind);
+    return entries.length;
+  },
+
+  remember(handle, kind) {
+    if (!handle || handle.kind !== 'directory') return;
+    FolderStore.put({
+      key: `${kind}:${handle.name}`,
+      kind,
+      name: handle.name,
+      handle,
+      added: Date.now(),
+    }).catch((error) => console.warn('Could not remember the folder', error));
+  },
+
+  /* At start-up: read every remembered folder Chrome still allows; list the others for the Reconnect button. */
+  async restoreFolders() {
+    let records = [];
+    try {
+      records = await FolderStore.all();
+    } catch {
+      return; // no IndexedDB here: nothing to reconnect
+    }
+    const waiting = [];
+    for (const record of records.sort((a, b) => a.added - b.added)) {
+      try {
+        if ((await record.handle.queryPermission({ mode: 'read' })) === 'granted')
+          await this.addHandle(record.handle, record.kind);
+        else waiting.push(record);
+      } catch (error) {
+        record.problem = errorText(error); // moved, deleted, or on a drive that isn't there now
+        waiting.push(record);
+      }
+    }
+    this.waitingFolders = waiting;
+    Bus.emit('media');
+  },
+
+  /* The Reconnect button: ask Chrome for each waiting folder and read the ones it allows. Chrome may want one
+     click per folder: once it stops asking, the rest wait for the next click. → how many were reconnected */
+  async reconnect() {
+    let count = 0;
+    for (const record of [...this.waitingFolders]) {
+      let state;
+      try {
+        state = await record.handle.requestPermission({ mode: 'read' });
+      } catch {
+        break; // no click left to ask with: the button stays for the rest
+      }
+      if (state !== 'granted') continue;
+      try {
+        await this.addHandle(record.handle, record.kind);
+        delete record.problem;
+        this.waitingFolders = this.waitingFolders.filter((other) => other !== record);
+        count++;
+      } catch (error) {
+        record.problem = errorText(error);
+      }
+    }
+    Bus.emit('media');
+    return count;
+  },
+
+  /* Stop remembering the waiting folders (the Forget button). */
+  forgetWaiting() {
+    FolderStore.remove(this.waitingFolders.map((record) => record.key)).catch(() => {});
+    this.waitingFolders = [];
+    Bus.emit('media');
+  },
+
+  /* After a removal: the remembered folders (of `kind`) that `folderIds` belonged to, if nothing under them is
+     left in `loaded` (Media.folders or Images.folders), are forgotten. */
+  forgetEmptied(kind, folderIds, loaded) {
+    const roots = new Set([...folderIds].map((id) => id.split('/')[0]));
+    const keys = [];
+    for (const root of roots) {
+      const left = [...loaded.keys()].some((id) => id === root || id.startsWith(`${root}/`));
+      if (!left) keys.push(`${kind}:${root}`);
+    }
+    if (keys.length) FolderStore.remove(keys).catch(() => {});
   },
 
   /* → { ready, waiting, failed, proxies }: clips read, clips still being read, clips that can't be used, and

@@ -1,7 +1,8 @@
 /* panels/library.js: the Library section (left panel): adding clips and folders, the list of clips, proxies,
  * removing from the library, and the clip inspector (in/out points and favourites).
  *
- * Adds to UI: buildLibrary, buildProxyBox, refreshProxies, refreshProxyProgress, proxyNotices, buildFind,
+ * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, refreshProxies, refreshProxyProgress,
+ *             proxyNotices, buildFind,
  *             findWords, clipMatches, sortClips, refreshLibrary, folderRow, clipRow, clipLength, dragSource,
  *             refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, inspectClip,
  *             closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
@@ -12,7 +13,7 @@
 'use strict';
 
 UI.SECTION_INFO.library =
-  'Add folders or single files, or drop them anywhere on the page.\n\nFind (or press /) shows only the clips whose name or folder has every word you type; the menu beside it sorts the list. Sorting only changes the list: a folder in a cell still plays in name order.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
+  'Add folders or single files, or drop them anywhere on the page.\n\nFolders you add with Add folder or by dropping them are remembered in this browser: next time they come back by themselves, or with one click on Reconnect if Chrome asks first. Removing a folder forgets it.\n\nFind (or press /) shows only the clips whose name or folder has every word you type; the menu beside it sorts the list. Sorting only changes the list: a folder in a cell still plays in name order.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
 
 Object.assign(UI, {
   openFolders: new Set(), // the folders shown open in the list (by id)
@@ -38,12 +39,44 @@ Object.assign(UI, {
     $('#library-actions').append(
       folderInput,
       fileInput,
-      this.button('Add folder', () => folderInput.click(), '.primary'),
+      this.button('Add folder', () => this.addFolder('clips', folderInput), '.primary'),
       this.button('Add files', () => fileInput.click())
     );
+    // remembered folders Chrome wants a click for (Library.restoreFolders)
+    const reconnect = (this.reconnectUi = {
+      button: this.button('↻ Reconnect', () => Library.reconnect(), '.small'),
+      forget: this.button('Forget', () => Library.forgetWaiting(), '.small.quiet'),
+      text: el('span.note'),
+    });
+    reconnect.box = el('div.reconnect', { hidden: true }, reconnect.button, reconnect.text, reconnect.forget);
+    $('#library-actions').after(reconnect.box);
     $('#library-status').after(...this.buildProxyBox());
     $('#library-list').before(this.buildFind());
     Bus.on('proxymaker', () => this.refreshProxies());
+  },
+
+  /* Add folder (Library or Logos & images): Chrome's folder picker, so the folder is remembered for next time;
+     the classic picker (`input`) where that one isn't available or refuses. */
+  async addFolder(kind, input) {
+    if (!Library.canPickFolders()) return input.click();
+    try {
+      const handle = await Library.pickFolder();
+      if (handle) await Library.addHandle(handle, kind);
+    } catch (error) {
+      console.warn('Folder picker refused, using the classic one', error);
+      input.click(); // works if Chrome left the click usable; if not, the next click opens it
+    }
+  },
+
+  /* The Reconnect line: how many remembered folders wait for a click, and which. */
+  refreshReconnect() {
+    const ui = this.reconnectUi;
+    const waiting = Library.waitingFolders;
+    ui.box.hidden = !waiting.length;
+    if (!waiting.length) return;
+    const names = waiting.map((record) => `${record.name}${record.problem ? ` (${record.problem})` : ''}`);
+    ui.text.textContent = waiting.length === 1 ? waiting[0].name : `${waiting.length} folders`;
+    ui.box.title = `Remembered from last time:\n${names.join('\n')}\n\nReconnect asks Chrome to allow reading them again (it may ask once per folder). Forget stops remembering them.`;
   },
 
   /* ── proxies: small copies the preview plays instead of the full-size clips ── */
@@ -298,6 +331,7 @@ Object.assign(UI, {
     $('#library-status').textContent = folders.length
       ? counts.filter(Boolean).join(' · ')
       : 'No clips yet. Add or drop a folder.';
+    this.refreshReconnect();
     this.refreshProxies();
 
     const list = $('#library-list');

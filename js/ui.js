@@ -437,7 +437,9 @@ const UI = {
       document.body.classList.remove('dropping');
       if (!external(event)) return;
       event.preventDefault();
-      Library.add(await Library.fromDataTransfer(event.dataTransfer));
+      const { entries, handles } = await Library.fromDrop(event.dataTransfer);
+      Library.add(entries);
+      for (const handle of handles) Library.remember(handle, 'clips'); // next time they reconnect
     });
   },
 
