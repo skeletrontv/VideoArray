@@ -64,6 +64,14 @@ Object.assign(UI, {
       ),
       vignette: this.amount((value) => set((frame) => (frame.vignette = value))),
       border: this.select(Object.entries(BORDERS), (value) => set((frame) => (frame.border = value))),
+      // −5% … +20%: a share of the width across and of the height down (Effects.frameMargins)
+      edge: this.range(
+        -5,
+        20,
+        0.5,
+        (value) => set((frame) => (frame.edge = value / 100)),
+        (value) => (value ? `${value > 0 ? '+' : '−'}${Math.abs(value)}%` : '0%')
+      ),
       colour: el('input', {
         type: 'color',
         oninput: (event) => set((frame) => (frame.colour = event.target.value)),
@@ -91,7 +99,15 @@ Object.assign(UI, {
         el('label.check', {}, controls.timecode, el('span', {}, 'Timecode')),
         el('label.check', {}, controls.date, el('span', {}, 'Date'))
       ),
-      (controls.dateRow = this.row('Date text', controls.dateText))
+      (controls.dateRow = this.row('Date text', controls.dateText)),
+      this.row(
+        'Edge',
+        controls.edge,
+        controls.edge.readout,
+        this.info(
+          "Moves the border and the text in towards the centre, or out to the edges. CRT monitors hide a strip around the picture (overscan): if the frame's details get cut off, move them in until they show.\n\n0% is the usual place. The vignette doesn't move."
+        )
+      )
     );
   },
 
@@ -105,6 +121,7 @@ Object.assign(UI, {
     frameControls.scope.value = frame.scope;
     frameControls.vignette.show(frame.vignette);
     frameControls.border.value = frame.border;
+    frameControls.edge.show(Math.round((frame.edge || 0) * 1000) / 10);
     frameControls.colour.value = frame.colour;
     for (const key of ['label', 'rec', 'timecode', 'date']) frameControls[key].checked = frame[key];
     if (document.activeElement !== frameControls.dateText) frameControls.dateText.value = frame.dateText;

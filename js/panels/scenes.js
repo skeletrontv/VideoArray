@@ -9,7 +9,7 @@
 'use strict';
 
 UI.SECTION_INFO.scenes =
-  'Save the grid as it is (cells, sources, Swaps, Look, Frame, Logos, Mosh) as a scene, and play scenes one after another on the timeline.\n\nLoad puts a scene back to edit; Update saves what you have now into it.\n\nThe timeline repeats after its last scene. Each change is a cut, a dip to black or white, or a TV transition. Output size, frame rate, sound and loop stay the same for every scene. Fit render length sets the render to one pass of the timeline; with Seamless loop on, the change from the last scene back to the first is part of the loop.';
+  'Save the grid as it is (cells, sources, Transitions, Look, Frame, Logos, Mosh) as a scene, and play scenes one after another on the timeline.\n\nLoad puts a scene back to edit; Update saves what you have now into it.\n\nThe timeline repeats after its last scene. Each change is a cut, a dip to black or white, or a TV transition. Output size, frame rate, sound and loop stay the same for every scene. Fit render length sets the render to one pass of the timeline; with Seamless loop on, the change from the last scene back to the first is part of the loop.';
 
 Object.assign(UI, {
   buildScenes() {

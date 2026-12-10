@@ -69,7 +69,11 @@ const ProxyStore = {
 
 const ProxyMaker = {
   queue: [], //       clips waiting for a proxy, in library order
-  current: null, //   { clip, way: 'browser' | 'helper', stage, progress (0–1), cancel() }
+  current: null, //   { clip, way: 'browser' | 'helper', stage, progress (0–1), started, cancel() }
+  batch: null, //     the run under way, for the progress box: { done, doneSeconds, busyMs, started } (progress())
+  finished: null, //  the last run, shown for FINISHED_SHOWN ms: { count, seconds }
+  FINISHED_SHOWN: 6000,
+  ESTIMATE_AFTER: 3, // seconds of making before the time left is shown
   busy: false,
   paused: false,
   failed: new Map(), // key → why (not tried again until the page is reloaded)
@@ -173,6 +177,8 @@ const ProxyMaker = {
     const current = this.current;
     if (current && (!this.wanted(current.clip) || current.key !== this.key(current.clip, height)))
       current.cancel();
+    this.startBatch();
+    this.endBatchIfDone();
     this.tick();
     this.run();
     this.changed();
@@ -182,6 +188,7 @@ const ProxyMaker = {
   forget() {
     this.queue = this.queue.filter((clip) => !clip.removed);
     if (this.current && this.current.clip.removed) this.current.cancel();
+    this.endBatchIfDone();
     this.changed();
   },
 
@@ -215,9 +222,13 @@ const ProxyMaker = {
 
   /* the next clip that can be made now: Chrome's own first, the helper's while the helper is up */
   next() {
-    const helper = this.helperReady();
-    const index = this.queue.findIndex((clip) => clip.proxyWay === 'browser' || helper);
+    const index = this.queue.findIndex((clip) => this.canMakeNow(clip));
     return index < 0 ? null : this.queue.splice(index, 1)[0];
+  },
+
+  /* Chrome makes its own clips' proxies; the rest wait for the helper */
+  canMakeNow(clip) {
+    return clip.proxyWay === 'browser' || this.helperReady();
   },
 
   helperReady() {
@@ -236,9 +247,68 @@ const ProxyMaker = {
       }
     } finally {
       this.busy = false;
+      this.endBatchIfDone();
       this.tick();
       this.changed();
     }
+  },
+
+  /* ── the run's progress: from the first clip that can be made until none is left ── */
+
+  /* a run starts when there's something to make (it may start paused, or waiting for a render) */
+  startBatch() {
+    if (this.batch || !this.queue.some((clip) => this.canMakeNow(clip))) return;
+    this.batch = { done: 0, doneSeconds: 0, busyMs: 0, started: performance.now() };
+    this.finished = null;
+  },
+
+  /* A run ends when nothing that can be made now is left (paused or waiting for a render, it goes on); then
+     "N proxies made" shows for a few seconds. */
+  endBatchIfDone() {
+    const batch = this.batch;
+    if (!batch || this.current || this.queue.some((clip) => this.canMakeNow(clip))) return;
+    this.batch = null;
+    if (!batch.done) return;
+    this.finished = { count: batch.done, seconds: (performance.now() - batch.started) / 1000 };
+    clearTimeout(this.finishedTimer);
+    this.finishedTimer = setTimeout(() => {
+      this.finished = null;
+      this.changed();
+    }, this.FINISHED_SHOWN);
+  },
+
+  /* a clip's share of the run's work: its length (a clip of unknown length counts as 10 s) */
+  weight(clip) {
+    return clip.duration > 0 ? clip.duration : 10;
+  },
+
+  /* How far the run has got, for the Library's progress box (null when there's no run):
+     { clip (being made, or next), stage, done, count, fraction, timeLeft (seconds, null until known) }.
+     It counts seconds of video, so a long clip weighs more than a short one, and the time left assumes the
+     speed so far: seconds of video made per second spent making (not paused, not waiting for a render). */
+  progress() {
+    const batch = this.batch;
+    if (!batch) return null;
+    const job = this.current;
+    const left = this.queue.filter((clip) => this.canMakeNow(clip));
+    const jobWeight = job ? this.weight(job.clip) : 0;
+    const total = batch.doneSeconds + jobWeight + left.reduce((sum, clip) => sum + this.weight(clip), 0);
+    const made = batch.doneSeconds + (job ? job.progress * jobWeight : 0);
+    const busy = (batch.busyMs + (job ? performance.now() - job.started : 0)) / 1000;
+    const speed = busy >= this.ESTIMATE_AFTER && made > 0 ? made / busy : 0;
+    let stage = 'waiting';
+    if (job)
+      stage = job.stage === 'sending' ? 'sending to ffmpeg' : job.way === 'helper' ? 'ffmpeg' : 'making';
+    else if (this.paused) stage = 'paused';
+    else if (Exporter.running) stage = 'after the render';
+    return {
+      clip: job ? job.clip : left[0] || null,
+      stage,
+      done: batch.done,
+      count: batch.done + (job ? 1 : 0) + left.length,
+      fraction: total > 0 ? Math.min(1, made / total) : 1,
+      timeLeft: speed ? (total - made) / speed : null,
+    };
   },
 
   /* Make one clip's proxy (in the browser, or through the helper), keep it for next time and play from it. A
@@ -249,12 +319,15 @@ const ProxyMaker = {
     const rate = this.rate(clip);
     const way = clip.proxyWay;
     let cancelled = false;
+    let finished = false; // made, or failed for good: it counts as done in the run (a cancel doesn't)
+    this.startBatch();
     const job = (this.current = {
       clip,
       key,
       way,
       stage: way === 'helper' ? 'sending' : 'making',
       progress: 0,
+      started: performance.now(),
       stops: [],
       cancel() {
         cancelled = true;
@@ -291,15 +364,25 @@ const ProxyMaker = {
       await this.keep(record);
       this.made++;
       this.use(clip, record);
+      finished = true;
     } catch (error) {
       if (cancelled) again();
       else {
         this.failed.set(key, errorText(error));
         clip.proxyProblem = this.failed.get(key);
+        finished = true;
       }
     } finally {
       clearInterval(watch);
       this.current = null;
+      const batch = this.batch;
+      if (batch) {
+        batch.busyMs += performance.now() - job.started;
+        if (finished) {
+          batch.done++;
+          batch.doneSeconds += this.weight(clip);
+        }
+      }
       this.measure();
     }
   },

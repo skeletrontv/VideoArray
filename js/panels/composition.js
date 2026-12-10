@@ -1,4 +1,4 @@
-/* panels/composition.js: the Composition and Fill the grid sections (Global group): output size, grid, cell
+/* panels/composition.js: the Composition and Distribution sections (Global group): output size, grid, cell
  * shape, gap, frame rate and 16:9 → 4:3 mode for the whole composition, and quick ways to fill every cell.
  *
  * Defines: Fill
@@ -188,7 +188,7 @@ Object.assign(UI, {
       `${project.cols}×${project.rows} · ${project.width}×${project.height} · ${project.fps}`;
   },
 
-  /* ── Fill the grid ── */
+  /* ── Distribution (Fill) ── */
 
   buildFill() {
     const folder = el('select', { id: 'fill-folder' }); // filled by refreshFillFolders
@@ -222,7 +222,7 @@ Object.assign(UI, {
     );
   },
 
-  /* Fill the grid's folder picker: the loaded folders (it keeps its choice while that folder is still there). */
+  /* Distribution's folder picker: the loaded folders (it keeps its choice while that folder is still there). */
   refreshFillFolders() {
     const select = $('#fill-folder');
     const keep = select.value;

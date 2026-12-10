@@ -121,7 +121,7 @@ Object.assign(UI, {
         {},
         'Reactions',
         this.info(
-          'What the picture does with the sound. Each reaction follows one input: Beat (a pulse on every beat), Bass, Mid, High or Level, scaled by its amount.\n\nSwaps can also land on the beat (Swaps → Swap: On the beat), and logos can flash on it (Logos → Timing).'
+          'What the picture does with the sound. Each reaction follows one input: Beat (a pulse on every beat), Bass, Mid, High or Level, scaled by its amount.\n\nSwaps can also land on the beat (Transitions → Swap: On the beat), and logos can flash on it (Logos → Timing).'
         )
       ),
       ...reactRows,

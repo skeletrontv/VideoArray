@@ -187,6 +187,7 @@ const Project = {
       rec: false, //    ● REC
       timecode: false,
       date: false,
+      edge: 0, //       moves the border and the text in from the edges (−0.05–0.2: see Effects.frameMargins)
       dateText: `${now.toLocaleString('en', { month: 'short' }).toUpperCase()} ${String(now.getDate()).padStart(2, '0')} ${now.getFullYear()}`,
     };
   },

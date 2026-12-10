@@ -1084,18 +1084,114 @@ button.star.on,
   white-space: nowrap;
 }
 
-/* proxies being made, under the proxy settings */
-#proxy-box .proxy-status {
-  white-space: pre-line;
+/* a fold inside a section (the proxy settings): folded until its head is clicked */
+.fold-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--muted);
-  font-size: 11px;
-  margin: 4px 0;
+  cursor: pointer;
+  user-select: none;
+}
+.fold-head::before {
+  content: '[-]';
+  color: var(--faint);
+  letter-spacing: 0;
+}
+.fold.collapsed .fold-head::before {
+  content: '[+]';
+}
+.fold-head:hover {
+  color: var(--fg);
+}
+.fold-meta {
+  margin-left: auto;
+  color: var(--faint);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.fold.collapsed .fold-body {
+  display: none;
+}
+.fold-body {
+  padding-left: 5px;
+  border-left: 1px dotted var(--line-strong);
 }
 #proxy-box .proxy-actions {
   display: flex;
   gap: 6px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+/* proxies being made: which clip, a bar for the whole run, the time left */
+#proxy-progress {
+  margin: 8px 0 4px;
+  padding: 6px 8px 7px;
+  border: 1px solid var(--line-strong);
+  background: var(--ink);
+}
+#proxy-progress .proxy-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+#proxy-progress .stage {
+  color: var(--muted);
+  letter-spacing: 0;
+  text-transform: none;
+}
+#proxy-progress .marquee {
+  margin: 4px 0 2px;
+  color: var(--text);
+}
+#proxy-progress .progress {
+  margin-top: 0;
+}
+#proxy-progress .proxy-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.proxy-notes {
+  margin: 4px 0;
+  white-space: pre-line;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* one line that scrolls back and forth when it's too long (UI.marquee sets the distance and the time) */
+.marquee {
+  overflow: hidden;
+  white-space: nowrap;
+}
+.marquee span {
+  display: inline-block;
+}
+.marquee.scrolling span {
+  animation: marquee var(--marquee-time, 6s) linear infinite alternate;
+}
+@keyframes marquee {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+  85%,
+  100% {
+    transform: translateX(calc(-1 * var(--marquee-shift, 0px)));
+  }
 }
 
 /* ✕ on a library row (folder, clip or image): shown while the row is under the pointer */

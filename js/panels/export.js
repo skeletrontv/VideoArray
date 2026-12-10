@@ -243,11 +243,7 @@ Object.assign(UI, {
     this.batchUi.render.hidden = running;
     controls.cancel.hidden = !running;
     controls.bar.hidden = !running;
-    if (running) {
-      const width = 24;
-      const filled = Math.round(clamp(progress, 0, 1) * width);
-      controls.bar.textContent = `[${'#'.repeat(filled)}${'.'.repeat(width - filled)}] ${Math.floor(progress * 100)}%`;
-    }
+    if (running) controls.bar.textContent = this.asciiBar(progress);
     let text = message;
     if (state === 'cancelled') text = message || 'Cancelled.';
     else if (state === 'error') text = `Failed: ${message}`;

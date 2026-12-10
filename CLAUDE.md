@@ -17,6 +17,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `number`, `range`, `amount`, `check`, `button`, `info`, `folderOption`), `refresh…` shows the project's values
   in them and is called from `UI.refreshSettings` / the Bus wiring in `UI.init`. Shared helpers: `plural`,
   `errorText`, `newSeed` (core.js), `UI.sourceValue` / `UI.sourceFromValue` (a cell source ↔ a select value).
+  `UI.asciiBar(fraction, width)` is the text progress bar (render, proxies); `UI.marquee()` a line that scrolls
+  when too long (`node.show(text)`). A `.fold[data-key]` inside a section (the proxy settings) is folded until
+  opened; `Chrome` remembers opened folds in `state.open` (sections it remembers folded, in `state.collapsed`).
   `el(tag, attrs, ...children)` flattens arrays of children, but the DOM's own `append()` doesn't: spread a
   list (`node.append(...items)`), or it's added as one text node (the cell source picker once lost its clips so).
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
@@ -71,7 +74,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `ProxyMaker` (`proxymaker.js`) makes them after clips are read: in the browser with Mediabunny for clips Chrome
   decodes, through the ffmpeg helper (`/proxy`) for the rest; finished ones are kept in IndexedDB (`ProxyStore`,
   keyed by path, size, date and height) and registered in `Media.proxies` with `inApp: true`. A proxy from a
-  "proxies" folder is never replaced. The preview's `CellPlayer` reopens a deck in place when `Media.forPreview`
+  "proxies" folder is never replaced. `ProxyMaker.progress()` describes the run under way for the Library's
+  progress box (`batch`: from the first clip that can be made until none is left, paused or waiting for a render
+  included; counted in seconds of video; the time left from seconds made per second spent making); `finished`
+  shows for a few seconds after. The preview's `CellPlayer` reopens a deck in place when `Media.forPreview`
   names a different file (or hands it to a deck of the other kind), so a proxy arriving swaps in without
   restarting the cells. It pauses (and restarts the clip later) while `Exporter.running`.
 - Removing from the libraries (`Library.remove` / `removeFolder`, `Images.remove`) never edits the project:

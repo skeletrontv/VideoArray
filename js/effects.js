@@ -292,7 +292,20 @@ const Effects = {
       this.labels(ctx, rect, project, time, frameNo, label);
   },
 
-  /* a soft black vignette; `amount` 0–1 */
+  /* How far the border and the text sit from the edges of `rect`: 5% of its height, plus the Edge setting as a
+     share of the width across and of the height down. That's how a CRT's overscan cuts the picture (the same
+     share of each side), so an Edge of 5% keeps them in sight on a set that hides 5% of each edge. Never past
+     the edge: at −5% they sit right on it. */
+  frameMargins(rect, frame) {
+    const base = rect.h * 0.05;
+    const edge = frame.edge || 0;
+    return {
+      x: Math.round(Math.max(0, base + edge * rect.w)),
+      y: Math.round(Math.max(0, base + edge * rect.h)),
+    };
+  },
+
+  /* a soft black vignette; `amount` 0–1 (it isn't moved by Edge: it shades the whole picture) */
   vignette(ctx, rect, amount) {
     const { x, y, w, h } = rect;
     ctx.save();
@@ -307,19 +320,20 @@ const Effects = {
     ctx.restore();
   },
 
-  /* the border (see BORDERS), inset from the edges, in the frame's colour */
+  /* the border (see BORDERS), inset from the edges (frameMargins), in the frame's colour; the thirds grid and
+     the cross stay where they are */
   border(ctx, rect, frame) {
     const { x, y, w, h } = rect;
     const unit = h / 540; // a pixel of a 540-line picture: sizes follow the cell, not the output resolution
-    const margin = Math.round(h * 0.05);
+    const margin = this.frameMargins(rect, frame);
     ctx.strokeStyle = frame.colour;
     ctx.fillStyle = frame.colour;
     ctx.lineWidth = Math.max(1, Math.round(2 * unit));
     ctx.lineCap = 'square';
-    const left = x + margin;
-    const top = y + margin;
-    const right = x + w - margin;
-    const bottom = y + h - margin;
+    const left = x + margin.x;
+    const top = y + margin.y;
+    const right = x + w - margin.x;
+    const bottom = y + h - margin.y;
     const line = (points) => {
       ctx.beginPath();
       ctx.moveTo(points[0], points[1]);
@@ -357,7 +371,7 @@ const Effects = {
     const frame = project.frame;
     const { x, y, w, h } = rect;
     const unit = h / 540;
-    const margin = Math.round(h * 0.05);
+    const margin = this.frameMargins(rect, frame);
     const size = Math.max(8, Math.round(h * 0.045));
     ctx.fillStyle = frame.colour;
     ctx.font = `bold ${size}px ui-monospace, Consolas, 'DejaVu Sans Mono', Menlo, monospace`;
@@ -365,36 +379,37 @@ const Effects = {
     ctx.shadowColor = 'rgba(0,0,0,0.65)';
     ctx.shadowOffsetX = Math.max(1, unit * 1.5);
     ctx.shadowOffsetY = Math.max(1, unit * 1.5);
-    const inset = margin + size * 0.55;
-    const textTop = y + inset + size * 0.8;
-    const textBottom = y + h - inset;
+    const insetX = margin.x + size * 0.55;
+    const insetY = margin.y + size * 0.55;
+    const textTop = y + insetY + size * 0.8;
+    const textBottom = y + h - insetY;
 
     if (frame.label) {
       ctx.textAlign = 'left';
-      ctx.fillText(label, x + inset, textTop);
+      ctx.fillText(label, x + insetX, textTop);
     }
     if (frame.rec) {
       // the dot blinks once a second; the word stays
       ctx.textAlign = 'right';
       const word = 'REC';
-      ctx.fillText(word, x + w - inset, textTop);
+      ctx.fillText(word, x + w - insetX, textTop);
       if (Math.floor(time * 2) % 2 === 0) {
         const wordW = ctx.measureText(word).width;
         ctx.fillStyle = '#ff2a1a';
         ctx.beginPath();
-        ctx.arc(x + w - inset - wordW - size * 0.55, textTop - size * 0.35, size * 0.3, 0, Math.PI * 2);
+        ctx.arc(x + w - insetX - wordW - size * 0.55, textTop - size * 0.35, size * 0.3, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = frame.colour;
       }
     }
     if (frame.timecode) {
       ctx.textAlign = 'left';
-      ctx.fillText(this.timecode(frameNo, project.fps), x + inset, textBottom);
+      ctx.fillText(this.timecode(frameNo, project.fps), x + insetX, textBottom);
     }
     if (frame.date) {
       ctx.textAlign = 'right';
       ctx.fillStyle = '#ffb43b';
-      ctx.fillText(frame.dateText || '', x + w - inset, textBottom);
+      ctx.fillText(frame.dateText || '', x + w - insetX, textBottom);
       ctx.fillStyle = frame.colour;
     }
     ctx.shadowColor = 'transparent';

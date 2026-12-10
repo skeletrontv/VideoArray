@@ -213,6 +213,29 @@ const check = (ok, message) => {
   );
   await page.click('section[data-key=fill] h2');
   await page.mouse.move(0, 0);
+  // the sections' names, and a line too long for its box scrolls (the proxy being made)
+  const names = await page.evaluate(() => {
+    const title = (key) => document.querySelector(`section[data-key=${key}] h2`).textContent.trim();
+    const box = el('div', { style: 'width: 100px' });
+    document.body.append(box);
+    const line = UI.marquee();
+    box.append(line);
+    line.show('A_very_long_clip_name_that_cannot_fit_in_a_hundred_pixels.mov');
+    const long =
+      line.classList.contains('scrolling') && parseFloat(line.style.getPropertyValue('--marquee-shift'));
+    line.show('short.mov');
+    const short = line.classList.contains('scrolling');
+    box.remove();
+    return { fill: title('fill'), swaps: title('swaps'), long, short };
+  });
+  check(
+    names.fill.startsWith('Distribution') && names.swaps.startsWith('Transitions'),
+    `the Fill and Swaps sections are called Distribution and Transitions (${names.fill}, ${names.swaps})`
+  );
+  check(
+    names.long > 0 && !names.short,
+    `a name too long for its box scrolls, a short one doesn't (${names.long}px)`
+  );
 
   // one clip per cell, with the last cell playing the MOV folder
   await page.click('text=One clip per cell');
@@ -531,6 +554,34 @@ const check = (ok, message) => {
     'grain, dust and VHS are the same for the same frame, and move'
   );
   check(lookCheck.timecode === '00:01:23:12', `timecode counts frames (${lookCheck.timecode})`);
+  // Edge moves the border (and the text) in by a share of the width across and of the height down, or out to
+  // the edge; 0 is where they always were (5% of the height in)
+  const edgeCheck = await page.evaluate(() => {
+    const at = (edge) => {
+      const canvas = new OffscreenCanvas(640, 360);
+      const ctx = canvas.getContext('2d');
+      const project = structuredClone(Project.data);
+      Object.assign(project.frame, { border: 'line', colour: '#ffffff', vignette: 0, edge });
+      Object.assign(project.frame, { label: false, rec: false, timecode: false, date: false });
+      Effects.frameItems(ctx, { x: 0, y: 0, w: 640, h: 360 }, project, 0, 0, '');
+      const d = ctx.getImageData(0, 0, 640, 360).data;
+      const lit = (x, y) => d[(y * 640 + x) * 4 + 3] > 100;
+      let left = 0;
+      let top = 0;
+      while (left < 320 && !lit(left, 180)) left++;
+      while (top < 180 && !lit(320, top)) top++;
+      return `${left},${top}`;
+    };
+    return { usual: at(0), inwards: at(0.1), outwards: at(-0.05), saved: Project.frameDefaults().edge };
+  });
+  check(
+    edgeCheck.usual === '17,17' &&
+      edgeCheck.inwards === '81,53' &&
+      edgeCheck.outwards === '0,0' &&
+      edgeCheck.saved === 0,
+    `Edge moves the frame in by a share of each side, or out to the edge ` +
+      `(0: ${edgeCheck.usual}, +10%: ${edgeCheck.inwards}, −5%: ${edgeCheck.outwards})`
+  );
   probe = await render(1, 'look.mp4');
   check(probe === '1920,1080,30', `render with Look and Frame is 1920×1080, 30 frames (${probe})`);
 
@@ -1276,7 +1327,38 @@ const check = (ok, message) => {
         count,
         { timeout: 120000, polling: 250 }
       );
+    const fold = await proxyPage.evaluate(() => $('#proxy-box').classList.contains('collapsed'));
     await addProxyClips(true);
+    // while they're made: the progress box names the clip, with a bar for the whole run and Pause
+    const making = await (
+      await proxyPage.waitForFunction(
+        () => {
+          if (!ProxyMaker.current) return false;
+          UI.refreshProxies();
+          const box = $('#proxy-progress');
+          return {
+            shown: !box.hidden,
+            head: box.querySelector('.proxy-head').textContent,
+            name: box.querySelector('.marquee').textContent,
+            clip: ProxyMaker.current.clip.name,
+            bar: box.querySelector('.progress').textContent,
+            pause: box.querySelector('button').textContent,
+          };
+        },
+        null,
+        { timeout: 60000, polling: 50 }
+      )
+    ).jsonValue();
+    check(
+      fold &&
+        making.shown &&
+        /^Proxies \d+ \/ \d+/.test(making.head) &&
+        making.name === making.clip &&
+        /^\[#*\.*\] \d+%$/.test(making.bar) &&
+        making.pause === 'Pause',
+      `while proxies are made a box shows the clip, a bar and Pause; the settings start folded ` +
+        `(${making.head} · ${making.bar})`
+    );
     await proxyPage.evaluate(() => {
       FfmpegHelper.check(); // as the panel's own check every few seconds would
       Project.data.cells[0].source = { kind: 'folder', id: 'Set B' };
@@ -1311,6 +1393,14 @@ const check = (ok, message) => {
       madeCheck.proxies.split(' ').every((entry) => entry.endsWith(':240')) &&
         madeCheck.prores === 'prores.mov',
       `the app makes 240p proxies, and the helper one for a ProRes clip (${madeCheck.proxies})`
+    );
+    const doneBox = await proxyPage.evaluate(() => {
+      UI.refreshProxies();
+      return $('#proxy-progress').hidden ? 'hidden' : $('#proxy-progress').textContent;
+    });
+    check(
+      /Proxies done/.test(doneBox) && /\d+ prox(y|ies) made in/.test(doneBox),
+      `when they're all made the box says so (${doneBox})`
     );
     check(
       madeCheck.stored === 4 && madeCheck.made === 4 && /^(240cpu,?)+$/.test(madeCheck.preview),

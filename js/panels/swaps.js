@@ -1,4 +1,4 @@
-/* panels/swaps.js: the Swaps & blends section (Global group): cells jump to a new clip now and then and blend
+/* panels/swaps.js: the Transitions section (Global group): cells jump to a new clip now and then and blend
  * into it. When they swap, where the new clip comes from, its speed, the blend's length, and which blend modes
  * and TV transitions are picked from.
  *

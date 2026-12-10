@@ -95,7 +95,7 @@ Object.assign(UI, {
       this.row('Start at', controls.offset, el('span.unit', {}, 's')),
       this.row('Fit', controls.fit),
       this.row('4:3 mode', controls.fourThree),
-      this.row('Swaps', controls.swaps),
+      this.row('Transitions', controls.swaps), // swaps on or off (the Transitions section)
       this.row('Filter', controls.filter),
       this.row('Textures', controls.effects),
       this.row('Mosh', controls.mosh),

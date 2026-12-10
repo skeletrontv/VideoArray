@@ -2,7 +2,7 @@
  *
  * Defines: SCENE_KEYS, SCENE_TRANSITIONS, Scenes
  *
- * A scene is a saved setup: the grid, the cells and their sources, and the Swaps, Look, Frame, Logos and Mosh
+ * A scene is a saved setup: the grid, the cells and their sources, and the Transitions (swaps), Look, Frame, Logos and Mosh
  * settings (SCENE_KEYS). Output size, frame rate, sound, render length and loop stay the project's. The timeline
  * plays scenes one after another for set lengths, repeating after the last, with a whole-frame transition at
  * each change: a cut, a dip to black or white, or one of the TV transitions (drawn out on the outgoing scene up

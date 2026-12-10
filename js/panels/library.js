@@ -1,8 +1,8 @@
 /* panels/library.js: the Library section (left panel): adding clips and folders, the list of clips, proxies,
  * removing from the library, and the clip inspector (in/out points and favourites).
  *
- * Adds to UI: buildLibrary, buildProxyBox, refreshProxies, proxyStatus, refreshLibrary, folderRow, clipRow,
- *             clipLength, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips,
+ * Adds to UI: buildLibrary, buildProxyBox, refreshProxies, refreshProxyProgress, proxyNotices, refreshLibrary,
+ *             folderRow, clipRow, clipLength, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips,
  *             removeLibraryFolder, inspectClip, closeInspector, refreshInspector, buildInspector, marks,
  *             tidyMarks, toggleFavourite
  *
@@ -39,12 +39,15 @@ Object.assign(UI, {
       this.button('Add folder', () => folderInput.click(), '.primary'),
       this.button('Add files', () => fileInput.click())
     );
-    $('#library-status').after(this.buildProxyBox());
+    $('#library-status').after(...this.buildProxyBox());
     Bus.on('proxymaker', () => this.refreshProxies());
   },
 
   /* ── proxies: small copies the preview plays instead of the full-size clips ── */
 
+  /* Under the library's status line: the progress box (while proxies are made, then "N made" for a moment), the
+     notes on what holds them up, and the proxy settings, folded away under "Proxy settings" until opened
+     (Chrome keeps it open next time). → those three nodes */
   buildProxyBox() {
     const set = (change) => {
       change(Project.data.proxies);
@@ -72,8 +75,6 @@ Object.assign(UI, {
         ],
         (value) => set((proxies) => (proxies.render = value))
       ),
-      status: el('div.proxy-status'),
-      pause: this.button('Pause', () => ProxyMaker.pause(!ProxyMaker.paused)),
       clear: this.button('Clear unused', async () => {
         const removed = await ProxyMaker.clearUnused();
         controls.note = removed ? `cleared ${removed}` : 'nothing unused';
@@ -81,22 +82,43 @@ Object.assign(UI, {
       }),
       kept: el('span.unit'), // how many proxies are stored, and the space they take
       note: '', //             shown once before that (what Clear unused did)
+      summary: el('span.fold-meta'), // on the folded head: "240p" or "off"
+      // the progress box
+      count: el('span'), //   "Proxies 3 / 10"
+      stage: el('span.stage'), // making, ffmpeg, paused…
+      name: this.marquee(), // the clip being made
+      bar: el('div.progress'),
+      left: el('span'), //    time left
+      pause: this.button('Pause', () => ProxyMaker.pause(!ProxyMaker.paused), '.small'),
+      notes: el('div.proxy-notes'), // what holds proxies up: the helper, failures, storage
     });
-    controls.box = el(
+    controls.progress = el(
       'div',
-      { id: 'proxy-box' },
-      this.check(
-        controls.make,
-        'Make proxies',
-        "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away. Clear unused forgets the ones made from clips that aren't in the library now.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones less), since the preview draws at most 30 a second by default. A render at a higher frame rate reads the full-size clip instead.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips."
-      ),
-      this.row('Proxy size', controls.height),
-      this.check(controls.preview, 'Preview with proxies'),
-      this.row('Render with', controls.render),
-      controls.status,
-      el('div.row-controls.proxy-actions', {}, controls.pause, controls.clear, controls.kept)
+      { id: 'proxy-progress', hidden: true },
+      el('div.proxy-head', {}, controls.count, controls.stage),
+      controls.name,
+      controls.bar,
+      (controls.foot = el('div.proxy-foot', {}, controls.left, controls.pause))
     );
-    return controls.box;
+    controls.box = el(
+      'div.fold',
+      { id: 'proxy-box', dataset: { key: 'proxies' } },
+      el('div.fold-head', {}, el('span', {}, 'Proxy settings'), controls.summary),
+      el(
+        'div.fold-body',
+        {},
+        this.check(
+          controls.make,
+          'Make proxies',
+          "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away. Clear unused forgets the ones made from clips that aren't in the library now.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones less), since the preview draws at most 30 a second by default. A render at a higher frame rate reads the full-size clip instead.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips."
+        ),
+        this.row('Proxy size', controls.height),
+        this.check(controls.preview, 'Preview with proxies'),
+        this.row('Render with', controls.render),
+        el('div.row-controls.proxy-actions', {}, controls.clear, controls.kept)
+      )
+    );
+    return [controls.progress, controls.notes, controls.box];
   },
 
   refreshProxies() {
@@ -108,34 +130,49 @@ Object.assign(UI, {
     controls.height.disabled = !proxies.make;
     controls.preview.checked = proxies.preview;
     controls.render.value = proxies.render;
-
-    const lines = this.proxyStatus();
-    controls.status.textContent = lines.join('\n');
-    controls.status.hidden = !lines.length;
-    controls.pause.textContent = ProxyMaker.paused ? 'Resume' : 'Pause';
-    controls.pause.hidden = !(ProxyMaker.paused || ProxyMaker.current || ProxyMaker.queue.length);
+    controls.summary.textContent = proxies.make ? `${proxies.height}p` : 'off';
     const { count, bytes } = ProxyMaker.stored;
     const space = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
     controls.kept.textContent = `${controls.note ? `${controls.note} · ` : ''}kept ${count} · ${space}`;
     controls.note = '';
+
+    this.refreshProxyProgress();
+    const notes = this.proxyNotices();
+    controls.notes.textContent = notes.join('\n');
+    controls.notes.hidden = !notes.length;
   },
 
-  /* What the proxy maker is doing, and anything that holds it up: the lines under the proxy settings. */
-  proxyStatus() {
-    const job = ProxyMaker.current;
-    const waiting = ProxyMaker.queue.length;
-    const toGo = waiting ? ` · ${waiting} to go` : '';
+  /* The progress box (ProxyMaker.progress): which clip, how far the whole run has got, the time left, Pause /
+     Resume; when the run ends, how many were made, for a few seconds. */
+  refreshProxyProgress() {
+    const controls = this.proxyUi;
+    const run = ProxyMaker.progress();
+    const finished = ProxyMaker.finished;
+    controls.progress.hidden = !run && !finished;
+    controls.foot.hidden = !run;
+    if (run) {
+      controls.count.textContent = `Proxies ${Math.min(run.done + 1, run.count)} / ${run.count}`;
+      controls.stage.textContent = run.stage;
+      controls.name.show(run.clip ? run.clip.name : '');
+      controls.bar.textContent = this.asciiBar(run.fraction, 20);
+      if (ProxyMaker.paused) controls.left.textContent = 'paused';
+      else if (run.timeLeft === null) controls.left.textContent = 'estimating…';
+      else controls.left.textContent = `${fmtTime(run.timeLeft, 0)} left`;
+      controls.pause.textContent = ProxyMaker.paused ? 'Resume' : 'Pause';
+      controls.pause.hidden = false;
+    } else if (finished) {
+      controls.count.textContent = 'Proxies done';
+      controls.stage.textContent = '';
+      const made = `${finished.count} ${finished.count === 1 ? 'proxy' : 'proxies'}`;
+      controls.name.show(`${made} made in ${fmtTime(finished.seconds, 0)}`);
+      controls.bar.textContent = this.asciiBar(1, 20);
+    }
+  },
+
+  /* What holds proxies up: clips waiting for the ffmpeg helper, failures, storage (lines under the progress). */
+  proxyNotices() {
     const forHelper = ProxyMaker.helperWaiting(); // clips only the ffmpeg helper can make proxies of
     const lines = [];
-    if (job) {
-      const doing =
-        job.stage === 'sending' ? 'sending to ffmpeg' : job.way === 'helper' ? 'ffmpeg' : 'making';
-      lines.push(`${doing} ${job.clip.name} ${Math.round(job.progress * 100)}%${toGo}`);
-    } else if (ProxyMaker.paused && waiting) {
-      lines.push(`paused${toGo}`);
-    } else if (waiting > forHelper && Exporter.running) {
-      lines.push(`waiting for the render${toGo}`);
-    }
     if (forHelper && !ProxyMaker.helperReady()) {
       const helper = FfmpegHelper.status;
       if (helper && !helper.proxies)
@@ -159,7 +196,7 @@ Object.assign(UI, {
     const { ready, waiting, failed, proxies } = Library.counts();
     const counts = [
       `${ready} clips ready`,
-      proxies && `${proxies} proxies`,
+      proxies && `${proxies} ${proxies === 1 ? 'proxy' : 'proxies'}`,
       waiting && `reading ${waiting}`,
       failed && `${failed} can't play`,
     ];

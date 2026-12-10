@@ -20,7 +20,10 @@ and write video, which other browsers don't fully support yet.
    `pwsh tools/make-playable.ps1 <folder>`, or convert with ffmpeg yourself).
    **Proxies** keep the preview smooth, and are made for you: as soon as clips are added, the app makes a
    small H.264 copy (240p; _Proxy size_ for 360p, 480p or 720p) of every clip taller than 1.5 × that size,
-   one at a time, and the Library shows its progress (_Pause_ stops it for now). Chrome decodes every frame at
+   one at a time. While they're made, a box under the Library's status line shows the clip being made (a long
+   name scrolls), a bar for the whole batch, the time left once it can tell (measured in seconds of video, so a
+   long clip counts for more), and _Pause_ / _Resume_; then "N proxies made" for a few seconds. The settings
+   below are folded under _Proxy settings_ (click to open; it stays open next time). Chrome decodes every frame at
    full size before anything can scale it, so small copies are the way to lighten the load. Nothing is written
    beside your clips: the proxies are kept in Chrome's own storage for this page, so adding the same folder
    again later (same files, unchanged) finds them straight away. _Clear unused_ forgets the ones made from
@@ -42,7 +45,7 @@ and write video, which other browsers don't fully support yet.
 2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
    rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
    _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).
-3. **Fill the grid.**
+3. **Distribution** (spread clips over the grid).
    - _One clip per cell_: a folder of 9 clips on a 3×3 grid, each cell its own clip (clips repeat if there
      are fewer clips than cells).
    - _Whole folder in every cell, staggered_: every cell plays the whole folder, each starting a different
@@ -51,10 +54,10 @@ and write video, which other browsers don't fully support yet.
    - Or drag a folder or clip from the library onto a cell. Click a cell to select it, shift-click to select
      several; a drop or a change in the Cell panel applies to every selected cell.
 4. **Per cell** (the _Cell_ group): source (a folder plays every clip, in order or shuffled; a clip loops),
-   start offset, fit (fill/crop, fit with bars, stretch), 16:9 → 4:3 mode, swaps, colour filter, whether
+   start offset, fit (fill/crop, fit with bars, stretch), 16:9 → 4:3 mode, transitions (swaps on or off), colour filter, whether
    the Look's textures, Mosh and the Frame show on it, and _Adjust_: brightness, contrast, saturation, hue.
-5. **Random swaps and blends** (_Swaps & blends_ panel, for the whole grid; each cell can also be set to on or
-   off on its own). Each cell keeps switching to a new clip and blends it in:
+5. **Random swaps and blends** (_Transitions_ panel, for the whole grid; each cell can also be set to on or
+   off on its own, in its _Transitions_ row). Each cell keeps switching to a new clip and blends it in:
    - _Swap_: when the clip ends, at random times (_Every_ N seconds ± a random amount), or whichever comes first.
    - _New clip from_: the cell's own folder, or any clip in the library. A cell given a single clip starts on it.
    - _Starting_: the new clip starts from its beginning or at a random point.
@@ -94,7 +97,10 @@ and write video, which other browsers don't fully support yet.
    _Reroll noise_ changes the random pattern. Cells can pick their own filter, or turn the textures off.
 8. **Frame:** camera-monitor overlays on each cell or once over the whole frame: a soft black vignette, a
    border (line, corners, corners + cross, thirds grid) in any colour, a _CAM 01_ label, blinking _● REC_,
-   timecode and a camcorder date stamp (edit its text). Cells can turn the frame off.
+   timecode and a camcorder date stamp (edit its text). _Edge_ moves the border and the text in towards the
+   centre (up to +20%) or out to the edges (−5%), by a share of the width across and of the height down, the way
+   a CRT's overscan hides the edges of the picture: if they get cut off on a monitor, move them in until they
+   show. The vignette doesn't move. Cells can turn the frame off.
 9. **Seamless loop** (Export panel). The render's last frame flows into its first, so it can play on repeat
    with no jump. Over the first _Loop blend_ seconds each cell blends from what it would show just after the
    end into its start, so frame 0 is exactly the frame that follows the last one. Cells that repeat exactly
@@ -136,7 +142,7 @@ and write video, which other browsers don't fully support yet.
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
 14. **Scenes and the timeline** (left pane). _Save as scene_ keeps the grid as it is: its cells and sources,
-    spans, and the Swaps, Look, Frame, Logos and Mosh settings. _Load_ puts a scene back to edit, _Update_ saves
+    spans, and the Transitions, Look, Frame, Logos and Mosh settings. _Load_ puts a scene back to edit, _Update_ saves
     what you have now into it. On the _Timeline_, list scenes with a length each (_+ Add_, ↑ ↓ to reorder),
     pick how they _Change_ (cut, dip to black or white, or a TV transition: static, channel change, CRT off/on,
     VHS, roll) and tick _Play the timeline_: the preview and the render play the scenes in turn, repeating
@@ -251,7 +257,7 @@ js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "ffm
 js/ui.js              start-up of the panels, the shared form helpers, [i] popovers (Tip), theme and folding
                       (Chrome), drag and drop, keys
 js/panels/*.js        one file per side-panel section: library, images, scenes, project, preview, composition
-                      (+ Fill), swaps, logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
+                      (+ Distribution), swaps (Transitions), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs

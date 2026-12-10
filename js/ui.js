@@ -7,7 +7,8 @@
  * to UI (with Object.assign) and its [i] text to UI.SECTION_INFO:
  *   left panel:    library.js, images.js, scenes.js, project.js, preview.js
  *   under the preview: transport.js (the transport bar: ruler, readouts, REC, full screen)
- *   Global group:  composition.js (with Fill the grid), swaps.js, logos.js, audio.js, mosh.js, look.js (with Frame)
+ *   Global group:  composition.js (with Distribution), swaps.js (Transitions), logos.js, audio.js, mosh.js,
+ *                  look.js (with Frame)
  *   Cell group:    cell.js
  *   Output group:  export.js (with batch renders)
  *
@@ -85,7 +86,7 @@ const Tip = {
 
 /* ── Chrome: the colour theme and which sections are folded, kept in this browser (not in the project) ── */
 const Chrome = {
-  KEY: 'videoarray.ui', // localStorage: { theme, collapsed: [data-key…] }
+  KEY: 'videoarray.ui', // localStorage: { theme, collapsed: [data-key…], open: [data-key…] }
   THEMES: ['white', 'green', 'red'],
 
   /* Apply the saved theme and collapsed sections, and make the theme buttons and section headings work. */
@@ -96,6 +97,7 @@ const Chrome = {
       this.state = {};
     }
     this.state.collapsed = this.state.collapsed || [];
+    this.state.open = this.state.open || [];
     this.setTheme(this.state.theme || 'white');
     $('#themes').append(
       ...this.THEMES.map((theme) =>
@@ -117,6 +119,21 @@ const Chrome = {
         if (node.classList.contains('collapsed')) collapsed.add(node.dataset.key);
         else collapsed.delete(node.dataset.key);
         this.state.collapsed = [...collapsed];
+        this.save();
+      });
+    }
+
+    // a fold inside a section (.fold: the Library's proxy settings) is folded until its head is clicked, and
+    // stays open next time once opened
+    for (const node of document.querySelectorAll('.fold[data-key]')) {
+      node.classList.toggle('collapsed', !this.state.open.includes(node.dataset.key));
+      node.querySelector('.fold-head').addEventListener('click', (event) => {
+        if (event.target.closest('button, input, select')) return;
+        node.classList.toggle('collapsed');
+        const open = new Set(this.state.open);
+        if (node.classList.contains('collapsed')) open.delete(node.dataset.key);
+        else open.add(node.dataset.key);
+        this.state.open = [...open];
         this.save();
       });
     }
@@ -244,7 +261,7 @@ const UI = {
     });
   },
 
-  /* The pickers that list the loaded folders and clips: Fill the grid's folder, the swaps' transition folder
+  /* The pickers that list the loaded folders and clips: Distribution's folder, the swaps' transition folder
      and the cell's source. */
   refreshSourceLists() {
     this.refreshFillFolders();
@@ -326,6 +343,35 @@ const UI = {
     };
     input.readout = readout;
     return input;
+  },
+
+  /* "[########............] 42%": a progress bar in text (the render's, the proxies') */
+  asciiBar(fraction, width = 24) {
+    const filled = Math.round(clamp(fraction, 0, 1) * width);
+    return `[${'#'.repeat(filled)}${'.'.repeat(width - filled)}] ${Math.floor(clamp(fraction, 0, 1) * 100)}%`;
+  },
+
+  /* One line of text that scrolls back and forth when it's too long for its box (a file name). node.show(text)
+     sets it; it measures again when the text or the box's width changes, so a box that was hidden (width 0)
+     starts scrolling once it shows. */
+  marquee() {
+    const text = el('span');
+    const node = el('div.marquee', {}, text);
+    node.show = (value) => {
+      const width = node.clientWidth;
+      if (value === node.shownText && width === node.shownWidth) return;
+      node.shownText = value;
+      node.shownWidth = width;
+      text.textContent = value;
+      const overflow = width ? text.offsetWidth - width : 0;
+      node.classList.toggle('scrolling', overflow > 0);
+      node.title = overflow > 0 ? value : '';
+      if (overflow > 0) {
+        node.style.setProperty('--marquee-shift', `${overflow + 6}px`);
+        node.style.setProperty('--marquee-time', `${(2 + overflow / 25).toFixed(1)}s`); // ~25 px a second
+      }
+    };
+    return node;
   },
 
   /* A checkbox row: the box, its label and an optional [i] text. */
