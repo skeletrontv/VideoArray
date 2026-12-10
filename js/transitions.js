@@ -42,6 +42,9 @@ const Transitions = {
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
+    // start clean: whatever the last cell drew with must not carry over into this one
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#000';
     const paint = this.painters[name];
     if (paint) {

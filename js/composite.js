@@ -181,24 +181,47 @@ const Compositor = {
       if (!clearAll) {
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = project.background || '#000'; // an image cell before this one left its own colour
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       }
       if (!layers) continue;
       const cell = project.cells[i];
+      const filter = Effects.cssFilter(cell, project);
+      // Chrome filters a layer as big as the clip region for every filtered draw: without a clip, the whole
+      // canvas, for each layer of each cell. Clipped to the cell, a filter costs ~6× less at 1080p, more at 4K.
+      if (filter !== 'none') this.clipToCell(ctx, rect);
       if (Logos.isImageSource(cell.source)) {
-        ctx.filter = Effects.cssFilter(cell, project);
+        ctx.filter = filter;
         Logos.drawCell(ctx, rect, cell, i, project, time);
         ctx.filter = 'none';
-      } else this.drawCell(ctx, layers, rect, cell, i, project, frameNo);
+      } else this.drawCell(ctx, layers, rect, cell, i, project, frameNo, filter);
+      if (filter !== 'none') ctx.restore();
     }
     ctx.filter = 'none';
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },
 
-  /* One cell's clip layers, with its colour filter and adjustments, and its tint (FILTERS) multiplied over */
-  drawCell(ctx, layers, rect, cell, index, project, frameNo) {
-    const filter = Effects.cssFilter(cell, project);
+  /* Save the context and clip it to the cell, grown to whole pixels of the canvas, so a filtered draw filters
+     only the cell. The colour filters never spread past what they draw, so the picture stays the same (Chrome
+     may round a few pixels a level or two differently). restore() undoes it. */
+  clipToCell(ctx, rect) {
+    const t = ctx.getTransform(); // a scale in the preview, nothing in the export
+    const left = Math.floor(rect.x * t.a + t.e);
+    const top = Math.floor(rect.y * t.d + t.f);
+    const right = Math.ceil((rect.x + rect.w) * t.a + t.e);
+    const bottom = Math.ceil((rect.y + rect.h) * t.d + t.f);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(left, top, right - left, bottom - top);
+    ctx.clip();
+    ctx.setTransform(t);
+  },
+
+  /* One cell's clip layers, with its colour filter and adjustments (`filter`, a CSS filter), and its tint
+     (FILTERS) multiplied over */
+  drawCell(ctx, layers, rect, cell, index, project, frameNo, filter) {
     const valid = layers.filter((layer) => layer && layer.width && layer.height);
     // a clip coming in with a TV transition (never the bottom layer, which has nothing to come in over)
     const t = valid.findIndex(

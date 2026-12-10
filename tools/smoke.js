@@ -570,6 +570,39 @@ const check = (ok, message) => {
     transitionCheck.overlays > 0 && transitionCheck.transitionClipsInPool === 0,
     `transition clips play over cuts and never as content (${transitionCheck.overlays} cell-frames)`
   );
+  // a TV transition draws the same whatever the cell before it left set (it once kept an overlay's alpha)
+  const leftover = await page.evaluate(() => {
+    const solid = (colour) => {
+      const canvas = new OffscreenCanvas(160, 90);
+      const c = canvas.getContext('2d');
+      c.fillStyle = colour;
+      c.fillRect(0, 0, 160, 90);
+      return canvas;
+    };
+    const from = solid('#c04020');
+    const to = solid('#2060c0');
+    const rect = { x: 0, y: 0, w: 160, h: 90 };
+    const draw = (dirty) => {
+      const ctx = new OffscreenCanvas(160, 90).getContext('2d');
+      if (dirty) {
+        ctx.globalAlpha = 0.34;
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = '#ff00ff';
+      }
+      return Object.keys(TRANSITIONS).map((name) => {
+        ctx.clearRect(0, 0, 160, 90);
+        Transitions.draw(ctx, name, from, to, 1, rect, 0.4, seededRandom(5), 'test');
+        return Array.from(ctx.getImageData(0, 0, 160, 90).data).join();
+      });
+    };
+    const clean = draw(false);
+    const dirty = draw(true);
+    return Object.keys(TRANSITIONS).filter((name, i) => clean[i] !== dirty[i]);
+  });
+  check(
+    !leftover.length,
+    `TV transitions ignore what the cell before left set (${leftover.join(',') || 'all same'})`
+  );
   probe = await render(2, 'transitions.mp4');
   check(probe === '1920,1080,60', `render with TV transitions is 1920×1080, 60 frames (${probe})`);
 

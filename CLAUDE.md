@@ -109,12 +109,22 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   GPU and the preview held 30 fps, for +1.3 points of CPU. A `'gpu'` saved before version 2 was the old default
   and is read as unset; `setSetting` saves the version.
 - Measured in the test container (software canvas, no GPU): nearly all of a preview frame is drawing the cells'
-  video frames (`Compositor.cells`); the Look/Frame overlays cost under a millisecond; a colour filter
-  (`ctx.filter`) per cell doubles the cell drawing there (on a GPU canvas it is far cheaper). Seeks happen about
+  video frames (`Compositor.cells`); the Look/Frame overlays cost under a millisecond. Seeks happen about
   once per swap, not more. Software-decoding a 240p proxy with WebCodecs runs at ~2,200 frames a second on one
   stream here; 16 cells of 360p on FrameDecks cost the same total CPU as `<video>` elements here (both decode in
   software in the container: 1.20 vs 1.15 cores), so the processor path adds no overhead of its own. Half size
   cut the preview's drawing to a third; `imageSmoothingQuality` made no measurable difference.
+- Colour filters: for every draw with `ctx.filter` set, Chrome filters a layer as big as the clip region, so
+  without a clip each layer of each filtered cell filtered the whole canvas. `Compositor.cells` clips a filtered
+  cell to its rect (`clipToCell`): a busy 4×4 1080p render went from 453 to 126 ms a frame here (cell drawing 384 →
+  60 ms). Keep a clip around anything drawn with a filter. Frames stay the same up to rounding (a few pixels a
+  level or two, where a filter chain pushes values hard).
+- Drawing state: every drawing function sets the `globalAlpha`, `globalCompositeOperation` and `fillStyle` it
+  needs instead of trusting what the last cell left (a TV transition once inherited an overlay's alpha and drew
+  at 34%; `npm test` checks this).
+- Export reading: in the busy test (swaps every 0.7 s in 16 cells, 0.5–2× speeds) reading is bound by decoding
+  work, about 45 decoded frames per output frame; opening the next clips' decoders a few frames ahead was tried
+  and didn't help there (5% with light swaps), so it was left out.
 - A cell's decks hold decoders: `CellPlayer` opens a coming clip only `LEAD_PROXY` / `LEAD_FULL` seconds before it
   starts (the schedule's `upcoming[].in`), lets go of a file nobody used for `IDLE` seconds, and pauses the
   stand-in picture (`held`) instead of letting it decode on.
