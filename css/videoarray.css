@@ -1077,6 +1077,20 @@ select.react-input {
   color: var(--muted);
   font-size: 11px;
 }
+.preset-holds {
+  letter-spacing: 0.1em;
+}
+.preset-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+}
+.preset-parts label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 #preview-overlay.timeline {
   display: none;
 }

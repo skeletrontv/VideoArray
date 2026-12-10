@@ -5,8 +5,8 @@
  *
  * Each section of the side panels has its own file in js/panels/, which adds its build… and refresh… functions
  * to UI (with Object.assign) and its [i] text to UI.SECTION_INFO:
- *   left panel:    library.js, images.js, scenes.js, project.js, preview.js
- *   under the preview: transport.js (the transport bar: ruler, readouts, REC, full screen)
+ *   left panel:    library.js, images.js, scenes.js, presets.js, project.js, preview.js
+ *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
  *   Global group:  composition.js (with Distribution), swaps.js (Transitions), logos.js, audio.js, mosh.js,
  *                  look.js (with Frame)
  *   Cell group:    cell.js
@@ -181,6 +181,7 @@ const UI = {
     this.buildAudio();
     this.buildMosh();
     this.buildScenes();
+    this.buildPresets();
     this.buildLook();
     this.buildFrame();
     this.buildCell();
