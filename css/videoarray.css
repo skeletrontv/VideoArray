@@ -480,6 +480,37 @@ button.quiet {
 #library-list {
   margin-top: 8px;
 }
+.library-find {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.library-find .prompt {
+  color: var(--faint);
+}
+.library-find input[type='search'] {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  background: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+.library-find input[type='search']::placeholder {
+  color: var(--faint);
+}
+/* Chrome's own clear button is a round icon: the ✕ beside the box does that instead */
+.library-find input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.library-find select {
+  width: auto;
+  flex: 0 0 auto;
+}
+.no-match {
+  padding: 4px;
+}
 .folder,
 .clip {
   display: flex;
@@ -564,6 +595,21 @@ button.quiet {
 .cell-box.drop {
   background: color-mix(in srgb, var(--fg) 22%, transparent);
   border: 2px dashed var(--fg);
+}
+/* a cell dragged onto another: they swap */
+.cell-box.swap::after {
+  content: '⇄ swap';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  background: var(--ink);
+  border: 1px solid var(--fg);
+  color: var(--fg);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
 }
 .cell-box.missing {
   background: repeating-linear-gradient(

@@ -340,9 +340,10 @@ const Project = {
     } catch {}
   },
 
-  /* Call after every edit: saves, and tells the preview and panels to refresh. */
-  changed(what = 'cells') {
-    this.remember(what);
+  /* Call after every edit: saves, and tells the preview and panels to refresh. `apart`: this edit is its own undo
+     step even right after another of its kind (a paste, a swap, a drop: one action each, never a slider drag). */
+  changed(what = 'cells', { apart = false } = {}) {
+    this.remember(what, apart);
     this.save();
     if (what === 'marks' || what === 'all') {
       Media.trimCache.clear();
@@ -361,8 +362,8 @@ const Project = {
   UNDO_STEPS: 100,
 
   /* Record an undo step after an edit (changed() calls this). Edits of the same kind less than 0.8 s apart
-     are one step, so dragging a slider doesn't fill the history. */
-  remember(what) {
+     are one step, so dragging a slider doesn't fill the history; `apart` edits always make their own. */
+  remember(what, apart = false) {
     const h = this.history;
     const now = JSON.stringify(this.data);
     if (h.last === null) {
@@ -370,7 +371,7 @@ const Project = {
       return;
     }
     if (now === h.last) return;
-    const merge = what === h.lastWhat && performance.now() - h.lastAt < 800 && h.past.length;
+    const merge = !apart && what === h.lastWhat && performance.now() - h.lastAt < 800 && h.past.length;
     if (!merge) {
       h.past.push(h.last);
       if (h.past.length > this.UNDO_STEPS) h.past.shift();

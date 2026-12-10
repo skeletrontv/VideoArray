@@ -878,27 +878,49 @@ const Preview = {
   },
 
   /* ── the grid overlay: selection and drop targets ── */
+
+  /* One box per cell (a span's lead gets the block). Click selects; a clip or folder from the library dropped on
+     a box is assigned (Bus 'assign'); a box dragged onto another swaps the two cells (Bus 'swapcells'). */
   buildOverlay() {
     this.overlay.textContent = '';
+    const LIBRARY = 'application/x-videoarray'; // a library row: { kind, id }
+    const CELL = 'application/x-videoarray-cell'; // a cell box: its index
     this.layout.rects.forEach((rect, index) => {
       if (!rect) return; // inside a span: the span's box covers it
       const s = this.cssScale;
       const node = el('div.cell-box', {
         dataset: { index },
+        draggable: true,
         style: `left:${rect.x * s}px;top:${rect.y * s}px;width:${rect.w * s}px;height:${rect.h * s}px`,
         onclick: (event) => this.select(index, event.shiftKey || event.ctrlKey || event.metaKey),
-        ondragover: (event) => {
-          if (!event.dataTransfer.types.includes('application/x-videoarray')) return;
-          event.preventDefault();
-          node.classList.add('drop');
+        ondragstart: (event) => {
+          if (Exporter.running) return event.preventDefault();
+          this.draggedCell = index; // dragover can't read the data, only its type
+          event.dataTransfer.setData(CELL, String(index));
+          event.dataTransfer.effectAllowed = 'move';
         },
-        ondragleave: () => node.classList.remove('drop'),
+        ondragend: () => (this.draggedCell = null),
+        ondragover: (event) => {
+          const types = event.dataTransfer.types;
+          const swapping = types.includes(CELL);
+          if (!types.includes(LIBRARY) && !(swapping && this.draggedCell !== index)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = swapping ? 'move' : 'copy';
+          node.classList.add('drop');
+          node.classList.toggle('swap', swapping);
+        },
+        ondragleave: () => node.classList.remove('drop', 'swap'),
         ondrop: (event) => {
-          node.classList.remove('drop');
-          const data = event.dataTransfer.getData('application/x-videoarray');
-          if (!data) return;
+          node.classList.remove('drop', 'swap');
+          const cell = event.dataTransfer.getData(CELL);
+          const data = event.dataTransfer.getData(LIBRARY);
+          if (!cell && !data) return;
           event.preventDefault();
           event.stopPropagation();
+          if (cell) {
+            if (Number(cell) !== index) Bus.emit('swapcells', { from: Number(cell), to: index });
+            return;
+          }
           Bus.emit('assign', {
             cells: this.selected.has(index) ? [...this.selected] : [index],
             source: JSON.parse(data),

@@ -86,11 +86,12 @@ const Tip = {
 
 /* ── Chrome: the colour theme and which sections are folded, kept in this browser (not in the project) ── */
 const Chrome = {
-  KEY: 'videoarray.ui', // localStorage: { theme, collapsed: [data-key…], open: [data-key…] }
+  KEY: 'videoarray.ui', // localStorage: { theme, collapsed: [data-key…], open: [data-key…], librarySort }
   THEMES: ['white', 'green', 'red'],
+  state: {},
 
-  /* Apply the saved theme and collapsed sections, and make the theme buttons and section headings work. */
-  init() {
+  /* Read what was saved (first thing, so the panels can use it while they're built). */
+  load() {
     try {
       this.state = JSON.parse(localStorage.getItem(this.KEY)) || {};
     } catch {
@@ -98,6 +99,10 @@ const Chrome = {
     }
     this.state.collapsed = this.state.collapsed || [];
     this.state.open = this.state.open || [];
+  },
+
+  /* Apply the saved theme and collapsed sections, and make the theme buttons and section headings work. */
+  init() {
     this.setTheme(this.state.theme || 'white');
     $('#themes').append(
       ...this.THEMES.map((theme) =>
@@ -165,6 +170,7 @@ const UI = {
   /* Build every panel, then keep each one up to date with the events that change what it shows. */
   init() {
     Tip.init();
+    Chrome.load(); // the saved interface choices, which some panels read while they're built
     // each panel once, from js/panels/
     this.buildLibrary();
     this.buildImages();
@@ -223,8 +229,9 @@ const UI = {
     // a clip or folder dropped on cells of the preview
     Bus.on('assign', ({ cells, source }) => {
       for (const index of cells) Project.data.cells[index].source = source;
-      Project.changed();
+      Project.changed('cells', { apart: true });
     });
+    Bus.on('swapcells', ({ from, to }) => this.swapCells(from, to)); // a cell dragged onto another
     Bus.on('clock', () => this.refreshTransport()); // play / pause at once (the playhead follows by itself)
     Bus.on('export', (detail) => this.showExport(detail));
     Bus.on('helper', () => this.refreshExport());
@@ -438,7 +445,9 @@ const UI = {
   bindKeys() {
     window.addEventListener('keydown', (event) => {
       const command = event.ctrlKey || event.metaKey;
-      const typing = event.target.closest('input[type=text], input[type=number], textarea');
+      const typing = event.target.closest(
+        'input[type=text], input[type=search], input[type=number], textarea'
+      );
       const key = event.key.toLowerCase();
       // a render reads the project as it goes, and has the decoders: no edits, playing or seeking until it ends
       const busy = Exporter.running;
@@ -460,6 +469,11 @@ const UI = {
       } else if (key === 'a' && command) {
         event.preventDefault();
         Preview.selectAll();
+      } else if (key === 'c' && command && !String(window.getSelection())) {
+        // copy the selected cell (unless some text on the page is selected: that copies as usual)
+        if (this.copyCell()) event.preventDefault();
+      } else if (key === 'v' && command && !busy) {
+        if (this.pasteCell()) event.preventDefault();
       }
     });
   },

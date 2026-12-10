@@ -1,10 +1,10 @@
 /* panels/library.js: the Library section (left panel): adding clips and folders, the list of clips, proxies,
  * removing from the library, and the clip inspector (in/out points and favourites).
  *
- * Adds to UI: buildLibrary, buildProxyBox, refreshProxies, refreshProxyProgress, proxyNotices, refreshLibrary,
- *             folderRow, clipRow, clipLength, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips,
- *             removeLibraryFolder, inspectClip, closeInspector, refreshInspector, buildInspector, marks,
- *             tidyMarks, toggleFavourite
+ * Adds to UI: buildLibrary, buildProxyBox, refreshProxies, refreshProxyProgress, proxyNotices, buildFind,
+ *             findWords, clipMatches, sortClips, refreshLibrary, folderRow, clipRow, clipLength, dragSource,
+ *             refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, inspectClip,
+ *             closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
  *
  * The clips are Library's (media.js: adding and reading them) and Media's (core.js: what's loaded); proxies are
  * made by ProxyMaker (proxymaker.js). A row dragged onto a cell carries { kind: 'folder' | 'clip', id }.
@@ -12,11 +12,13 @@
 'use strict';
 
 UI.SECTION_INFO.library =
-  'Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
+  'Add folders or single files, or drop them anywhere on the page.\n\nFind (or press /) shows only the clips whose name or folder has every word you type; the menu beside it sorts the list. Sorting only changes the list: a folder in a cell still plays in name order.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
 
 Object.assign(UI, {
   openFolders: new Set(), // the folders shown open in the list (by id)
   inspecting: null, //       the id of the clip in the inspector
+  findText: '', //           what's typed in the Find box (not saved)
+  foldedFound: new Set(), // folders closed by hand while finding (they open again when the words change)
 
   buildLibrary() {
     // the two buttons open hidden file inputs
@@ -40,6 +42,7 @@ Object.assign(UI, {
       this.button('Add files', () => fileInput.click())
     );
     $('#library-status').after(...this.buildProxyBox());
+    $('#library-list').before(this.buildFind());
     Bus.on('proxymaker', () => this.refreshProxies());
   },
 
@@ -188,9 +191,101 @@ Object.assign(UI, {
     return lines;
   },
 
+  /* ── finding and sorting ── */
+
+  /* The Find box and the sort menu above the list (shown once there are clips). The order is this computer's
+     choice (Chrome keeps it); the words are forgotten on reload. */
+  buildFind() {
+    const controls = (this.findUi = {
+      input: el('input', {
+        type: 'search',
+        placeholder: 'find…',
+        spellcheck: false,
+        'aria-label': 'Find clips by name',
+        oninput: (event) => {
+          this.findText = event.target.value;
+          this.foldedFound.clear();
+          controls.clear.hidden = !this.findText;
+          this.refreshLibrary();
+        },
+        onkeydown: (event) => {
+          if (event.key !== 'Escape') return;
+          // Escape empties the box first; the next one leaves it
+          if (this.findText) clearFind();
+          else event.target.blur();
+        },
+      }),
+      clear: el('button.small.quiet', { type: 'button', hidden: true, title: 'Show every clip again' }, '✕'),
+      sort: this.select(
+        [
+          ['name', 'A–Z'],
+          ['longest', 'Longest'],
+          ['shortest', 'Shortest'],
+          ['newest', 'Newest'],
+        ],
+        (value) => {
+          Chrome.state.librarySort = value;
+          Chrome.save();
+          this.refreshLibrary();
+        }
+      ),
+    });
+    const clearFind = () => {
+      controls.input.value = '';
+      controls.input.dispatchEvent(new Event('input'));
+    };
+    controls.clear.onclick = () => {
+      clearFind();
+      controls.input.focus();
+    };
+    controls.sort.value = Chrome.state.librarySort || 'name';
+    controls.sort.title =
+      'Sort the list (a folder in a cell still plays in name order). Newest: by file date';
+    return (controls.box = el(
+      'div.library-find',
+      { hidden: true },
+      el('span.prompt', {}, '>'),
+      controls.input,
+      controls.clear,
+      controls.sort
+    ));
+  },
+
+  /* the Find box's words, lower case → [] when it's empty */
+  findWords() {
+    return this.findText.toLowerCase().split(/\s+/).filter(Boolean);
+  },
+
+  /* A clip matches when every word is in its name or its folder's ("radar rising" finds the Rising clips in
+     the Radar folder; a folder's name alone finds all its clips). */
+  clipMatches(words, folder, clip) {
+    const text = `${folder.name} ${clip.name}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  },
+
+  /* A folder's clips in the list's order. Name is the folder's own order (numbers in names count as numbers);
+     clips still being read, or that can't play, go last when sorting by length. */
+  sortClips(clips) {
+    const order = Chrome.state.librarySort || 'name';
+    if (order === 'name') return clips;
+    const length = (clip) => (clip.status === 'ready' ? clip.duration : null);
+    const sorted = [...clips];
+    if (order === 'newest')
+      sorted.sort((a, b) => ((b.file && b.file.lastModified) || 0) - ((a.file && a.file.lastModified) || 0));
+    else
+      sorted.sort((a, b) => {
+        const lengthA = length(a);
+        const lengthB = length(b);
+        if (lengthA === null || lengthB === null) return (lengthA === null) - (lengthB === null);
+        return order === 'longest' ? lengthB - lengthA : lengthA - lengthB;
+      });
+    return sorted; // Array.prototype.sort is stable: ties keep the name order
+  },
+
   /* ── the list of clips ── */
 
-  /* One row per folder (click to open it), and one per clip in the open folders. */
+  /* One row per folder (click to open it), and one per clip in the open folders. While finding, only folders
+     with matching clips show, open, with just those clips. */
   refreshLibrary() {
     const folders = Media.folderList();
     const { ready, waiting, failed, proxies } = Library.counts();
@@ -207,32 +302,50 @@ Object.assign(UI, {
 
     const list = $('#library-list');
     list.textContent = '';
+    this.findUi.box.hidden = !folders.length;
+    const words = this.findWords();
+    let shown = 0;
     for (const folder of folders) {
-      list.append(this.folderRow(folder));
-      if (this.openFolders.has(folder.id))
-        list.append(...folder.clipIds.map((id) => this.clipRow(Media.clip(id))));
+      let clips = folder.clipIds.map((id) => Media.clip(id));
+      if (words.length) {
+        clips = clips.filter((clip) => this.clipMatches(words, folder, clip));
+        if (!clips.length) continue;
+      }
+      shown++;
+      const open = words.length ? !this.foldedFound.has(folder.id) : this.openFolders.has(folder.id);
+      list.append(this.folderRow(folder, open, words.length ? clips.length : null));
+      if (open) list.append(...this.sortClips(clips).map((clip) => this.clipRow(clip)));
     }
+    if (words.length && !shown) list.append(el('div.note.no-match', {}, 'No clips match.'));
   },
 
-  folderRow(folder) {
-    const open = this.openFolders.has(folder.id);
+  /* A folder row: open or closed, how many clips and how long they play together. `found`: while finding, how
+     many of its clips match (the row shows "3 of 12"; dragging it still brings the whole folder). */
+  folderRow(folder, open, found = null) {
     const clips = folder.clipIds.map((id) => Media.clip(id));
     const length = clips.reduce((sum, clip) => sum + (clip.status === 'ready' ? clip.duration : 0), 0);
+    const finding = found !== null;
     return el(
       'div.folder',
       {
         draggable: true,
-        title: `${folder.id}\nDrag onto a cell, or onto selected cells`,
+        title: `${folder.id}\nDrag onto a cell, or onto selected cells${finding ? ' (the whole folder)' : ''}`,
         ondragstart: this.dragSource({ kind: 'folder', id: folder.id }),
         onclick: () => {
-          if (open) this.openFolders.delete(folder.id);
-          else this.openFolders.add(folder.id);
+          const set = finding ? this.foldedFound : this.openFolders;
+          // while finding, the set holds the folders closed by hand; otherwise the ones opened
+          if (set.has(folder.id)) set.delete(folder.id);
+          else set.add(folder.id);
           this.refreshLibrary();
         },
       },
       el('span.twisty', {}, open ? '▾' : '▸'),
       el('span.name', {}, folder.name),
-      el('span.meta', {}, `${clips.length} · ${fmtTime(length, 0)}`),
+      el(
+        'span.meta',
+        {},
+        finding ? `${found} of ${clips.length}` : `${clips.length} · ${fmtTime(length, 0)}`
+      ),
       this.removeButton('Remove this folder from the library (the files stay on your computer)', () =>
         this.removeLibraryFolder(folder)
       )

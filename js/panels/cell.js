@@ -1,9 +1,10 @@
 /* panels/cell.js: the Cell group (right panel): settings for the selected cells (click a cell in the preview;
  * shift-click for more). Its source (a clip, a folder, favourites, images), how a folder plays, where it starts,
  * how the picture fits, per-cell overrides of the Global settings, image cells, brightness / contrast /
- * saturation / hue, and merging cells into a span.
+ * saturation / hue, merging cells into a span, and copying, pasting and swapping cells.
  *
- * Adds to UI: buildCell, mergeSelection, splitSelection, refreshCell, cellTitle, cellInfo, refreshCellSources
+ * Adds to UI: buildCell, mergeSelection, splitSelection, copyCell, pasteCell, swapCells, refreshCell, cellTitle,
+ *             cellInfo, refreshCellSources
  *
  * A cell is an entry of Project.data.cells (newCell in core.js); spans are Project.data.spans, laid out by Layout
  * (composite.js). Which cells are selected is Preview.selected. Every change applies to all of them.
@@ -11,7 +12,7 @@
 'use strict';
 
 UI.SECTION_INFO.cell =
-  'Settings for the selected cells. Click a cell in the preview to select it; Shift-click to add or remove cells; Ctrl+A selects all.\n\nChanges apply to every selected cell.';
+  "Settings for the selected cells. Click a cell in the preview to select it; Shift-click to add or remove cells; Ctrl+A selects all.\n\nChanges apply to every selected cell.\n\nCopy (Ctrl+C) takes the cell's source and every setting; Paste (Ctrl+V) puts them on the selected cells. Drag a cell onto another in the preview to swap them. Spans stay where they are: only what plays in them moves.";
 
 Object.assign(UI, {
   buildCell() {
@@ -78,7 +79,14 @@ Object.assign(UI, {
       merge: this.button('Merge into a span', () => this.mergeSelection(), '.small'),
       split: this.button('Split span', () => this.splitSelection(), '.small'),
     });
-    $('#cell-actions').append(this.button('Select all', () => Preview.selectAll(), '.small'));
+    controls.copy = this.button('Copy', () => this.copyCell(), '.small');
+    controls.copy.title = "Copy the cell's source and every setting (Ctrl+C)";
+    controls.paste = this.button('Paste', () => this.pasteCell(), '.small');
+    $('#cell-actions').append(
+      controls.copy,
+      controls.paste,
+      this.button('Select all', () => Preview.selectAll(), '.small')
+    );
     const resetAdjustments = () =>
       edit((cell) => Object.assign(cell, { brightness: 1, contrast: 1, saturation: 1, hue: 0 }));
     $('#cell').append(
@@ -154,6 +162,42 @@ Object.assign(UI, {
     Project.changed('size');
   },
 
+  /* ── copy, paste and swap ── */
+
+  cellClipboard: null, // { cell, from }: a copy of a cell (its source, settings and seed) and where it came from
+
+  /* Copy the first selected cell. → whether there was one */
+  copyCell() {
+    const from = [...Preview.selected][0];
+    const cell = Project.data.cells[from];
+    if (!cell) return false;
+    this.cellClipboard = { cell: structuredClone(cell), from };
+    this.refreshCell();
+    return true;
+  },
+
+  /* The copy onto every selected cell, seed included, so a pasted cell plays just like the one copied (Reshuffle
+     gives it its own order). → whether anything was pasted */
+  pasteCell() {
+    const cells = Project.data.cells;
+    if (!this.cellClipboard || Exporter.running) return false;
+    const targets = [...Preview.selected].filter((index) => cells[index]);
+    if (!targets.length) return false;
+    for (const index of targets) cells[index] = structuredClone(this.cellClipboard.cell);
+    Project.changed('cells', { apart: true });
+    return true;
+  },
+
+  /* Swap two cells: everything they play and every setting. Spans stay put (they're positions in the grid);
+     the dragged cell stays selected in its new place. */
+  swapCells(from, to) {
+    const cells = Project.data.cells;
+    if (Exporter.running || from === to || !cells[from] || !cells[to]) return;
+    [cells[from], cells[to]] = [cells[to], cells[from]];
+    Project.changed('cells', { apart: true });
+    Preview.select(to, false);
+  },
+
   /* ── showing the selection ── */
 
   /* The selected cells' settings in the controls. A setting that differs between them shows blank. */
@@ -170,6 +214,11 @@ Object.assign(UI, {
     controls.title.textContent = this.cellTitle(indices, spanAt);
     controls.merge.hidden = cells.length < 2;
     controls.split.hidden = !indices.some((index) => spanAt(index));
+    const copied = this.cellClipboard;
+    controls.paste.disabled = !copied;
+    controls.paste.title = copied
+      ? `Paste cell ${copied.from + 1}'s source and settings onto the selected cells (Ctrl+V)`
+      : 'Copy a cell first (Ctrl+C)';
 
     const sources = cells.map((cell) => this.sourceValue(cell.source));
     if (sources.every((value) => value === sources[0])) {
