@@ -42,11 +42,36 @@ class ClipReader {
       });
       entry = {
         input,
-        sink: input.getPrimaryVideoTrack().then((track) => new Mediabunny.VideoSampleSink(track)),
+        sink: input.getPrimaryVideoTrack().then(async (track) => {
+          const software = await ClipReader.software(track);
+          return new Mediabunny.VideoSampleSink(
+            track,
+            software ? { hardwareAcceleration: 'prefer-software' } : {}
+          );
+        }),
       };
       this.inputs.set(clip.id, entry);
     }
     return entry.sink;
+  }
+
+  /* Decode small files (proxies) on the processor, as the preview's FrameDeck does: the graphics card's video
+     decoder costs nearly as much per frame for a 240p file as for a 1080p one, and a grid of cells queues up on
+     it. Only where Chrome has a software decoder for the codec (it has none for HEVC). */
+  static async software(track) {
+    if (typeof VideoDecoder === 'undefined') return false;
+    try {
+      const height = await track.getDisplayHeight();
+      if (!(height > 0 && height <= FrameDeck.MAX_HEIGHT)) return false;
+      const config = await track.getDecoderConfig();
+      if (!config) return false;
+      const support = await VideoDecoder.isConfigSupported(
+        Object.assign({}, config, { hardwareAcceleration: 'prefer-software' })
+      );
+      return support.supported === true;
+    } catch {
+      return false;
+    }
   }
 
   async open(clip, fileTime) {

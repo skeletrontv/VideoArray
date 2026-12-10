@@ -297,7 +297,7 @@ vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over
 start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)
 make-proxies.bat      drag a folder onto it: 240p proxies in a "proxies" folder (tools/make-proxies.ps1)
 make-playable-copies.bat  drag a folder onto it: H.264 copies of clips Chrome can't play (tools/make-playable.ps1)
-tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test, vendor build
+tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test, render benchmark, vendor build
 ```
 
 Every `js/` file starts with a comment saying what it's for, what it defines and how its parts fit together.

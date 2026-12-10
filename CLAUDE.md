@@ -183,6 +183,14 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   packet stats): `frameRate` in the browser, `&fps=` to the helper (version 4; older helpers ignore it). The
   divisor is part of the proxy key only when > 1, so other proxies keep their keys. `Media.forRender` reads the
   full clip in a cell when the proxy's fps is below the render's.
+- Export decoding: `ClipReader` decodes files ≤ `FrameDeck.MAX_HEIGHT` (proxies) with `prefer-software`, as the
+  preview does, where `VideoDecoder.isConfigSupported` says Chrome has a software decoder for the codec (none for
+  HEVC); bigger files stay on the graphics card. `node tools/bench-render.js` times a busy 4×4 render (read vs
+  draw ms a frame; `hash` checks frames match between builds). Here (no GPU) it made no difference: the render is
+  bound by the main thread, ~50% of it `drawImage` of VideoFrames (software canvas) and the rest Mediabunny's
+  JS and decoder callbacks, idle 17%. Reading frame N+1 while drawing N (closing N's samples after the draw) gave
+  the same frames and no gain (25.6 vs 25.4 fps over three 15 s runs each), so it was left out: Mediabunny keeps
+  only 4 frames in flight per decoder and feeds them from the main thread, so decoders starve while it draws.
 - Export reads forward with one `ClipReader` per cell; a jump back or >3 s ahead reopens the decoder at a
   keyframe, so schedules should move forward through clips where they can.
 - Close every `VideoSample` you take (`ClipReader` does); leaked frames stall the decoder.
