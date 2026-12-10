@@ -468,6 +468,10 @@ const UI = {
         this.toggleFullscreen();
       } else if (key === 'm' && !command && !event.altKey) {
         this.toggleMonitorView();
+      } else if ((key === 'i' || key === 'o') && !command && !event.altKey) {
+        if (!busy) this.markRange(key === 'i' ? 'in' : 'out');
+      } else if (key === 's' && !command && !event.altKey) {
+        if (!busy) Exporter.saveStill();
       } else if (key === 'a' && command) {
         event.preventDefault();
         Preview.selectAll();

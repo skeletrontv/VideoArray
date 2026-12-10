@@ -1,6 +1,6 @@
-/* panels/export.js: the Export section (Output group): how long, which format (MP4 in the browser, PNG frames
- * with ffmpeg scripts, or straight through the ffmpeg helper), seamless loop, the Render button and its progress,
- * and batch renders.
+/* panels/export.js: the Export section (Output group): how long, the range (I / O), which format (MP4 in the
+ * browser, PNG frames with ffmpeg scripts, or straight through the ffmpeg helper), seamless loop, the Render
+ * button and its progress, Save still, and batch renders.
  *
  * Adds to UI: buildExport, refreshExport, refreshFfmpegTargets, helperState, loopTip, showExport, buildBatch,
  *             refreshBatch
@@ -31,6 +31,12 @@ Object.assign(UI, {
         set((project) => (project.loop.blend = clamp(value || 0, 0, 30)))
       ),
       loopInfo: this.info(), // how each cell meets the loop point (loopTip)
+      rangeOn: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((project) => (project.range.on = event.target.checked)),
+      }),
+      rangeText: el('span.range-text'), // "0:04.0 → 0:08.0 (4.0 s)"
+      rangeClear: this.button('✕', () => this.clearRange(), '.small.quiet'),
       format: this.select(
         [
           ['mp4', 'MP4 (browser)'],
@@ -70,12 +76,15 @@ Object.assign(UI, {
       helperCheck: this.button('Check again', () => FfmpegHelper.check(), '.small'),
       // rendering
       render: this.button('Render MP4…', () => Exporter.start(), '.primary.wide'),
+      still: this.button('Save still', () => Exporter.saveStill(), '.wide'),
       cancel: this.button('Cancel', () => Exporter.cancel(), '.wide.quiet'),
       bar: el('div.progress'), // [######..........] 37%
       message: el('div.note', { id: 'export-message' }),
     });
     controls.cancel.hidden = true;
     controls.bar.hidden = true;
+    controls.rangeClear.title = 'Forget the range';
+    controls.still.title = 'Save the frame under the playhead as a full-size PNG (S)';
     controls.loopRow = this.row(
       'Loop blend',
       controls.loopBlend,
@@ -108,6 +117,15 @@ Object.assign(UI, {
     controls.ffmpegBox = el('div', {}, controls.targetRow, controls.helperBox, controls.commandBox);
     $('#export').append(
       this.row('Duration', controls.duration, el('span.unit', {}, 's')),
+      this.row(
+        'Range',
+        controls.rangeOn,
+        controls.rangeText,
+        controls.rangeClear,
+        this.info(
+          'Render only part: with the playhead where it should start press I, where it should end press O (that frame is included). The ruler shades it. Untick to render the whole length again; ✕ forgets it.\n\nFrames keep their times, so a range looks just as it does in the whole render. Batch renders always cover the whole length.'
+        )
+      ),
       this.check(
         controls.loop,
         'Seamless loop',
@@ -119,6 +137,7 @@ Object.assign(UI, {
       controls.qualityRow,
       controls.ffmpegBox,
       controls.render,
+      controls.still,
       controls.cancel,
       controls.bar,
       controls.message
@@ -155,7 +174,21 @@ Object.assign(UI, {
       this.watchingHelper = helper;
       FfmpegHelper.watch(helper);
     }
-    controls.render.textContent = png ? 'Render PNG frames…' : helper ? 'Render with ffmpeg' : 'Render MP4…';
+    // the range: what's marked, and whether renders use it
+    const range = project.range;
+    const marked = range.end > range.start;
+    const span = Exporter.frameRange(project);
+    const part = range.on && !(span.first === 0 && span.last === span.total);
+    controls.rangeOn.checked = range.on;
+    controls.rangeOn.disabled = !marked;
+    controls.rangeClear.hidden = !marked;
+    controls.rangeText.textContent = marked
+      ? `${fmtTime(range.start, 1)} → ${fmtTime(range.end, 1)} (${fmtTime(range.end - range.start, 1)})`
+      : 'whole length (I / O to mark)';
+    controls.rangeText.classList.toggle('error', range.on && marked && !part);
+    if (range.on && marked && !part) controls.rangeText.textContent += ': past the end';
+    const what = png ? 'PNG frames…' : helper ? 'with ffmpeg' : 'MP4…';
+    controls.render.textContent = `Render ${part ? (helper ? 'range ' : 'range as ') : ''}${what}`;
 
     controls.loop.checked = project.loop.on;
     controls.loopBlend.value = project.loop.blend;
@@ -240,6 +273,7 @@ Object.assign(UI, {
     const controls = this.exportUi;
     const running = state === 'running';
     controls.render.hidden = running;
+    controls.still.hidden = running;
     this.batchUi.render.hidden = running;
     controls.cancel.hidden = !running;
     controls.bar.hidden = !running;

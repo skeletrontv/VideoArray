@@ -59,15 +59,16 @@ const Mosh = {
     return Math.min(frames, Math.max(2, Math.round(this.HISTORY_SECONDS * project.fps)));
   },
 
-  /* frames the export draws (and throws away) before frame 0 in loop mode, so the history and the trails at
-     the start carry on from the end */
-  preroll(project) {
-    if (!this.on(project) || !project.loop || !project.loop.on) return 0;
+  /* Frames the export draws (and throws away) before the first frame it writes, so the history and the trails
+     there are what they'd be in the whole render: in loop mode frame 0 carries on from the end (frames before 0
+     are the last ones); a render of part (`first` > 0) starts with the frames before it. */
+  preroll(project, first = 0) {
+    if (!this.on(project)) return 0;
     const trails = project.mosh.trails > 0 ? Math.ceil(project.fps * 1.5) : 0;
-    return Math.min(
-      Math.round(project.exportDuration * project.fps) - 1,
-      Math.max(this.historyFrames(project), trails)
-    );
+    const need = Math.max(this.historyFrames(project), trails);
+    if (project.loop && project.loop.on)
+      return Math.min(Math.round(project.exportDuration * project.fps) - 1, need);
+    return Math.min(first, need);
   },
 
   random(project, index, slot, salt) {

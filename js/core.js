@@ -155,6 +155,7 @@ const Project = {
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
       exportDuration: 30,
+      range: { on: false, start: 0, end: 0 }, // render only part, in seconds (I / O): see Exporter.frameRange
       format: 'mp4', //      'mp4' (encoded in the browser) | 'png' (lossless frames + ffmpeg scripts)
       ffmpegTarget: 'prores_hq', // what the PNG frames' convert scripts make: see FFMPEG_TARGETS
       codec: 'avc',
@@ -307,6 +308,7 @@ const Project = {
     const project = Object.assign(this.defaults(), data);
     project.swaps = Object.assign(this.swapDefaults(), data && data.swaps);
     project.loop = Object.assign({ on: false, blend: 1 }, data && data.loop);
+    project.range = Object.assign({ on: false, start: 0, end: 0 }, data && data.range);
     project.look = Object.assign(this.lookDefaults(), data && data.look);
     project.frame = Object.assign(this.frameDefaults(), data && data.frame);
     project.logos = Object.assign(this.logoDefaults(), data && data.logos);

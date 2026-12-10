@@ -1,10 +1,11 @@
-/* panels/transport.js: the transport under the preview: back to the start, play, full screen, the time, the
- * frame-rate readout with its REC box, and the ruler: a measuring-tape timeline over the render length. Click or
- * drag the ruler to move the playhead; with the timeline on, a strip along its top shows which scene plays when.
+/* panels/transport.js: the transport under the preview: back to the start, play, full screen, the monitor view,
+ * the time, the frame-rate readout with its REC box, and the ruler: a measuring-tape timeline over the render
+ * length. Click or drag the ruler to move the playhead; with the timeline on, a strip along its top shows which
+ * scene plays when; a marked range (I and O) is shaded between brackets.
  *
  * Adds to UI: buildTransport, refreshTransport, placePlayhead, followTransport, bindRuler, timeAtRuler, frameTime,
- *             drawRuler, drawSceneStrip, rulerScale, rulerColours, refreshFps, fpsTooltip, showRendering,
- *             toggleFullscreen, bindFullscreen
+ *             drawRuler, drawRange, drawSceneStrip, rulerScale, rulerColours, markRange, clearRange, refreshFps,
+ *             fpsTooltip, showRendering, toggleFullscreen, bindFullscreen
  *
  * While a render runs (body.exporting) the transport follows the render instead of the preview: the playhead and
  * the ruler's fill show the frame being rendered (Exporter.view), the time and the frame rate are the render's,
@@ -99,16 +100,23 @@ Object.assign(UI, {
       this.timeLabel.textContent = Effects.timecode(frame, fps);
       this.lengthLabel.textContent = `/ ${Effects.timecode(Math.round(length * fps), fps)}`;
     }
-    this.placePlayhead(time, length, !!view);
+    this.placePlayhead(time, length, !!view, view ? view.from || 0 : 0);
   },
 
-  /* the playhead at `time`, and while rendering the fill behind it */
-  placePlayhead(time, length, rendering) {
+  /* the playhead at `time`, and while rendering the fill behind it, from where the render started (`from`) */
+  placePlayhead(time, length, rendering, from = 0) {
     const width = this.rulerWidth || 0; // measured in drawRuler: reading it here every frame would force layouts
-    const x = clamp(length > 0 ? (time / length) * width : 0, 0, width);
+    const at = (seconds) => clamp(length > 0 ? (seconds / length) * width : 0, 0, width);
+    const x = at(time);
     this.playhead.style.transform = `translateX(${x}px)`;
-    const fill = rendering ? x : 0;
-    if (fill !== this.shownFill) this.rulerFill.style.width = `${(this.shownFill = fill)}px`;
+    const left = rendering ? at(from) : 0;
+    const fill = rendering ? Math.max(0, x - left) : 0;
+    if (fill !== this.shownFill || left !== this.shownFillLeft) {
+      this.shownFill = fill;
+      this.shownFillLeft = left;
+      this.rulerFill.style.left = `${left}px`;
+      this.rulerFill.style.width = `${fill}px`;
+    }
   },
 
   /* ── the ruler ── */
@@ -191,6 +199,7 @@ Object.assign(UI, {
     const colours = this.rulerColours();
     const top = Scenes.on(project) ? this.drawSceneStrip(ctx, project, width, colours) : 0;
     const tape = height - top;
+    this.drawRange(ctx, project, width, top, tape, colours); // under the ticks
     ctx.fillStyle = colours.edge;
     ctx.fillRect(0, top, width, 1);
 
@@ -216,6 +225,26 @@ Object.assign(UI, {
     ctx.fillRect(width - 1, top, 1, tape);
     ctx.fillRect(width - 4, top, 1, tape);
     this.transportDirty = true; // the playhead's place depends on the width
+  },
+
+  /* The marked range, when it's on: shaded, between brackets ([ at its first frame, ] after its last). */
+  drawRange(ctx, project, width, top, tape, colours) {
+    if (!project.range.on) return;
+    const span = Exporter.frameRange(project);
+    if (span.first === 0 && span.last === span.total) return;
+    const x0 = Math.round((span.first / span.total) * width);
+    const x1 = Math.round((span.last / span.total) * width);
+    ctx.fillStyle = colours.range;
+    ctx.fillRect(x0, top, x1 - x0, tape);
+    ctx.fillStyle = colours.bracket;
+    for (const [x, inward] of [
+      [x0, 1],
+      [x1 - 1, -1],
+    ]) {
+      ctx.fillRect(x, top, 1, tape);
+      ctx.fillRect(inward > 0 ? x : x - 5, top, 6, 2);
+      ctx.fillRect(inward > 0 ? x : x - 5, top + tape - 2, 6, 2);
+    }
   },
 
   /* The scene strip along the top: each scene of the timeline where it plays, named, as it repeats over the
@@ -283,7 +312,37 @@ Object.assign(UI, {
       edge: mix(0.4),
       sceneA: mix(0.08),
       sceneB: mix(0.16),
+      range: mix(0.2),
+      bracket: mix(1),
     };
+  },
+
+  /* ── the render range (I and O) ── */
+
+  /* I: the range starts at the frame under the playhead; O: it ends after it (that frame included). The other
+     edge stays where it was, unless that leaves nothing: then it goes to the start or the end. Turns it on. */
+  markRange(edge) {
+    const project = Project.data;
+    const { total } = Exporter.whole(project);
+    const fps = project.fps;
+    const frame = clamp(Math.floor(Clock.time * fps + 1e-6), 0, total - 1);
+    const range = project.range;
+    const length = total / fps;
+    if (edge === 'in') {
+      range.start = frame / fps;
+      if (!(range.end > range.start) || range.end > length) range.end = length;
+    } else {
+      range.end = (frame + 1) / fps;
+      if (!(range.start < range.end)) range.start = 0;
+    }
+    range.on = true;
+    Project.changed('export', { apart: true });
+  },
+
+  /* Forget the range: renders cover the whole length again. */
+  clearRange() {
+    Object.assign(Project.data.range, { on: false, start: 0, end: 0 });
+    Project.changed('export', { apart: true });
   },
 
   /* ── the frame-rate readout ── */

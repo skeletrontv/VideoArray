@@ -1,7 +1,8 @@
 /* export.js: render a set duration of the composition to an MP4 file, a lossless PNG sequence, or
  * (through the ffmpeg helper) ProRes, FFV1, DNxHR or H.264.
  *
- * Defines: ClipReader, QUALITIES, Mp4Output, PngOutput, FFMPEG_TARGETS, AUDIO_CODECS, YUV_TAGS, Exporter
+ * Defines: ClipReader, QUALITIES, Mp4Output, PngOutput, FFMPEG_TARGETS, AUDIO_CODECS, YUV_TAGS, StillOutput,
+ *          Exporter
  *
  * Frame by frame, not in real time: for each output frame every cell asks the schedule which clips and times it
  * shows (two while one blends into another), decodes exactly those frames (WebCodecs, through Mediabunny), and the
@@ -13,6 +14,9 @@
  *     the frames into ProRes, FFV1, DNxHR or a player-friendly H.264 with ffmpeg (browsers can't encode
  *     those themselves).
  *   HelperOutput (helper.js): the same formats in one step, through the local ffmpeg helper.
+ *   StillOutput: one frame as a PNG (Save still).
+ * A render covers the whole length, or the range marked with I and O (Exporter.frameRange); a still is a range
+ * of one frame. Either way each frame is drawn at its time in the whole render, so a part matches the whole.
  */
 'use strict';
 
@@ -317,12 +321,61 @@ class PngOutput {
   }
 }
 
+/* ── StillOutput: one frame as a PNG (Save still) ── */
+class StillOutput {
+  /* Ask where to save (straight after the click). → StillOutput, or null if the dialog was closed. Without a
+     save dialog, the PNG is downloaded. */
+  static async choose(project) {
+    const name = `${Exporter.baseName(project)}.png`;
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: 'PNG image', accept: { 'image/png': ['.png'] } }],
+        });
+        return new StillOutput(name, handle);
+      } catch (error) {
+        if (error && error.name === 'AbortError') return null;
+        console.warn('Save dialog unavailable, downloading instead', error);
+      }
+    }
+    return new StillOutput(name, null);
+  }
+
+  constructor(name, handle) {
+    this.name = name;
+    this.handle = handle;
+  }
+
+  async start(project, canvas) {
+    this.canvas = canvas;
+  }
+
+  async add() {
+    this.blob = await this.canvas.convertToBlob({ type: 'image/png' });
+  }
+
+  async finish() {
+    if (this.handle) {
+      const writable = await this.handle.createWritable();
+      await writable.write(this.blob);
+      await writable.close();
+    } else {
+      Exporter.download(this.blob, this.name);
+    }
+    return `${this.name} (${this.canvas.width}×${this.canvas.height} PNG)`;
+  }
+
+  async abort() {}
+}
+
 /* ── Exporter: the render loop ── */
 const Exporter = {
   running: false,
   cancelled: false,
-  // while rendering: the frame drawn last → { canvas, frame, frames, time, length, count, layout }, for the
-  // preview and the transport to show (the canvas always holds a whole frame between the render's steps)
+  // while rendering: the frame drawn last → { canvas, frame, frames, time, length, from, count, layout }, for
+  // the preview and the transport to show (the canvas always holds a whole frame between the render's steps).
+  // frame / time / length are in the whole render; `from` is where a render of part starts
   view: null,
 
   baseName(project) {
@@ -331,14 +384,41 @@ const Exporter = {
     );
   },
 
-  /* Called from the Render button. The save dialog must open first, while the click still counts. */
-  async start() {
-    if (this.running) return;
+  /* Called from the Render button: the whole length, or the marked range when it's on. */
+  start() {
     const project = Project.data;
+    const span = this.frameRange(project);
+    return this.renderTo(
+      project,
+      span,
+      () => this.chooseOutput(this.outputProject(project, span)),
+      (result, seconds) => `Rendered ${result.frames} frames in ${fmtTime(seconds, 0)}: ${result.wrote}`
+    );
+  },
+
+  /* Called from Save still (S): the frame under the playhead, drawn as the render draws it (full size, the
+     full-size clips where they're used, the Look and the Frame), saved as a PNG. */
+  saveStill() {
+    const project = Project.data;
+    const { total } = this.whole(project);
+    const frame = clamp(Math.floor(Clock.time * project.fps + 1e-6), 0, total - 1);
+    const span = { first: frame, last: frame + 1, total };
+    return this.renderTo(
+      project,
+      span,
+      () => StillOutput.choose(this.outputProject(project, span)),
+      (result) => `Saved ${result.wrote}`
+    );
+  },
+
+  /* Ask for the output (`choose` opens the save dialog, so it must run straight after the click), then render
+     `span` of `project` into it, reporting as it goes; `describe(result, seconds)` is the line it ends with. */
+  async renderTo(project, span, choose, describe) {
+    if (this.running) return;
     const report = (detail) => Bus.emit('export', detail);
     let output;
     try {
-      output = await this.chooseOutput(project);
+      output = await choose();
     } catch (error) {
       report({ state: 'error', message: errorText(error) });
       return;
@@ -348,23 +428,54 @@ const Exporter = {
     await this.whileRendering(async () => {
       const startedAt = performance.now();
       try {
-        const result = await this.render(project, output, report);
+        const result = await this.render(project, output, report, span);
         if (!result) {
           await output.abort();
           report({ state: 'cancelled' });
           return;
         }
-        const seconds = (performance.now() - startedAt) / 1000;
-        report({
-          state: 'done',
-          message: `Rendered ${result.frames} frames in ${fmtTime(seconds, 0)}: ${result.wrote}`,
-        });
+        report({ state: 'done', message: describe(result, (performance.now() - startedAt) / 1000) });
       } catch (error) {
         console.error(error);
         await output.abort();
         report({ state: 'error', message: errorText(error) });
       }
     });
+  },
+
+  /* Which frames a render writes: { first, last (not included), total } of the whole length's frames. */
+  whole(project) {
+    const total = Math.max(1, Math.round(project.exportDuration * project.fps));
+    return { first: 0, last: total, total };
+  },
+
+  /* The marked range (I / O) when it's on, cut to the render length; the whole length otherwise, or when the
+     range holds no frame of it. */
+  frameRange(project) {
+    const span = this.whole(project);
+    const range = project.range;
+    if (!range || !range.on) return span;
+    const first = clamp(Math.round(range.start * project.fps), 0, span.total - 1);
+    const last = clamp(Math.round(range.end * project.fps), 0, span.total);
+    return last > first ? { first, last, total: span.total } : span;
+  },
+
+  /* What the outputs are told about a render of part of the length: that part's length, its sound (from the
+     part's start) and a name that says which part. The drawing always reads the project itself. */
+  outputProject(project, span) {
+    if (span.first === 0 && span.last === span.total) return project;
+    const fps = project.fps;
+    const at = (frame) => Effects.timecode(frame, fps).replace(/:/g, '-');
+    const part =
+      span.last - span.first === 1
+        ? `still_${at(span.first)}`
+        : `range_${at(span.first)}_to_${at(span.last)}`;
+    return {
+      ...project,
+      exportDuration: (span.last - span.first) / fps,
+      audio: { ...project.audio, offset: project.audio.offset + span.first / fps },
+      renderName: `${this.baseName(project)}_${part}`,
+    };
   },
 
   cancel() {
@@ -483,28 +594,31 @@ const Exporter = {
     };
   },
 
-  /* Draw every frame of `project` and hand it to `output` → { frames, wrote }, or null when cancelled.
-     With the timeline on, each frame draws the scene playing then (Scenes.at), with its own grid. */
-  async render(project, output, report) {
+  /* Draw the frames of `project` in `span` (whole() by default) and hand them to `output` → { frames, wrote },
+     or null when cancelled. Frames keep their times in the whole render; the output counts from 0. With the
+     timeline on, each frame draws the scene playing then (Scenes.at), with its own grid. */
+  async render(project, output, report, span = this.whole(project)) {
     const fps = project.fps;
-    const frames = Math.max(1, Math.round(project.exportDuration * fps));
+    const { first, last, total } = span;
+    const frames = last - first;
     // the cells are drawn into `base`, then copied onto `out` with the Look and the Frame (Compositor.finish)
     const out = this.drawingCanvas(project);
     const base = this.drawingCanvas(project);
-    await output.start(project, out.canvas);
+    await output.start(this.outputProject(project, span), out.canvas);
 
     // files open for decoding (shared), and per cell: layer key → ClipReader (two while a cell blends)
     const reading = { inputs: new Map(), readers: [] };
     const mosh = Mosh.state();
-    // loop mode with mosh: draw the last frames first (and throw them away), so frame 0 has the same past
-    const preroll = Mosh.preroll(project);
+    // with mosh: draw the frames before the first one first (and throw them away), so it has the same past as
+    // in the whole render (in loop mode, frame 0's past is the end)
+    const preroll = Mosh.preroll(project, first);
     const startedAt = performance.now();
     let shown = null; // the scene drawn last frame
     let layout = null;
     try {
-      for (let step = -preroll; step < frames; step++) {
+      for (let step = first - preroll; step < last; step++) {
         if (this.cancelled) return null;
-        const frame = step < 0 ? frames + step : step;
+        const frame = step < 0 ? total + step : step;
         const time = frame / fps;
         const scene = Scenes.at(project, time);
         if (scene !== shown) {
@@ -515,11 +629,22 @@ const Exporter = {
         const pictures = await this.readCells(reading, scene, layout, time);
         Compositor.cells(base.ctx, scene, layout, (index) => pictures[index], true, time);
         Compositor.finish(out.ctx, base.canvas, 1, scene, layout, time, mosh);
-        if (step < 0) continue;
+        if (step < first) continue;
         const count = this.view ? this.view.count + 1 : 1;
-        this.view = { canvas: out.canvas, frame, frames, time, length: frames / fps, count, layout };
-        await output.add(frame, time, 1 / fps);
-        if (frame % 5 === 0 || frame === frames - 1) this.progress(report, frame, frames, startedAt);
+        const length = total / fps;
+        this.view = {
+          canvas: out.canvas,
+          frame,
+          frames: total,
+          time,
+          length,
+          from: first / fps,
+          count,
+          layout,
+        };
+        const index = step - first; // the output's own frame number
+        await output.add(index, index / fps, 1 / fps);
+        if (index % 5 === 0 || index === frames - 1) this.progress(report, index, frames, startedAt);
       }
       return { frames, wrote: await output.finish() };
     } finally {
@@ -616,8 +741,9 @@ const Exporter = {
     });
   },
 
-  download(buffer, name) {
-    const url = URL.createObjectURL(new Blob([buffer], { type: 'video/mp4' }));
+  /* Save `data` (bytes or a Blob) through the browser's downloads. */
+  download(data, name, type = 'video/mp4') {
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
     const link = el('a', { href: url, download: name });
     document.body.append(link);
     link.click();
