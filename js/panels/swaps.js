@@ -1,6 +1,11 @@
-/* panels/swaps.js: the Swaps & blends section (Global): when cells change clips and how they blend.
+/* panels/swaps.js: the Swaps & blends section (Global group): cells jump to a new clip now and then and blend
+ * into it. When they swap, where the new clip comes from, its speed, the blend's length, and which blend modes
+ * and TV transitions are picked from.
  *
- * Adds to UI: buildSwaps, refreshSwaps
+ * Adds to UI: buildSwaps, refreshSwaps, refreshTransitionFolders
+ *
+ * The settings are Project.data.swaps (Project.swapDefaults in core.js); the swap timelines are Schedule's
+ * (schedule.js), the blend modes BLEND_MODES (schedule.js) and the TV transitions TRANSITIONS (transitions.js).
  */
 'use strict';
 
@@ -9,13 +14,17 @@ UI.SECTION_INFO.swaps =
 
 Object.assign(UI, {
   buildSwaps() {
-    const settings = () => Project.data.swaps;
     const set = (change) => {
-      change(settings());
+      change(Project.data.swaps);
       Project.changed('swaps');
     };
-    const s = (this.swap = {
-      on: el('input', { type: 'checkbox', onchange: (event) => set((x) => (x.on = event.target.checked)) }),
+    const checkbox = (key) =>
+      el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((swaps) => (swaps[key] = event.target.checked)),
+      });
+    const controls = (this.swapsUi = {
+      on: checkbox('on'),
       when: this.select(
         [
           ['both', 'End or random'],
@@ -23,17 +32,17 @@ Object.assign(UI, {
           ['random', 'Random times'],
           ['beats', 'On the beat'],
         ],
-        (value) => set((x) => (x.when = value))
+        (value) => set((swaps) => (swaps.when = value))
       ),
       every: this.number({ min: 0.25, max: 600, step: 0.25 }, (value) =>
-        set((x) => (x.every = clamp(value || 4, 0.25, 600)))
+        set((swaps) => (swaps.every = clamp(value || 4, 0.25, 600)))
       ),
       jitter: el('input', {
         type: 'range',
         min: 0,
         max: 100,
         title: 'How much the time between swaps varies',
-        oninput: (event) => set((x) => (x.jitter = Number(event.target.value) / 100)),
+        oninput: (event) => set((swaps) => (swaps.jitter = Number(event.target.value) / 100)),
       }),
       pool: this.select(
         [
@@ -41,36 +50,30 @@ Object.assign(UI, {
           ['library', 'Whole library'],
           ['favourites', 'Favourites ★'],
         ],
-        (value) => set((x) => (x.pool = value))
+        (value) => set((swaps) => (swaps.pool = value))
       ),
       inPoint: this.select(
         [
           ['random', 'Random point'],
           ['start', 'Clip start'],
         ],
-        (value) => set((x) => (x.inPoint = value))
+        (value) => set((swaps) => (swaps.inPoint = value))
       ),
       speedMin: this.number({ min: 0.1, max: 8, step: 0.05 }, (value) =>
-        set((x) => (x.speedMin = clamp(value || 1, 0.1, 8)))
+        set((swaps) => (swaps.speedMin = clamp(value || 1, 0.1, 8)))
       ),
       speedMax: this.number({ min: 0.1, max: 8, step: 0.05 }, (value) =>
-        set((x) => (x.speedMax = clamp(value || 1, 0.1, 8)))
+        set((swaps) => (swaps.speedMax = clamp(value || 1, 0.1, 8)))
       ),
       transition: this.number({ min: 0, max: 30, step: 0.1 }, (value) =>
-        set((x) => (x.transition = clamp(value || 0, 0, 30)))
+        set((swaps) => (swaps.transition = clamp(value || 0, 0, 30)))
       ),
-      freeze: el('input', {
-        type: 'checkbox',
-        onchange: (event) => set((x) => (x.freeze = event.target.checked)),
-      }),
-      together: el('input', {
-        type: 'checkbox',
-        onchange: (event) => set((x) => (x.together = event.target.checked)),
-      }),
-      blends: {},
+      freeze: checkbox('freeze'),
+      together: checkbox('together'),
+      blends: {}, // a checkbox per blend mode, TV transition and 'clip', by name
       clipFolder: el('select', {
         id: 'transition-folder',
-        onchange: (event) => set((x) => (x.transitionFolder = event.target.value)),
+        onchange: (event) => set((swaps) => (swaps.transitionFolder = event.target.value)),
       }),
       clipBlend: this.select(
         [
@@ -79,10 +82,11 @@ Object.assign(UI, {
           ['overlay', 'Overlay'],
           ['crossfade', 'Normal'],
         ],
-        (value) => set((x) => (x.transitionBlend = value))
+        (value) => set((swaps) => (swaps.transitionBlend = value))
       ),
       note: el('div.note'),
     });
+    // the blend modes and TV transitions to pick from: at least one stays ticked (crossfade, if you untick all)
     const blendBox = el('div.blend-grid');
     const tvBox = el('div.blend-grid');
     const choices = [
@@ -94,38 +98,50 @@ Object.assign(UI, {
       const box = el('input', {
         type: 'checkbox',
         onchange: () =>
-          set((x) => {
-            const chosen = choices.map(([name]) => name).filter((name) => s.blends[name].checked);
-            x.blends = chosen.length ? chosen : ['crossfade'];
+          set((swaps) => {
+            const chosen = choices.map(([name]) => name).filter((name) => controls.blends[name].checked);
+            swaps.blends = chosen.length ? chosen : ['crossfade'];
           }),
       });
-      s.blends[mode] = box;
+      controls.blends[mode] = box;
       grid.append(el('label.check', {}, box, el('span', {}, label)));
     }
-    s.clipBox = el('div', {}, this.row('Clip folder', s.clipFolder), this.row('Clips drawn', s.clipBlend));
-    s.everyRow = this.row('Every', s.every, el('span.unit', {}, 's ±'), s.jitter);
-    s.everyBeats = this.number({ min: 1, max: 64, step: 1 }, (value) =>
-      set((x) => (x.everyBeats = clamp(Math.round(value) || 4, 1, 64)))
+    controls.clipBox = el(
+      'div',
+      {},
+      this.row('Clip folder', controls.clipFolder),
+      this.row('Clips drawn', controls.clipBlend)
     );
-    s.beatsRow = this.row(
+    // which rows show depends on when cells swap (refreshSwaps)
+    controls.everyRow = this.row('Every', controls.every, el('span.unit', {}, 's ±'), controls.jitter);
+    controls.everyBeats = this.number({ min: 1, max: 64, step: 1 }, (value) =>
+      set((swaps) => (swaps.everyBeats = clamp(Math.round(value) || 4, 1, 64)))
+    );
+    controls.beatsRow = this.row(
       'Every',
-      s.everyBeats,
+      controls.everyBeats,
       el('span.unit', {}, 'beats'),
       this.info(
         'Needs a track (Audio section). Raise the jitter on Random times to vary it: each gap may halve or double.'
       )
     );
-    s.togetherRow = this.check(s.together, 'All cells swap together');
-    s.body = el(
+    controls.togetherRow = this.check(controls.together, 'All cells swap together');
+    controls.body = el(
       'div',
       {},
-      this.row('Swap', s.when),
-      s.everyRow,
-      s.beatsRow,
-      this.row('From', s.pool),
-      this.row('In point', s.inPoint),
-      this.row('Speed', s.speedMin, el('span.times', {}, 'to'), s.speedMax, el('span.unit', {}, '×')),
-      this.row('Blend', s.transition, el('span.unit', {}, 's')),
+      this.row('Swap', controls.when),
+      controls.everyRow,
+      controls.beatsRow,
+      this.row('From', controls.pool),
+      this.row('In point', controls.inPoint),
+      this.row(
+        'Speed',
+        controls.speedMin,
+        el('span.times', {}, 'to'),
+        controls.speedMax,
+        el('span.unit', {}, '×')
+      ),
+      this.row('Blend', controls.transition, el('span.unit', {}, 's')),
       el(
         'div.blend-head',
         {},
@@ -144,53 +160,55 @@ Object.assign(UI, {
         )
       ),
       tvBox,
-      s.clipBox,
+      controls.clipBox,
       this.check(
-        s.freeze,
+        controls.freeze,
         'Freeze outgoing clip',
         'The old clip stops on its last frame while the new one blends over it.'
       ),
-      s.togetherRow,
+      controls.togetherRow,
       el(
         'div.buttons',
         {},
-        this.button('Reroll', () => set((x) => (x.seed = Math.floor(Math.random() * 1e9))), '.small')
+        this.button('Reroll', () => set((swaps) => (swaps.seed = newSeed())), '.small')
       ),
-      s.note
+      controls.note
     );
-    $('#swaps').append(this.check(s.on, 'Random swaps in every cell'), s.body);
+    $('#swaps').append(this.check(controls.on, 'Random swaps in every cell'), controls.body);
   },
 
+  /* The settings back into the controls, and which rows apply to the chosen timing. */
   refreshSwaps() {
-    const x = Project.data.swaps;
-    const s = this.swap;
-    s.on.checked = x.on;
-    s.when.value = x.when;
-    s.every.value = x.every;
-    s.jitter.value = Math.round(x.jitter * 100);
-    s.pool.value = x.pool;
-    s.inPoint.value = x.inPoint;
-    s.speedMin.value = x.speedMin;
-    s.speedMax.value = x.speedMax;
-    s.transition.value = x.transition;
-    s.freeze.checked = x.freeze;
-    s.together.checked = x.together;
-    for (const [mode, box] of Object.entries(s.blends)) box.checked = x.blends.includes(mode);
-    s.clipBox.hidden = !x.blends.includes('clip');
-    s.clipFolder.value = x.transitionFolder;
-    s.clipBlend.value = x.transitionBlend;
-    s.clipFolder.classList.toggle('error', x.blends.includes('clip') && !Media.folder(x.transitionFolder));
-    s.everyRow.hidden = x.when === 'end' || x.when === 'beats';
-    s.beatsRow.hidden = x.when !== 'beats';
-    s.everyBeats.value = x.everyBeats;
-    s.togetherRow.hidden = x.when !== 'random';
+    const swaps = Project.data.swaps;
+    const controls = this.swapsUi;
+    controls.on.checked = swaps.on;
+    controls.when.value = swaps.when;
+    controls.every.value = swaps.every;
+    controls.jitter.value = Math.round(swaps.jitter * 100);
+    controls.pool.value = swaps.pool;
+    controls.inPoint.value = swaps.inPoint;
+    controls.speedMin.value = swaps.speedMin;
+    controls.speedMax.value = swaps.speedMax;
+    controls.transition.value = swaps.transition;
+    controls.freeze.checked = swaps.freeze;
+    controls.together.checked = swaps.together;
+    for (const [mode, box] of Object.entries(controls.blends)) box.checked = swaps.blends.includes(mode);
+    controls.clipBox.hidden = !swaps.blends.includes('clip');
+    controls.clipFolder.value = swaps.transitionFolder;
+    controls.clipBlend.value = swaps.transitionBlend;
+    controls.clipFolder.classList.toggle(
+      'error',
+      swaps.blends.includes('clip') && !Media.folder(swaps.transitionFolder)
+    );
+    controls.everyRow.hidden = swaps.when === 'end' || swaps.when === 'beats';
+    controls.beatsRow.hidden = swaps.when !== 'beats';
+    controls.everyBeats.value = swaps.everyBeats;
+    controls.togetherRow.hidden = swaps.when !== 'random';
+    // cells can turn swaps on for themselves (Cell group) while they're off for the grid
     const forced = Project.data.cells.filter((cell) => cell.swaps === 'on').length;
-    s.body.classList.toggle('dimmed', !x.on && !forced);
-    s.note.textContent = x.on
-      ? ''
-      : forced
-        ? `Off for the grid · on in ${forced} cell${forced === 1 ? '' : 's'}`
-        : '';
+    controls.body.classList.toggle('dimmed', !swaps.on && !forced);
+    controls.note.textContent =
+      !swaps.on && forced ? `Off for the grid · on in ${plural(forced, 'cell')}` : '';
   },
 
   /* The transition folder picker: the loaded folders, and the chosen one even while it isn't loaded. */
@@ -200,7 +218,8 @@ Object.assign(UI, {
     select.textContent = '';
     select.append(el('option', { value: '' }, '— pick a folder —'));
     select.append(...Media.folderList().map((folder) => this.folderOption(folder)));
-    if (chosen && !Media.folder(chosen)) select.append(el('option', { value: chosen }, `${chosen} (not loaded)`));
+    if (chosen && !Media.folder(chosen))
+      select.append(el('option', { value: chosen }, `${chosen} (not loaded)`));
     select.value = chosen;
   },
 });

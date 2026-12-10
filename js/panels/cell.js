@@ -1,6 +1,12 @@
-/* panels/cell.js: the Cell group (right): source and playback settings for the selected cells, spans.
+/* panels/cell.js: the Cell group (right panel): settings for the selected cells (click a cell in the preview;
+ * shift-click for more). Its source (a clip, a folder, favourites, images), how a folder plays, where it starts,
+ * how the picture fits, per-cell overrides of the Global settings, image cells, brightness / contrast /
+ * saturation / hue, and merging cells into a span.
  *
- * Adds to UI: buildCell, mergeSelection, splitSelection, refreshCell
+ * Adds to UI: buildCell, mergeSelection, splitSelection, refreshCell, cellTitle, cellInfo, refreshCellSources
+ *
+ * A cell is an entry of Project.data.cells (newCell in core.js); spans are Project.data.spans, laid out by Layout
+ * (composite.js). Which cells are selected is Preview.selected. Every change applies to all of them.
  */
 'use strict';
 
@@ -9,186 +15,127 @@ UI.SECTION_INFO.cell =
 
 Object.assign(UI, {
   buildCell() {
-    const percent = (value) => `${Math.round(value * 100)}%`;
+    // every change applies to each selected cell
     const edit = (change) => {
       for (const index of Preview.selected) change(Project.data.cells[index]);
       Project.changed();
     };
-    const source = el('select', {
-      id: 'cell-source',
-      onchange: (event) => {
-        const value = event.target.value;
-        const colon = value.indexOf(':');
-        edit(
-          (cell) => (cell.source = value ? { kind: value.slice(0, colon), id: value.slice(colon + 1) } : null)
-        );
-      },
-    });
-    this.cell = {
-      source,
-      order: this.select(
-        [
-          ['sequence', 'In order'],
-          ['shuffle', 'Shuffled'],
-        ],
-        (value) => edit((cell) => (cell.order = value))
-      ),
-      reshuffle: this.button(
-        'Reshuffle',
-        () => edit((cell) => (cell.seed = Math.floor(Math.random() * 1e9))),
-        '.small'
-      ),
+    // a drop-down that sets one of the cell's settings
+    const choice = (key, options) => this.select(options, (value) => edit((cell) => (cell[key] = value)));
+    const AS_COMPOSITION = ['auto', 'As composition']; // follow the Global setting
+    const ON = ['on', 'On'];
+    const OFF = ['off', 'Off'];
+    const percent = (value) => `${Math.round(value * 100)}%`;
+    const adjust = (key, min, max, step, format = percent) =>
+      this.range(min, max, step, (value) => edit((cell) => (cell[key] = value)), format);
+
+    const controls = (this.cellUi = {
+      // the cell's source: filled by refreshCellSources
+      source: el('select', {
+        id: 'cell-source',
+        onchange: (event) => edit((cell) => (cell.source = this.sourceFromValue(event.target.value))),
+      }),
+      order: choice('order', [
+        ['sequence', 'In order'],
+        ['shuffle', 'Shuffled'],
+      ]),
+      reshuffle: this.button('Reshuffle', () => edit((cell) => (cell.seed = newSeed())), '.small'),
       offset: this.number({ step: 0.1 }, (value) => edit((cell) => (cell.offset = value || 0))),
-      fit: this.select(
-        [
-          ['cover', 'Fill (crop)'],
-          ['contain', 'Fit (bars)'],
-          ['stretch', 'Stretch'],
-        ],
-        (value) => edit((cell) => (cell.fit = value))
-      ),
-      fourThree: this.select(
-        [
-          ['auto', 'As composition'],
-          ['on', 'On'],
-          ['off', 'Off'],
-        ],
-        (value) => edit((cell) => (cell.fourThree = value))
-      ),
-      swaps: this.select(
-        [
-          ['auto', 'As composition'],
-          ['on', 'On'],
-          ['off', 'Off'],
-        ],
-        (value) => edit((cell) => (cell.swaps = value))
-      ),
-      filter: this.select(
-        [['auto', 'As composition'], ...Object.entries(FILTERS).map(([value, [label]]) => [value, label])],
-        (value) => edit((cell) => (cell.filter = value))
-      ),
-      effects: this.select(
-        [
-          ['auto', 'As composition'],
-          ['off', 'Off'],
-        ],
-        (value) => edit((cell) => (cell.effects = value))
-      ),
-      frame: this.select(
-        [
-          ['auto', 'As composition'],
-          ['off', 'Off'],
-        ],
-        (value) => edit((cell) => (cell.frame = value))
-      ),
-      mosh: this.select(
-        [
-          ['auto', 'As composition'],
-          ['off', 'Off'],
-        ],
-        (value) => edit((cell) => (cell.mosh = value))
-      ),
-      logo: this.select(
-        [
-          ['auto', 'As composition'],
-          ['on', 'On'],
-          ['off', 'Off'],
-        ],
-        (value) => edit((cell) => (cell.logo = value))
-      ),
+      fit: choice('fit', [
+        ['cover', 'Fill (crop)'],
+        ['contain', 'Fit (bars)'],
+        ['stretch', 'Stretch'],
+      ]),
+      // overrides of the Global settings
+      fourThree: choice('fourThree', [AS_COMPOSITION, ON, OFF]),
+      swaps: choice('swaps', [AS_COMPOSITION, ON, OFF]),
+      filter: choice('filter', [
+        AS_COMPOSITION,
+        ...Object.entries(FILTERS).map(([value, [label]]) => [value, label]),
+      ]),
+      effects: choice('effects', [AS_COMPOSITION, OFF]),
+      frame: choice('frame', [AS_COMPOSITION, OFF]),
+      mosh: choice('mosh', [AS_COMPOSITION, OFF]),
+      logo: choice('logo', [AS_COMPOSITION, ON, OFF]),
+      // image cells (an image, or a folder of them, on a colour)
       imageBackground: el('input', {
         type: 'color',
         oninput: (event) => edit((cell) => (cell.imageBackground = event.target.value)),
       }),
       imageSize: this.amount((value) => edit((cell) => (cell.imageSize = Math.max(0.05, value)))),
-      imageFit: this.select(
-        [
-          ['size', 'Sized'],
-          ['cover', 'Fill the cell'],
-        ],
-        (value) => edit((cell) => (cell.imageFit = value))
-      ),
+      imageFit: choice('imageFit', [
+        ['size', 'Sized'],
+        ['cover', 'Fill the cell'],
+      ]),
       imageMotion: this.amount((value) => edit((cell) => (cell.imageMotion = value))),
-      brightness: this.range(0, 2, 0.01, (value) => edit((cell) => (cell.brightness = value)), percent),
-      contrast: this.range(0, 2, 0.01, (value) => edit((cell) => (cell.contrast = value)), percent),
-      saturation: this.range(0, 3, 0.01, (value) => edit((cell) => (cell.saturation = value)), percent),
-      hue: this.range(
-        -180,
-        180,
-        1,
-        (value) => edit((cell) => (cell.hue = value)),
-        (value) => `${value}°`
-      ),
-      info: el('div.note'),
-    };
-    const c = this.cell;
-    c.orderRow = this.row('Play', c.order, c.reshuffle);
-    c.title = $('#cell-title');
+      // picture adjustments (1 = as it is)
+      brightness: adjust('brightness', 0, 2, 0.01),
+      contrast: adjust('contrast', 0, 2, 0.01),
+      saturation: adjust('saturation', 0, 3, 0.01),
+      hue: adjust('hue', -180, 180, 1, (value) => `${value}°`),
+      info: el('div.note'), // what the cell plays, or what's missing
+      title: $('#cell-title'), // the group's head: "Cell 4", "Span 1 (2×2)", "3 cells selected"
+      merge: this.button('Merge into a span', () => this.mergeSelection(), '.small'),
+      split: this.button('Split span', () => this.splitSelection(), '.small'),
+    });
     $('#cell-actions').append(this.button('Select all', () => Preview.selectAll(), '.small'));
-    c.merge = this.button('Merge into a span', () => this.mergeSelection(), '.small');
-    c.split = this.button('Split span', () => this.splitSelection(), '.small');
-    c.spanRow = this.row(
-      'Span',
-      c.merge,
-      c.split,
-      this.info(
-        'Merge the selected cells (shift-click to select several) into one span that plays one source across the block, like a video wall. The top-left cell keeps its settings.'
-      )
-    );
+    const resetAdjustments = () =>
+      edit((cell) => Object.assign(cell, { brightness: 1, contrast: 1, saturation: 1, hue: 0 }));
     $('#cell').append(
-      c.spanRow,
-      this.row('Source', c.source),
-      c.orderRow,
-      this.row('Start at', c.offset, el('span.unit', {}, 's')),
-      this.row('Fit', c.fit),
-      this.row('4:3 mode', c.fourThree),
-      this.row('Swaps', c.swaps),
-      this.row('Filter', c.filter),
-      this.row('Textures', c.effects),
-      this.row('Mosh', c.mosh),
-      this.row('Frame', c.frame),
-      this.row('Logo', c.logo),
-      (c.imageRow = this.row('Image', c.imageFit, c.imageBackground)),
-      (c.imageSizeRow = this.row('Size', c.imageSize, c.imageSize.readout)),
-      (c.imageMotionRow = this.row('Pan & zoom', c.imageMotion, c.imageMotion.readout)),
-      el(
-        'div.blend-head',
-        {},
-        'Adjust',
-        this.button(
-          'Reset',
-          () => edit((cell) => Object.assign(cell, { brightness: 1, contrast: 1, saturation: 1, hue: 0 })),
-          '.small.quiet'
+      this.row(
+        'Span',
+        controls.merge,
+        controls.split,
+        this.info(
+          'Merge the selected cells (shift-click to select several) into one span that plays one source across the block, like a video wall. The top-left cell keeps its settings.'
         )
       ),
-      this.row('Brightness', c.brightness, c.brightness.readout),
-      this.row('Contrast', c.contrast, c.contrast.readout),
-      this.row('Saturation', c.saturation, c.saturation.readout),
-      this.row('Hue', c.hue, c.hue.readout),
-      c.info
+      this.row('Source', controls.source),
+      (controls.orderRow = this.row('Play', controls.order, controls.reshuffle)),
+      this.row('Start at', controls.offset, el('span.unit', {}, 's')),
+      this.row('Fit', controls.fit),
+      this.row('4:3 mode', controls.fourThree),
+      this.row('Swaps', controls.swaps),
+      this.row('Filter', controls.filter),
+      this.row('Textures', controls.effects),
+      this.row('Mosh', controls.mosh),
+      this.row('Frame', controls.frame),
+      this.row('Logo', controls.logo),
+      (controls.imageRow = this.row('Image', controls.imageFit, controls.imageBackground)),
+      (controls.imageSizeRow = this.row('Size', controls.imageSize, controls.imageSize.readout)),
+      (controls.imageMotionRow = this.row('Pan & zoom', controls.imageMotion, controls.imageMotion.readout)),
+      el('div.blend-head', {}, 'Adjust', this.button('Reset', resetAdjustments, '.small.quiet')),
+      this.row('Brightness', controls.brightness, controls.brightness.readout),
+      this.row('Contrast', controls.contrast, controls.contrast.readout),
+      this.row('Saturation', controls.saturation, controls.saturation.readout),
+      this.row('Hue', controls.hue, controls.hue.readout),
+      controls.info
     );
   },
 
-  /* the selected cells' bounding block becomes one span, led by its top-left cell */
+  /* ── spans ── */
+
+  /* The selected cells' bounding block becomes one span, led by its top-left cell (which keeps its settings, and
+     takes a source from the others if it has none). Spans inside the block are replaced. */
   mergeSelection() {
     const project = Project.data;
     const picked = [...Preview.selected];
     if (picked.length < 2) return;
-    // a selected span counts with its whole block
-    const slots = [];
+    // the corners of every selected cell (a selected span counts with its whole block)
+    const corners = [];
     for (const index of picked) {
       const col = index % project.cols;
       const row = Math.floor(index / project.cols);
       const span = Layout.validSpans(project).find((s) => s.col === col && s.row === row);
-      slots.push([col, row], span ? [col + span.cols - 1, row + span.rows - 1] : [col, row]);
+      corners.push([col, row], span ? [col + span.cols - 1, row + span.rows - 1] : [col, row]);
     }
-    const col = Math.min(...slots.map(([c]) => c));
-    const row = Math.min(...slots.map(([, r]) => r));
-    const cols = Math.max(...slots.map(([c]) => c)) - col + 1;
-    const rows = Math.max(...slots.map(([, r]) => r)) - row + 1;
-    project.spans = (project.spans || []).filter(
-      (s) => s.col >= col + cols || s.col + s.cols <= col || s.row >= row + rows || s.row + s.rows <= row
-    );
+    const col = Math.min(...corners.map(([c]) => c));
+    const row = Math.min(...corners.map(([, r]) => r));
+    const cols = Math.max(...corners.map(([c]) => c)) - col + 1;
+    const rows = Math.max(...corners.map(([, r]) => r)) - row + 1;
+    const outside = (s) =>
+      s.col >= col + cols || s.col + s.cols <= col || s.row >= row + rows || s.row + s.rows <= row;
+    project.spans = (project.spans || []).filter(outside);
     project.spans.push({ col, row, cols, rows });
     const lead = row * project.cols + col;
     if (!project.cells[lead].source) {
@@ -200,83 +147,92 @@ Object.assign(UI, {
     Bus.emit('selection');
   },
 
+  /* Selected spans go back to single cells. */
   splitSelection() {
     const project = Project.data;
     project.spans = (project.spans || []).filter((s) => !Preview.selected.has(s.row * project.cols + s.col));
     Project.changed('size');
   },
 
+  /* ── showing the selection ── */
+
+  /* The selected cells' settings in the controls. A setting that differs between them shows blank. */
   refreshCell() {
     const indices = [...Preview.selected];
     const cells = indices.map((index) => Project.data.cells[index]).filter(Boolean);
     if (!cells.length) return;
     const first = cells[0];
-    const same = (read) => cells.every((cell) => read(cell) === read(first));
-    const c = this.cell;
+    const same = (key) => cells.every((cell) => cell[key] === first[key]);
+    const controls = this.cellUi;
     const project = Project.data;
     const spans = Layout.validSpans(project);
     const spanAt = (index) => spans.find((s) => s.row * project.cols + s.col === index);
-    const leading = indices.filter((index) => spanAt(index));
-    const one = cells.length === 1 && spanAt(indices[0]);
-    c.title.textContent =
-      cells.length > 1
-        ? `${cells.length} cells selected`
-        : one
-          ? `Span ${indices[0] + 1} (${one.cols}×${one.rows})`
-          : `Cell ${indices[0] + 1}`;
-    c.merge.hidden = cells.length < 2;
-    c.split.hidden = !leading.length;
+    controls.title.textContent = this.cellTitle(indices, spanAt);
+    controls.merge.hidden = cells.length < 2;
+    controls.split.hidden = !indices.some((index) => spanAt(index));
 
-    const sourceKey = (cell) => (cell.source ? `${cell.source.kind}:${cell.source.id}` : '');
-    if (same(sourceKey)) {
-      const key = sourceKey(first);
-      if (key && ![...c.source.options].some((option) => option.value === key)) {
-        c.source.append(el('option', { value: key }, `${Media.sourceName(first.source)} (not loaded)`));
-      }
-      c.source.value = key;
+    const sources = cells.map((cell) => this.sourceValue(cell.source));
+    if (sources.every((value) => value === sources[0])) {
+      const value = sources[0];
+      // a source that isn't loaded still shows, by name
+      if (value && ![...controls.source.options].some((option) => option.value === value))
+        controls.source.append(el('option', { value }, `${Media.sourceName(first.source)} (not loaded)`));
+      controls.source.value = value;
     } else {
-      c.source.selectedIndex = -1;
+      controls.source.selectedIndex = -1;
     }
-    c.order.value = same((cell) => cell.order) ? first.order : '';
-    c.offset.value = same((cell) => cell.offset) ? first.offset : '';
-    c.offset.placeholder = same((cell) => cell.offset) ? '' : 'mixed';
-    c.fit.value = same((cell) => cell.fit) ? first.fit : '';
-    c.fourThree.value = same((cell) => cell.fourThree) ? first.fourThree : '';
-    c.swaps.value = same((cell) => cell.swaps) ? first.swaps : '';
-    c.filter.value = same((cell) => cell.filter) ? first.filter : '';
-    c.effects.value = same((cell) => cell.effects) ? first.effects : '';
-    c.mosh.value = same((cell) => cell.mosh) ? first.mosh : '';
-    c.frame.value = same((cell) => cell.frame) ? first.frame : '';
-    c.logo.value = same((cell) => cell.logo) ? first.logo : '';
-    c.imageRow.hidden = !cells.some((cell) => Logos.isImageSource(cell.source));
-    c.imageSize.show(first.imageSize);
-    c.imageBackground.value = first.imageBackground;
-    c.imageFit.value = same((cell) => cell.imageFit) ? first.imageFit : '';
-    c.imageMotion.show(first.imageMotion);
-    c.imageSizeRow.hidden = c.imageRow.hidden || first.imageFit === 'cover';
-    c.imageMotionRow.hidden = c.imageRow.hidden;
-    for (const key of ['brightness', 'contrast', 'saturation', 'hue']) c[key].show(first[key]);
-    c.orderRow.hidden = !cells.some((cell) => cell.source && cell.source.kind === 'folder');
+    for (const key of [
+      'order',
+      'fit',
+      'fourThree',
+      'swaps',
+      'filter',
+      'effects',
+      'mosh',
+      'frame',
+      'logo',
+      'imageFit',
+    ])
+      controls[key].value = same(key) ? first[key] : '';
+    controls.offset.value = same('offset') ? first.offset : '';
+    controls.offset.placeholder = same('offset') ? '' : 'mixed';
+    controls.imageRow.hidden = !cells.some((cell) => Logos.isImageSource(cell.source));
+    controls.imageSize.show(first.imageSize);
+    controls.imageBackground.value = first.imageBackground;
+    controls.imageMotion.show(first.imageMotion);
+    controls.imageSizeRow.hidden = controls.imageRow.hidden || first.imageFit === 'cover';
+    controls.imageMotionRow.hidden = controls.imageRow.hidden;
+    for (const key of ['brightness', 'contrast', 'saturation', 'hue']) controls[key].show(first[key]);
+    controls.orderRow.hidden = !cells.some((cell) => cell.source && cell.source.kind === 'folder');
 
-    if (cells.length === 1 && Logos.isImageSource(first.source)) {
-      const count = Images.listFor(first.source).length;
-      c.info.classList.toggle('error', !count);
-      c.info.textContent = count
-        ? `Image cell · ${count} image${count === 1 ? '' : 's'}${count > 1 ? ` · next every ${Project.data.logos.every} s` : ''}`
-        : 'Not loaded: add its folder under Logos & images.';
-    } else if (cells.length === 1) {
-      const playlist = Media.playlistFor(first.source);
-      const cycle = Schedule.cycleLength(first);
-      c.info.classList.toggle('error', !!first.source && !Media.sourceExists(first.source));
-      c.info.textContent = !first.source
-        ? 'Empty: pick a source or drag one onto the cell.'
-        : !Media.sourceExists(first.source)
-          ? 'Not loaded: add its folder again to reconnect.'
-          : `${playlist.length} clip${playlist.length === 1 ? '' : 's'} · repeats after ${fmtTime(cycle)}`;
-    } else {
-      c.info.classList.remove('error');
-      c.info.textContent = '';
+    const info = cells.length === 1 ? this.cellInfo(first) : { text: '', error: false };
+    controls.info.textContent = info.text;
+    controls.info.classList.toggle('error', info.error);
+  },
+
+  /* "Cell 4", "Span 1 (2×2)" or "3 cells selected" */
+  cellTitle(indices, spanAt) {
+    if (indices.length > 1) return `${indices.length} cells selected`;
+    const span = spanAt(indices[0]);
+    return span ? `Span ${indices[0] + 1} (${span.cols}×${span.rows})` : `Cell ${indices[0] + 1}`;
+  },
+
+  /* What one cell plays, or what's missing: → { text, error } */
+  cellInfo(cell) {
+    if (Logos.isImageSource(cell.source)) {
+      const count = Images.listFor(cell.source).length;
+      if (!count) return { text: 'Not loaded: add its folder under Logos & images.', error: true };
+      const next = count > 1 ? ` · next every ${Project.data.logos.every} s` : '';
+      return { text: `Image cell · ${plural(count, 'image')}${next}`, error: false };
     }
+    if (!cell.source) return { text: 'Empty: pick a source or drag one onto the cell.', error: false };
+    if (!Media.sourceExists(cell.source))
+      return { text: 'Not loaded: add its folder again to reconnect.', error: true };
+    const playlist = Media.playlistFor(cell.source);
+    return {
+      text: `${plural(playlist.length, 'clip')} · repeats after ${fmtTime(Schedule.cycleLength(cell))}`,
+      error: false,
+    };
   },
 
   /* The cell's source picker: empty, ★ Favourites or a whole folder, any one clip (grouped by folder), or an

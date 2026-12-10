@@ -1,6 +1,10 @@
-/* panels/logos.js: the Logos section (Global): logos over the cells or the whole frame.
+/* panels/logos.js: the Logos section (Global group): a logo, or a folder of them, over every cell, chosen cells
+ * or the whole frame: where, how big, in what colour, and when it shows.
  *
- * Adds to UI: buildLogos, refreshLogos
+ * Adds to UI: buildLogos, refreshLogos, refreshLogoSources, logoNote
+ *
+ * The settings are Project.data.logos (Project.logoDefaults in core.js); Logos (logos.js) draws them, from the
+ * images in Images (images.js).
  */
 'use strict';
 
@@ -13,15 +17,16 @@ Object.assign(UI, {
       change(Project.data.logos);
       Project.changed('logos');
     };
-    const L = (this.logoUi = {
-      on: el('input', { type: 'checkbox', onchange: (event) => set((x) => (x.on = event.target.checked)) }),
+
+    const controls = (this.logoUi = {
+      on: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((logos) => (logos.on = event.target.checked)),
+      }),
+      // the logo: "images:folder" (all of it) or "image:id" (filled by refreshLogoSources)
       source: el('select', {
         id: 'logo-source',
-        onchange: (event) => {
-          const value = event.target.value;
-          const colon = value.indexOf(':');
-          set((x) => (x.source = value ? { kind: value.slice(0, colon), id: value.slice(colon + 1) } : null));
-        },
+        onchange: (event) => set((logos) => (logos.source = this.sourceFromValue(event.target.value))),
       }),
       scope: this.select(
         [
@@ -29,12 +34,12 @@ Object.assign(UI, {
           ['chosen', 'Chosen cells'],
           ['frame', 'Whole frame'],
         ],
-        (value) => set((x) => (x.scope = value))
+        (value) => set((logos) => (logos.scope = value))
       ),
       position: el('span.positions'),
-      size: this.amount((value) => set((x) => (x.size = Math.max(0.02, value)))),
-      margin: this.amount((value) => set((x) => (x.margin = value * 0.3))),
-      opacity: this.amount((value) => set((x) => (x.opacity = value))),
+      size: this.amount((value) => set((logos) => (logos.size = Math.max(0.02, value)))),
+      margin: this.amount((value) => set((logos) => (logos.margin = value * 0.3))), // the slider's 100% is 0.3
+      opacity: this.amount((value) => set((logos) => (logos.opacity = value))),
       colour: this.select(
         [
           ['original', 'Original'],
@@ -42,9 +47,12 @@ Object.assign(UI, {
           ['black', 'Black'],
           ['tint', 'Tint'],
         ],
-        (value) => set((x) => (x.colour = value))
+        (value) => set((logos) => (logos.colour = value))
       ),
-      tint: el('input', { type: 'color', oninput: (event) => set((x) => (x.tint = event.target.value)) }),
+      tint: el('input', {
+        type: 'color',
+        oninput: (event) => set((logos) => (logos.tint = event.target.value)),
+      }),
       blend: this.select(
         [
           ['crossfade', 'Normal'],
@@ -54,14 +62,14 @@ Object.assign(UI, {
           ['overlay', 'Overlay'],
           ['difference', 'Difference'],
         ],
-        (value) => set((x) => (x.blend = value))
+        (value) => set((logos) => (logos.blend = value))
       ),
       layer: this.select(
         [
           ['over', 'Over textures'],
           ['under', 'Under textures'],
         ],
-        (value) => set((x) => (x.layer = value))
+        (value) => set((logos) => (logos.layer = value))
       ),
       timing: this.select(
         [
@@ -70,16 +78,16 @@ Object.assign(UI, {
           ['swaps', 'When cells swap'],
           ['beats', 'On the beat'],
         ],
-        (value) => set((x) => (x.timing = value))
+        (value) => set((logos) => (logos.timing = value))
       ),
       every: this.number({ min: 0.25, max: 600, step: 0.25 }, (value) =>
-        set((x) => (x.every = clamp(value || 6, 0.25, 600)))
+        set((logos) => (logos.every = clamp(value || 6, 0.25, 600)))
       ),
       hold: this.number({ min: 0.05, max: 600, step: 0.05 }, (value) =>
-        set((x) => (x.hold = clamp(value || 2.5, 0.05, 600)))
+        set((logos) => (logos.hold = clamp(value || 2.5, 0.05, 600)))
       ),
       fade: this.number({ min: 0, max: 10, step: 0.05 }, (value) =>
-        set((x) => (x.fade = clamp(value || 0, 0, 10)))
+        set((logos) => (logos.fade = clamp(value || 0, 0, 10)))
       ),
       entrance: this.select(
         [
@@ -88,7 +96,7 @@ Object.assign(UI, {
           ['crt', 'CRT on'],
           ['cut', 'Cut'],
         ],
-        (value) => set((x) => (x.entrance = value))
+        (value) => set((logos) => (logos.entrance = value))
       ),
       cycle: this.select(
         [
@@ -96,99 +104,119 @@ Object.assign(UI, {
           ['sequence', 'Cell by cell'],
           ['random', 'Random'],
         ],
-        (value) => set((x) => (x.cycle = value))
+        (value) => set((logos) => (logos.cycle = value))
       ),
     });
-    L.positionButtons = {};
+    // a 3×3 pad of position buttons (LOGO_POSITIONS: top-left … bottom-right)
+    controls.positionButtons = {};
     for (const key of Object.keys(LOGO_POSITIONS)) {
       const button = el('button.pos', {
         type: 'button',
         title: key,
-        onclick: () => set((x) => (x.position = key)),
+        onclick: () => set((logos) => (logos.position = key)),
       });
-      L.positionButtons[key] = button;
-      L.position.append(button);
+      controls.positionButtons[key] = button;
+      controls.position.append(button);
     }
-    L.body = el(
+    controls.body = el(
       'div',
       {},
-      this.row('Logo', L.source),
-      this.row('On', L.scope),
-      this.row('Position', L.position, el('span.unit', {}, 'margin'), L.margin),
-      this.row('Size', L.size, L.size.readout),
-      this.row('Opacity', L.opacity, L.opacity.readout),
-      this.row('Colour', L.colour, L.tint),
-      this.row('Blend', L.blend),
-      this.row('Layer', L.layer),
-      this.row('Timing', L.timing),
-      (L.everyRow = this.row('Every', L.every, el('span.unit', {}, 's'))),
-      (L.holdRow = this.row('Show for', L.hold, el('span.unit', {}, 's'))),
-      this.row('Fade', L.fade, el('span.unit', {}, 's'), L.entrance),
-      (L.cycleRow = this.row('Folder', L.cycle)),
+      this.row('Logo', controls.source),
+      this.row('On', controls.scope),
+      this.row('Position', controls.position, el('span.unit', {}, 'margin'), controls.margin),
+      this.row('Size', controls.size, controls.size.readout),
+      this.row('Opacity', controls.opacity, controls.opacity.readout),
+      this.row('Colour', controls.colour, controls.tint),
+      this.row('Blend', controls.blend),
+      this.row('Layer', controls.layer),
+      this.row('Timing', controls.timing),
+      (controls.everyRow = this.row('Every', controls.every, el('span.unit', {}, 's'))),
+      (controls.holdRow = this.row('Show for', controls.hold, el('span.unit', {}, 's'))),
+      this.row('Fade', controls.fade, el('span.unit', {}, 's'), controls.entrance),
+      (controls.cycleRow = this.row('Folder', controls.cycle)),
       el(
         'div.buttons',
         {},
-        this.button('Reroll', () => set((x) => (x.seed = Math.floor(Math.random() * 1e9))), '.small')
+        this.button('Reroll', () => set((logos) => (logos.seed = newSeed())), '.small')
       ),
-      (L.note = el('div.note'))
+      (controls.note = el('div.note'))
     );
-    $('#logos').append(this.check(L.on, 'Show logos'), L.body);
+    $('#logos').append(this.check(controls.on, 'Show logos'), controls.body);
   },
 
   refreshLogos() {
     const logos = Project.data.logos;
-    const L = this.logoUi;
-    L.on.checked = logos.on;
-    const key = logos.source ? `${logos.source.kind}:${logos.source.id}` : '';
-    const optionKey = `${Images.version}|${Images.images.size}|${key}`;
-    if (L.source.dataset.options !== optionKey) {
-      L.source.dataset.options = optionKey;
-      L.source.textContent = '';
-      L.source.append(el('option', { value: '' }, '— pick a logo —'));
-      for (const folder of Images.folderList()) {
-        const group = el('optgroup', { label: folder.id });
-        group.append(
-          el('option', { value: `images:${folder.id}` }, `All of ${folder.name} (${folder.imageIds.length})`)
-        );
-        for (const id of folder.imageIds)
-          group.append(el('option', { value: `image:${id}` }, Images.image(id).name));
-        L.source.append(group);
-      }
-      if (key && ![...L.source.options].some((option) => option.value === key))
-        L.source.append(el('option', { value: key }, `${Media.sourceName(logos.source)} (not loaded)`));
-    }
-    L.source.value = key;
-    L.scope.value = logos.scope;
-    for (const [position, button] of Object.entries(L.positionButtons))
+    const controls = this.logoUi;
+    controls.on.checked = logos.on;
+    this.refreshLogoSources();
+    controls.scope.value = logos.scope;
+    for (const [position, button] of Object.entries(controls.positionButtons))
       button.classList.toggle('on', position === logos.position);
-    L.size.show(logos.size);
-    L.margin.show(logos.margin / 0.3);
-    L.opacity.show(logos.opacity);
-    L.colour.value = logos.colour;
-    L.tint.value = logos.tint;
-    L.tint.hidden = logos.colour !== 'tint';
-    L.blend.value = logos.blend;
-    L.layer.value = logos.layer;
-    L.timing.value = logos.timing;
-    L.every.value = logos.every;
-    L.hold.value = logos.hold;
-    L.fade.value = logos.fade;
-    L.entrance.value = logos.entrance;
-    L.cycle.value = logos.cycle;
+    controls.size.show(logos.size);
+    controls.margin.show(logos.margin / 0.3);
+    controls.opacity.show(logos.opacity);
+    controls.colour.value = logos.colour;
+    controls.tint.value = logos.tint;
+    controls.tint.hidden = logos.colour !== 'tint';
+    controls.blend.value = logos.blend;
+    controls.layer.value = logos.layer;
+    controls.timing.value = logos.timing;
+    controls.every.value = logos.every;
+    controls.hold.value = logos.hold;
+    controls.fade.value = logos.fade;
+    controls.entrance.value = logos.entrance;
+    controls.cycle.value = logos.cycle;
+    // rows that apply to the chosen timing and source
     const folder = logos.source && logos.source.kind === 'images';
-    L.everyRow.hidden = !(logos.timing === 'interval' || (logos.timing === 'always' && folder));
-    L.holdRow.hidden = logos.timing === 'always';
-    L.cycleRow.hidden = !folder;
-    L.body.classList.toggle('dimmed', !logos.on);
-    const chosen = Project.data.cells.filter((cell) => cell.logo === 'on').length;
-    const missing = logos.on && !Images.listFor(logos.source).length;
-    L.note.classList.toggle('error', missing);
-    L.note.textContent = missing
-      ? 'Pick a logo (add some under Logos & images)'
-      : logos.on && logos.scope === 'chosen'
-        ? `${chosen} cell${chosen === 1 ? '' : 's'} chosen (Cell group → Logo: On)`
-        : logos.on && logos.timing === 'swaps' && !Project.data.cells.some((cell) => Schedule.swapsOn(cell))
-          ? 'No cells swap: turn on swaps'
-          : '';
+    controls.everyRow.hidden = !(logos.timing === 'interval' || (logos.timing === 'always' && folder));
+    controls.holdRow.hidden = logos.timing === 'always';
+    controls.cycleRow.hidden = !folder;
+    controls.body.classList.toggle('dimmed', !logos.on);
+    const note = this.logoNote(logos);
+    controls.note.textContent = note.text;
+    controls.note.classList.toggle('error', note.error);
+  },
+
+  /* The logo picker: each image folder (all of it) and its images. Rebuilt only when the images or the choice
+     change, so an open picker isn't rebuilt under the pointer. */
+  refreshLogoSources() {
+    const logos = Project.data.logos;
+    const select = this.logoUi.source;
+    const chosen = this.sourceValue(logos.source);
+    const version = `${Images.version}|${Images.images.size}|${chosen}`;
+    if (select.dataset.options !== version) {
+      select.dataset.options = version;
+      select.textContent = '';
+      select.append(el('option', { value: '' }, '— pick a logo —'));
+      for (const folder of Images.folderList())
+        select.append(
+          el(
+            'optgroup',
+            { label: folder.id },
+            el(
+              'option',
+              { value: `images:${folder.id}` },
+              `All of ${folder.name} (${folder.imageIds.length})`
+            ),
+            folder.imageIds.map((id) => el('option', { value: `image:${id}` }, Images.image(id).name))
+          )
+        );
+      if (chosen && ![...select.options].some((option) => option.value === chosen))
+        select.append(el('option', { value: chosen }, `${Media.sourceName(logos.source)} (not loaded)`));
+    }
+    select.value = chosen;
+  },
+
+  /* What's missing for the logos to show, or which cells show them: → { text, error } */
+  logoNote(logos) {
+    if (logos.on && !Images.listFor(logos.source).length)
+      return { text: 'Pick a logo (add some under Logos & images)', error: true };
+    if (logos.on && logos.scope === 'chosen') {
+      const chosen = Project.data.cells.filter((cell) => cell.logo === 'on').length;
+      return { text: `${plural(chosen, 'cell')} chosen (Cell group → Logo: On)`, error: false };
+    }
+    if (logos.on && logos.timing === 'swaps' && !Project.data.cells.some((cell) => Schedule.swapsOn(cell)))
+      return { text: 'No cells swap: turn on swaps', error: false };
+    return { text: '', error: false };
   },
 });

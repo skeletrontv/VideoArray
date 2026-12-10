@@ -1,6 +1,13 @@
-/* panels/library.js: the Library section (left): adding clips and folders, the clip list, proxies, removing, and the clip inspector (in/out points, favourites).
+/* panels/library.js: the Library section (left panel): adding clips and folders, the list of clips, proxies,
+ * removing from the library, and the clip inspector (in/out points and favourites).
  *
- * Adds to UI: buildLibrary, refreshProxies, openFolders, refreshLibrary, refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, closeInspector, inspecting, inspectClip, marks, tidyMarks, toggleFavourite, refreshInspector
+ * Adds to UI: buildLibrary, buildProxyBox, refreshProxies, proxyStatus, refreshLibrary, folderRow, clipRow,
+ *             clipLength, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips,
+ *             removeLibraryFolder, inspectClip, closeInspector, refreshInspector, buildInspector, marks,
+ *             tidyMarks, toggleFavourite
+ *
+ * The clips are Library's (media.js: adding and reading them) and Media's (core.js: what's loaded); proxies are
+ * made by ProxyMaker (proxymaker.js). A row dragged onto a cell carries { kind: 'folder' | 'clip', id }.
  */
 'use strict';
 
@@ -8,51 +15,54 @@ UI.SECTION_INFO.library =
   'Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
 
 Object.assign(UI, {
+  openFolders: new Set(), // the folders shown open in the list (by id)
+  inspecting: null, //       the id of the clip in the inspector
+
   buildLibrary() {
-    const folderInput = el('input', {
-      type: 'file',
-      hidden: true,
-      webkitdirectory: true,
-      multiple: true,
-      onchange: (event) => {
-        Library.add(Library.fromInput(event.target.files));
-        event.target.value = '';
-      },
-    });
-    const fileInput = el('input', {
-      type: 'file',
-      hidden: true,
-      multiple: true,
-      accept: VIDEO_EXTENSIONS.map((extension) => '.' + extension).join(','),
-      onchange: (event) => {
-        Library.add(Library.fromInput(event.target.files));
-        event.target.value = '';
-      },
-    });
+    // the two buttons open hidden file inputs
+    const picker = (attributes) =>
+      el('input', {
+        type: 'file',
+        hidden: true,
+        multiple: true,
+        ...attributes,
+        onchange: (event) => {
+          Library.add(Library.fromInput(event.target.files));
+          event.target.value = ''; // so picking the same folder again still counts as a change
+        },
+      });
+    const folderInput = picker({ webkitdirectory: true });
+    const fileInput = picker({ accept: VIDEO_EXTENSIONS.map((extension) => '.' + extension).join(',') });
     $('#library-actions').append(
       folderInput,
       fileInput,
       this.button('Add folder', () => folderInput.click(), '.primary'),
       this.button('Add files', () => fileInput.click())
     );
-    // proxies: small copies for speed, made by the app (ProxyMaker) or found in a "proxies" folder
+    $('#library-status').after(this.buildProxyBox());
+    Bus.on('proxymaker', () => this.refreshProxies());
+  },
+
+  /* ── proxies: small copies the preview plays instead of the full-size clips ── */
+
+  buildProxyBox() {
     const set = (change) => {
       change(Project.data.proxies);
       Schedule.mediaChanged();
       Project.changed('proxies');
     };
-    const P = (this.proxyUi = {
+    const controls = (this.proxyUi = {
       make: el('input', {
         type: 'checkbox',
-        onchange: (event) => set((x) => (x.make = event.target.checked)),
+        onchange: (event) => set((proxies) => (proxies.make = event.target.checked)),
       }),
       height: this.select(
-        [240, 360, 480, 720].map((h) => [String(h), `${h}p`]),
-        (value) => set((x) => (x.height = Number(value)))
+        [240, 360, 480, 720].map((height) => [String(height), `${height}p`]),
+        (value) => set((proxies) => (proxies.height = Number(value)))
       ),
       preview: el('input', {
         type: 'checkbox',
-        onchange: (event) => set((x) => (x.preview = event.target.checked)),
+        onchange: (event) => set((proxies) => (proxies.preview = event.target.checked)),
       }),
       render: this.select(
         [
@@ -60,201 +70,212 @@ Object.assign(UI, {
           ['all', 'Proxy everywhere'],
           ['never', 'Full-size clips'],
         ],
-        (value) => set((x) => (x.render = value))
+        (value) => set((proxies) => (proxies.render = value))
       ),
       status: el('div.proxy-status'),
       pause: this.button('Pause', () => ProxyMaker.pause(!ProxyMaker.paused)),
       clear: this.button('Clear unused', async () => {
         const removed = await ProxyMaker.clearUnused();
-        P.note = removed ? `cleared ${removed}` : 'nothing unused';
+        controls.note = removed ? `cleared ${removed}` : 'nothing unused';
         this.refreshProxies();
       }),
-      kept: el('span.unit'),
+      kept: el('span.unit'), // how many proxies are stored, and the space they take
+      note: '', //             shown once before that (what Clear unused did)
     });
-    P.box = el(
+    controls.box = el(
       'div',
       { id: 'proxy-box' },
       this.check(
-        P.make,
+        controls.make,
         'Make proxies',
         "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away. Clear unused forgets the ones made from clips that aren't in the library now.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones less), since the preview draws at most 30 a second by default. A render at a higher frame rate reads the full-size clip instead.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips."
       ),
-      this.row('Proxy size', P.height),
-      this.check(P.preview, 'Preview with proxies'),
-      this.row('Render with', P.render),
-      P.status,
-      el('div.row-controls.proxy-actions', {}, P.pause, P.clear, P.kept)
+      this.row('Proxy size', controls.height),
+      this.check(controls.preview, 'Preview with proxies'),
+      this.row('Render with', controls.render),
+      controls.status,
+      el('div.row-controls.proxy-actions', {}, controls.pause, controls.clear, controls.kept)
     );
-    $('#library-status').after(P.box);
-    Bus.on('proxymaker', () => this.refreshProxies());
+    return controls.box;
   },
 
   refreshProxies() {
-    const P = this.proxyUi;
+    const controls = this.proxyUi;
     const proxies = Project.data.proxies;
-    P.box.hidden = !Media.clips.size && !Media.proxies.size;
-    P.make.checked = proxies.make;
-    P.height.value = String(proxies.height);
-    P.height.disabled = !proxies.make;
-    P.preview.checked = proxies.preview;
-    P.render.value = proxies.render;
+    controls.box.hidden = !Media.clips.size && !Media.proxies.size;
+    controls.make.checked = proxies.make;
+    controls.height.value = String(proxies.height);
+    controls.height.disabled = !proxies.make;
+    controls.preview.checked = proxies.preview;
+    controls.render.value = proxies.render;
 
-    const job = ProxyMaker.current;
-    const waiting = ProxyMaker.queue.length;
-    const forHelper = ProxyMaker.helperWaiting();
-    const lines = [];
-    if (job) {
-      const what = job.stage === 'sending' ? 'sending to ffmpeg' : job.way === 'helper' ? 'ffmpeg' : 'making';
-      lines.push(
-        `${what} ${job.clip.name} ${Math.round(job.progress * 100)}%${waiting ? ` · ${waiting} to go` : ''}`
-      );
-    } else if (ProxyMaker.paused && waiting) {
-      lines.push(`paused · ${waiting} to go`);
-    } else if (waiting > forHelper && Exporter.running) {
-      lines.push(`waiting for the render · ${waiting} to go`);
-    }
-    if (forHelper && !ProxyMaker.helperReady()) {
-      const status = FfmpegHelper.status;
-      lines.push(
-        status && !status.proxies
-          ? `${forHelper} need the ffmpeg helper: close its window and start it again (it's an older version)`
-          : status && !status.ffmpeg
-            ? `${forHelper} need ffmpeg: install it (winget install ffmpeg), then restart the helper`
-            : `${forHelper} can't play here: start start-ffmpeg-helper.bat to convert them`
-      );
-    }
-    const failed = ProxyMaker.failed.size;
-    if (failed) lines.push(`${failed} failed (hover a red clip for why)`);
-    if (ProxyMaker.storeProblem) lines.push(ProxyMaker.storeProblem);
-    P.status.textContent = lines.join('\n');
-    P.status.hidden = !lines.length;
-    P.pause.textContent = ProxyMaker.paused ? 'Resume' : 'Pause';
-    P.pause.hidden = !(ProxyMaker.paused || job || waiting);
+    const lines = this.proxyStatus();
+    controls.status.textContent = lines.join('\n');
+    controls.status.hidden = !lines.length;
+    controls.pause.textContent = ProxyMaker.paused ? 'Resume' : 'Pause';
+    controls.pause.hidden = !(ProxyMaker.paused || ProxyMaker.current || ProxyMaker.queue.length);
     const { count, bytes } = ProxyMaker.stored;
-    P.kept.textContent = `${P.note ? `${P.note} · ` : ''}kept ${count} · ${
-      bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`
-    }`;
-    P.note = '';
+    const space = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+    controls.kept.textContent = `${controls.note ? `${controls.note} · ` : ''}kept ${count} · ${space}`;
+    controls.note = '';
   },
 
-  openFolders: new Set(),
+  /* What the proxy maker is doing, and anything that holds it up: the lines under the proxy settings. */
+  proxyStatus() {
+    const job = ProxyMaker.current;
+    const waiting = ProxyMaker.queue.length;
+    const toGo = waiting ? ` · ${waiting} to go` : '';
+    const forHelper = ProxyMaker.helperWaiting(); // clips only the ffmpeg helper can make proxies of
+    const lines = [];
+    if (job) {
+      const doing =
+        job.stage === 'sending' ? 'sending to ffmpeg' : job.way === 'helper' ? 'ffmpeg' : 'making';
+      lines.push(`${doing} ${job.clip.name} ${Math.round(job.progress * 100)}%${toGo}`);
+    } else if (ProxyMaker.paused && waiting) {
+      lines.push(`paused${toGo}`);
+    } else if (waiting > forHelper && Exporter.running) {
+      lines.push(`waiting for the render${toGo}`);
+    }
+    if (forHelper && !ProxyMaker.helperReady()) {
+      const helper = FfmpegHelper.status;
+      if (helper && !helper.proxies)
+        lines.push(
+          `${forHelper} need the ffmpeg helper: close its window and start it again (it's an older version)`
+        );
+      else if (helper && !helper.ffmpeg)
+        lines.push(`${forHelper} need ffmpeg: install it (winget install ffmpeg), then restart the helper`);
+      else lines.push(`${forHelper} can't play here: start start-ffmpeg-helper.bat to convert them`);
+    }
+    if (ProxyMaker.failed.size) lines.push(`${ProxyMaker.failed.size} failed (hover a red clip for why)`);
+    if (ProxyMaker.storeProblem) lines.push(ProxyMaker.storeProblem);
+    return lines;
+  },
 
+  /* ── the list of clips ── */
+
+  /* One row per folder (click to open it), and one per clip in the open folders. */
   refreshLibrary() {
-    const list = $('#library-list');
-    list.textContent = '';
     const folders = Media.folderList();
-    const { ready, waiting, failed } = Library.counts();
-    const { proxies } = Library.counts();
+    const { ready, waiting, failed, proxies } = Library.counts();
+    const counts = [
+      `${ready} clips ready`,
+      proxies && `${proxies} proxies`,
+      waiting && `reading ${waiting}`,
+      failed && `${failed} can't play`,
+    ];
     $('#library-status').textContent = folders.length
-      ? `${ready} clips ready${proxies ? ` · ${proxies} proxies` : ''}${waiting ? ` · reading ${waiting}` : ''}${
-          failed ? ` · ${failed} can't play` : ''
-        }`
+      ? counts.filter(Boolean).join(' · ')
       : 'No clips yet. Add or drop a folder.';
     this.refreshProxies();
 
-    const dragSource = (source) => (event) => {
+    const list = $('#library-list');
+    list.textContent = '';
+    for (const folder of folders) {
+      list.append(this.folderRow(folder));
+      if (this.openFolders.has(folder.id))
+        list.append(...folder.clipIds.map((id) => this.clipRow(Media.clip(id))));
+    }
+  },
+
+  folderRow(folder) {
+    const open = this.openFolders.has(folder.id);
+    const clips = folder.clipIds.map((id) => Media.clip(id));
+    const length = clips.reduce((sum, clip) => sum + (clip.status === 'ready' ? clip.duration : 0), 0);
+    return el(
+      'div.folder',
+      {
+        draggable: true,
+        title: `${folder.id}\nDrag onto a cell, or onto selected cells`,
+        ondragstart: this.dragSource({ kind: 'folder', id: folder.id }),
+        onclick: () => {
+          if (open) this.openFolders.delete(folder.id);
+          else this.openFolders.add(folder.id);
+          this.refreshLibrary();
+        },
+      },
+      el('span.twisty', {}, open ? '▾' : '▸'),
+      el('span.name', {}, folder.name),
+      el('span.meta', {}, `${clips.length} · ${fmtTime(length, 0)}`),
+      this.removeButton('Remove this folder from the library (the files stay on your computer)', () =>
+        this.removeLibraryFolder(folder)
+      )
+    );
+  },
+
+  /* A clip row: thumbnail, name, its length (… while it's being read), ☆ and ✕. A clip that can't play shows in
+     red with its codec, and hovering says why. Clicking opens the inspector. */
+  clipRow(clip) {
+    const playable = clip.status === 'ready' || clip.status === 'probing';
+    const fav = !!(Project.data.clipMarks[clip.id] || {}).fav;
+    let meta = '…';
+    if (!playable) meta = `✕ ${(clip.codecLabel || "can't play").replace(/ \(.*\)$/, '')}`;
+    else if (clip.status === 'ready') meta = this.clipLength(clip);
+    const title = playable
+      ? `${clip.name}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`
+      : clip.problem;
+    const thumb = el('img.clip-thumb', { alt: '', src: clip.thumb || undefined });
+    if (!clip.thumb) Library.thumbnail(clip); // made in the background: Bus 'thumb' fills it in
+    return el(
+      `div.clip${playable ? '' : '.bad'}${this.inspecting === clip.id ? '.inspecting' : ''}`,
+      {
+        draggable: playable,
+        dataset: { clip: clip.id },
+        title: title + (clip.proxyProblem ? `\nNo proxy: ${clip.proxyProblem}` : ''),
+        ondragstart: this.dragSource({ kind: 'clip', id: clip.id }),
+        onclick: (event) => playable && !event.target.closest('button') && this.inspectClip(clip.id),
+      },
+      thumb,
+      el('span.name', {}, clip.name),
+      el('span.meta', {}, meta),
+      playable &&
+        el(
+          `button.star${fav ? '.on' : ''}`,
+          {
+            type: 'button',
+            title: 'Favourite: favourites can fill cells (★ Favourites) and feed swaps',
+            onclick: () => this.toggleFavourite(clip.id),
+          },
+          fav ? '★' : '☆'
+        ),
+      this.removeButton('Remove this clip from the library (the file stays on your computer)', () =>
+        this.removeClips([clip.id], `"${clip.name}"`)
+      )
+    );
+  },
+
+  /* "240p [ ] 0:12.0": the proxy's height if it has one, [ ] when in/out points trim it, and the length it plays. */
+  clipLength(clip) {
+    const proxy = Media.proxyFor(clip);
+    const trimmed = Media.trimmed(clip);
+    return `${proxy ? `${proxy.height}p ` : ''}${trimmed.trimmed ? '[ ] ' : ''}${fmtTime(trimmed.duration, 1)}`;
+  },
+
+  /* What a row carries when it's dragged onto a cell (the preview's overlay reads it on drop). */
+  dragSource(source) {
+    return (event) => {
       event.dataTransfer.setData('application/x-videoarray', JSON.stringify(source));
       event.dataTransfer.effectAllowed = 'copy';
     };
-
-    for (const folder of folders) {
-      const open = this.openFolders.has(folder.id);
-      const clips = folder.clipIds.map((id) => Media.clip(id));
-      const length = clips.reduce((sum, clip) => sum + (clip.status === 'ready' ? clip.duration : 0), 0);
-      const head = el(
-        'div.folder',
-        {
-          draggable: true,
-          title: `${folder.id}\nDrag onto a cell, or onto selected cells`,
-          ondragstart: dragSource({ kind: 'folder', id: folder.id }),
-          onclick: () => {
-            open ? this.openFolders.delete(folder.id) : this.openFolders.add(folder.id);
-            this.refreshLibrary();
-          },
-        },
-        el('span.twisty', {}, open ? '▾' : '▸'),
-        el('span.name', {}, folder.name),
-        el('span.meta', {}, `${clips.length} · ${fmtTime(length, 0)}`),
-        this.removeButton('Remove this folder from the library (the files stay on your computer)', () =>
-          this.removeLibraryFolder(folder)
-        )
-      );
-      list.append(head);
-      if (!open) continue;
-      const marks = Project.data.clipMarks;
-      for (const clip of clips) {
-        const problem = clip.status !== 'ready' && clip.status !== 'probing';
-        const mark = marks[clip.id];
-        const trimmed = clip.status === 'ready' ? Media.trimmed(clip) : clip;
-        const thumb = el('img.clip-thumb', { alt: '', src: clip.thumb || undefined });
-        if (!clip.thumb) Library.thumbnail(clip);
-        list.append(
-          el(
-            `div.clip${problem ? '.bad' : ''}${this.inspecting === clip.id ? '.inspecting' : ''}`,
-            {
-              draggable: !problem,
-              dataset: { clip: clip.id },
-              title:
-                (problem
-                  ? clip.problem
-                  : `${clip.name}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`) +
-                (clip.proxyProblem ? `\nNo proxy: ${clip.proxyProblem}` : ''),
-              ondragstart: dragSource({ kind: 'clip', id: clip.id }),
-              onclick: (event) => !problem && !event.target.closest('button') && this.inspectClip(clip.id),
-            },
-            thumb,
-            el('span.name', {}, clip.name),
-            el(
-              'span.meta',
-              {},
-              clip.status === 'probing'
-                ? '…'
-                : problem
-                  ? `✕ ${(clip.codecLabel || "can't play").replace(/ \(.*\)$/, '')}`
-                  : `${Media.proxyFor(clip) ? `${Media.proxyFor(clip).height}p ` : ''}${
-                      trimmed.trimmed ? '[ ] ' : ''
-                    }${fmtTime(trimmed.duration, 1)}`
-            ),
-            problem
-              ? null
-              : el(
-                  `button.star${mark && mark.fav ? '.on' : ''}`,
-                  {
-                    type: 'button',
-                    title: 'Favourite: favourites can fill cells (★ Favourites) and feed swaps',
-                    onclick: () => this.toggleFavourite(clip.id),
-                  },
-                  mark && mark.fav ? '★' : '☆'
-                ),
-            this.removeButton('Remove this clip from the library (the file stays on your computer)', () =>
-              this.removeClips([clip.id], `"${clip.name}"`)
-            )
-          )
-        );
-      }
-    }
   },
 
-  /* stars and lengths in the library rows, changed in place (a rebuild would swallow a click in progress) */
+  /* The stars and lengths in the clip rows, changed in place (a rebuild would swallow a click in progress). */
   refreshMarks() {
-    const marks = Project.data.clipMarks;
     for (const row of document.querySelectorAll('#library-list .clip[data-clip]')) {
       const clip = Media.clip(row.dataset.clip);
       if (!clip || clip.status !== 'ready') continue;
-      const mark = marks[clip.id];
+      const fav = !!(Project.data.clipMarks[clip.id] || {}).fav;
       const star = row.querySelector('button.star');
       if (star) {
-        star.textContent = mark && mark.fav ? '★' : '☆';
-        star.classList.toggle('on', !!(mark && mark.fav));
+        star.textContent = fav ? '★' : '☆';
+        star.classList.toggle('on', fav);
       }
-      const trimmed = Media.trimmed(clip);
-      const proxy = Media.proxyFor(clip);
-      row.querySelector('.meta').textContent = `${proxy ? `${proxy.height}p ` : ''}${
-        trimmed.trimmed ? '[ ] ' : ''
-      }${fmtTime(trimmed.duration, 1)}`;
+      row.querySelector('.meta').textContent = this.clipLength(clip);
     }
   },
 
+  /* ── removing from the libraries (the files on the computer are never touched) ── */
+
+  /* The ✕ on a row (shown under the pointer). */
   removeButton(title, onClick) {
     return el(
       'button.remove',
@@ -271,11 +292,10 @@ Object.assign(UI, {
     );
   },
 
-  /* ask first when cells or settings use it; → whether to go ahead */
+  /* Ask first when cells or settings use what's going (Library.usage counts them); → whether to go ahead. */
   confirmRemoval(what, usage) {
     if (Exporter.running) return false;
     if (!usage.cells && !usage.settings) return true;
-    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     const users = [
       usage.cells && plural(usage.cells, 'cell'),
       usage.settings && plural(usage.settings, 'setting'),
@@ -304,27 +324,16 @@ Object.assign(UI, {
         (source.kind === 'clip' && gone.has(source.id)),
       [folder.id]
     );
-    const what = `the folder "${folder.name}" (${folder.clipIds.length} clip${folder.clipIds.length === 1 ? '' : 's'})`;
+    const what = `the folder "${folder.name}" (${plural(folder.clipIds.length, 'clip')})`;
     if (!this.confirmRemoval(what, usage)) return;
     if (gone.has(this.inspecting)) this.closeInspector();
     this.openFolders.delete(folder.id);
     Library.removeFolder(folder.id);
   },
 
-  closeInspector() {
-    this.inspecting = null;
-    if (this.inspector) {
-      const video = this.inspector.video;
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-      this.inspector = null;
-    }
-    this.refreshInspector();
-  },
+  /* ── the clip inspector: in/out points and favourite for the clip clicked in the list ── */
 
-  inspecting: null,
-
+  /* Open the inspector on a clip (or close it, when it's the one already open). */
   inspectClip(id) {
     this.inspecting = this.inspecting === id ? null : id;
     for (const row of document.querySelectorAll('#library-list .clip[data-clip]'))
@@ -332,23 +341,17 @@ Object.assign(UI, {
     this.refreshInspector();
   },
 
-  marks(id) {
-    const marks = Project.data.clipMarks;
-    return marks[id] || (marks[id] = { in: 0, out: 0, fav: false });
-  },
-
-  /* drop marks that say nothing, so the project stays small */
-  tidyMarks(id) {
-    const marks = Project.data.clipMarks;
-    const mark = marks[id];
-    if (mark && !mark.fav && !(mark.in > 0) && !(mark.out > 0)) delete marks[id];
-  },
-
-  toggleFavourite(id) {
-    const mark = this.marks(id);
-    mark.fav = !mark.fav;
-    this.tidyMarks(id);
-    Project.changed('marks');
+  closeInspector() {
+    this.inspecting = null;
+    if (this.inspector) {
+      // let go of the file: a <video> holds it open until its source is gone
+      const video = this.inspector.video;
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      this.inspector = null;
+    }
+    this.refreshInspector();
   },
 
   refreshInspector() {
@@ -361,67 +364,94 @@ Object.assign(UI, {
       return;
     }
     box.hidden = false;
-    let ui = this.inspector;
-    if (!ui || ui.id !== clip.id) {
-      box.textContent = '';
-      const set = (change) => {
-        change(this.marks(clip.id));
-        this.tidyMarks(clip.id);
-        Project.changed('marks');
-      };
-      const video = el('video', { src: Library.clipUrl(clip), controls: true, muted: true, preload: 'auto' });
-      video.muted = true;
-      ui = this.inspector = {
-        id: clip.id,
-        video,
-        in: this.number({ min: 0, step: 0.01 }, (value) =>
-          set((m) => (m.in = clamp(value || 0, 0, clip.duration)))
-        ),
-        out: this.number({ min: 0, step: 0.01 }, (value) =>
-          set((m) => (m.out = value > 0 ? clamp(value, 0, clip.duration) : 0))
-        ),
-        fav: this.button('☆', () => this.toggleFavourite(clip.id), '.small'),
-        length: el('span.unit'),
-      };
-      // play between the in and out points
-      video.addEventListener('timeupdate', () => {
-        const mark = Project.data.clipMarks[clip.id];
-        if (mark && mark.out > 0 && video.currentTime >= mark.out) video.currentTime = mark.in || 0;
-      });
-      box.append(
-        el(
-          'div.inspector-head',
-          {},
-          el('span.name', {}, clip.name),
-          ui.fav,
-          this.button('×', () => this.inspectClip(clip.id), '.small.quiet')
-        ),
-        video,
-        this.row(
-          'In',
-          ui.in,
-          this.button('Set', () => set((m) => (m.in = Math.round(video.currentTime * 100) / 100)), '.small')
-        ),
-        this.row(
-          'Out',
-          ui.out,
-          this.button('Set', () => set((m) => (m.out = Math.round(video.currentTime * 100) / 100)), '.small')
-        ),
-        el(
-          'div.buttons',
-          {},
-          ui.length,
-          this.button('Clear in/out', () => set((m) => Object.assign(m, { in: 0, out: 0 })), '.small.quiet')
-        )
-      );
-    }
+    if (!this.inspector || this.inspector.id !== clip.id) this.buildInspector(box, clip);
+    const controls = this.inspector;
     const mark = Project.data.clipMarks[clip.id] || { in: 0, out: 0, fav: false };
-    if (document.activeElement !== ui.in) ui.in.value = mark.in || 0;
-    if (document.activeElement !== ui.out) ui.out.value = mark.out > 0 ? mark.out : '';
-    ui.out.placeholder = fmtTime(clip.duration, 2);
-    ui.fav.textContent = mark.fav ? '★' : '☆';
-    ui.fav.classList.toggle('on', !!mark.fav);
+    if (document.activeElement !== controls.in) controls.in.value = mark.in || 0;
+    if (document.activeElement !== controls.out) controls.out.value = mark.out > 0 ? mark.out : '';
+    controls.out.placeholder = fmtTime(clip.duration, 2);
+    controls.fav.textContent = mark.fav ? '★' : '☆';
+    controls.fav.classList.toggle('on', !!mark.fav);
     const trimmed = Media.trimmed(clip);
-    ui.length.textContent = `plays ${fmtTime(trimmed.duration, 2)} of ${fmtTime(clip.duration, 2)}`;
+    controls.length.textContent = `plays ${fmtTime(trimmed.duration, 2)} of ${fmtTime(clip.duration, 2)}`;
+  },
+
+  /* The inspector's controls for one clip: a player that loops between the in and out points, the two points
+     (typed, or Set from where the player is), ☆ and Clear in/out. */
+  buildInspector(box, clip) {
+    box.textContent = '';
+    const set = (change) => {
+      change(this.marks(clip.id));
+      this.tidyMarks(clip.id);
+      Project.changed('marks');
+    };
+    const video = el('video', { src: Library.clipUrl(clip), controls: true, muted: true, preload: 'auto' });
+    const here = () => Math.round(video.currentTime * 100) / 100;
+    const controls = (this.inspector = {
+      id: clip.id,
+      video,
+      in: this.number({ min: 0, step: 0.01 }, (value) =>
+        set((mark) => (mark.in = clamp(value || 0, 0, clip.duration)))
+      ),
+      out: this.number({ min: 0, step: 0.01 }, (value) =>
+        set((mark) => (mark.out = value > 0 ? clamp(value, 0, clip.duration) : 0))
+      ),
+      fav: this.button('☆', () => this.toggleFavourite(clip.id), '.small'),
+      length: el('span.unit'),
+    });
+    video.addEventListener('timeupdate', () => {
+      const mark = Project.data.clipMarks[clip.id];
+      if (mark && mark.out > 0 && video.currentTime >= mark.out) video.currentTime = mark.in || 0;
+    });
+    box.append(
+      el(
+        'div.inspector-head',
+        {},
+        el('span.name', {}, clip.name),
+        controls.fav,
+        this.button('×', () => this.inspectClip(clip.id), '.small.quiet')
+      ),
+      video,
+      this.row(
+        'In',
+        controls.in,
+        this.button('Set', () => set((mark) => (mark.in = here())), '.small')
+      ),
+      this.row(
+        'Out',
+        controls.out,
+        this.button('Set', () => set((mark) => (mark.out = here())), '.small')
+      ),
+      el(
+        'div.buttons',
+        {},
+        controls.length,
+        this.button(
+          'Clear in/out',
+          () => set((mark) => Object.assign(mark, { in: 0, out: 0 })),
+          '.small.quiet'
+        )
+      )
+    );
+  },
+
+  /* A clip's marks in the project ({ in, out, fav }), made when first needed. */
+  marks(id) {
+    const marks = Project.data.clipMarks;
+    return marks[id] || (marks[id] = { in: 0, out: 0, fav: false });
+  },
+
+  /* Drop marks that say nothing, so the project stays small. */
+  tidyMarks(id) {
+    const marks = Project.data.clipMarks;
+    const mark = marks[id];
+    if (mark && !mark.fav && !(mark.in > 0) && !(mark.out > 0)) delete marks[id];
+  },
+
+  toggleFavourite(id) {
+    const mark = this.marks(id);
+    mark.fav = !mark.fav;
+    this.tidyMarks(id);
+    Project.changed('marks');
   },
 });

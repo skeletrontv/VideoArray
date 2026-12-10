@@ -1,6 +1,12 @@
-/* panels/export.js: the Export section (Output): render settings, the render button and progress, batch renders.
+/* panels/export.js: the Export section (Output group): how long, which format (MP4 in the browser, PNG frames
+ * with ffmpeg scripts, or straight through the ffmpeg helper), seamless loop, the Render button and its progress,
+ * and batch renders.
  *
- * Adds to UI: buildExport, buildBatch, refreshBatch, refreshExport, showExport
+ * Adds to UI: buildExport, refreshExport, refreshFfmpegTargets, helperState, loopTip, showExport, buildBatch,
+ *             refreshBatch
+ *
+ * The render is Exporter's (export.js), the outputs Mp4Output / PngOutput (export.js) and HelperOutput
+ * (helper.js), batch variations Batch's (batch.js). Exporter reports progress with Bus 'export' → showExport.
  */
 'use strict';
 
@@ -9,12 +15,31 @@ UI.SECTION_INFO.export =
 
 Object.assign(UI, {
   buildExport() {
-    const p = () => Project.data;
-    this.exp = {
-      duration: this.number({ min: 1, max: 36000, step: 1 }, (value) => {
-        p().exportDuration = clamp(value || 30, 0.5, 36000);
-        Project.changed('export');
+    const set = (change) => {
+      change(Project.data);
+      Project.changed('export');
+    };
+    const controls = (this.exportUi = {
+      duration: this.number({ min: 1, max: 36000, step: 1 }, (value) =>
+        set((project) => (project.exportDuration = clamp(value || 30, 0.5, 36000)))
+      ),
+      loop: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((project) => (project.loop.on = event.target.checked)),
       }),
+      loopBlend: this.number({ min: 0, max: 30, step: 0.1 }, (value) =>
+        set((project) => (project.loop.blend = clamp(value || 0, 0, 30)))
+      ),
+      loopInfo: this.info(), // how each cell meets the loop point (loopTip)
+      format: this.select(
+        [
+          ['mp4', 'MP4 (browser)'],
+          ['png', 'PNG frames'],
+          ['ffmpeg', 'ffmpeg helper'],
+        ],
+        (value) => set((project) => (project.format = value))
+      ),
+      // MP4
       codec: this.select(
         [
           ['avc', 'H.264'],
@@ -22,10 +47,7 @@ Object.assign(UI, {
           ['av1', 'AV1'],
           ['vp9', 'VP9'],
         ],
-        (value) => {
-          p().codec = value;
-          Project.changed('export');
-        }
+        (value) => set((project) => (project.codec = value))
       ),
       quality: this.select(
         [
@@ -33,113 +55,225 @@ Object.assign(UI, {
           ['high', 'High'],
           ['medium', 'Medium'],
         ],
-        (value) => {
-          p().quality = value;
-          Project.changed('export');
-        }
+        (value) => set((project) => (project.quality = value))
       ),
-      loop: el('input', {
-        type: 'checkbox',
-        onchange: (event) => {
-          p().loop.on = event.target.checked;
-          Project.changed('export');
-        },
-      }),
-      loopBlend: this.number({ min: 0, max: 30, step: 0.1 }, (value) => {
-        p().loop.blend = clamp(value || 0, 0, 30);
-        Project.changed('export');
-      }),
-      loopInfo: this.info(),
-      format: this.select(
-        [
-          ['mp4', 'MP4 (browser)'],
-          ['png', 'PNG frames'],
-          ['ffmpeg', 'ffmpeg helper'],
-        ],
-        (value) => {
-          p().format = value;
-          Project.changed('export');
-        }
-      ),
-      helperStatus: el('span.helper-status'),
-      helperInfo: this.info(),
-      helperCheck: this.button('Check again', () => FfmpegHelper.check(), '.small'),
-      target: this.select(
-        Object.entries(FFMPEG_TARGETS).map(([value, [label]]) => [value, label]),
-        (value) => {
-          p().ffmpegTarget = value;
-          Project.changed('export');
-        }
-      ),
-      command: el('code.command'),
+      // PNG frames and the ffmpeg helper: what ffmpeg makes (options filled by refreshFfmpegTargets)
+      target: this.select([], (value) => set((project) => (project.ffmpegTarget = value))),
+      command: el('code.command'), // the ffmpeg command the PNG folder's convert scripts run
       copy: this.button(
         'Copy command',
         () => navigator.clipboard.writeText(PngOutput.command(Project.data)).catch(() => {}),
         '.small'
       ),
+      helperStatus: el('span.helper-status'),
+      helperInfo: this.info(),
+      helperCheck: this.button('Check again', () => FfmpegHelper.check(), '.small'),
+      // rendering
       render: this.button('Render MP4…', () => Exporter.start(), '.primary.wide'),
       cancel: this.button('Cancel', () => Exporter.cancel(), '.wide.quiet'),
-      bar: el('div.progress'),
+      bar: el('div.progress'), // [######..........] 37%
       message: el('div.note', { id: 'export-message' }),
-    };
-    const e = this.exp;
-    e.cancel.hidden = true;
-    e.bar.hidden = true;
+    });
+    controls.cancel.hidden = true;
+    controls.bar.hidden = true;
+    controls.loopRow = this.row(
+      'Loop blend',
+      controls.loopBlend,
+      el('span.unit', {}, 's'),
+      controls.loopInfo
+    );
+    controls.codecRow = this.row('Codec', controls.codec);
+    controls.qualityRow = this.row('Quality', controls.quality);
+    controls.targetRow = this.row('Then make', controls.target);
+    controls.helperBox = el(
+      'div.note.row',
+      {},
+      controls.helperStatus,
+      controls.helperInfo,
+      controls.helperCheck
+    );
+    controls.commandBox = el(
+      'div.note',
+      {},
+      controls.command,
+      el(
+        'div.row',
+        {},
+        controls.copy,
+        this.info(
+          'Each render writes its frames into a new folder inside the one you pick, with convert.bat (Windows) and convert.sh (Mac, Linux) that run this command. Needs ffmpeg installed.'
+        )
+      )
+    );
+    controls.ffmpegBox = el('div', {}, controls.targetRow, controls.helperBox, controls.commandBox);
     $('#export').append(
-      this.row('Duration', e.duration, el('span.unit', {}, 's')),
+      this.row('Duration', controls.duration, el('span.unit', {}, 's')),
       this.check(
-        e.loop,
+        controls.loop,
         'Seamless loop',
         'The end of the render flows into its start, so it can play on repeat with no jump.'
       ),
-      (e.loopRow = this.row('Loop blend', e.loopBlend, el('span.unit', {}, 's'), e.loopInfo)),
-      this.row('Format', e.format),
-      (e.codecRow = this.row('Codec', e.codec)),
-      (e.qualityRow = this.row('Quality', e.quality)),
-      (e.pngBox = el(
-        'div',
-        {},
-        (e.targetRow = this.row('Then make', e.target)),
-        (e.helperBox = el('div.note.row', {}, e.helperStatus, e.helperInfo, e.helperCheck)),
-        (e.commandBox = el(
-          'div.note',
-          {},
-          e.command,
-          el(
-            'div.row',
-            {},
-            e.copy,
-            this.info(
-              'Each render writes its frames into a new folder inside the one you pick, with convert.bat (Windows) and convert.sh (Mac, Linux) that run this command. Needs ffmpeg installed.'
-            )
-          )
-        ))
-      )),
-      e.render,
-      e.cancel,
-      e.bar,
-      e.message
+      controls.loopRow,
+      this.row('Format', controls.format),
+      controls.codecRow,
+      controls.qualityRow,
+      controls.ffmpegBox,
+      controls.render,
+      controls.cancel,
+      controls.bar,
+      controls.message
     );
     this.buildBatch();
   },
 
+  refreshExport() {
+    const project = Project.data;
+    const controls = this.exportUi;
+    const png = project.format === 'png';
+    const helper = project.format === 'ffmpeg';
+    controls.duration.value = project.exportDuration;
+    controls.format.value = project.format;
+    controls.codec.value = project.codec;
+    controls.quality.value = project.quality;
+    controls.codecRow.hidden = png || helper;
+    controls.qualityRow.hidden = png || helper;
+
+    controls.ffmpegBox.hidden = !png && !helper;
+    this.refreshFfmpegTargets(project, helper);
+    controls.targetRow.querySelector('.row-label').textContent = helper ? 'Make' : 'Then make';
+    controls.commandBox.hidden = !png || project.ffmpegTarget === 'none';
+    controls.command.textContent = png ? PngOutput.command(project) : '';
+    controls.helperBox.hidden = !helper;
+    if (helper) {
+      const state = this.helperState();
+      controls.helperStatus.textContent = state.text;
+      controls.helperStatus.classList.toggle('error', state.error);
+      controls.helperInfo.tip = state.tip;
+    }
+    // look for the helper only while its format is chosen
+    if (helper !== this.watchingHelper) {
+      this.watchingHelper = helper;
+      FfmpegHelper.watch(helper);
+    }
+    controls.render.textContent = png ? 'Render PNG frames…' : helper ? 'Render with ffmpeg' : 'Render MP4…';
+
+    controls.loop.checked = project.loop.on;
+    controls.loopBlend.value = project.loop.blend;
+    controls.loopRow.hidden = !project.loop.on;
+    if (project.loop.on) controls.loopInfo.tip = this.loopTip(project);
+  },
+
+  /* What ffmpeg can make: FFMPEG_TARGETS for PNG frames (with "PNG frames only"), or the running helper's own list
+     (falling back to FFMPEG_TARGETS while it isn't running). Rebuilt only when the list changes. */
+  refreshFfmpegTargets(project, helper) {
+    const select = this.exportUi.target;
+    const ours = Object.entries(FFMPEG_TARGETS).map(([value, [label]]) => [value, label]);
+    const helpers = Object.entries((FfmpegHelper.status && FfmpegHelper.status.targets) || {});
+    let options = helper ? helpers : ours;
+    if (!options.length) options = ours.filter(([value]) => value !== 'none');
+    const version = options.map(([value]) => value).join();
+    if (select.dataset.options !== version) {
+      select.textContent = '';
+      select.append(...options.map(([value, label]) => el('option', { value }, label)));
+      select.dataset.options = version;
+    }
+    select.value = project.ffmpegTarget;
+    if (select.selectedIndex < 0) select.selectedIndex = 0;
+  },
+
+  /* The ffmpeg helper's state for the status line: → { text, tip, error } */
+  helperState() {
+    const status = FfmpegHelper.status;
+    if (!FfmpegHelper.checked)
+      return {
+        text: 'Looking for the helper…',
+        tip: 'Checking http://localhost:47800 for the ffmpeg helper.',
+        error: false,
+      };
+    if (!status)
+      return {
+        text: "[!] Helper isn't running",
+        tip: 'Double-click start-ffmpeg-helper.bat in the VideoArray folder (Mac: start-ffmpeg-helper.command) and keep its window open. This panel notices when it starts.',
+        error: true,
+      };
+    if (!status.ffmpeg)
+      return {
+        text: "[!] Helper can't find ffmpeg",
+        tip: 'Install ffmpeg (Windows: winget install ffmpeg, or put ffmpeg.exe in the VideoArray folder; Mac: brew install ffmpeg), then close the helper window and start it again.',
+        error: true,
+      };
+    return {
+      text: '[ok] Helper ready',
+      tip: `${status.ffmpeg.replace(/ Copyright.*/, '')}\n\nRenders are saved in ${status.output}`,
+      error: false,
+    };
+  },
+
+  /* How each filled cell meets the loop point: it repeats exactly within the render, it crossfades over the loop
+     blend, or (swapping) the loop point is one more swap. */
+  loopTip(project) {
+    let exact = 0;
+    let swapping = 0;
+    let blended = 0;
+    for (const cell of project.cells) {
+      if (!cell.source || !Media.playlistFor(cell.source).length) continue;
+      if (Schedule.swapsOn(cell, project)) swapping++;
+      else if (Schedule.repeatsWithin(cell, project.exportDuration, project.fps)) exact++;
+      else blended++;
+    }
+    const parts = [];
+    if (exact)
+      parts.push(
+        `${exact} repeat${exact === 1 ? 's' : ''} exactly and need${exact === 1 ? 's' : ''} no blend`
+      );
+    if (blended) parts.push(`${plural(blended, 'crossfade')} over the loop blend`);
+    if (swapping) {
+      const blend = project.swaps.transition > 0 ? `a ${project.swaps.transition} s blend` : 'a cut';
+      parts.push(`${swapping} swapping: the loop point is one more swap (${blend})`);
+    }
+    const tip = 'The first frames blend from what follows the end into the start.';
+    return parts.length ? `${tip}\n\nCells: ${parts.join('; ')}.` : tip;
+  },
+
+  /* Exporter's progress (Bus 'export'): the progress bar and Cancel while it runs, then what happened. */
+  showExport({ state, progress, message }) {
+    const controls = this.exportUi;
+    const running = state === 'running';
+    controls.render.hidden = running;
+    this.batchUi.render.hidden = running;
+    controls.cancel.hidden = !running;
+    controls.bar.hidden = !running;
+    if (running) {
+      const width = 24;
+      const filled = Math.round(clamp(progress, 0, 1) * width);
+      controls.bar.textContent = `[${'#'.repeat(filled)}${'.'.repeat(width - filled)}] ${Math.floor(progress * 100)}%`;
+    }
+    let text = message;
+    if (state === 'cancelled') text = message || 'Cancelled.';
+    else if (state === 'error') text = `Failed: ${message}`;
+    controls.message.textContent = text;
+    controls.message.classList.toggle('error', state === 'error');
+    document.body.classList.toggle('exporting', running); // covers the preview (#exporting-cover)
+  },
+
+  /* ── batch renders ── */
+
   buildBatch() {
-    const batch = () => Project.data.batch;
-    const b = (this.batchUi = {
-      list: el('div.blend-grid.batch-list'),
-      copies: this.number({ min: 1, max: 50, step: 1 }, (value) => {
-        batch().copies = clamp(Math.round(value) || 1, 1, 50);
-        Project.changed('export');
-      }),
+    const set = (change) => {
+      change(Project.data.batch);
+      Project.changed('export');
+    };
+    const controls = (this.batchUi = {
+      list: el('div.blend-grid.batch-list'), // what to render: filled by refreshBatch
+      copies: this.number({ min: 1, max: 50, step: 1 }, (value) =>
+        set((batch) => (batch.copies = clamp(Math.round(value) || 1, 1, 50)))
+      ),
       fourThree: this.select(
         [
           ['as', 'As set'],
           ['both', 'Both: off and on'],
         ],
-        (value) => {
-          batch().fourThree = value;
-          Project.changed('export');
-        }
+        (value) => set((batch) => (batch.fourThree = value))
       ),
       summary: el('div.note'),
       render: this.button('Render batch…', () => Exporter.startBatch(), '.wide'),
@@ -153,19 +287,20 @@ Object.assign(UI, {
           'Several renders in one go, into one folder, with the format and length above.\n\nTick what to render: the working setup, the timeline, or saved scenes. Copies: copy 1 keeps the seeds you have; each further copy gets new random swaps, shuffles, noise and mosh (the same each time you render the batch). 4:3 mode: render each one with 16:9 → 4:3 mode off and on.\n\nFiles are named after what they are, for example videoarray-3x3-1920x1080-timeline-v2-43.mp4.'
         )
       ),
-      b.list,
-      this.row('Copies', b.copies, el('span.unit', {}, 'new seeds each')),
-      this.row('4:3 mode', b.fourThree),
-      b.summary,
-      b.render
+      controls.list,
+      this.row('Copies', controls.copies, el('span.unit', {}, 'new seeds each')),
+      this.row('4:3 mode', controls.fourThree),
+      controls.summary,
+      controls.render
     );
   },
 
   refreshBatch() {
-    const b = this.batchUi;
+    const controls = this.batchUi;
     const project = Project.data;
     const batch = project.batch;
-    b.list.textContent = '';
+    // a checkbox for the working setup, the timeline and each saved scene (Batch.choices)
+    controls.list.textContent = '';
     for (const [value, label] of Batch.choices(project)) {
       const box = el('input', {
         type: 'checkbox',
@@ -176,121 +311,16 @@ Object.assign(UI, {
           Project.changed('export');
         },
       });
-      b.list.append(el('label.check', {}, box, el('span', {}, label)));
+      controls.list.append(el('label.check', {}, box, el('span', {}, label)));
     }
-    if (document.activeElement !== b.copies) b.copies.value = batch.copies;
-    b.fourThree.value = batch.fourThree;
+    if (document.activeElement !== controls.copies) controls.copies.value = batch.copies;
+    controls.fourThree.value = batch.fourThree;
     const count = Batch.variations(project).length;
-    b.summary.textContent = count
-      ? `${count} render${count === 1 ? '' : 's'} · ${fmtTime(count * project.exportDuration, 0)} of video`
+    controls.summary.textContent = count
+      ? `${plural(count, 'render')} · ${fmtTime(count * project.exportDuration, 0)} of video`
       : 'Tick something to render.';
-    b.render.disabled = !count;
-    b.render.textContent =
+    controls.render.disabled = !count;
+    controls.render.textContent =
       project.format === 'ffmpeg' ? 'Render batch with ffmpeg' : `Render batch${count ? ` (${count})` : ''}…`;
-  },
-
-  refreshExport() {
-    const project = Project.data;
-    const e = this.exp;
-    e.duration.value = project.exportDuration;
-    e.codec.value = project.codec;
-    e.quality.value = project.quality;
-    const png = project.format === 'png';
-    const helper = project.format === 'ffmpeg';
-    e.format.value = project.format;
-    // the helper offers its own list of formats (no "PNG frames only")
-    const targets = helper
-      ? Object.entries((FfmpegHelper.status && FfmpegHelper.status.targets) || {})
-      : Object.entries(FFMPEG_TARGETS).map(([value, [label]]) => [value, label]);
-    const options = targets.length
-      ? targets
-      : Object.entries(FFMPEG_TARGETS)
-          .filter(([value]) => value !== 'none')
-          .map(([value, [label]]) => [value, label]);
-    const optionKey = options.map(([value]) => value).join();
-    if (e.target.dataset.options !== optionKey) {
-      e.target.textContent = '';
-      for (const [value, label] of options) e.target.append(el('option', { value }, label));
-      e.target.dataset.options = optionKey;
-    }
-    e.target.value = project.ffmpegTarget;
-    if (e.target.selectedIndex < 0) e.target.selectedIndex = 0;
-    e.targetRow.querySelector('.row-label').textContent = helper ? 'Make' : 'Then make';
-    e.codecRow.hidden = png || helper;
-    e.qualityRow.hidden = png || helper;
-    e.pngBox.hidden = !png && !helper;
-    e.commandBox.hidden = !png || project.ffmpegTarget === 'none';
-    e.command.textContent = png ? PngOutput.command(project) : '';
-    e.helperBox.hidden = !helper;
-    if (helper) {
-      const status = FfmpegHelper.status;
-      e.helperStatus.classList.toggle('error', FfmpegHelper.checked && (!status || !status.ffmpeg));
-      e.helperStatus.textContent = !FfmpegHelper.checked
-        ? 'Looking for the helper…'
-        : !status
-          ? "[!] Helper isn't running"
-          : !status.ffmpeg
-            ? "[!] Helper can't find ffmpeg"
-            : '[ok] Helper ready';
-      e.helperInfo.tip = !FfmpegHelper.checked
-        ? 'Checking http://localhost:47800 for the ffmpeg helper.'
-        : !status
-          ? 'Double-click start-ffmpeg-helper.bat in the VideoArray folder (Mac: start-ffmpeg-helper.command) and keep its window open. This panel notices when it starts.'
-          : !status.ffmpeg
-            ? 'Install ffmpeg (Windows: winget install ffmpeg, or put ffmpeg.exe in the VideoArray folder; Mac: brew install ffmpeg), then close the helper window and start it again.'
-            : `${status.ffmpeg.replace(/ Copyright.*/, '')}\n\nRenders are saved in ${status.output}`;
-    }
-    if (helper !== this.watchingHelper) {
-      this.watchingHelper = helper;
-      FfmpegHelper.watch(helper);
-    }
-    e.render.textContent = png ? 'Render PNG frames…' : helper ? 'Render with ffmpeg' : 'Render MP4…';
-    e.loop.checked = project.loop.on;
-    e.loopBlend.value = project.loop.blend;
-    e.loopRow.hidden = !project.loop.on;
-    if (!project.loop.on) return;
-
-    // how each filled cell meets the loop point
-    let own = 0;
-    let swapping = 0;
-    let blended = 0;
-    for (const cell of project.cells) {
-      if (!cell.source || !Media.playlistFor(cell.source).length) continue;
-      if (Schedule.swapsOn(cell, project)) swapping++;
-      else if (Schedule.repeatsWithin(cell, project.exportDuration, project.fps)) own++;
-      else blended++;
-    }
-    const parts = [];
-    if (own)
-      parts.push(`${own} repeat${own === 1 ? 's' : ''} exactly and need${own === 1 ? 's' : ''} no blend`);
-    if (blended) parts.push(`${blended} crossfade${blended === 1 ? 's' : ''} over the loop blend`);
-    if (swapping) {
-      parts.push(
-        `${swapping} swapping: the loop point is one more swap (${
-          project.swaps.transition > 0 ? `a ${project.swaps.transition} s blend` : 'a cut'
-        })`
-      );
-    }
-    e.loopInfo.tip = parts.length
-      ? `The first frames blend from what follows the end into the start.\n\nCells: ${parts.join('; ')}.`
-      : 'The first frames blend from what follows the end into the start.';
-  },
-
-  showExport({ state, progress, message }) {
-    const e = this.exp;
-    const running = state === 'running';
-    e.render.hidden = running;
-    this.batchUi.render.hidden = running;
-    e.cancel.hidden = !running;
-    e.bar.hidden = !running;
-    if (running) {
-      const width = 24;
-      const filled = Math.round(clamp(progress, 0, 1) * width);
-      e.bar.textContent = `[${'#'.repeat(filled)}${'.'.repeat(width - filled)}] ${Math.floor(progress * 100)}%`;
-    }
-    e.message.textContent =
-      state === 'cancelled' ? message || 'Cancelled.' : state === 'error' ? `Failed: ${message}` : message;
-    e.message.classList.toggle('error', state === 'error');
-    document.body.classList.toggle('exporting', running);
   },
 });

@@ -1,6 +1,9 @@
-/* panels/project.js: the Project section (left): save / open a project file, undo and redo.
+/* panels/project.js: the Project section (left panel): save the composition to a .json file, open one, undo,
+ * redo, and start a new one.
  *
- * Adds to UI: buildProject, refreshUndo
+ * Adds to UI: buildProject, saveProjectFile, openProjectFile, refreshUndo
+ *
+ * The project itself is Project's (core.js): kept in this browser after every change, with its undo history.
  */
 'use strict';
 
@@ -13,41 +16,45 @@ Object.assign(UI, {
       type: 'file',
       hidden: true,
       accept: '.json,application/json',
-      onchange: async (event) => {
+      onchange: (event) => {
         const file = event.target.files[0];
-        event.target.value = '';
-        if (!file) return;
-        try {
-          Project.replace(JSON.parse(await file.text()));
-        } catch (error) {
-          alert(`That file isn't a VideoArray project.\n${error.message}`);
-        }
+        event.target.value = ''; // so opening the same file again still counts as a change
+        if (file) this.openProjectFile(file);
       },
     });
+    const startNew = () => {
+      const sure = confirm(
+        'Start a new composition? The current grid settings will be cleared (your clips stay loaded).'
+      );
+      if (sure) Project.replace(Project.defaults());
+    };
     $('#project-actions').append(
       fileInput,
-      this.button('Save project', () => {
-        const blob = new Blob([JSON.stringify(Project.data, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const link = el('a', { href: url, download: 'videoarray-project.json' });
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-      }),
+      this.button('Save project', () => this.saveProjectFile()),
       this.button('Open project', () => fileInput.click()),
       (this.undoButton = this.button('↶ Undo', () => Project.undo())),
       (this.redoButton = this.button('↷ Redo', () => Project.redo())),
-      this.button('New', () => {
-        if (
-          confirm(
-            'Start a new composition? The current grid settings will be cleared (your clips stay loaded).'
-          )
-        ) {
-          Project.replace(Project.defaults());
-        }
-      })
+      this.button('New', startNew)
     );
+  },
+
+  /* Download the project as videoarray-project.json. */
+  saveProjectFile() {
+    const blob = new Blob([JSON.stringify(Project.data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = el('a', { href: url, download: 'videoarray-project.json' });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+
+  async openProjectFile(file) {
+    try {
+      Project.replace(JSON.parse(await file.text()));
+    } catch (error) {
+      alert(`That file isn't a VideoArray project.\n${error.message}`);
+    }
   },
 
   refreshUndo() {

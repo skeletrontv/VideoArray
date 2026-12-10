@@ -1,6 +1,10 @@
-/* panels/composition.js: the Composition and Fill the grid sections (Global): output size, grid, frame rate, and quick ways to fill every cell.
+/* panels/composition.js: the Composition and Fill the grid sections (Global group): output size, grid, cell
+ * shape, gap, frame rate and 16:9 → 4:3 mode for the whole composition, and quick ways to fill every cell.
  *
- * Adds to UI: PRESETS, buildComposition, setGrid, refreshComposition, buildFill
+ * Defines: Fill
+ * Adds to UI: buildComposition, setGrid, refreshComposition, buildFill, refreshFillFolders
+ *
+ * The grid's geometry (cell sizes, bars, spans) is Layout's (composite.js); this only edits the settings.
  */
 'use strict';
 
@@ -56,7 +60,7 @@ UI.SECTION_INFO.fill =
   'Quick ways to fill the whole grid:\n\nOne clip per cell: a folder of 9 on a 3×3 grid puts a different clip in each cell.\n\nWhole folder in every cell: every cell plays the folder, each starting at a different point.\n\nA different folder per cell: cell 1 plays the first folder, cell 2 the second, and so on.';
 
 Object.assign(UI, {
-  PRESETS: [
+  OUTPUT_PRESETS: [
     ['1920x1080', '1920 × 1080 (HD)'],
     ['3840x2160', '3840 × 2160 (4K)'],
     ['2560x1440', '2560 × 1440'],
@@ -65,75 +69,58 @@ Object.assign(UI, {
   ],
 
   buildComposition() {
-    const p = () => Project.data;
-    const box = $('#composition');
-    this.comp = {
-      preset: this.select(this.PRESETS, (value) => {
+    const project = () => Project.data;
+    // `what` tells the rest of the app what changed: 'size' re-lays out the grid
+    const set = (what, change) => {
+      change(project());
+      Project.changed(what);
+    };
+    const checkbox = (what, key) =>
+      el('input', {
+        type: 'checkbox',
+        onchange: (event) => set(what, (p) => (p[key] = event.target.checked)),
+      });
+    const controls = (this.compositionUi = {
+      preset: this.select(this.OUTPUT_PRESETS, (value) => {
         if (value === 'custom') return;
         const [width, height] = value.split('x').map(Number);
-        Object.assign(p(), { width, height });
-        Project.changed('size');
+        set('size', (p) => Object.assign(p, { width, height }));
       }),
-      width: this.number({ min: 64, max: 7680, step: 2 }, (value) => {
-        p().width = clamp(Math.round(value / 2) * 2 || 1920, 64, 7680);
-        Project.changed('size');
-      }),
-      height: this.number({ min: 64, max: 4320, step: 2 }, (value) => {
-        p().height = clamp(Math.round(value / 2) * 2 || 1080, 64, 4320);
-        Project.changed('size');
-      }),
-      cols: this.number({ min: 1, max: 16 }, (value) => this.setGrid(value, p().rows)),
-      rows: this.number({ min: 1, max: 16 }, (value) => this.setGrid(p().cols, value)),
+      // even sizes only: video encoders need them
+      width: this.number({ min: 64, max: 7680, step: 2 }, (value) =>
+        set('size', (p) => (p.width = clamp(Math.round(value / 2) * 2 || 1920, 64, 7680)))
+      ),
+      height: this.number({ min: 64, max: 4320, step: 2 }, (value) =>
+        set('size', (p) => (p.height = clamp(Math.round(value / 2) * 2 || 1080, 64, 4320)))
+      ),
+      cols: this.number({ min: 1, max: 16 }, (value) => this.setGrid(value, project().rows)),
+      rows: this.number({ min: 1, max: 16 }, (value) => this.setGrid(project().cols, value)),
       shape: this.select(
         [
           ['16:9', '16:9 + bars'],
           ['fill', 'Fill frame'],
         ],
-        (value) => {
-          p().cellShape = value;
-          Project.changed('size');
-        }
+        (value) => set('size', (p) => (p.cellShape = value))
       ),
-      gap: this.number({ min: 0, max: 200 }, (value) => {
-        p().gap = clamp(Math.round(value) || 0, 0, 200);
-        Project.changed('size');
-      }),
+      gap: this.number({ min: 0, max: 200 }, (value) =>
+        set('size', (p) => (p.gap = clamp(Math.round(value) || 0, 0, 200)))
+      ),
       background: el('input', {
         type: 'color',
-        oninput: (event) => {
-          p().background = event.target.value;
-          Project.changed('look');
-        },
+        oninput: (event) => set('look', (p) => (p.background = event.target.value)),
       }),
       fps: this.select(
         [24, 25, 30, 50, 60].map((fps) => [fps, `${fps} fps`]),
-        (value) => {
-          p().fps = Number(value);
-          Project.changed('look');
-        }
+        (value) => set('look', (p) => (p.fps = Number(value)))
       ),
-      fourThree: el('input', {
-        type: 'checkbox',
-        onchange: (event) => {
-          p().fourThree = event.target.checked;
-          Project.changed('look');
-        },
-      }),
-      spanBezel: el('input', {
-        type: 'checkbox',
-        onchange: (event) => {
-          p().spanBezel = event.target.checked;
-          Project.changed('size');
-        },
-      }),
-      info: el('div.note'),
-      fitHeight: this.button('Fit height to grid', () => {
-        p().height = Layout.heightForWidth(p());
-        Project.changed('size');
-      }),
-    };
-    const c = this.comp;
-    const quick = el(
+      fourThree: checkbox('look', 'fourThree'),
+      spanBezel: checkbox('size', 'spanBezel'),
+      info: el('div.note'), // the cell size, and the height that would fit the grid without bars
+      fitHeight: this.button('Fit height to grid', () =>
+        set('size', (p) => (p.height = Layout.heightForWidth(p)))
+      ),
+    });
+    const quickGrids = el(
       'span.quick',
       {},
       ['2x2', '3x2', '3x3', '3x4', '4x4'].map((grid) => {
@@ -141,29 +128,30 @@ Object.assign(UI, {
         return this.button(`${cols}×${rows}`, () => this.setGrid(cols, rows), '.small');
       })
     );
-    box.append(
-      this.row('Output', c.preset),
-      this.row('', c.width, el('span.times', {}, '×'), c.height),
-      this.row('Grid', c.cols, el('span.times', {}, '×'), c.rows),
-      this.row('', quick),
-      this.row('Cells', c.shape),
-      this.row('Gap', c.gap, el('span.unit', {}, 'px'), c.background),
-      this.row('Frame rate', c.fps),
+    $('#composition').append(
+      this.row('Output', controls.preset),
+      this.row('', controls.width, el('span.times', {}, '×'), controls.height),
+      this.row('Grid', controls.cols, el('span.times', {}, '×'), controls.rows),
+      this.row('', quickGrids),
+      this.row('Cells', controls.shape),
+      this.row('Gap', controls.gap, el('span.unit', {}, 'px'), controls.background),
+      this.row('Frame rate', controls.fps),
       this.check(
-        c.fourThree,
+        controls.fourThree,
         '16:9 → 4:3 mode (all cells)',
         'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
       ),
       this.check(
-        c.spanBezel,
+        controls.spanBezel,
         'Gaps cut through spans',
         'For a video wall with a gap set to the monitor bezels: a clip spanning several cells is laid out behind the gaps, so it lines up across the monitors.'
       ),
-      c.info,
-      c.fitHeight
+      controls.info,
+      controls.fitHeight
     );
   },
 
+  /* A new grid size; cells are kept where they still fit (Project.resizeCells). */
   setGrid(cols, rows) {
     const project = Project.data;
     project.cols = clamp(Math.round(cols) || 1, 1, 16);
@@ -174,40 +162,44 @@ Object.assign(UI, {
 
   refreshComposition() {
     const project = Project.data;
-    const c = this.comp;
-    const key = `${project.width}x${project.height}`;
-    c.preset.value = this.PRESETS.some(([value]) => value === key) ? key : 'custom';
-    c.width.value = project.width;
-    c.height.value = project.height;
-    c.cols.value = project.cols;
-    c.rows.value = project.rows;
-    c.shape.value = project.cellShape;
-    c.gap.value = project.gap;
-    c.background.value = project.background;
-    c.fps.value = String(project.fps);
-    c.fourThree.checked = project.fourThree;
-    c.spanBezel.checked = project.spanBezel;
+    const controls = this.compositionUi;
+    const size = `${project.width}x${project.height}`;
+    controls.preset.value = this.OUTPUT_PRESETS.some(([value]) => value === size) ? size : 'custom';
+    controls.width.value = project.width;
+    controls.height.value = project.height;
+    controls.cols.value = project.cols;
+    controls.rows.value = project.rows;
+    controls.shape.value = project.cellShape;
+    controls.gap.value = project.gap;
+    controls.background.value = project.background;
+    controls.fps.value = String(project.fps);
+    controls.fourThree.checked = project.fourThree;
+    controls.spanBezel.checked = project.spanBezel;
 
     const layout = Layout.compute(project);
-    const cell = { w: Math.round(layout.cellW), h: Math.round(layout.cellH) };
-    const fitted = Layout.heightForWidth(project);
+    const fitted = Layout.heightForWidth(project); // the output height that fits the grid exactly
     const bars = project.cellShape === '16:9' && Math.abs(fitted - project.height) > 2;
-    c.info.textContent = `Cells ${cell.w} × ${cell.h}${bars ? ` · bars (${project.width} × ${fitted} fits)` : ''}`;
-    c.fitHeight.hidden = !bars;
+    controls.info.textContent =
+      `Cells ${Math.round(layout.cellW)} × ${Math.round(layout.cellH)}` +
+      (bars ? ` · bars (${project.width} × ${fitted} fits)` : '');
+    controls.fitHeight.hidden = !bars;
+    // the Global group's head shows the essentials even while it's folded
     $('#global-meta').textContent =
       `${project.cols}×${project.rows} · ${project.width}×${project.height} · ${project.fps}`;
   },
 
+  /* ── Fill the grid ── */
+
   buildFill() {
+    const folder = el('select', { id: 'fill-folder' }); // filled by refreshFillFolders
     const order = this.select(
       [
         ['sequence', 'in order'],
         ['shuffle', 'shuffled'],
       ],
-      () => {}
+      () => {} // read when a button is pressed
     );
     order.id = 'fill-order';
-    const folder = el('select', { id: 'fill-folder' });
     $('#fill').append(
       el(
         'div',

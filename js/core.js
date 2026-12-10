@@ -1,6 +1,6 @@
 /* core.js: shared helpers, the project (what the composition is) and the media library (the clips loaded).
  *
- * Defines: $, el, clamp, fmtTime, uid, seededRandom, shuffled, Bus,
+ * Defines: $, el, clamp, plural, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
  *          VIDEO_EXTENSIONS, Project, newCell, Media
  *
  * Nothing here draws or plays video: the schedule (schedule.js) and the compositor (composite.js) read these
@@ -30,6 +30,9 @@ function el(tagAndClasses, attributes = {}, ...children) {
 }
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+/* plural(3, 'clip') → "3 clips"; plural(1, 'clip') → "1 clip" */
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /* 75.4 → "1:15.4" */
 function fmtTime(seconds, decimals = 1) {
@@ -62,6 +65,11 @@ function seededRandom(seed) {
   };
 }
 
+/* A new random seed, for something that should come out differently (Reroll, a new cell, a new project). The
+   randomness that decides a frame never comes from Math.random(): it comes from seededRandom(seed). */
+const newSeed = () => Math.floor(Math.random() * 1e9);
+
+/* A copy of the list in a shuffled order that's always the same for the same seed. */
 function shuffled(list, seed) {
   const random = seededRandom(seed);
   const copy = list.slice();
@@ -109,7 +117,7 @@ function newCell() {
     contrast: 1, //       0–2
     saturation: 1, //     0–3
     hue: 0, //            degrees, -180–180
-    seed: Math.floor(Math.random() * 1e9),
+    seed: newSeed(),
   };
 }
 
@@ -158,7 +166,7 @@ const Project = {
       dust: 0,
       scanlines: 0,
       vhs: 0,
-      seed: Math.floor(Math.random() * 1e9),
+      seed: newSeed(),
     };
   },
 
@@ -227,7 +235,7 @@ const Project = {
       rewindSpeed: 2,
       blockSize: 0.05, //      bleed blocks, as a share of the cell's width
       together: false, //      every cell has its events at the same moments
-      seed: Math.floor(Math.random() * 1e9),
+      seed: newSeed(),
     };
   },
 
@@ -250,7 +258,7 @@ const Project = {
       fade: 0.4, //        seconds in and out
       entrance: 'fade', // 'fade' | 'glitch' | 'crt' | 'cut'
       cycle: 'same', //    with a folder: 'same' logo everywhere | 'sequence' (cell by cell) | 'random'
-      seed: Math.floor(Math.random() * 1e9),
+      seed: newSeed(),
     };
   },
 
@@ -272,7 +280,7 @@ const Project = {
       everyBeats: 4, //      when: 'beats': swap every this many beats (jitter halves or doubles it at random)
       transitionFolder: '', // library folder of transition clips, for the blend 'clip'
       transitionBlend: 'screen', // how a transition clip is drawn over the cut: a BLEND_MODES name
-      seed: Math.floor(Math.random() * 1e9),
+      seed: newSeed(),
     };
   },
 

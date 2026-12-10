@@ -1,6 +1,9 @@
-/* panels/mosh.js: the Mosh section (Global): trails and datamosh-style events.
+/* panels/mosh.js: the Mosh section (Global group): trails (each frame keeps some of the last) and datamosh-style
+ * events (freeze, stutter, rewind, smear, block bleed) now and then.
  *
  * Adds to UI: buildMosh, refreshMosh
+ *
+ * The settings are Project.data.mosh (Project.moshDefaults in core.js); Mosh (mosh.js) draws them.
  */
 'use strict';
 
@@ -13,33 +16,38 @@ Object.assign(UI, {
       change(Project.data.mosh);
       Project.changed('mosh');
     };
-    const m = (this.moshUi = {
-      on: el('input', { type: 'checkbox', onchange: (event) => set((x) => (x.on = event.target.checked)) }),
-      trails: this.amount((value) => set((x) => (x.trails = Math.min(0.97, value)))),
+    const checkbox = (key) =>
+      el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((mosh) => (mosh[key] = event.target.checked)),
+      });
+    const controls = (this.moshUi = {
+      on: checkbox('on'),
+      trails: this.amount((value) => set((mosh) => (mosh.trails = Math.min(0.97, value)))), // 1 would never fade
       trailBlend: this.select(
         Object.entries(TRAIL_BLENDS).map(([value, [label]]) => [value, label]),
-        (value) => set((x) => (x.trailBlend = value))
+        (value) => set((mosh) => (mosh.trailBlend = value))
       ),
-      events: {},
-      chance: this.amount((value) => set((x) => (x.chance = value))),
+      events: {}, // a checkbox per MOSH_EVENTS name
+      chance: this.amount((value) => set((mosh) => (mosh.chance = value))),
       trigger: this.select(
         [
           ['time', 'Every N seconds'],
           ['beats', 'Every N beats'],
         ],
-        (value) => set((x) => (x.trigger = value))
+        (value) => set((mosh) => (mosh.trigger = value))
       ),
       every: this.number({ min: 0.1, max: 60, step: 0.1 }, (value) =>
-        set((x) => (x.every = clamp(value || 1, 0.1, 60)))
+        set((mosh) => (mosh.every = clamp(value || 1, 0.1, 60)))
       ),
       everyBeats: this.number({ min: 1, max: 64, step: 1 }, (value) =>
-        set((x) => (x.everyBeats = clamp(Math.round(value) || 4, 1, 64)))
+        set((mosh) => (mosh.everyBeats = clamp(Math.round(value) || 4, 1, 64)))
       ),
       length: this.number({ min: 0.1, max: 10, step: 0.1 }, (value) =>
-        set((x) => (x.length = clamp(value || 0.6, 0.1, 10)))
+        set((mosh) => (mosh.length = clamp(value || 0.6, 0.1, 10)))
       ),
       stutterFrames: this.number({ min: 2, max: 12, step: 1 }, (value) =>
-        set((x) => (x.stutterFrames = clamp(Math.round(value) || 3, 2, 12)))
+        set((mosh) => (mosh.stutterFrames = clamp(Math.round(value) || 3, 2, 12)))
       ),
       rewindSpeed: this.select(
         [
@@ -47,32 +55,29 @@ Object.assign(UI, {
           ['2', '2×'],
           ['4', '4×'],
         ],
-        (value) => set((x) => (x.rewindSpeed = Number(value)))
+        (value) => set((mosh) => (mosh.rewindSpeed = Number(value)))
       ),
-      blockSize: this.amount((value) => set((x) => (x.blockSize = 0.02 + value * 0.18))),
-      together: el('input', {
-        type: 'checkbox',
-        onchange: (event) => set((x) => (x.together = event.target.checked)),
-      }),
+      blockSize: this.amount((value) => set((mosh) => (mosh.blockSize = 0.02 + value * 0.18))), // 2–20% of the cell
+      together: checkbox('together'),
     });
     const eventBoxes = Object.entries(MOSH_EVENTS).map(([name, label]) => {
       const box = el('input', {
         type: 'checkbox',
         onchange: (event) =>
-          set((x) => {
-            x.events = Object.keys(MOSH_EVENTS).filter((key) =>
-              key === name ? event.target.checked : x.events.includes(key)
+          set((mosh) => {
+            mosh.events = Object.keys(MOSH_EVENTS).filter((key) =>
+              key === name ? event.target.checked : mosh.events.includes(key)
             );
           }),
       });
-      m.events[name] = box;
+      controls.events[name] = box;
       return el('label.check', {}, box, el('span', {}, label));
     });
-    m.body = el(
+    controls.body = el(
       'div',
       {},
-      this.row('Trails', m.trails, m.trails.readout),
-      (m.trailBlendRow = this.row('Trail blend', m.trailBlend)),
+      this.row('Trails', controls.trails, controls.trails.readout),
+      (controls.trailBlendRow = this.row('Trail blend', controls.trailBlend)),
       el(
         'div.blend-head',
         {},
@@ -82,46 +87,47 @@ Object.assign(UI, {
         )
       ),
       el('div.blend-grid', {}, ...eventBoxes),
-      this.row('Chance', m.chance, m.chance.readout),
-      this.row('Slots', m.trigger),
-      (m.everyRow = this.row('Every', m.every, el('span.unit', {}, 's'))),
-      (m.everyBeatsRow = this.row('Every', m.everyBeats, el('span.unit', {}, 'beats'))),
-      this.row('Length', m.length, el('span.unit', {}, 's (about)')),
-      (m.stutterRow = this.row('Stutter', m.stutterFrames, el('span.unit', {}, 'frames'))),
-      (m.rewindRow = this.row('Rewind', m.rewindSpeed)),
-      (m.blockRow = this.row('Blocks', m.blockSize, m.blockSize.readout)),
-      this.check(m.together, 'All cells at the same moments'),
+      this.row('Chance', controls.chance, controls.chance.readout),
+      this.row('Slots', controls.trigger),
+      (controls.everyRow = this.row('Every', controls.every, el('span.unit', {}, 's'))),
+      (controls.everyBeatsRow = this.row('Every', controls.everyBeats, el('span.unit', {}, 'beats'))),
+      this.row('Length', controls.length, el('span.unit', {}, 's (about)')),
+      (controls.stutterRow = this.row('Stutter', controls.stutterFrames, el('span.unit', {}, 'frames'))),
+      (controls.rewindRow = this.row('Rewind', controls.rewindSpeed)),
+      (controls.blockRow = this.row('Blocks', controls.blockSize, controls.blockSize.readout)),
+      this.check(controls.together, 'All cells at the same moments'),
       el(
         'div.buttons',
         {},
-        this.button('Reroll', () => set((x) => (x.seed = Math.floor(Math.random() * 1e9))), '.small')
+        this.button('Reroll', () => set((mosh) => (mosh.seed = newSeed())), '.small')
       )
     );
-    $('#mosh').append(this.check(m.on, 'Use mosh'), m.body);
+    $('#mosh').append(this.check(controls.on, 'Use mosh'), controls.body);
   },
 
+  /* The settings back into the controls; rows for events that aren't ticked are hidden. */
   refreshMosh() {
     const mosh = Project.data.mosh;
-    const m = this.moshUi;
-    m.on.checked = mosh.on;
-    m.trails.show(mosh.trails);
-    m.trailBlend.value = mosh.trailBlend;
-    m.trailBlendRow.hidden = !(mosh.trails > 0);
-    for (const [name, box] of Object.entries(m.events)) box.checked = mosh.events.includes(name);
-    m.chance.show(mosh.chance);
-    m.trigger.value = mosh.trigger;
-    if (document.activeElement !== m.every) m.every.value = mosh.every;
-    if (document.activeElement !== m.everyBeats) m.everyBeats.value = mosh.everyBeats;
-    m.everyRow.hidden = mosh.trigger !== 'time';
-    m.everyBeatsRow.hidden = mosh.trigger !== 'beats';
-    if (document.activeElement !== m.length) m.length.value = mosh.length;
-    if (document.activeElement !== m.stutterFrames) m.stutterFrames.value = mosh.stutterFrames;
-    m.stutterRow.hidden = !mosh.events.includes('stutter');
-    m.rewindSpeed.value = String(mosh.rewindSpeed);
-    m.rewindRow.hidden = !mosh.events.includes('rewind');
-    m.blockSize.show((mosh.blockSize - 0.02) / 0.18);
-    m.blockRow.hidden = !mosh.events.includes('bleed');
-    m.together.checked = mosh.together;
-    m.body.classList.toggle('dimmed', !mosh.on);
+    const controls = this.moshUi;
+    controls.on.checked = mosh.on;
+    controls.trails.show(mosh.trails);
+    controls.trailBlend.value = mosh.trailBlend;
+    controls.trailBlendRow.hidden = !(mosh.trails > 0);
+    for (const [name, box] of Object.entries(controls.events)) box.checked = mosh.events.includes(name);
+    controls.chance.show(mosh.chance);
+    controls.trigger.value = mosh.trigger;
+    if (document.activeElement !== controls.every) controls.every.value = mosh.every;
+    if (document.activeElement !== controls.everyBeats) controls.everyBeats.value = mosh.everyBeats;
+    controls.everyRow.hidden = mosh.trigger !== 'time';
+    controls.everyBeatsRow.hidden = mosh.trigger !== 'beats';
+    if (document.activeElement !== controls.length) controls.length.value = mosh.length;
+    if (document.activeElement !== controls.stutterFrames) controls.stutterFrames.value = mosh.stutterFrames;
+    controls.stutterRow.hidden = !mosh.events.includes('stutter');
+    controls.rewindSpeed.value = String(mosh.rewindSpeed);
+    controls.rewindRow.hidden = !mosh.events.includes('rewind');
+    controls.blockSize.show((mosh.blockSize - 0.02) / 0.18);
+    controls.blockRow.hidden = !mosh.events.includes('bleed');
+    controls.together.checked = mosh.together;
+    controls.body.classList.toggle('dimmed', !mosh.on);
   },
 });

@@ -1,6 +1,11 @@
-/* panels/look.js: the Look and Frame sections (Global): colour filter and textures, vignette, border and camera text.
+/* panels/look.js: the Look and Frame sections (Global group). Look: a colour filter and textures (grain, dust,
+ * scanlines, VHS) over every cell. Frame: camera-monitor overlays (vignette, border, CAM label, REC, timecode,
+ * date stamp) on each cell or once over the whole frame.
  *
  * Adds to UI: buildLook, buildFrame, refreshLook
+ *
+ * The settings are Project.data.look and Project.data.frame (core.js); Effects (effects.js) draws them. Cells can
+ * pick their own filter or turn the textures and the frame off (Cell group).
  */
 'use strict';
 
@@ -15,26 +20,26 @@ Object.assign(UI, {
       change(Project.data.look);
       Project.changed('look');
     };
-    const l = (this.look = {
+    const controls = (this.lookUi = {
       filter: this.select(
         Object.entries(FILTERS).map(([value, [label]]) => [value, label]),
-        (value) => set((x) => (x.filter = value))
+        (value) => set((look) => (look.filter = value))
       ),
-      grain: this.amount((value) => set((x) => (x.grain = value))),
-      dust: this.amount((value) => set((x) => (x.dust = value))),
-      scanlines: this.amount((value) => set((x) => (x.scanlines = value))),
-      vhs: this.amount((value) => set((x) => (x.vhs = value))),
+      grain: this.amount((value) => set((look) => (look.grain = value))),
+      dust: this.amount((value) => set((look) => (look.dust = value))),
+      scanlines: this.amount((value) => set((look) => (look.scanlines = value))),
+      vhs: this.amount((value) => set((look) => (look.vhs = value))),
     });
     $('#look').append(
-      this.row('Filter', l.filter),
-      this.row('Grain', l.grain, l.grain.readout),
-      this.row('Dust', l.dust, l.dust.readout),
-      this.row('Scanlines', l.scanlines, l.scanlines.readout),
-      this.row('VHS', l.vhs, l.vhs.readout),
+      this.row('Filter', controls.filter),
+      this.row('Grain', controls.grain, controls.grain.readout),
+      this.row('Dust', controls.dust, controls.dust.readout),
+      this.row('Scanlines', controls.scanlines, controls.scanlines.readout),
+      this.row('VHS', controls.vhs, controls.vhs.readout),
       el(
         'div.buttons',
         {},
-        this.button('Reroll noise', () => set((x) => (x.seed = Math.floor(Math.random() * 1e9))), '.small')
+        this.button('Reroll noise', () => set((look) => (look.seed = newSeed())), '.small')
       )
     );
   },
@@ -44,59 +49,65 @@ Object.assign(UI, {
       change(Project.data.frame);
       Project.changed('look');
     };
-    const box = (key) =>
-      el('input', { type: 'checkbox', onchange: (event) => set((x) => (x[key] = event.target.checked)) });
-    const f = (this.frameUi = {
+    const checkbox = (key) =>
+      el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((frame) => (frame[key] = event.target.checked)),
+      });
+    const controls = (this.frameUi = {
       scope: this.select(
         [
           ['cell', 'Each cell'],
           ['frame', 'Whole frame'],
         ],
-        (value) => set((x) => (x.scope = value))
+        (value) => set((frame) => (frame.scope = value))
       ),
-      vignette: this.amount((value) => set((x) => (x.vignette = value))),
-      border: this.select(Object.entries(BORDERS), (value) => set((x) => (x.border = value))),
-      colour: el('input', { type: 'color', oninput: (event) => set((x) => (x.colour = event.target.value)) }),
-      label: box('label'),
-      rec: box('rec'),
-      timecode: box('timecode'),
-      date: box('date'),
+      vignette: this.amount((value) => set((frame) => (frame.vignette = value))),
+      border: this.select(Object.entries(BORDERS), (value) => set((frame) => (frame.border = value))),
+      colour: el('input', {
+        type: 'color',
+        oninput: (event) => set((frame) => (frame.colour = event.target.value)),
+      }),
+      label: checkbox('label'),
+      rec: checkbox('rec'),
+      timecode: checkbox('timecode'),
+      date: checkbox('date'),
       dateText: el('input', {
         type: 'text',
         maxLength: 24,
         spellcheck: false,
-        onchange: (event) => set((x) => (x.dateText = event.target.value.toUpperCase())),
+        onchange: (event) => set((frame) => (frame.dateText = event.target.value.toUpperCase())),
       }),
     });
     $('#frame').append(
-      this.row('On', f.scope),
-      this.row('Vignette', f.vignette, f.vignette.readout),
-      this.row('Border', f.border, f.colour),
+      this.row('On', controls.scope),
+      this.row('Vignette', controls.vignette, controls.vignette.readout),
+      this.row('Border', controls.border, controls.colour),
       el(
         'div.blend-grid',
         {},
-        el('label.check', {}, f.label, el('span', {}, 'CAM label')),
-        el('label.check', {}, f.rec, el('span', {}, '● REC')),
-        el('label.check', {}, f.timecode, el('span', {}, 'Timecode')),
-        el('label.check', {}, f.date, el('span', {}, 'Date'))
+        el('label.check', {}, controls.label, el('span', {}, 'CAM label')),
+        el('label.check', {}, controls.rec, el('span', {}, '● REC')),
+        el('label.check', {}, controls.timecode, el('span', {}, 'Timecode')),
+        el('label.check', {}, controls.date, el('span', {}, 'Date'))
       ),
-      (f.dateRow = this.row('Date text', f.dateText))
+      (controls.dateRow = this.row('Date text', controls.dateText))
     );
   },
 
   refreshLook() {
     const look = Project.data.look;
-    const l = this.look;
-    l.filter.value = look.filter;
-    for (const key of ['grain', 'dust', 'scanlines', 'vhs']) l[key].show(look[key]);
+    const lookControls = this.lookUi;
+    lookControls.filter.value = look.filter;
+    for (const key of ['grain', 'dust', 'scanlines', 'vhs']) lookControls[key].show(look[key]);
     const frame = Project.data.frame;
-    const f = this.frameUi;
-    f.scope.value = frame.scope;
-    f.vignette.show(frame.vignette);
-    f.border.value = frame.border;
-    f.colour.value = frame.colour;
-    for (const key of ['label', 'rec', 'timecode', 'date']) f[key].checked = frame[key];
-    if (document.activeElement !== f.dateText) f.dateText.value = frame.dateText;
-    f.dateRow.hidden = !frame.date;
+    const frameControls = this.frameUi;
+    frameControls.scope.value = frame.scope;
+    frameControls.vignette.show(frame.vignette);
+    frameControls.border.value = frame.border;
+    frameControls.colour.value = frame.colour;
+    for (const key of ['label', 'rec', 'timecode', 'date']) frameControls[key].checked = frame[key];
+    if (document.activeElement !== frameControls.dateText) frameControls.dateText.value = frame.dateText;
+    frameControls.dateRow.hidden = !frame.date;
   },
 });

@@ -317,6 +317,15 @@ const UI = {
     return el('label.row.check', {}, input, el('span', {}, label), tip ? this.info(tip) : '');
   },
 
+  /* A source as a picker's value, "kind:id" ('' for none), and back: { kind, id } or null. */
+  sourceValue(source) {
+    return source ? `${source.kind}:${source.id}` : '';
+  },
+  sourceFromValue(value) {
+    const colon = value.indexOf(':');
+    return value ? { kind: value.slice(0, colon), id: value.slice(colon + 1) } : null;
+  },
+
   /* An <option> for a loaded folder: its path and how many clips it has. */
   folderOption(folder) {
     return el('option', { value: folder.id }, `${folder.id} (${folder.clipIds.length})`);
