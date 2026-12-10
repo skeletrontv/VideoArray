@@ -593,9 +593,10 @@ const Preview = {
 
   /* Settings for this computer (not the project): kept in this browser. */
   SETTINGS_KEY: 'videoarray.preview',
+  SETTINGS_VERSION: 2, // 2: Processor became the default Decode
   settings: null,
   SETTING_DEFAULTS: {
-    decode: 'gpu', // 'gpu': <video> elements (the graphics card's decoder) | 'cpu': proxies decoded on the processor
+    decode: 'cpu', // 'cpu': proxies decoded on the processor | 'gpu': <video> elements (the graphics card's decoder)
     fpsCap: 30, //   most frames a second the preview draws (0: the composition's frame rate)
     size: 1, //      1: the canvas at screen resolution | 0.5: half (the picture is scaled up)
   },
@@ -606,8 +607,10 @@ const Preview = {
       saved = JSON.parse(localStorage.getItem(this.SETTINGS_KEY)) || {};
     } catch {}
     const d = this.SETTING_DEFAULTS;
+    // settings saved before version 2 carry the old default ('gpu') whenever something else was changed
+    const chosen = saved.decode === 'cpu' || (saved.decode === 'gpu' && saved.version >= 2);
     this.settings = {
-      decode: saved.decode === 'cpu' ? 'cpu' : d.decode,
+      decode: chosen ? saved.decode : d.decode,
       fpsCap: [0, 12, 15, 20, 24, 25, 30, 50, 60].includes(saved.fpsCap) ? saved.fpsCap : d.fpsCap,
       size: saved.size === 0.5 ? 0.5 : d.size,
     };
@@ -616,7 +619,10 @@ const Preview = {
   setSetting(name, value) {
     this.settings[name] = value;
     try {
-      localStorage.setItem(this.SETTINGS_KEY, JSON.stringify(this.settings));
+      localStorage.setItem(
+        this.SETTINGS_KEY,
+        JSON.stringify({ ...this.settings, version: this.SETTINGS_VERSION })
+      );
     } catch {}
     if (name === 'size') this.resize();
     this.dirty = true;

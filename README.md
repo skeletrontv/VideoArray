@@ -159,17 +159,19 @@ dragging a slider, make one step).
 **Frame rate:** the end of the transport bar shows how many frames a second the preview draws while playing
 (never more than the composition's frame rate or the Preview cap), and what share of the clips' frames the
 video decoders dropped because they came too late. Hover it for the clips' own frame rate and how many videos
-are open; click it for the Preview settings. Red means the preview can't keep up: make proxies, try _Decode:
-Processor_, use fewer cells or fewer blends at once.
+are open; click it for the Preview settings. Red means the preview can't keep up: make proxies, try the other
+_Decode_, use fewer cells or fewer blends at once.
 
 **Preview settings** (left panel, kept in this browser for this computer; they don't change the project or the
 render):
 
-- _Decode_: **Graphics card** (default) plays clips in Chrome's video player, which uses the graphics card's video
-  decoder. **Processor** decodes proxies and other clips of 480p or less on the processor instead (WebCodecs in
-  software mode). The graphics card's decoder costs nearly as much per frame for a small video as for a big one,
-  so many small videos tie it up, while the processor gets through a 240p frame in a fraction of a millisecond.
-  Try it when Task Manager shows the GPU's Video Decode near its limit. Bigger clips always use the graphics card.
+- _Decode_: **Processor** (default) decodes proxies and other clips of 480p or less on the processor (WebCodecs
+  in software mode). The graphics card's video decoder costs nearly as much per frame for a small video as for a
+  big one, so many small videos tie it up, while the processor gets through a 240p frame in a fraction of a
+  millisecond. On a 4×4 grid of 240p proxies with swaps, this took the graphics card's video decoder off the job
+  (it had been 91% busy) for 1.3 points more processor use, and the preview went from 28 to 30 fps. Bigger clips
+  always use the graphics card. **Graphics card** plays everything in Chrome's video player, which uses the
+  graphics card's video decoder: try it when Task Manager shows the processor near its limit.
 - _Frame rate_: the most frames a second the preview draws (default 30): a 60 fps composition previews at 30.
   With Mosh on it draws every frame, because Mosh builds each frame from the last ones.
 - _Size_: **Half** draws the preview at half resolution: softer, but a third of the drawing work here.
@@ -252,15 +254,16 @@ tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test
   and shuffles are seeded per cell so they come out the same every time.
 - **Preview** draws at screen resolution (or half, with _Size: Half_), not the output size, and only as often as
   there's something new: once per frame of the composition's frame rate (or the Preview cap, if lower) while
-  playing (a 144 Hz screen doesn't make it draw 144 times a second), a few times a second while paused, and not
-  at all while the window is hidden (its videos pause too). Each cell keeps up to four decks (the clip on screen,
-  one blending in, a transition clip, the next one loading) so switches have no gap. A deck is a `<video>`
-  element, or with _Decode: Processor_ a decoder of our own (WebCodecs, software) for proxies and small clips,
-  which shows exactly the frame of the cell's time, keeps a few frames decoded ahead and starts a looping clip's
-  next lap before the end. The next clip is only opened a moment before it starts (1 s for a proxy, 2.5 s for a
-  full-size clip), and a file no deck has used for a second is let go, so a cell playing one clip holds one
-  decoder. `<video>` cells follow the master clock by nudging their playback speed. A cell that falls behind
-  keeps its last frame while it jumps back in step. The export never falls behind: it waits for every frame.
+  playing (a 144 Hz screen doesn't make it draw 144 times a second), a few times a second while paused, and not at
+  all while the window is hidden (its videos pause too). Each cell keeps up to four decks (the clip on screen, one
+  blending in, a transition clip, the next one loading) so switches have no gap. A deck is a decoder of our own
+  (WebCodecs, software) for proxies and small clips with _Decode: Processor_ (the default), or a `<video>` element
+  for bigger clips and with _Decode: Graphics card_. Our own decoder shows exactly the frame of the cell's time,
+  keeps a few frames decoded ahead and starts a looping clip's next lap before the end. The next clip is only
+  opened a moment before it starts (1 s for a proxy, 2.5 s for a full-size clip), and a file no deck has used for a
+  second is let go, so a cell playing one clip holds one decoder. `<video>` cells follow the master clock by
+  nudging their playback speed. A cell that falls behind keeps its last frame while it jumps back in step. The
+  export never falls behind: it waits for every frame.
 - **Export** writes H.264 (or HEVC, AV1, VP9) MP4 with Chrome's hardware encoder where it has one.
 
 ## Development

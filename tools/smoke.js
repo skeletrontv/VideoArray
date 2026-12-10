@@ -235,9 +235,23 @@ const check = (ok, message) => {
     `the transport shows the frame rate, at most the composition's ${rate.fps} (${rate.label})`
   );
   // Preview settings: a 60 fps composition previews at the 30 fps cap (but every frame with Mosh on, which
-  // builds each frame from the last); Half size halves the canvas (Decode: Processor is tested with proxies)
+  // builds each frame from the last); Half size halves the canvas. Decode is Processor by default, also for
+  // settings saved before it was (their 'gpu' was the old default); playing with it is tested with proxies
   const settings = await page.evaluate(async () => {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const byDefault = Preview.settings.decode;
+    const key = 'videoarray.preview';
+    const before = localStorage.getItem(key);
+    const decodeFrom = (saved) => {
+      localStorage.setItem(key, JSON.stringify(saved));
+      Preview.loadSettings();
+      return Preview.settings.decode;
+    };
+    const fromOld = decodeFrom({ decode: 'gpu', fpsCap: 30, size: 1 });
+    const chosen = decodeFrom({ decode: 'gpu', fpsCap: 30, size: 1, version: Preview.SETTINGS_VERSION });
+    if (before === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, before);
+    Preview.loadSettings();
     const project = Project.data;
     project.fps = 60;
     await wait(2200);
@@ -252,8 +266,13 @@ const check = (ok, message) => {
     const half = Preview.canvas.width / width;
     const saved = JSON.parse(localStorage.getItem('videoarray.preview')).size;
     Preview.setSetting('size', 1);
-    return { capped, withMosh, half, saved };
+    return { byDefault, fromOld, chosen, capped, withMosh, half, saved };
   });
+  check(
+    settings.byDefault === 'cpu' && settings.fromOld === 'cpu' && settings.chosen === 'gpu',
+    `Decode is Processor by default and for settings saved before that, and a later Graphics card is kept ` +
+      `(${settings.byDefault} · ${settings.fromOld} · ${settings.chosen})`
+  );
   check(
     settings.capped.target === 30 && settings.capped.fps <= 32 && settings.withMosh === 60,
     `a 60 fps composition previews at the 30 fps cap, and at 60 with Mosh on (${settings.capped.fps.toFixed(
@@ -1144,7 +1163,10 @@ const check = (ok, message) => {
     const madeCheck = await proxyPage.evaluate(async () => {
       await ProxyMaker.measure();
       const clips = [...Media.clips.values()];
-      const playing = [...document.querySelectorAll('#video-holder video')].filter((v) => v.videoHeight);
+      const playing = Preview.players
+        .flatMap((player) => player.layers)
+        .map(({ deck }) => deck)
+        .filter((deck) => deck.ready);
       Clock.pause();
       return {
         proxies: clips
@@ -1156,7 +1178,7 @@ const check = (ok, message) => {
           .join(),
         stored: ProxyMaker.stored.count,
         made: ProxyMaker.made,
-        preview: playing.map((v) => v.videoHeight).join(),
+        preview: playing.map((deck) => `${deck.height}${deck.kind}`).join(),
         status: $('#proxy-box').textContent,
       };
     });
@@ -1166,18 +1188,19 @@ const check = (ok, message) => {
       `the app makes 240p proxies, and the helper one for a ProRes clip (${madeCheck.proxies})`
     );
     check(
-      madeCheck.stored === 4 && madeCheck.made === 4 && /^(240,?)+$/.test(madeCheck.preview),
+      madeCheck.stored === 4 && madeCheck.made === 4 && /^(240cpu,?)+$/.test(madeCheck.preview),
       `proxies are kept, and the playing cell switched to its proxy (${madeCheck.stored} kept, preview ${madeCheck.preview})`
     );
-    // Decode: Processor plays the 240p proxies from frames decoded here, each cell on its layer's exact frame
+    // Decode: Processor (the default) plays the 240p proxies from frames decoded here, each cell on its layer's
+    // exact frame; Graphics card plays them in <video> elements instead
     const decoded = await proxyPage.evaluate(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const bottoms = () => Preview.players.map((player) => player.layers[0]).filter(Boolean);
       for (const cell of Project.data.cells) cell.source = { kind: 'folder', id: 'Set B' };
       Project.changed();
-      Preview.setSetting('decode', 'cpu');
       Clock.play();
       await wait(3000);
-      const cells = Preview.players.map((player) => player.layers[0]).filter(Boolean);
+      const cells = bottoms();
       const onCpu = cells.filter(({ deck }) => deck.kind === 'cpu' && deck.ready);
       const late = onCpu
         .map(({ deck, layer }) => layer.time - (deck.frames[0].u - deck.lap * deck.span))
@@ -1186,18 +1209,25 @@ const check = (ok, message) => {
         cells: cells.length,
         cpu: onCpu.length,
         late,
-        saved: JSON.parse(localStorage.getItem('videoarray.preview')).decode,
         note: $('#preview-settings .note').textContent,
       };
-      Clock.pause();
       Preview.setSetting('decode', 'gpu');
+      await wait(2000);
+      result.gpu = bottoms().filter(({ deck }) => deck.kind === 'gpu' && deck.ready).length;
+      result.saved = JSON.parse(localStorage.getItem('videoarray.preview')).decode;
+      Clock.pause();
+      Preview.setSetting('decode', 'cpu');
       for (const cell of Project.data.cells.slice(1)) cell.source = null;
       Project.changed();
       return result;
     });
     check(
-      decoded.cells === 9 && decoded.cpu === 9 && decoded.late === 0 && decoded.saved === 'cpu',
+      decoded.cells === 9 && decoded.cpu === 9 && decoded.late === 0,
       `Decode: Processor shows each cell's own frame of its proxy (${decoded.note}; ${decoded.late} late)`
+    );
+    check(
+      decoded.gpu === 9 && decoded.saved === 'gpu',
+      `Decode: Graphics card moves the cells to <video> elements, and the choice is kept (${decoded.gpu} of 9)`
     );
     await proxyPage.evaluate(() => {
       Project.data.proxies.height = 360;

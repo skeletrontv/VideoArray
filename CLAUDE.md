@@ -25,8 +25,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Loop mode lives in `Schedule.at` too (`loopBlend`): near time 0 a cell's layers are its state at
   `time + duration` with its state at `time` blended in. Anything that changes what a cell shows must keep
   `at(0)`'s bottom layers equal to `at(duration)`'s; `npm test` checks this.
-- A layer's `key` names one stretch of one clip. The preview keeps one `<video>` per key and the export one
-  `ClipReader` per key, so a new key means a new player/decoder: keep keys stable while a clip plays on.
+- A layer's `key` names one stretch of one clip. The preview keeps one deck (a `<video>` or a `FrameDeck`) per key
+  and the export one `ClipReader` per key, so a new key means a new player/decoder: keep keys stable while a clip
+  plays on.
 - All drawing goes through `Compositor.cells` (clips, filters, blends, TV transitions), then
   `Compositor.finish` (copies the cells onto the output and draws the Look and the Frame from `effects.js`). A new
   effect belongs there (or in a function they call), not in `preview.js` or `export.js`, so both paths get it.
@@ -59,9 +60,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `ProxyMaker` (`proxymaker.js`) makes them after clips are read: in the browser with Mediabunny for clips Chrome
   decodes, through the ffmpeg helper (`/proxy`) for the rest; finished ones are kept in IndexedDB (`ProxyStore`,
   keyed by path, size, date and height) and registered in `Media.proxies` with `inApp: true`. A proxy from a
-  "proxies" folder is never replaced. The preview's `CellPlayer` reopens a `<video>` in place when
-  `Media.forPreview` names a different file, so a proxy arriving swaps in without restarting the cells. It pauses
-  (and restarts the clip later) while `Exporter.running`.
+  "proxies" folder is never replaced. The preview's `CellPlayer` reopens a deck in place when `Media.forPreview`
+  names a different file (or hands it to a deck of the other kind), so a proxy arriving swaps in without
+  restarting the cells. It pauses (and restarts the clip later) while `Exporter.running`.
 - Removing from the libraries (`Library.remove` / `removeFolder`, `Images.remove`) never edits the project:
   cells and settings keep the name and show "not loaded", as after reopening the app. It marks the clip objects
   `removed` (queues and `ProxyMaker` drop them) and revokes their blob URLs a little later.
@@ -93,7 +94,11 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   `Preview.dirty`. `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
   frames from each deck's `quality()`) for the transport's readout.
 - `Preview.settings` (decode, fpsCap, size) belong to the computer, not the project: kept in localStorage
-  (`videoarray.preview`), changed with `Preview.setSetting`, never in `Project.data` or the render.
+  (`videoarray.preview`, with `SETTINGS_VERSION`), changed with `Preview.setSetting`, never in `Project.data` or
+  the render. Decode defaults to `'cpu'` (Processor): on the user's machine a 4×4 grid of 240p proxies
+  had the GPU's Video Decode engine at 91% and the preview at 28 fps with `'gpu'`; with `'cpu'` decoding left the
+  GPU and the preview held 30 fps, for +1.3 points of CPU. A `'gpu'` saved before version 2 was the old default
+  and is read as unset; `setSetting` saves the version.
 - Measured in the test container (software canvas, no GPU): nearly all of a preview frame is drawing the cells'
   video frames (`Compositor.cells`); the Look/Frame overlays cost under a millisecond; a colour filter
   (`ctx.filter`) per cell doubles the cell drawing there (on a GPU canvas it is far cheaper). Seeks happen about

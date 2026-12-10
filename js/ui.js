@@ -333,7 +333,7 @@ const UI = {
     library:
       'Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.',
     preview:
-      "How this computer plays the preview. These settings stay in this browser; they don't change the project or the render.\n\nDecode: Graphics card plays clips with Chrome's video player, which uses the graphics card's video decoder. Processor decodes proxies and other small clips (480p or under) on the processor instead. Many small videos tie up the graphics card's decoder, while the processor gets through a 240p frame in a fraction of a millisecond: try Processor if Task Manager shows the GPU's Video Decode near its limit or the frame-rate readout drops frames. Bigger clips always use the graphics card.\n\nFrame rate: the most frames a second the preview draws. With 30, a 60 fps composition previews at 30 (except with Mosh on, which needs every frame). The render always uses the composition's frame rate.\n\nSize: Half draws the preview at half resolution: softer, but less work for the graphics card on a big or high-resolution screen.\n\nClick the frame-rate readout under the preview to come here.",
+      "How this computer plays the preview. These settings stay in this browser; they don't change the project or the render.\n\nDecode: Processor (the default) decodes proxies and other small clips (480p or under) on the processor. Many small videos tie up the graphics card's video decoder, while the processor gets through a 240p frame in a fraction of a millisecond. Bigger clips always use the graphics card. Graphics card plays everything with Chrome's video player, which uses the graphics card's video decoder: try it if Task Manager shows the processor (CPU) near its limit, or the frame-rate readout drops frames.\n\nFrame rate: the most frames a second the preview draws. With 30, a 60 fps composition previews at 30 (except with Mosh on, which needs every frame). The render always uses the composition's frame rate.\n\nSize: Half draws the preview at half resolution: softer, but less work for the graphics card on a big or high-resolution screen.\n\nClick the frame-rate readout under the preview to come here.",
     project:
       "The composition is kept in this browser between visits. Clips aren't: add the same folders again and cells reconnect to them.\n\nSave project writes a .json file you can open later or on another machine.",
     composition:
@@ -2731,8 +2731,8 @@ const UI = {
   buildPreviewSettings() {
     const decode = this.select(
       [
-        ['gpu', 'Graphics card'],
         ['cpu', 'Processor'],
+        ['gpu', 'Graphics card'],
       ],
       (value) => Preview.setSetting('decode', value)
     );
@@ -2846,7 +2846,7 @@ const UI = {
       ).toFixed(
         1
       )}% of their frames came too late to show.\n\nIf the preview falls short or frames drop: make proxies, ` +
-      `try Decode: Processor in the Preview settings (click here), use fewer cells or fewer blends at once, or ` +
+      `try the other Decode in the Preview settings (click here), use fewer cells or fewer blends at once, or ` +
       `turn off textures in the Look.`;
   },
 
