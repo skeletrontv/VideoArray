@@ -216,6 +216,16 @@ const check = (ok, message) => {
 
   // one clip per cell, with the last cell playing the MOV folder
   await page.click('text=One clip per cell');
+  // the cell's source picker lists every clip, grouped by folder, and names the cell's own
+  await page.locator('.cell-box').nth(0).click();
+  const picker = await page.evaluate(() => ({
+    clips: document.querySelectorAll('#cell-source optgroup option[value^="clip:"]').length,
+    shown: $('#cell-source').selectedOptions[0].textContent,
+  }));
+  check(
+    picker.clips === 12 && !/not loaded/.test(picker.shown),
+    `the cell source picker lists all 12 clips and shows the cell's (${picker.clips}, ${picker.shown})`
+  );
   await page.locator('.cell-box').nth(8).click();
   await page.selectOption('#cell-source', 'folder:Loose files');
 
@@ -285,11 +295,57 @@ const check = (ok, message) => {
   );
   await page.click('#play');
 
-  const render = async (seconds, name) => {
+  // the ruler: ticks drawn, a click moves the playhead to that time (on a whole frame), → steps one frame
+  const ruler = await page.locator('#ruler').boundingBox();
+  await page.mouse.click(ruler.x + ruler.width / 2, ruler.y + ruler.height / 2);
+  const seeked = await page.evaluate(() => Clock.time);
+  await page.keyboard.press('ArrowRight');
+  const rulerCheck = await page.evaluate((seeked) => {
+    const { fps, exportDuration } = Project.data;
+    const canvas = $('#ruler-canvas');
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let lit = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 150) lit++;
+    return {
+      half:
+        Math.abs(seeked - exportDuration / 2) < 1 / fps &&
+        Number.isInteger(Math.round(seeked * fps * 1e6) / 1e6),
+      stepped: Math.round((Clock.time - seeked) * fps),
+      readout: $('#time').textContent === Effects.timecode(Math.round(Clock.time * fps), fps),
+      lit,
+    };
+  }, seeked);
+  check(
+    rulerCheck.half && rulerCheck.stepped === 1 && rulerCheck.readout && rulerCheck.lit > 500,
+    `the ruler draws its ticks, a click seeks there and → steps a frame (${rulerCheck.lit} lit pixels)`
+  );
+
+  // full screen: the button (and F) show the preview alone, as big as the screen allows
+  await page.click('#fullscreen');
+  await page.waitForFunction(() => document.fullscreenElement, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(200);
+  const full = await page.evaluate(() => ({
+    element: document.fullscreenElement && document.fullscreenElement.id,
+    fits:
+      Math.abs($('#preview-canvas').clientWidth - innerWidth) <= 1 ||
+      Math.abs($('#preview-canvas').clientHeight - innerHeight) <= 1,
+    overlay: getComputedStyle($('#preview-overlay')).display,
+  }));
+  await page.keyboard.press('f');
+  await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 }).catch(() => {});
+  const left = await page.evaluate(() => !document.fullscreenElement);
+  check(
+    full.element === 'preview-area' && full.fits && full.overlay === 'none' && left,
+    `full screen shows the preview alone and fills the screen, F leaves (${JSON.stringify(full)})`
+  );
+
+  // `during` runs while the render runs
+  const render = async (seconds, name, during) => {
     await page.locator('#export input[type=number]').first().fill(String(seconds));
     await page.locator('#export input[type=number]').first().dispatchEvent('change');
     const download = page.waitForEvent('download', { timeout: 300000 });
     await page.click('text=Render MP4…');
+    if (during) await during();
     const file = path.join(out, name);
     await (await download).saveAs(file);
     console.log('     ' + (await page.locator('#export-message').textContent()));
@@ -306,8 +362,44 @@ const check = (ok, message) => {
       .trim();
   };
 
-  let probe = await render(4, 'render.mp4');
+  // the render screen: the side panels dim, REC pulses, Stop replaces Play, the preview and the ruler follow the
+  // frames being rendered, and Space doesn't start the preview
+  let renderScreen = null;
+  let probe = await render(4, 'render.mp4', async () => {
+    await page.waitForFunction(() => Exporter.view && Exporter.view.frame >= 10, null, { timeout: 120000 });
+    await page.evaluate(() => document.activeElement.blur()); // Space on the Render button would press it
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(600); // the panels' fade
+    renderScreen = await page.evaluate(() => ({
+      dimmed: ['#left', '#right'].every((id) => Number(getComputedStyle($(id)).opacity) < 0.5),
+      rec: getComputedStyle($('#rec')).animationName,
+      stop: !$('#stop-render').hidden && $('#play').hidden,
+      shown: Preview.renderShown > 0,
+      fill: $('#ruler-fill').getBoundingClientRect().width > 0,
+      status: $('#transport-status').textContent,
+      playing: Clock.playing,
+    }));
+  });
   check(probe === '1920,1080,120', `render is 1920×1080, 120 frames (${probe})`);
+  const afterRender = await page.evaluate(() => ({
+    rec: getComputedStyle($('#rec')).animationName,
+    play: !$('#play').hidden && $('#stop-render').hidden,
+    exporting: document.body.classList.contains('exporting'),
+  }));
+  check(
+    renderScreen.dimmed &&
+      renderScreen.rec === 'rec-pulse' &&
+      renderScreen.stop &&
+      renderScreen.shown &&
+      renderScreen.fill &&
+      /frame \d+ \/ 120/.test(renderScreen.status) &&
+      !renderScreen.playing &&
+      afterRender.rec === 'none' &&
+      afterRender.play &&
+      !afterRender.exporting,
+    `while rendering the panels dim, REC pulses and the preview shows the render; it all goes back after ` +
+      `(${renderScreen.status})`
+  );
 
   // random swaps: every blend mode, varied speed, clips from the whole library
   await page.check('text=Random swaps in every cell');

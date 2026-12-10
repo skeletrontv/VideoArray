@@ -15,6 +15,8 @@
  * Preview draws the frame through the same Compositor as the export, at screen resolution (not the full output
  * size) and only as often as needed; the grid overlay above the canvas handles clicking, selecting and dropping
  * clips onto cells. Preview.settings (decode, frame-rate cap, size) are this computer's, kept in the browser.
+ * While a render runs the players are closed (the export needs the decoders) and the canvas shows the render's
+ * frames instead (showRender).
  */
 'use strict';
 
@@ -607,6 +609,7 @@ const Preview = {
   lastDraw: 0,
   lastFrameNo: -1,
   PAUSED_RATE: 15, // draws a second while paused (seeking cells settle, live input shows)
+  RENDER_VIEW_RATE: 30, // most frames a second shown while a render runs (see showRender)
   stats: null, //     { fps, target, clipFps, dropped, playing, open, cpu } over the last second (see measure)
 
   /* Settings for this computer (not the project): kept in this browser. */
@@ -705,12 +708,17 @@ const Preview = {
     this.resize();
   },
 
-  /* Fit the canvas to the preview area, at screen resolution (× the Size setting), never above the output size. */
+  /* Fit the canvas to the preview area, at screen resolution (× the Size setting), never above the output size.
+     Full screen fills the screen; otherwise a margin is left round it. */
   resize() {
     const project = Project.data;
     const area = $('#preview-area');
     const ratio = window.devicePixelRatio || 1;
-    const fit = Math.min((area.clientWidth - 32) / project.width, (area.clientHeight - 32) / project.height);
+    const margin = document.fullscreenElement === area ? 0 : 32;
+    const fit = Math.min(
+      (area.clientWidth - margin) / project.width,
+      (area.clientHeight - margin) / project.height
+    );
     const cssW = Math.max(1, Math.floor(project.width * fit));
     const cssH = Math.max(1, Math.floor(project.height * fit));
     this.scale = Math.min(1, fit * ratio) * this.settings.size;
@@ -723,13 +731,18 @@ const Preview = {
     }
     this.cssScale = fit;
     this.buildOverlay();
-    this.draw();
+    // a render running: show its frame again (resizing cleared the canvas), but don't wake the players
+    if (this.suspended) this.renderShown = 0;
+    else this.draw();
   },
 
   /* ── the frame loop ── */
   loop(now) {
     requestAnimationFrame((next) => this.loop(next));
-    if (this.suspended) return;
+    if (this.suspended) {
+      this.showRender(now);
+      return;
+    }
     Clock.tick(now);
     Sound.updateLive(Clock.time);
     Sound.sync(Clock.playing, Clock.time, Project.data);
@@ -847,6 +860,21 @@ const Preview = {
 
   resume() {
     this.suspended = false;
+    this.dirty = true; // back to the live picture straight away
+  },
+
+  /* While a render runs: show the frame it drew last (Exporter.view) instead of the live preview, at most
+     RENDER_VIEW_RATE times a second (it's a copy of the full-size frame, scaled down). */
+  showRender(now) {
+    const view = Exporter.view;
+    if (!view || view.count === this.renderShown) return;
+    if (this.renderShown && now - this.renderShownAt < 1000 / this.RENDER_VIEW_RATE) return;
+    this.renderShown = view.count;
+    this.renderShownAt = now;
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(view.canvas, 0, 0, this.canvas.width, this.canvas.height);
   },
 
   /* ── the grid overlay: selection and drop targets ── */

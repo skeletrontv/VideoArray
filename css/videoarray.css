@@ -1,5 +1,7 @@
 /* VideoArray: all styles. A dark terminal look in one phosphor colour (themes: white, green, red), hard edges.
-   Sections: base · layout · brand · groups and sections · info · forms · library · preview and overlay · transport · export · drop */
+   Sections: base · layout · brand · groups and sections · info · forms · library · preview and overlay · transport
+   (and the ruler) · rendering · full screen · export · drop · look and frame · logos · audio · scenes · library
+   extras */
 
 /* ── base: one phosphor colour per theme, everything else mixed from it ── */
 :root {
@@ -615,33 +617,266 @@ body:not(.playing) .cell-label {
   height: 2px;
 }
 
-/* ── transport ── */
+/* ── transport: buttons and readouts over the ruler ── */
 #transport {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 9px 14px 12px;
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
+.transport-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
 #play {
-  min-width: 82px;
+  min-width: 92px;
   text-align: left;
 }
-#play.on {
+#play.on,
+#fullscreen.on {
   background: var(--fg);
   border-color: var(--fg);
   color: var(--ink);
 }
-#scrub {
-  flex: 1;
+#readout {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-left: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 #time {
-  min-width: 130px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  letter-spacing: 0.06em;
   color: var(--fg);
   text-shadow: var(--glow);
+}
+#length {
+  color: var(--muted);
+}
+#transport-status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--muted);
+}
+#transport-status.error {
+  color: var(--danger);
+}
+/* the frame rate (the preview's, or the render's while rendering) and the REC box beside it */
+#fps {
+  min-width: 9ch;
+  text-align: right;
+  font-size: 18px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#fps:hover {
+  color: var(--fg);
+  text-shadow: var(--glow);
+}
+#fps.warn {
+  color: var(--danger);
+}
+#rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  color: var(--faint);
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  user-select: none;
+}
+#rec::before {
+  content: '●';
+  font-size: 11px;
+}
+
+/* the ruler: a measuring tape over the render length (ticks drawn in panels/transport.js) */
+#ruler {
+  position: relative;
+  height: 62px;
+  overflow: hidden;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  touch-action: none;
+}
+#ruler:focus-visible {
+  outline: 1px solid var(--fg);
+}
+#ruler-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--fg);
+  box-shadow: var(--glow);
+  pointer-events: none;
+  will-change: transform;
+}
+#playhead::before {
+  /* a little flag on top */
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -5px;
+  border: 6px solid transparent;
+  border-top: 8px solid var(--fg);
+}
+#ruler-hover {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 1px dashed var(--muted);
+  pointer-events: none;
+}
+#ruler-hover span {
+  position: absolute;
+  bottom: 3px;
+  left: 4px;
+  padding: 0 4px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+#ruler.hovering #ruler-hover {
+  display: block;
+}
+#ruler-fill {
+  /* how far a render has got */
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--fg) 16%, transparent) 0 2px,
+    color-mix(in srgb, var(--fg) 7%, transparent) 2px 6px
+  );
+  pointer-events: none;
+}
+
+/* ── rendering: the frames and the transport stand out, the rest dims ── */
+:root {
+  --rec: #ff2b2b;
+}
+#left,
+#right {
+  transition: opacity 0.4s;
+}
+body.exporting #left,
+body.exporting #right {
+  opacity: 0.2;
+  pointer-events: none;
+}
+body.exporting #preview-overlay,
+body.exporting #ruler-hover {
+  display: none;
+}
+body.exporting #ruler {
+  pointer-events: none;
+  border-color: var(--line-strong);
+}
+body.exporting #transport {
+  border-top-color: var(--line-strong);
+}
+body.exporting #transport-status {
+  color: var(--text);
+}
+body.exporting #rec {
+  color: #fff;
+  border-color: var(--rec);
+  animation: rec-pulse 1.2s ease-in-out infinite;
+}
+@keyframes rec-pulse {
+  0%,
+  100% {
+    background: color-mix(in srgb, var(--rec) 80%, transparent);
+    box-shadow: 0 0 16px color-mix(in srgb, var(--rec) 70%, transparent);
+  }
+  50% {
+    background: color-mix(in srgb, var(--rec) 12%, transparent);
+    box-shadow: 0 0 0 transparent;
+  }
+}
+/* viewfinder corners around the frames being rendered */
+#viewfinder {
+  --corner: 22px;
+  --edge: 2px;
+  display: none;
+  position: absolute;
+  inset: -12px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--fg), var(--fg)) top left / var(--corner) var(--edge),
+    linear-gradient(var(--fg), var(--fg)) top left / var(--edge) var(--corner),
+    linear-gradient(var(--fg), var(--fg)) top right / var(--corner) var(--edge),
+    linear-gradient(var(--fg), var(--fg)) top right / var(--edge) var(--corner),
+    linear-gradient(var(--fg), var(--fg)) bottom left / var(--corner) var(--edge),
+    linear-gradient(var(--fg), var(--fg)) bottom left / var(--edge) var(--corner),
+    linear-gradient(var(--fg), var(--fg)) bottom right / var(--corner) var(--edge),
+    linear-gradient(var(--fg), var(--fg)) bottom right / var(--edge) var(--corner);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--fg) 60%, transparent));
+}
+.viewfinder-label {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 4px;
+  color: var(--fg);
+  letter-spacing: 0.2em;
+  text-shadow: var(--glow);
+}
+body.exporting #viewfinder {
+  display: block;
+}
+
+/* ── full screen: the preview alone ── */
+#preview-area:fullscreen {
+  background: #000;
+}
+#preview-area:fullscreen #preview-overlay {
+  display: none;
+}
+#preview-area:fullscreen #preview-canvas {
+  box-shadow: none;
+}
+#preview-area:fullscreen #viewfinder {
+  inset: 10px;
+}
+#preview-area:fullscreen .viewfinder-label {
+  bottom: auto;
+  top: 8px;
+  left: 12px;
+}
+#preview-area.resting:fullscreen,
+#preview-area.resting:fullscreen * {
+  cursor: none;
 }
 
 /* ── export ── */
@@ -666,23 +901,6 @@ code.command {
 code.command::before {
   content: '$ ';
   color: var(--fg);
-}
-#exporting-cover {
-  display: none;
-  position: absolute;
-  inset: 0;
-  place-items: center;
-  background: color-mix(in srgb, var(--ink) 82%, transparent);
-  color: var(--fg);
-  text-align: center;
-  text-shadow: var(--glow);
-}
-body.exporting #exporting-cover {
-  display: grid;
-}
-body.exporting #transport {
-  opacity: 0.4;
-  pointer-events: none;
 }
 
 /* ── drop ── */
@@ -899,19 +1117,4 @@ button.remove:focus-visible {
 button.remove:hover {
   color: var(--fg);
   text-shadow: var(--glow);
-}
-
-/* the preview's frame rate, at the end of the transport bar */
-#fps {
-  min-width: 15ch;
-  text-align: right;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-#fps:hover {
-  color: var(--fg);
-}
-#fps.warn {
-  color: var(--danger);
 }

@@ -17,6 +17,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `number`, `range`, `amount`, `check`, `button`, `info`, `folderOption`), `refresh…` shows the project's values
   in them and is called from `UI.refreshSettings` / the Bus wiring in `UI.init`. Shared helpers: `plural`,
   `errorText`, `newSeed` (core.js), `UI.sourceValue` / `UI.sourceFromValue` (a cell source ↔ a select value).
+  `el(tag, attrs, ...children)` flattens arrays of children, but the DOM's own `append()` doesn't: spread a
+  list (`node.append(...items)`), or it's added as one text node (the cell source picker once lost its clips so).
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg).
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
@@ -79,6 +81,20 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `Project.changed`, or the edit is folded into the next step.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
+
+## Transport and render screen
+
+- The transport bar (`js/panels/transport.js`) follows `Clock.time`, or `Exporter.view` while a render runs, from
+  its own `requestAnimationFrame` loop (`followTransport`), touching the DOM only when the frame changes. The
+  ruler is a canvas redrawn on resize, `project` and `theme` events; a canvas can't read CSS variables, so
+  `rulerColours` mixes its colours from `--fg` / `--ink` (theme colours stay hex for that). Ruler seeks land on
+  whole frames between the first and the last frame of the render (`frameTime`).
+- While `Exporter.running`, `body.exporting` dims and disables the side panels, the keys don't edit, play or
+  seek, and the preview is suspended (`Preview.suspend` closes every deck): `Preview.showRender` copies
+  `Exporter.view.canvas` (the render's output canvas, set after each finished frame; between awaits it always
+  holds a whole frame) at most `RENDER_VIEW_RATE` times a second. Don't draw into the preview from anything else
+  while suspended, and don't let `resize` call `draw` then (that wakes the players).
+- Full screen is `#preview-area` (`UI.toggleFullscreen`); the overlay hides and `Preview.resize` drops the margin.
 
 ## Export outputs
 

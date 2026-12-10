@@ -321,6 +321,9 @@ class PngOutput {
 const Exporter = {
   running: false,
   cancelled: false,
+  // while rendering: the frame drawn last → { canvas, frame, frames, time, length, count }, for the preview and
+  // the transport to show (the canvas always holds a whole frame between the render's steps)
+  view: null,
 
   baseName(project) {
     return (
@@ -379,12 +382,15 @@ const Exporter = {
   async whileRendering(task) {
     this.running = true;
     this.cancelled = false;
+    this.view = null;
     Preview.suspend();
     Sound.rendering = true;
+    Bus.emit('export', { state: 'running', progress: 0, message: 'Starting…' });
     try {
       await task();
     } finally {
       this.running = false;
+      this.view = null;
       Sound.rendering = false;
       Preview.resume();
     }
@@ -421,6 +427,7 @@ const Exporter = {
               Object.assign({}, detail, {
                 progress: (index + (detail.progress || 0)) / list.length,
                 message: prefix + (detail.message || ''),
+                batch: { index: index + 1, count: list.length, label },
               })
             )
           );
@@ -509,6 +516,8 @@ const Exporter = {
         Compositor.cells(base.ctx, scene, layout, (index) => pictures[index], true, time);
         Compositor.finish(out.ctx, base.canvas, 1, scene, layout, time, mosh);
         if (step < 0) continue;
+        const count = this.view ? this.view.count + 1 : 1;
+        this.view = { canvas: out.canvas, frame, frames, time, length: frames / fps, count };
         await output.add(frame, time, 1 / fps);
         if (frame % 5 === 0 || frame === frames - 1) this.progress(report, frame, frames, startedAt);
       }
@@ -594,11 +603,16 @@ const Exporter = {
   progress(report, frame, frames, startedAt) {
     const elapsed = (performance.now() - startedAt) / 1000;
     const done = (frame + 1) / frames;
+    const speed = (frame + 1) / elapsed;
     const left = fmtTime((elapsed / done) * (1 - done), 0);
     report({
       state: 'running',
       progress: done,
-      message: `Frame ${frame + 1} / ${frames} · ${((frame + 1) / elapsed).toFixed(1)} fps · ${left} left`,
+      frame: frame + 1,
+      frames,
+      speed,
+      left,
+      message: `Frame ${frame + 1} / ${frames} · ${speed.toFixed(1)} fps · ${left} left`,
     });
   },
 

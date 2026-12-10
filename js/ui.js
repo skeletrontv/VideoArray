@@ -5,7 +5,8 @@
  *
  * Each section of the side panels has its own file in js/panels/, which adds its build… and refresh… functions
  * to UI (with Object.assign) and its [i] text to UI.SECTION_INFO:
- *   left panel:    library.js, images.js, scenes.js, project.js, preview.js (with the transport bar)
+ *   left panel:    library.js, images.js, scenes.js, project.js, preview.js
+ *   under the preview: transport.js (the transport bar: ruler, readouts, REC, full screen)
  *   Global group:  composition.js (with Fill the grid), swaps.js, logos.js, audio.js, mosh.js, look.js (with Frame)
  *   Cell group:    cell.js
  *   Output group:  export.js (with batch renders)
@@ -127,6 +128,7 @@ const Chrome = {
     this.state.theme = theme;
     this.save();
     this.refreshThemes();
+    Bus.emit('theme'); // for what's drawn on canvases in the theme's colours (the ruler)
   },
 
   refreshThemes() {
@@ -206,8 +208,7 @@ const UI = {
       for (const index of cells) Project.data.cells[index].source = source;
       Project.changed();
     });
-    Bus.on('tick', () => this.refreshTransport());
-    Bus.on('clock', () => this.refreshTransport());
+    Bus.on('clock', () => this.refreshTransport()); // play / pause at once (the playhead follows by itself)
     Bus.on('export', (detail) => this.showExport(detail));
     Bus.on('helper', () => this.refreshExport());
 
@@ -393,8 +394,11 @@ const UI = {
       const command = event.ctrlKey || event.metaKey;
       const typing = event.target.closest('input[type=text], input[type=number], textarea');
       const key = event.key.toLowerCase();
+      // a render reads the project as it goes, and has the decoders: no edits, playing or seeking until it ends
+      const busy = Exporter.running;
       if (command && !typing && (key === 'z' || key === 'y')) {
         event.preventDefault();
+        if (busy) return;
         if (key === 'y' || event.shiftKey) Project.redo();
         else Project.undo();
         return;
@@ -402,9 +406,11 @@ const UI = {
       if (event.target.closest('input, select, textarea')) return;
       if (event.code === 'Space') {
         event.preventDefault();
-        Clock.toggle();
+        if (!busy) Clock.toggle();
       } else if (event.code === 'Home') {
-        Clock.seek(0);
+        if (!busy) Clock.seek(0);
+      } else if (key === 'f' && !command && !event.altKey) {
+        this.toggleFullscreen();
       } else if (key === 'a' && command) {
         event.preventDefault();
         Preview.selectAll();

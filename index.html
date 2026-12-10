@@ -51,18 +51,28 @@
         <div id="preview-stack">
           <canvas id="preview-canvas"></canvas>
           <div id="preview-overlay"></div>
-        </div>
-        <div id="exporting-cover">
-          <pre>RENDERING<span class="cursor">_</span>
-preview paused until it finishes</pre>
+          <div id="viewfinder" aria-hidden="true">
+            <span class="viewfinder-label">RENDERING<span class="cursor">_</span></span>
+          </div>
         </div>
       </div>
       <div id="transport">
-        <button id="to-start" type="button" title="Back to the start (Home)">|◀</button>
-        <button id="play" type="button" title="Play / pause (Space)">Play</button>
-        <input id="scrub" type="range" min="0" max="1000" value="0" />
-        <span id="time">0:00.0</span>
-        <span id="fps" title="Frame rate">– fps</span>
+        <div class="transport-row">
+          <button id="to-start" type="button" title="Back to the start (Home)">|◀</button>
+          <button id="play" type="button" title="Play / pause (Space)">Play</button>
+          <button id="stop-render" type="button" title="Stop the render" hidden>■ Stop</button>
+          <button id="fullscreen" type="button" title="Full screen (F). Esc to leave">⛶ Full</button>
+          <div id="readout"><span id="time">00:00:00:00</span><span id="length"></span></div>
+          <span id="transport-status"></span>
+          <span id="fps" title="Frame rate">– fps</span>
+          <span id="rec" title="Pulses while a render runs">REC</span>
+        </div>
+        <div id="ruler" tabindex="0" title="Click or drag to move the playhead">
+          <canvas id="ruler-canvas"></canvas>
+          <div id="ruler-fill"></div>
+          <div id="ruler-hover"><span></span></div>
+          <div id="playhead"></div>
+        </div>
       </div>
     </main>
 
@@ -166,6 +176,7 @@ preview paused until it finishes</pre>
     <script src="js/panels/scenes.js"></script>
     <script src="js/panels/project.js"></script>
     <script src="js/panels/preview.js"></script>
+    <script src="js/panels/transport.js"></script>
     <script src="js/panels/composition.js"></script>
     <script src="js/panels/swaps.js"></script>
     <script src="js/panels/logos.js"></script>

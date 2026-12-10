@@ -74,7 +74,9 @@ and write video, which other browsers don't fully support yet.
    - _Reroll_: a new random sequence. The sequence comes from a stored seed, so the same settings always give
      the same result: in the preview, in every render, and after reopening the project.
 6. **Render.** Set the duration and the format, then _Render…_. Rendering is frame by frame, not real time,
-   so nothing is dropped however big the grid.
+   so nothing is dropped however big the grid. While it renders, the side panels dim and the preview shows the
+   frames as they're made; the timecode and the ruler follow the render, the _REC_ box pulses red, the frame
+   rate readout shows the render's speed, and _■ Stop_ cancels.
    - **MP4 (made in the browser):** H.264, HEVC, AV1 or VP9 at the chosen quality. Chrome asks where to save
      and writes the file as it renders.
    - **PNG frames (lossless):** pick a folder; each render writes its frames (`frame_000001.png` …) into a new
@@ -152,12 +154,21 @@ Help for each panel is behind its **[i]** button: hover to read it, click to kee
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
 browser.
 
-**Keys:** `Space` play/pause · `Home` back to the start · `Ctrl/Cmd+A` select every cell · `Ctrl/Cmd+Z` undo
-· `Ctrl/Cmd+Shift+Z` or `Ctrl+Y` redo (also _Undo_ / _Redo_ under Project; quick edits of the same kind, like
-dragging a slider, make one step).
+**Transport** (under the preview): the timecode (hours:minutes:seconds:frames) and the render length, and a
+ruler with a tick for every few frames and a labelled one each second (or every few seconds for long renders).
+Click or drag on the ruler to move the playhead to that frame; hover it to read the time. With the timeline on,
+a strip above the ticks shows which scene plays when. **⛶ Full** shows the preview alone on the whole screen
+(also `F`; `Esc` or `F` leaves; the pointer hides when it rests).
+
+**Keys:** `Space` play/pause · `Home` back to the start · `F` full screen · `Ctrl/Cmd+A` select every cell ·
+`Ctrl/Cmd+Z` undo · `Ctrl/Cmd+Shift+Z` or `Ctrl+Y` redo (also _Undo_ / _Redo_ under Project; quick edits of the
+same kind, like dragging a slider, make one step). On the ruler (click it first): `←` / `→` one frame,
+`Shift` + arrow one second, `Home` / `End` the first and last frame. While a render runs, the keys don't edit,
+play or seek.
 
 **Frame rate:** the end of the transport bar shows how many frames a second the preview draws while playing
-(never more than the composition's frame rate or the Preview cap), and what share of the clips' frames the
+(never more than the composition's frame rate or the Preview cap; while rendering, how many frames a second the
+render makes), and what share of the clips' frames the
 video decoders dropped because they came too late. Hover it for the clips' own frame rate and how many videos
 are open; click it for the Preview settings. Red means the preview can't keep up: make proxies, try the other
 _Decode_, use fewer cells or fewer blends at once.
@@ -239,8 +250,9 @@ js/batch.js           Batch: the variations of a batch render (Exporter.startBat
 js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "ffmpeg helper" export)
 js/ui.js              start-up of the panels, the shared form helpers, [i] popovers (Tip), theme and folding
                       (Chrome), drag and drop, keys
-js/panels/*.js        one file per side-panel section: library, images, scenes, project, preview (+ transport),
-                      composition (+ Fill), swaps, logos, audio, mosh, look (+ Frame), cell, export (+ batch)
+js/panels/*.js        one file per side-panel section: library, images, scenes, project, preview, composition
+                      (+ Fill), swaps, logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
+                      transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
 start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)

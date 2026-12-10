@@ -1,8 +1,7 @@
-/* panels/preview.js: the Preview section (left panel: how this computer plays the preview) and the transport
- * bar under the preview (play, back to the start, scrub, time, frame-rate readout).
+/* panels/preview.js: the Preview section (left panel: how this computer plays the preview). The transport bar
+ * under the preview is panels/transport.js.
  *
- * Adds to UI: buildPreviewSettings, refreshPreviewSettings, refreshPreviewNote, showPreviewSettings,
- *             buildTransport, refreshTransport, refreshFps, fpsTooltip
+ * Adds to UI: buildPreviewSettings, refreshPreviewSettings, refreshPreviewNote, showPreviewSettings
  *
  * The settings are Preview.settings (preview.js), kept in this browser, never in the project. Preview.measure
  * reports how playback is going once a second (Bus 'stats' → Preview.stats), which the readout shows.
@@ -76,63 +75,5 @@ Object.assign(UI, {
     const section = document.querySelector('section[data-key="preview"]');
     if (section.classList.contains('collapsed')) section.querySelector(':scope > h2').click();
     section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  },
-
-  /* ── the transport bar (its buttons are in index.html) ── */
-
-  buildTransport() {
-    this.play = $('#play');
-    this.play.onclick = () => Clock.toggle();
-    $('#to-start').onclick = () => Clock.seek(0);
-    this.scrub = $('#scrub'); // 0–1000 over the render length
-    this.scrub.oninput = () => Clock.seek((Number(this.scrub.value) / 1000) * Project.data.exportDuration);
-    this.timeLabel = $('#time');
-    this.fpsLabel = $('#fps');
-    this.fpsLabel.onclick = () => this.showPreviewSettings();
-    Bus.on('stats', () => this.refreshFps());
-  },
-
-  /* Play / Pause, the scrub bar and the time (every tick while playing, and on seeks). */
-  refreshTransport() {
-    const length = Project.data.exportDuration;
-    this.play.textContent = Clock.playing ? '❚❚ Pause' : '▶ Play';
-    this.play.classList.toggle('on', Clock.playing);
-    document.body.classList.toggle('playing', Clock.playing);
-    if (document.activeElement !== this.scrub)
-      this.scrub.value = String(Math.round((Clock.time / length) * 1000));
-    this.timeLabel.textContent = `${fmtTime(Clock.time)} / ${fmtTime(length)}`;
-  },
-
-  /* "30 fps", or "24 fps · 4% dropped" in red when the preview can't keep up (Preview.measure, once a second). */
-  refreshFps() {
-    const stats = Preview.stats;
-    const label = this.fpsLabel;
-    if (!stats || !stats.live) {
-      label.textContent = '– fps';
-      label.classList.remove('warn');
-      label.title = 'Frame rate: shown while playing';
-      return;
-    }
-    const dropped = Math.round(stats.dropped * 100);
-    label.textContent = `${Math.round(stats.fps)} fps${dropped ? ` · ${dropped}% dropped` : ''}`;
-    label.classList.toggle('warn', stats.fps < stats.target * 0.9 || stats.dropped > 0.05);
-    label.title = this.fpsTooltip(stats);
-  },
-
-  /* The readout's hover text: what it measured, and what to try when it falls short. */
-  fpsTooltip(stats) {
-    const limit = stats.capped ? 'the Preview frame-rate cap' : "the composition's frame rate";
-    let decoding = '';
-    if (stats.cpu && stats.cpu === stats.open) decoding = ', all decoded on the processor';
-    else if (stats.cpu) decoding = `, ${stats.cpu} decoded on the processor`;
-    return [
-      `Preview: ${stats.fps.toFixed(1)} of ${stats.target} frames a second drawn (${limit} is the most it draws).`,
-      `Clips: ${stats.clipFps.toFixed(1)} frames a second each, on average, from ${stats.playing} playing ` +
-        `videos (${stats.open} open${decoding}).`,
-      `Dropped: ${(stats.dropped * 100).toFixed(1)}% of their frames came too late to show.`,
-      '',
-      'If the preview falls short or frames drop: make proxies, try the other Decode in the Preview settings ' +
-        '(click here), use fewer cells or fewer blends at once, or turn off textures in the Look.',
-    ].join('\n');
   },
 });

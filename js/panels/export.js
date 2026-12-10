@@ -253,7 +253,8 @@ Object.assign(UI, {
     else if (state === 'error') text = `Failed: ${message}`;
     controls.message.textContent = text;
     controls.message.classList.toggle('error', state === 'error');
-    document.body.classList.toggle('exporting', running); // covers the preview (#exporting-cover)
+    // dims the side panels, and the preview and the transport follow the render (panels/transport.js)
+    document.body.classList.toggle('exporting', running);
   },
 
   /* ── batch renders ── */

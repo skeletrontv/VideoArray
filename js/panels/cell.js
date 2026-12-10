@@ -250,14 +250,15 @@ Object.assign(UI, {
         option('favourites:★', '★ Favourites'),
         folders.map((folder) => option(`folder:${folder.id}`, folder.id))
       ),
-      folders.map((folder) =>
+      // spread: el() flattens lists of children, but the DOM's own append() doesn't
+      ...folders.map((folder) =>
         el(
           'optgroup',
           { label: folder.id },
           folder.clipIds.map((id) => option(`clip:${id}`, Media.clip(id).name))
         )
       ),
-      Images.folderList().map((folder) =>
+      ...Images.folderList().map((folder) =>
         el(
           'optgroup',
           { label: `Images: ${folder.id}` },
