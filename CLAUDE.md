@@ -125,6 +125,10 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 - Export reading: in the busy test (swaps every 0.7 s in 16 cells, 0.5–2× speeds) reading is bound by decoding
   work, about 45 decoded frames per output frame; opening the next clips' decoders a few frames ahead was tried
   and didn't help there (5% with light swaps), so it was left out.
+- Reading a folder sends a `media` event per clip (hundreds a second for a big folder). The panels catch up
+  once per frame at most (`UI.nextFrame`): the source pickers list every clip, so refreshing them per event was
+  quadratic (1,000 clips took 7.8 s to read, 3.6 s batched). A new `media` listener with real work should batch
+  the same way.
 - A cell's decks hold decoders: `CellPlayer` opens a coming clip only `LEAD_PROXY` / `LEAD_FULL` seconds before it
   starts (the schedule's `upcoming[].in`), lets go of a file nobody used for `IDLE` seconds, and pauses the
   stand-in picture (`held`) instead of letting it decode on.

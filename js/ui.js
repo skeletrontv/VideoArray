@@ -168,14 +168,17 @@ const UI = {
     this.sectionInfo();
     Chrome.init(); // after the panels exist, so it can fold the sections that were folded last time
 
-    // clips were added, read, given a proxy or removed
-    Bus.on('media', () => {
-      this.refreshExport();
-      this.refreshLibrary();
-      this.refreshSourceLists();
-      this.refreshSwaps();
-      this.refreshCell();
-    });
+    // clips were added, read, given a proxy or removed. A big folder sends one of these per clip read (hundreds
+    // a second) and each refresh redraws every row, so the panels catch up once per frame at most.
+    Bus.on('media', () =>
+      this.nextFrame('media', () => {
+        this.refreshExport();
+        this.refreshLibrary();
+        this.refreshSourceLists();
+        this.refreshSwaps();
+        this.refreshCell();
+      })
+    );
     // images were added or removed
     Bus.on('images', () => {
       this.refreshImages();
@@ -227,6 +230,17 @@ const UI = {
     this.refreshCell();
     this.refreshExport();
     this.refreshUndo();
+  },
+
+  /* Run `fn` on the next frame, once however often it's asked for before then (one wait per `name`). */
+  nextFrame(name, fn) {
+    this.waiting ||= new Set();
+    if (this.waiting.has(name)) return;
+    this.waiting.add(name);
+    requestAnimationFrame(() => {
+      this.waiting.delete(name);
+      fn();
+    });
   },
 
   /* The pickers that list the loaded folders and clips: Fill the grid's folder, the swaps' transition folder
