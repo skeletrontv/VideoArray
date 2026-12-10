@@ -127,6 +127,11 @@ body {
   letter-spacing: 0.24em;
   text-shadow: var(--glow);
 }
+.brand-version {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--faint);
+}
 .themes {
   display: flex;
   gap: 4px;

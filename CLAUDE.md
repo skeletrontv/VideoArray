@@ -27,6 +27,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
   compositions. Refactor around them, and compare rendered frames before and after.
+- **Version** (`.brand-version` in `index.html`, under the name): `vYYYY.MM.DD` of the latest change, with `.2`,
+  `.3`… for later changes the same day. Bump it in every change, so the user can tell which build they run.
 - `vendor/mediabunny.js` is generated (`npm run vendor`); don't edit it by hand.
 
 ## Keep preview and export identical
