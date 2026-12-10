@@ -166,11 +166,21 @@ Click or drag on the ruler to move the playhead to that frame; hover it to read 
 a strip above the ticks shows which scene plays when. **⛶ Full** shows the preview alone on the whole screen
 (also `F`; `Esc` or `F` leaves; the pointer hides when it rests).
 
-**Keys:** `Space` play/pause · `Home` back to the start · `F` full screen · `Ctrl/Cmd+A` select every cell ·
-`Ctrl/Cmd+Z` undo · `Ctrl/Cmd+Shift+Z` or `Ctrl+Y` redo (also _Undo_ / _Redo_ under Project; quick edits of the
-same kind, like dragging a slider, make one step). On the ruler (click it first): `←` / `→` one frame,
-`Shift` + arrow one second, `Home` / `End` the first and last frame. While a render runs, the keys don't edit,
-play or seek.
+**Keys** (`?` or the **?** button by REC lists them all):
+
+| Keys                                             | Does                                                   |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| `Space`                                          | play / pause                                           |
+| `←` `→` (`Shift`: a second) · `Home` `End`       | one frame back / on · the first / last frame           |
+| `I` `O` · `Alt+X`                                | the render range starts / ends here · forget the range |
+| `S`                                              | save a still of this frame                             |
+| `1`–`9` (`Shift` adds) · `Ctrl+A`                | select that cell · every cell                          |
+| `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells         |
+| `F` · `M` · `/`                                  | full screen · monitor view · find clips                |
+| `Ctrl+Z` · `Ctrl+Shift+Z` or `Ctrl+Y` · `Ctrl+S` | undo · redo · save the project file                    |
+
+On a Mac, `Cmd` works for `Ctrl`. Quick edits of the same kind, like dragging a slider, make one undo step. Keys
+don't act while you type in a field (except `Ctrl+S`), and while a render runs only `F`, `M` and `?` do.
 
 **Frame rate:** the end of the transport bar shows how many frames a second the preview draws while playing
 (never more than the composition's frame rate or the Preview cap; while rendering, how many frames a second the
@@ -205,6 +215,29 @@ The composition is kept in the browser between visits, and _Save project_ / _Ope
 Clips are never saved: cells refer to clips by their path inside the folder you added
 (`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them. Cells whose clips aren't loaded show
 hatched.
+
+Folders added with _Add folder_ or dropped on the page are **remembered** in this browser: next time they're read
+again by themselves. When Chrome wants your say-so first, a line under the Library names them with
+**↻ Reconnect** (one click, then Chrome asks once) and _Forget_. Removing a folder forgets it. If Chrome refuses
+its folder picker for a page opened from a file, _Add folder_ falls back to the classic one, whose folders can't
+be remembered.
+
+### Handy extras
+
+- **Find and sort:** the box under the Library's buttons narrows the clips as you type (every word must match a
+  clip's name or folder; `/` jumps there, `Esc` clears); the menu beside it sorts A–Z, longest, shortest or
+  newest.
+- **Copy, paste, swap cells:** _Copy_ / _Paste_ under Cell (or `Ctrl+C` / `Ctrl+V`) copy a cell's clip and every
+  setting onto the selected cells; drag one cell onto another to swap them.
+- **Monitor view** (**▭ 4:3** under the preview, or `M`): each cell shown as its 4:3 monitor will show it, the
+  16:9 signal squeezed back between black bands, so 4:3 mode can be judged without the monitors. Preview only:
+  renders are unchanged.
+- **A range, and stills:** `I` and `O` (or click the ruler, then the keys) mark part of the render; with
+  _Range_ ticked under Export, renders make only that part, exactly the frames the whole render would have
+  there (Mosh and loops included). _Save still_ (or `S`) saves the frame at the playhead as a full-size PNG.
+- **Presets** (left panel): save the Look, Frame, Transitions and Mosh settings (tick which) under a name and
+  apply them to any project later. They're kept in this browser, not in the project; _Update_ overwrites one
+  with the current settings.
 
 ### The ffmpeg helper (one-click ProRes, FFV1, DNxHR, H.264)
 

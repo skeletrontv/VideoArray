@@ -994,6 +994,75 @@ code.command::before {
 body.dropping #drop-hint {
   display: grid;
 }
+
+/* ── the keyboard cheat sheet (?) ── */
+#shortcuts {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ink) 70%, transparent);
+}
+#shortcuts[hidden] {
+  display: none;
+}
+.shortcut-box {
+  max-width: min(760px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 10px 14px 12px;
+  background: var(--ink);
+  border: 1px solid var(--fg);
+  box-shadow: 6px 6px 0 color-mix(in srgb, var(--fg) 25%, transparent);
+}
+.shortcut-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  color: var(--fg);
+  letter-spacing: 0.2em;
+  text-shadow: var(--glow);
+}
+.shortcut-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px 24px;
+}
+.shortcut-head {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  border-bottom: 1px dotted var(--line-strong);
+}
+.shortcut {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 11.5px;
+}
+.shortcut kbd {
+  color: var(--fg);
+  font: inherit;
+  white-space: pre;
+}
+.shortcut-foot {
+  margin-top: 10px;
+  color: var(--faint);
+  font-size: 10.5px;
+  text-align: right;
+}
+#keys {
+  min-width: 28px;
+}
+#keys.on {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--ink);
+}
 .unsupported {
   padding: 40px;
   color: var(--muted);

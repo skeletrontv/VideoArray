@@ -1573,6 +1573,275 @@ const check = (ok, message) => {
     `clips, folders, their proxies and an image are removed; cells show "not loaded" (${JSON.stringify(removed)})`
   );
   await removePage.close();
+
+  // the quality-of-life list: Find and sort, copy / paste / swap cells, monitor view, a range and a still,
+  // presets, the keyboard and its cheat sheet. A page of its own with Set A in a 3×3 grid.
+  const qol = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+  qol.on('pageerror', (error) => errors.push('qol: ' + error.message));
+  await qol.addInitScript(() => localStorage.clear());
+  await qol.goto('file://' + path.join(root, 'index.html'));
+  await qol.evaluate(() => {
+    Project.data.proxies.make = false;
+    Project.changed('proxies');
+  });
+  await qol.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
+  await qol.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 9);
+  await qol.click('text=One clip per cell');
+  const cellNames = () =>
+    qol.evaluate(() =>
+      Project.data.cells.map((c) => (c.source ? c.source.id.split('/').pop() : '-')).join(' ')
+    );
+
+  // Find narrows the library as you type; sort orders the clips
+  await qol.fill('.library-find input', 'clip 3');
+  const found = await qol.evaluate(() =>
+    [...document.querySelectorAll('#library-list .clip')].map((row) => row.dataset.clip)
+  );
+  await qol.fill('.library-find input', 'zzz');
+  const none = await qol.evaluate(() => !!document.querySelector('#library-list .no-match'));
+  await qol.fill('.library-find input', '');
+  await qol.selectOption('.library-find select', 'longest');
+  await qol.click('#library-list .folder');
+  const sorted = await qol.evaluate(() =>
+    [...document.querySelectorAll('#library-list .clip')].map(
+      (row) => Media.clips.get(row.dataset.clip).duration
+    )
+  );
+  await qol.selectOption('.library-find select', 'name');
+  check(
+    found.length === 1 &&
+      found[0] === 'Set A/clip3.mp4' &&
+      none &&
+      sorted.length === 9 &&
+      sorted.every((d, i) => !i || d <= sorted[i - 1]),
+    `Find narrows the library and sort orders it (${found.join(',')} · ${sorted.length} sorted)`
+  );
+
+  // copy cell 1 (with a changed setting), paste onto 5 and 6: separate copies, one undo step; drag 1 onto 9 swaps
+  await qol.click('.cell-box[data-index="0"]');
+  await qol.evaluate(() => {
+    Project.data.cells[0].fit = 'contain';
+    Project.changed();
+  });
+  await qol.keyboard.press('Control+c');
+  await qol.click('.cell-box[data-index="4"]');
+  await qol.click('.cell-box[data-index="5"]', { modifiers: ['Shift'] });
+  await qol.keyboard.press('Control+v');
+  const pasted = await cellNames();
+  const copies = await qol.evaluate(() => {
+    const [a, , , , b, c] = Project.data.cells;
+    return (
+      b.fit === 'contain' && c.fit === 'contain' && b !== c && b.source !== a.source && b.seed === a.seed
+    );
+  });
+  await qol.keyboard.press('Control+z');
+  const undone = await cellNames();
+  await qol.dragAndDrop('.cell-box[data-index="0"]', '.cell-box[data-index="8"]');
+  const swapped = await cellNames();
+  check(
+    pasted.split(' ')[4] === 'clip1.mp4' &&
+      pasted.split(' ')[5] === 'clip1.mp4' &&
+      copies &&
+      undone.split(' ')[4] === 'clip5.mp4' &&
+      undone.split(' ')[5] === 'clip6.mp4' &&
+      swapped.split(' ')[0] === 'clip9.mp4' &&
+      swapped.split(' ')[8] === 'clip1.mp4',
+    `cells copy, paste (undone in one step) and swap by dragging (${swapped})`
+  );
+  await qol.keyboard.press('Control+z');
+
+  // monitor view: each cell squeezed back to 4:3 between black bands (the preview only)
+  await qol.evaluate(() => Clock.seek(1));
+  await qol.click('#monitor-view');
+  await qol.waitForTimeout(300);
+  const monitors = await qol.evaluate(() => {
+    const canvas = $('#preview-canvas');
+    const pixel = (x, y) => [...canvas.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3)];
+    const cell = Preview.layout.grid[0];
+    const s = Preview.scale;
+    return {
+      band: pixel(Math.round((cell.x + 2) * s), Math.round((cell.y + cell.h / 2) * s)),
+      middle: pixel(Math.round((cell.x + cell.w / 2) * s), Math.round((cell.y + cell.h / 2) * s)),
+      badge: !$('#view-badge').hidden,
+      saved: JSON.parse(localStorage.getItem('videoarray.preview')).view,
+      project: 'view' in Project.data,
+    };
+  });
+  await qol.click('#monitor-view');
+  check(
+    monitors.band.every((v) => v < 8) &&
+      monitors.middle.some((v) => v > 40) &&
+      monitors.badge &&
+      monitors.saved === 'monitors' &&
+      !monitors.project,
+    `monitor view squeezes each cell to 4:3 with black sides, kept with the computer (${monitors.band} / ${monitors.middle})`
+  );
+
+  // a range and a still are exactly the frames of the whole render (captured losslessly, with swaps on)
+  const parts = await qol.evaluate(async () => {
+    Object.assign(Project.data, { exportDuration: 4, width: 640, height: 360 });
+    Object.assign(Project.data.swaps, { on: true, every: 1, transition: 0.5 });
+    Project.changed('size');
+    const capture = (wanted) => ({
+      frames: {},
+      count: 0,
+      async start(project, canvas) {
+        this.canvas = canvas;
+      },
+      async add(index) {
+        this.count++;
+        if (wanted.includes(index))
+          this.frames[index] = this.canvas.getContext('2d').getImageData(0, 0, 640, 360).data.slice();
+      },
+      async finish() {
+        return 'captured';
+      },
+      async abort() {},
+    });
+    const same = (a, b) => a.every((v, i) => v === b[i]);
+    const whole = capture([30, 45, 60]);
+    await Exporter.render(Project.data, whole, () => {});
+    const range = capture([0, 15]);
+    await Exporter.render(Project.data, range, () => {}, { first: 30, last: 76, total: 120 });
+    const still = capture([0]);
+    await Exporter.render(Project.data, still, () => {}, { first: 60, last: 61, total: 120 });
+    Object.assign(Project.data.range, { on: true, start: 1, end: 2.5 });
+    const span = Exporter.frameRange(Project.data);
+    return {
+      exact: same(range.frames[0], whole.frames[30]) && same(range.frames[15], whole.frames[45]),
+      still: same(still.frames[0], whole.frames[60]),
+      differ: !same(whole.frames[30], whole.frames[45]),
+      counts: [whole.count, range.count, still.count],
+      span: [span.first, span.last],
+    };
+  });
+  check(
+    parts.exact &&
+      parts.still &&
+      parts.differ &&
+      parts.counts.join() === '120,46,1' &&
+      parts.span.join() === '30,75',
+    `a range and a still match the whole render frame for frame (${parts.counts} frames, range ${parts.span})`
+  );
+  await qol.evaluate(() => {
+    Project.data.range.on = false;
+    Project.data.swaps.on = false;
+    Project.changed('range');
+  });
+
+  // presets keep the parts ticked, apply to the working setup as one undo step, and outlive the project
+  await qol.evaluate(() => {
+    Project.data.look.filter = 'sepia';
+    Project.data.frame.border = 'corners';
+    Project.changed('look');
+  });
+  await qol.click('section[data-key=presets] button:text-is("Save as preset")');
+  await qol.evaluate(() => {
+    Project.data.look.filter = 'none';
+    Project.data.frame.border = 'none';
+    Project.changed('look');
+  });
+  await qol.click('section[data-key=presets] button:text-is("Apply")');
+  const preset = await qol.evaluate(() => ({
+    filter: Project.data.look.filter,
+    border: Project.data.frame.border,
+    stored: JSON.parse(localStorage.getItem('videoarray.presets')).length,
+  }));
+  await qol.keyboard.press('Control+z');
+  const presetUndo = await qol.evaluate(() => Project.data.look.filter);
+  check(
+    preset.filter === 'sepia' && preset.border === 'corners' && preset.stored === 1 && presetUndo === 'none',
+    `a preset saves and applies the Look and Frame, undone in one step (${JSON.stringify(preset)})`
+  );
+
+  // the keyboard: frames and seconds, the range, cells by number, Delete, and the ? cheat sheet
+  await qol.mouse.click(5, 5);
+  const keyFrame = () => qol.evaluate(() => Math.round(Clock.time * Project.data.fps));
+  await qol.keyboard.press('Home');
+  await qol.keyboard.press('Shift+ArrowRight');
+  await qol.keyboard.press('ArrowRight');
+  const stepped = await keyFrame();
+  await qol.keyboard.press('i');
+  await qol.keyboard.press('Shift+ArrowRight');
+  await qol.keyboard.press('o');
+  const marked = await qol.evaluate(() => Project.data.range.on && Project.data.range.start > 1);
+  await qol.keyboard.press('Alt+x');
+  await qol.keyboard.press('5');
+  await qol.keyboard.press('Shift+7');
+  const picked = await qol.evaluate(() => [...Preview.selected].join(','));
+  await qol.keyboard.press('Delete');
+  const emptied = await qol.evaluate(() => Project.data.cells.filter((c) => !c.source).length);
+  await qol.keyboard.press('Control+z');
+  await qol.keyboard.press('?');
+  const sheet = await qol.evaluate(
+    () => !UI.shortcutSheet.hidden && document.querySelectorAll('#shortcuts .shortcut').length
+  );
+  await qol.keyboard.press('Space');
+  const blocked = await qol.evaluate(() => !Clock.playing);
+  await qol.keyboard.press('Escape');
+  const closed = await qol.evaluate(() => UI.shortcutSheet.hidden);
+  check(
+    stepped === 31 &&
+      marked &&
+      picked === '4,6' &&
+      emptied === 2 &&
+      sheet === (await qol.evaluate(() => UI.SHORTCUTS.length)) &&
+      blocked &&
+      closed,
+    `keys step frames, mark a range, pick and empty cells; ? lists every shortcut (frame ${stepped}, cells ${picked}, ${sheet} rows)`
+  );
+  await qol.close();
+
+  // remembered folders: a dropped folder comes back after a reload; when Chrome asks first, a Reconnect line
+  // does it in one click; removing the folder forgets it
+  const folderContext = await browser.newContext({ viewport: { width: 1500, height: 900 } });
+  const folders = await folderContext.newPage();
+  folders.on('pageerror', (error) => errors.push('folders: ' + error.message));
+  folders.on('dialog', (dialog) => dialog.accept());
+  await folders.goto('file://' + path.join(root, 'index.html'));
+  await folders.evaluate(() => {
+    localStorage.clear();
+    const project = Object.assign(Project.defaults(), {});
+    project.proxies.make = false;
+    localStorage.setItem('videoarray.project', JSON.stringify(project));
+  });
+  await folders.reload();
+  const cdp = await folderContext.newCDPSession(folders);
+  const data = { items: [], files: [path.join(clips, 'Set A')], dragOperationsMask: 1 };
+  for (const type of ['dragEnter', 'dragOver', 'drop'])
+    await cdp.send('Input.dispatchDragEvent', { type, x: 700, y: 300, data });
+  await folders.waitForFunction(() => Library.counts().ready === 9 && Library.counts().waiting === 0);
+  await folders.waitForTimeout(300);
+  await folders.click('text=One clip per cell');
+  await folders.reload();
+  await folders.waitForFunction(() => Library.counts().ready === 9 && Library.counts().waiting === 0, null, {
+    timeout: 15000,
+  });
+  const restored = await folders.evaluate(
+    () => Project.data.cells.filter((c) => c.source && Media.sourceExists(c.source)).length
+  );
+  const asking = await folderContext.newPage();
+  asking.on('pageerror', (error) => errors.push('folders: ' + error.message));
+  await asking.addInitScript(() => {
+    FileSystemHandle.prototype.queryPermission = async () => 'prompt';
+  });
+  await asking.goto('file://' + path.join(root, 'index.html'));
+  await asking.waitForFunction(() => Library.waitingFolders.length === 1);
+  await asking.waitForTimeout(200);
+  const line = await asking.evaluate(
+    () => !document.querySelector('.reconnect').hidden && Library.counts().ready
+  );
+  await asking.click('.reconnect button:has-text("Reconnect")');
+  await asking.waitForFunction(() => Library.counts().ready === 9 && Library.counts().waiting === 0);
+  await asking.close();
+  await folders.evaluate(() => UI.removeLibraryFolder(Media.folderList()[0]));
+  await folders.waitForTimeout(300);
+  const forgotten = await folders.evaluate(async () => (await FolderStore.all()).length);
+  check(
+    restored === 9 && line === 0 && forgotten === 0,
+    `a dropped folder reconnects after a reload, or with one click when Chrome asks; removing forgets it (${restored} cells, line ${line === 0}, ${forgotten} kept)`
+  );
+  await folderContext.close();
   await browser.close();
 
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

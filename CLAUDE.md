@@ -84,7 +84,20 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   cells and settings keep the name and show "not loaded", as after reopening the app. It marks the clip objects
   `removed` (queues and `ProxyMaker` drop them) and revokes their blob URLs a little later.
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
-  `Project.changed`, or the edit is folded into the next step.
+  `Project.changed`, or the edit is folded into the next step. Edits of the same kind less than 0.8 s apart merge
+  into one step; pass `{ apart: true }` for deliberate one-off edits (paste, assign, apply a preset, Delete).
+- Keys: `UI.SHORTCUTS` (`js/panels/shortcuts.js`) is the one table of keyboard shortcuts; the ? cheat sheet is
+  built from it. Add a shortcut there, not with another `keydown` listener (the ruler keeps its own arrows).
+- Render a part: `Exporter.render(project, output, report, span)` with `span = { first, last, total }` frames
+  (`Exporter.whole` / `frameRange` make them; the project's `range` is the marked one). A part renders exactly
+  the frames the whole render has there: Mosh prerolls from the frames before `first`
+  (`Mosh.preroll(project, first)`), and `outputProject` shifts the audio. A still is a one-frame span into a
+  `StillOutput`.
+- Monitor view (`Preview.settings.view === 'monitors'`) is drawn by `squeezeToMonitors` after
+  `Compositor.finish`, in the preview only, over `layout.grid` (the plain cell rects, before spans).
+- Presets (`js/presets.js`) and remembered folders (`FolderStore`, IndexedDB `videoarray-folders`, in
+  `media.js`) belong to the browser, not the project. `Chrome.load()` runs first in `UI.init`, so panels can read
+  saved interface choices (`Chrome.state`) while they're built.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 

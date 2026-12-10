@@ -1,5 +1,5 @@
 /* ui.js: what every panel shares: start-up, the form controls, the [i] popovers, the theme and folded
- * sections, dropping files on the page, and keyboard shortcuts.
+ * sections, and dropping files on the page (keyboard shortcuts: panels/shortcuts.js).
  *
  * Defines: Tip, Chrome, UI
  *
@@ -11,6 +11,7 @@
  *                  look.js (with Frame)
  *   Cell group:    cell.js
  *   Output group:  export.js (with batch renders)
+ *   everywhere:    shortcuts.js (the keys, and the ? cheat sheet)
  *
  * How a panel works: build… makes its controls once. A control's handler edits Project.data and calls
  * Project.changed(), which saves the project, records an undo step and emits Bus 'project'. refresh… then copies
@@ -191,6 +192,7 @@ const UI = {
     this.buildTransport();
     this.bindDropZone();
     this.bindKeys();
+    this.buildShortcutSheet();
     this.sectionInfo();
     Chrome.init(); // after the panels exist, so it can fold the sections that were folded last time
 
@@ -440,50 +442,6 @@ const UI = {
       const { entries, handles } = await Library.fromDrop(event.dataTransfer);
       Library.add(entries);
       for (const handle of handles) Library.remember(handle, 'clips'); // next time they reconnect
-    });
-  },
-
-  /* Space play / pause, Home back to the start, Ctrl+A select every cell, Ctrl+Z undo, Ctrl+Shift+Z or Ctrl+Y
-     redo. Not while typing in a field, which keeps its own undo. */
-  bindKeys() {
-    window.addEventListener('keydown', (event) => {
-      const command = event.ctrlKey || event.metaKey;
-      const typing = event.target.closest(
-        'input[type=text], input[type=search], input[type=number], textarea'
-      );
-      const key = event.key.toLowerCase();
-      // a render reads the project as it goes, and has the decoders: no edits, playing or seeking until it ends
-      const busy = Exporter.running;
-      if (command && !typing && (key === 'z' || key === 'y')) {
-        event.preventDefault();
-        if (busy) return;
-        if (key === 'y' || event.shiftKey) Project.redo();
-        else Project.undo();
-        return;
-      }
-      if (event.target.closest('input, select, textarea')) return;
-      if (event.code === 'Space') {
-        event.preventDefault();
-        if (!busy) Clock.toggle();
-      } else if (event.code === 'Home') {
-        if (!busy) Clock.seek(0);
-      } else if (key === 'f' && !command && !event.altKey) {
-        this.toggleFullscreen();
-      } else if (key === 'm' && !command && !event.altKey) {
-        this.toggleMonitorView();
-      } else if ((key === 'i' || key === 'o') && !command && !event.altKey) {
-        if (!busy) this.markRange(key === 'i' ? 'in' : 'out');
-      } else if (key === 's' && !command && !event.altKey) {
-        if (!busy) Exporter.saveStill();
-      } else if (key === 'a' && command) {
-        event.preventDefault();
-        Preview.selectAll();
-      } else if (key === 'c' && command && !String(window.getSelection())) {
-        // copy the selected cell (unless some text on the page is selected: that copies as usual)
-        if (this.copyCell()) event.preventDefault();
-      } else if (key === 'v' && command && !busy) {
-        if (this.pasteCell()) event.preventDefault();
-      }
     });
   },
 };
