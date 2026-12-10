@@ -449,7 +449,9 @@ const Media = {
     if (clip.proxyOnly) return proxy;
     const mode = project.proxies.render;
     if (mode === 'all') return proxy;
-    if (mode === 'cells') return spanning ? clip : proxy;
+    // a proxy made at a lower frame rate (a fast clip's) than the render needs would repeat frames
+    const slower = proxy.fps && clip.fps && proxy.fps < Math.min(project.fps, clip.fps) - 0.5;
+    if (mode === 'cells') return spanning || slower ? clip : proxy;
     return clip;
   },
 

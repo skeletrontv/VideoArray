@@ -907,7 +907,10 @@ button.remove:hover {
   text-align: right;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  cursor: help;
+  cursor: pointer;
+}
+#fps:hover {
+  color: var(--fg);
 }
 #fps.warn {
   color: var(--danger);

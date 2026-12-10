@@ -19,7 +19,7 @@ Same protocol as ffmpeg-helper.ps1 (Windows): keep the two in step.
   POST /cancel?job=ID         stops ffmpeg and deletes the unfinished file -> { ok }
 Proxies (version 3), for clips Chrome can't decode: the page sends the clip, ffmpeg makes a small H.264 copy in
 the temporary folder, the page fetches it back, and both temporary files are deleted. One at a time.
-  POST /proxy?height=H&ext=E (clip bytes) -> { job }
+  POST /proxy?height=H&ext=E[&fps=R] (clip bytes) -> { job }   (version 4: fps, a lower frame rate such as 30000/1001)
   GET  /proxy?job=ID          -> { state: 'running' | 'done' | 'failed', time (seconds made so far), error? }
   GET  /proxy-file?job=ID     the proxy (MP4); its temporary files are deleted once it is sent
   POST /proxy-cancel?job=ID   stops ffmpeg and deletes its temporary files -> { ok }
@@ -38,7 +38,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 3  # 2: sound (/audio), 3: proxies (/proxy)
+VERSION = 4  # 2: sound (/audio), 3: proxies (/proxy), 4: proxies at a lower frame rate (/proxy?fps=)
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
@@ -61,6 +61,7 @@ MAX_AUDIO_BYTES = 2 * 1024 ** 3
 # proxies: deinterlace, square pixels, then down to the height asked for (as tools/make-proxies.ps1)
 PROXY_FILTER = ('bwdif=mode=send_frame:deint=interlaced,scale=trunc(iw*sar/2)*2:ih,setsar=1,'
                 'scale=-2:{height}:flags=area,setsar=1')
+PROXY_RATE = re.compile(r'^\d{1,6}(/\d{1,6})?$')  # a frame rate such as 25 or 30000/1001
 PROXY_OPTIONS = ('-c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -force_key_frames expr:gte(t,n_forced*0.5) '
                  '-color_primaries bt709 -color_trc bt709 -colorspace bt709 -movflags +faststart').split()
 ALLOWED_ORIGIN = re.compile(r'^(null|https?://(localhost|127\.0\.0\.1)(:\d+)?)$')
@@ -211,6 +212,12 @@ class Helper:
         if length <= 0:
             raise ValueError('No clip was sent.')
         extension = re.sub(r'[^A-Za-z0-9]', '', query.get('ext', [''])[0])[:5].lower() or 'mov'
+        rate = query.get('fps', [''])[0]
+        if rate:
+            top, _, bottom = rate.partition('/')
+            value = int(top) / int(bottom or 1) if PROXY_RATE.match(rate) and int(bottom or 1) else 0
+            if not 1 <= value <= 240:
+                raise ValueError(f'Unsupported proxy frame rate {rate}')
         with self.proxy_lock:
             # one at a time; a job the page stopped asking about is replaced
             if self.proxy and time.time() - self.proxy['last_seen'] < 30:
@@ -237,10 +244,11 @@ class Helper:
             if self.proxy is job:
                 self.drop_proxy()
             raise ValueError('The clip was cut short.')
+        video_filter = PROXY_FILTER.format(height=height) + (f',fps=fps={rate}' if rate else '')
         command = [self.ffmpeg, '-hide_banner', '-loglevel', 'error', '-stats', '-nostdin', '-y', '-i', job['input'],
-                   '-map', '0:v:0', '-an', '-vf', PROXY_FILTER.format(height=height), *PROXY_OPTIONS,
+                   '-map', '0:v:0', '-an', '-vf', video_filter, *PROXY_OPTIONS,
                    '-progress', job['progress'], job['output']]
-        print(f'  Making a {height}p proxy ({length / 1e6:.0f} MB clip)', flush=True)
+        print(f'  Making a {height}p proxy ({length / 1e6:.0f} MB clip{", " + rate + " fps" if rate else ""})', flush=True)
         job['process'] = subprocess.Popen(command, stdin=subprocess.DEVNULL)
         return {'job': job_id}
 

@@ -86,20 +86,40 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 
 ## Performance
 
-- Preview draws at screen resolution (`Preview.scale`), never the full output size, and only when `Preview.due`
-  says so: once per composition frame while playing, on `dirty` (set by Bus events) or `PAUSED_RATE` while
-  paused. Something that changes the picture while paused without a Bus event should set `Preview.dirty`.
-  `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped frames from
-  `getVideoPlaybackQuality`) for the transport's readout.
+- Preview draws at screen resolution (`Preview.scale`, × `settings.size`), never the full output size, and only
+  when `Preview.due` says so: once per frame of `Preview.rate()` while playing (the composition's fps, or the
+  Preview cap if lower; never capped with Mosh on, which needs every frame), on `dirty` (set by Bus events) or
+  `PAUSED_RATE` while paused. Something that changes the picture while paused without a Bus event should set
+  `Preview.dirty`. `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
+  frames from each deck's `quality()`) for the transport's readout.
+- `Preview.settings` (decode, fpsCap, size) belong to the computer, not the project: kept in localStorage
+  (`videoarray.preview`), changed with `Preview.setSetting`, never in `Project.data` or the render.
 - Measured in the test container (software canvas, no GPU): nearly all of a preview frame is drawing the cells'
   video frames (`Compositor.cells`); the Look/Frame overlays cost under a millisecond; a colour filter
   (`ctx.filter`) per cell doubles the cell drawing there (on a GPU canvas it is far cheaper). Seeks happen about
   once per swap, not more. Software-decoding a 240p proxy with WebCodecs runs at ~2,200 frames a second on one
-  stream here, so decoding the preview on the CPU (instead of `<video>`, which uses the GPU's decoder) is an
-  option if the GPU's video decoder becomes the limit.
-- A cell's `<video>` elements hold decoders: `CellPlayer` opens a coming clip only `LEAD_PROXY` / `LEAD_FULL`
-  seconds before it starts (the schedule's `upcoming[].in`), lets go of a file nobody used for `IDLE` seconds, and
-  pauses the stand-in picture (`held`) instead of letting it decode on.
+  stream here; 16 cells of 360p on FrameDecks cost the same total CPU as `<video>` elements here (both decode in
+  software in the container: 1.20 vs 1.15 cores), so the processor path adds no overhead of its own. Half size
+  cut the preview's drawing to a third; `imageSmoothingQuality` made no measurable difference.
+- A cell's decks hold decoders: `CellPlayer` opens a coming clip only `LEAD_PROXY` / `LEAD_FULL` seconds before it
+  starts (the schedule's `upcoming[].in`), lets go of a file nobody used for `IDLE` seconds, and pauses the
+  stand-in picture (`held`) instead of letting it decode on.
+- Two kinds of deck, one interface (`open`, `follow`, `hold`, `ready`, `width`/`height`, `paint`, `quality`,
+  `close`, `dispose`): `VideoDeck` (a `<video>`, the graphics card's decoder) and `FrameDeck` (Mediabunny
+  `VideoSampleSink` with `hardwareAcceleration: 'prefer-software'`, for files ≤ `FrameDeck.MAX_HEIGHT` with
+  Decode: Processor). `CellPlayer.kindFor(file)` picks; when it changes for a key, a new deck takes over and the
+  old one stays on screen as `held`. A FrameDeck shows the latest decoded frame at or before the layer's time
+  (no drift), decodes `AHEAD` frames ahead from an async pump woken by `follow`, restarts on jumps back or more
+  than `FAR` seconds ahead (short of that it decodes on and skips the frames it passes: a restart starts from the
+  keyframe before, which in a clip with few keyframes is further back), and counts
+  laps (`u = lap × loop length + time`) so a looping layer decodes its next lap before the end. It must close
+  every sample it drops. Files are shared between decks (`FrameDeck.inputs`, closed `LINGER` ms after their
+  last user; `Preview.suspend` closes everything). A file it can't decode gets `cpuFailed` and goes back to a
+  VideoDeck.
+- Proxies of clips above 30 fps are made at `ProxyMaker.rate(clip)` (half, a third…; `clip.fps` from the probe's
+  packet stats): `frameRate` in the browser, `&fps=` to the helper (version 4; older helpers ignore it). The
+  divisor is part of the proxy key only when > 1, so other proxies keep their keys. `Media.forRender` reads the
+  full clip in a cell when the proxy's fps is below the render's.
 - Export reads forward with one `ClipReader` per cell; a jump back or >3 s ahead reopens the decoder at a
   keyframe, so schedules should move forward through clips where they can.
 - Close every `VideoSample` you take (`ClipReader` does); leaked frames stall the decoder.

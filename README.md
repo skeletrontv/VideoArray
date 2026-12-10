@@ -27,9 +27,12 @@ and write video, which other browsers don't fully support yet.
    clips that aren't in the library now. Clips Chrome can't play (ProRes, DVCPRO HD…) are sent to the
    [ffmpeg helper](#the-ffmpeg-helper-one-click-prores-ffv1-dnxhr-h264) when it's running, which makes their
    proxies with ffmpeg; until then the Library says how many are waiting for it. Such a clip then plays from its
-   proxy everywhere. The preview plays proxies (_Preview with proxies_); renders use them in single cells and
-   the full-size clip where a clip spans several cells (_Render with_: or proxies everywhere, or never). A
-   folder's own `proxies` folder (made by dragging it onto `make-proxies.bat`) still works and is used instead.
+   proxy everywhere. Clips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones
+   a third or less), keeping every second frame: the preview draws at most 30 a second by default, and every
+   frame a proxy has costs a decode. The preview plays proxies (_Preview with proxies_); renders use them in
+   single cells and the full-size clip where a clip spans several cells or where the render's frame rate is
+   higher than the proxy's (_Render with_: or proxies everywhere, or never). A folder's own `proxies` folder
+   (made by dragging it onto `make-proxies.bat`) still works and is used instead.
    Open a folder to see its clips with thumbnails. Click a clip to set its **in and out points** (type them,
    or play to a spot and _Set_): the clip then plays and loops only between them, everywhere it's used. **☆**
    makes a clip a favourite: _★ Favourites_ can fill cells like a folder, and swaps can pick from it. **✕**
@@ -154,9 +157,22 @@ browser.
 dragging a slider, make one step).
 
 **Frame rate:** the end of the transport bar shows how many frames a second the preview draws while playing
-(never more than the composition's frame rate), and what share of the clips' frames the video decoders dropped
-because they came too late. Hover it for the clips' own frame rate and how many videos are open. Red means the
-preview can't keep up: make proxies, use fewer cells or fewer blends at once.
+(never more than the composition's frame rate or the Preview cap), and what share of the clips' frames the
+video decoders dropped because they came too late. Hover it for the clips' own frame rate and how many videos
+are open; click it for the Preview settings. Red means the preview can't keep up: make proxies, try _Decode:
+Processor_, use fewer cells or fewer blends at once.
+
+**Preview settings** (left panel, kept in this browser for this computer; they don't change the project or the
+render):
+
+- _Decode_: **Graphics card** (default) plays clips in Chrome's video player, which uses the graphics card's video
+  decoder. **Processor** decodes proxies and other clips of 480p or less on the processor instead (WebCodecs in
+  software mode). The graphics card's decoder costs nearly as much per frame for a small video as for a big one,
+  so many small videos tie it up, while the processor gets through a 240p frame in a fraction of a millisecond.
+  Try it when Task Manager shows the GPU's Video Decode near its limit. Bigger clips always use the graphics card.
+- _Frame rate_: the most frames a second the preview draws (default 30): a 60 fps composition previews at 30.
+  With Mosh on it draws every frame, because Mosh builds each frame from the last ones.
+- _Size_: **Half** draws the preview at half resolution: softer, but a third of the drawing work here.
 
 ### 16:9 → 4:3 mode
 
@@ -213,7 +229,8 @@ js/logos.js           Logos: logo placement and timing, image cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip's duration and size
 js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes proxies after clips are added)
-js/preview.js         Clock, CellPlayer (up to four <video> per cell), Preview (canvas, overlay, frame loop)
+js/preview.js         Clock, VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to
+                      four decks per cell), Preview (canvas, overlay, frame loop, Preview settings)
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
                       Exporter (the frame-by-frame render loop)
 js/batch.js           Batch: the variations of a batch render (Exporter.startBatch renders them)
@@ -233,15 +250,17 @@ tools/                ffmpeg-helper.ps1 (Windows) / .py (Mac, Linux), smoke test
   the Frame on top). Grain, dust and glitches come from a stored seed and the frame number. The preview plays `<video>` elements in real time;
   the export decodes the exact frame each cell needs at each output frame. So the render matches the preview,
   and shuffles are seeded per cell so they come out the same every time.
-- **Preview** draws at screen resolution, not the output size, and only as often as there's something new:
-  once per frame of the composition's frame rate while playing (a 144 Hz screen doesn't make it draw 144 times a
-  second), a few times a second while paused, and not at all while the window is hidden (its videos pause too).
-  Each cell keeps up to four `<video>` elements
-  (the clip on screen, one blending in, a transition clip, the next one loading) so switches have no gap. The
-  next clip is only opened a moment before it starts (1 s for a proxy, 2.5 s for a full-size clip), and a file
-  no element has used for a second is let go, so a cell playing one clip holds one decoder. Cells follow the
-  master clock by nudging their playback speed. A cell that falls behind keeps its last frame while it jumps
-  back in step. The export never falls behind: it waits for every frame.
+- **Preview** draws at screen resolution (or half, with _Size: Half_), not the output size, and only as often as
+  there's something new: once per frame of the composition's frame rate (or the Preview cap, if lower) while
+  playing (a 144 Hz screen doesn't make it draw 144 times a second), a few times a second while paused, and not
+  at all while the window is hidden (its videos pause too). Each cell keeps up to four decks (the clip on screen,
+  one blending in, a transition clip, the next one loading) so switches have no gap. A deck is a `<video>`
+  element, or with _Decode: Processor_ a decoder of our own (WebCodecs, software) for proxies and small clips,
+  which shows exactly the frame of the cell's time, keeps a few frames decoded ahead and starts a looping clip's
+  next lap before the end. The next clip is only opened a moment before it starts (1 s for a proxy, 2.5 s for a
+  full-size clip), and a file no deck has used for a second is let go, so a cell playing one clip holds one
+  decoder. `<video>` cells follow the master clock by nudging their playback speed. A cell that falls behind
+  keeps its last frame while it jumps back in step. The export never falls behind: it waits for every frame.
 - **Export** writes H.264 (or HEVC, AV1, VP9) MP4 with Chrome's hardware encoder where it has one.
 
 ## Development

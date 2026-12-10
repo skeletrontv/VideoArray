@@ -255,6 +255,11 @@ const Library = {
       clip.start = await input.getFirstTimestamp([track]);
       const end = await input.computeDuration([track]);
       clip.duration = Math.max(0, end - clip.start);
+      try {
+        // frames a second, from the first packets (proxies of fast clips are made at a lower rate)
+        const stats = await track.computePacketStats(120);
+        if (Number.isFinite(stats.averagePacketRate)) clip.fps = stats.averagePacketRate;
+      } catch {}
       if (!(await track.canDecode())) {
         const named = await this.codecName(clip.file);
         clip.status = 'unsupported';

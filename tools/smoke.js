@@ -113,6 +113,18 @@ function makeClips() {
         path.join(clips, 'Proxied', 'proxies', `${name}.mp4`)
       );
   }
+  if (!fs.existsSync(path.join(clips, 'Fast', 'fast50.mov'))) {
+    // clips above 30 fps: their proxies are made at half the rate (in the browser, and by the helper)
+    fs.mkdirSync(path.join(clips, 'Fast'), { recursive: true });
+    ffmpeg(
+      ...['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=60:duration=2'],
+      ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(clips, 'Fast', 'fast60.mp4')]
+    );
+    ffmpeg(
+      ...['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=50:duration=1'],
+      ...['-c:v', 'prores_ks', path.join(clips, 'Fast', 'fast50.mov')]
+    );
+  }
   if (fs.existsSync(path.join(clips, 'Set B', 'bars3.mov'))) return;
   fs.mkdirSync(path.join(clips, 'Set A'), { recursive: true });
   fs.mkdirSync(path.join(clips, 'Set B'), { recursive: true });
@@ -209,9 +221,7 @@ const check = (ok, message) => {
 
   await page.click('#play');
   await page.waitForTimeout(2500);
-  const playing = await page.evaluate(
-    () => Preview.players.filter((p) => p.held && p.held.readyState >= 2).length
-  );
+  const playing = await page.evaluate(() => Preview.players.filter((p) => p.held && p.held.ready).length);
   check(playing === 9, `preview shows all 9 cells (${playing})`);
   await page.screenshot({ path: path.join(out, 'preview.png') });
   // the preview draws no faster than the composition's frame rate, and says how fast it goes
@@ -223,6 +233,36 @@ const check = (ok, message) => {
   check(
     rate.stats && rate.stats.fps > 5 && rate.stats.fps <= rate.fps + 2 && /^\d+ fps/.test(rate.label),
     `the transport shows the frame rate, at most the composition's ${rate.fps} (${rate.label})`
+  );
+  // Preview settings: a 60 fps composition previews at the 30 fps cap (but every frame with Mosh on, which
+  // builds each frame from the last); Half size halves the canvas (Decode: Processor is tested with proxies)
+  const settings = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const project = Project.data;
+    project.fps = 60;
+    await wait(2200);
+    const capped = { fps: Preview.stats.fps, target: Preview.stats.target };
+    project.mosh.on = true;
+    project.mosh.trails = 0.5;
+    const withMosh = Preview.rate();
+    project.mosh.on = false;
+    project.fps = 30;
+    const width = Preview.canvas.width;
+    Preview.setSetting('size', 0.5);
+    const half = Preview.canvas.width / width;
+    const saved = JSON.parse(localStorage.getItem('videoarray.preview')).size;
+    Preview.setSetting('size', 1);
+    return { capped, withMosh, half, saved };
+  });
+  check(
+    settings.capped.target === 30 && settings.capped.fps <= 32 && settings.withMosh === 60,
+    `a 60 fps composition previews at the 30 fps cap, and at 60 with Mosh on (${settings.capped.fps.toFixed(
+      1
+    )} fps drawn)`
+  );
+  check(
+    Math.abs(settings.half - 0.5) < 0.01 && settings.saved === 0.5,
+    `Size: Half draws the preview at half resolution (and the setting is kept)`
   );
   await page.click('#play');
 
@@ -1129,6 +1169,36 @@ const check = (ok, message) => {
       madeCheck.stored === 4 && madeCheck.made === 4 && /^(240,?)+$/.test(madeCheck.preview),
       `proxies are kept, and the playing cell switched to its proxy (${madeCheck.stored} kept, preview ${madeCheck.preview})`
     );
+    // Decode: Processor plays the 240p proxies from frames decoded here, each cell on its layer's exact frame
+    const decoded = await proxyPage.evaluate(async () => {
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      for (const cell of Project.data.cells) cell.source = { kind: 'folder', id: 'Set B' };
+      Project.changed();
+      Preview.setSetting('decode', 'cpu');
+      Clock.play();
+      await wait(3000);
+      const cells = Preview.players.map((player) => player.layers[0]).filter(Boolean);
+      const onCpu = cells.filter(({ deck }) => deck.kind === 'cpu' && deck.ready);
+      const late = onCpu
+        .map(({ deck, layer }) => layer.time - (deck.frames[0].u - deck.lap * deck.span))
+        .filter((behind) => behind < -0.002 || behind > 0.1).length;
+      const result = {
+        cells: cells.length,
+        cpu: onCpu.length,
+        late,
+        saved: JSON.parse(localStorage.getItem('videoarray.preview')).decode,
+        note: $('#preview-settings .note').textContent,
+      };
+      Clock.pause();
+      Preview.setSetting('decode', 'gpu');
+      for (const cell of Project.data.cells.slice(1)) cell.source = null;
+      Project.changed();
+      return result;
+    });
+    check(
+      decoded.cells === 9 && decoded.cpu === 9 && decoded.late === 0 && decoded.saved === 'cpu',
+      `Decode: Processor shows each cell's own frame of its proxy (${decoded.note}; ${decoded.late} late)`
+    );
     await proxyPage.evaluate(() => {
       Project.data.proxies.height = 360;
       Project.changed('proxies');
@@ -1161,6 +1231,32 @@ const check = (ok, message) => {
     check(
       again.found === '360,360,360' && again.made === 0 && again.cleared === 1 && again.left === 3,
       `after a reload the kept proxies are found, not made again; Clear unused forgets the rest (${JSON.stringify(again)})`
+    );
+    // clips above 30 fps get proxies at half the rate; a 60 fps render reads the full-size clip instead
+    await proxyPage
+      .locator('#library-actions input[webkitdirectory]')
+      .setInputFiles(path.join(clips, 'Fast'));
+    await proxiesDone(5);
+    const fast = await proxyPage.evaluate(async () => {
+      const out = [];
+      for (const clip of [...Media.clips.values()].filter((c) => c.folderId === 'Fast')) {
+        const proxy = Media.proxyFor(clip);
+        const input = new Mediabunny.Input({
+          source: new Mediabunny.BlobSource(proxy.file),
+          formats: Mediabunny.ALL_FORMATS,
+        });
+        const stats = await (await input.getPrimaryVideoTrack()).computePacketStats();
+        input.dispose();
+        Project.data.fps = 60;
+        const render = Media.forRender(clip, false) === clip ? 'clip' : 'proxy';
+        Project.data.fps = 30;
+        out.push(`${clip.name}:${Math.round(clip.fps)}>${Math.round(stats.averagePacketRate)}:${render}`);
+      }
+      return out.sort().join(' ');
+    });
+    check(
+      fast === 'fast50.mov:50>25:proxy fast60.mp4:60>30:clip',
+      `proxies of fast clips are made at half the frame rate, and a 60 fps render reads the clip (${fast})`
     );
     await proxyPage.close();
 

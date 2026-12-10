@@ -80,7 +80,25 @@ const ProxyMaker = {
     return `${clip.id}|${clip.file.size}|${clip.file.lastModified}`;
   },
   key(clip, height) {
-    return `${this.identity(clip)}|${height}`;
+    const { divisor } = this.rate(clip);
+    return `${this.identity(clip)}|${height}${divisor > 1 ? `|fps/${divisor}` : ''}`;
+  },
+
+  /* Clips above 30 frames a second get proxies at half the rate (a third, a quarter… for faster ones), keeping
+     every second (third…) frame: the preview draws at most 30 a second by default, and each frame a proxy has
+     costs a decode. → { divisor, fps (the proxy's), text (the rate for ffmpeg, e.g. 30000/1001) } */
+  rate(clip) {
+    const fps = clip.fps || 0;
+    const divisor = fps >= 40 ? Math.ceil(fps / 30.5) : 1;
+    return { divisor, fps: fps / divisor, text: divisor > 1 ? this.rateText(fps / divisor) : '' };
+  },
+
+  rateText(rate) {
+    for (const base of [24, 30, 48, 60]) {
+      if (Math.abs(rate - (base * 1000) / 1001) < 0.005) return `${base * 1000}/1001`;
+    }
+    if (Math.abs(rate - Math.round(rate)) < 0.005) return String(Math.round(rate));
+    return `${Math.round(rate * 1000)}/1000`;
   },
 
   /* 'browser', 'helper', or null when the clip needs no proxy (or has the right one already) */
@@ -221,6 +239,7 @@ const ProxyMaker = {
   async make(clip) {
     const height = Project.data.proxies.height;
     const key = this.key(clip, height);
+    const rate = this.rate(clip);
     const way = clip.proxyWay;
     let cancelled = false;
     const job = (this.current = {
@@ -241,7 +260,8 @@ const ProxyMaker = {
     }, 300);
     this.changed();
     try {
-      const made = way === 'helper' ? await this.withHelper(job, height) : await this.inBrowser(job, height);
+      const made =
+        way === 'helper' ? await this.withHelper(job, height, rate) : await this.inBrowser(job, height, rate);
       if (cancelled || !made) {
         if (this.wanted(clip) && clip.proxyWanted === key) this.queue.unshift(clip);
         return;
@@ -251,6 +271,7 @@ const ProxyMaker = {
         id: this.identity(clip),
         height,
         width: made.width || 0,
+        fps: Math.round(rate.fps * 1000) / 1000,
         size: made.blob.size,
         blob: made.blob,
         made: Date.now(),
@@ -281,7 +302,7 @@ const ProxyMaker = {
   },
 
   /* Chrome's own decoder and encoder: frames drawn smaller onto a canvas, then encoded as H.264 */
-  async inBrowser(job, height) {
+  async inBrowser(job, height, rate) {
     const clip = job.clip;
     const width = Math.max(2, Math.round((height * (clip.width || 16)) / (clip.height || 9) / 2) * 2);
     const canvas = new OffscreenCanvas(width, height);
@@ -311,6 +332,7 @@ const ProxyMaker = {
           },
           processedWidth: width,
           processedHeight: height,
+          ...(rate.divisor > 1 ? { frameRate: rate.fps } : {}),
         },
       });
       if (!conversion.isValid) throw new Error("Chrome can't make an H.264 copy of this clip.");
@@ -328,7 +350,7 @@ const ProxyMaker = {
   },
 
   /* the ffmpeg helper: the clip is sent to it, it runs ffmpeg, and the proxy is fetched back */
-  async withHelper(job, height) {
+  async withHelper(job, height, rate) {
     const clip = job.clip;
     const abort = new AbortController();
     let id = null;
@@ -350,7 +372,8 @@ const ProxyMaker = {
       return response;
     };
     try {
-      const started = await ask(`/proxy?height=${height}&ext=${extension}`, {
+      const fps = rate.divisor > 1 ? `&fps=${encodeURIComponent(rate.text)}` : ''; // helpers before version 4 ignore it
+      const started = await ask(`/proxy?height=${height}&ext=${extension}${fps}`, {
         method: 'POST',
         body: clip.file,
         headers: { 'Content-Type': 'application/octet-stream' },

@@ -187,6 +187,7 @@ const UI = {
     this.buildCell();
     this.buildExport();
     this.buildProject();
+    this.buildPreviewSettings();
     this.buildTransport();
     this.bindDropZone();
     this.bindKeys();
@@ -331,6 +332,8 @@ const UI = {
       'A logo (or a folder of logos) over every cell, chosen cells or once over the whole frame.\n\nTiming: always on, at intervals, when a cell swaps, or on the beat (Audio). With a folder, every cell can show the same logo, take turns, or pick at random; it changes each appearance.\n\nUnder textures puts grain, scanlines, dust and the vignette over the logo, so it sits in the footage.',
     library:
       'Add folders or single files, or drop them anywhere on the page.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.',
+    preview:
+      "How this computer plays the preview. These settings stay in this browser; they don't change the project or the render.\n\nDecode: Graphics card plays clips with Chrome's video player, which uses the graphics card's video decoder. Processor decodes proxies and other small clips (480p or under) on the processor instead. Many small videos tie up the graphics card's decoder, while the processor gets through a 240p frame in a fraction of a millisecond: try Processor if Task Manager shows the GPU's Video Decode near its limit or the frame-rate readout drops frames. Bigger clips always use the graphics card.\n\nFrame rate: the most frames a second the preview draws. With 30, a 60 fps composition previews at 30 (except with Mosh on, which needs every frame). The render always uses the composition's frame rate.\n\nSize: Half draws the preview at half resolution: softer, but less work for the graphics card on a big or high-resolution screen.\n\nClick the frame-rate readout under the preview to come here.",
     project:
       "The composition is kept in this browser between visits. Clips aren't: add the same folders again and cells reconnect to them.\n\nSave project writes a .json file you can open later or on another machine.",
     composition:
@@ -425,7 +428,7 @@ const UI = {
       this.check(
         P.make,
         'Make proxies',
-        "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away. Clear unused forgets the ones made from clips that aren't in the library now.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips."
+        "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away. Clear unused forgets the ones made from clips that aren't in the library now.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones less), since the preview draws at most 30 a second by default. A render at a higher frame rate reads the full-size clip instead.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips."
       ),
       this.row('Proxy size', P.height),
       this.check(P.preview, 'Preview with proxies'),
@@ -2724,6 +2727,84 @@ const UI = {
     );
   },
 
+  /* ── Preview settings (this computer's, kept in the browser by Preview) ── */
+  buildPreviewSettings() {
+    const decode = this.select(
+      [
+        ['gpu', 'Graphics card'],
+        ['cpu', 'Processor'],
+      ],
+      (value) => Preview.setSetting('decode', value)
+    );
+    const rate = this.select(
+      [
+        ['0', "Composition's"],
+        ['60', '60 max'],
+        ['50', '50 max'],
+        ['30', '30 max'],
+        ['25', '25 max'],
+        ['24', '24 max'],
+        ['20', '20 max'],
+        ['15', '15 max'],
+        ['12', '12 max'],
+      ],
+      (value) => Preview.setSetting('fpsCap', Number(value))
+    );
+    const size = this.select(
+      [
+        ['1', 'Full'],
+        ['0.5', 'Half'],
+      ],
+      (value) => Preview.setSetting('size', Number(value))
+    );
+    decode.id = 'preview-decode';
+    rate.id = 'preview-rate';
+    size.id = 'preview-size';
+    this.previewControls = { decode, rate, size };
+    this.previewNote = el('div.note');
+    $('#preview-settings').append(
+      this.row('Decode', decode),
+      this.row('Frame rate', rate),
+      this.row('Size', size),
+      this.previewNote
+    );
+    Bus.on('stats', () => this.refreshPreviewNote());
+    Bus.on('preview-settings', () => this.refreshPreviewSettings());
+    this.refreshPreviewSettings();
+  },
+
+  refreshPreviewSettings() {
+    const settings = Preview.settings;
+    const { decode, rate, size } = this.previewControls;
+    decode.value = settings.decode;
+    rate.value = String(settings.fpsCap);
+    size.value = String(settings.size);
+    this.refreshPreviewNote();
+  },
+
+  refreshPreviewNote() {
+    const stats = Preview.stats;
+    const note = this.previewNote;
+    if (!note) return;
+    if (!stats || !stats.open) {
+      note.textContent = '';
+      return;
+    }
+    const gpu = stats.open - stats.cpu;
+    note.textContent =
+      `${stats.open} video${stats.open === 1 ? '' : 's'} open: ` +
+      [stats.cpu ? `${stats.cpu} on the processor` : '', gpu ? `${gpu} on the graphics card` : '']
+        .filter(Boolean)
+        .join(', ');
+  },
+
+  /* open the Preview section (from the frame-rate readout) */
+  showPreviewSettings() {
+    const section = document.querySelector('section[data-key="preview"]');
+    if (section.classList.contains('collapsed')) section.querySelector(':scope > h2').click();
+    section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  },
+
   /* ── Transport ── */
   buildTransport() {
     this.play = $('#play');
@@ -2733,6 +2814,7 @@ const UI = {
     this.scrub.oninput = () => Clock.seek((Number(this.scrub.value) / 1000) * Project.data.exportDuration);
     this.timeLabel = $('#time');
     this.fpsLabel = $('#fps');
+    this.fpsLabel.onclick = () => this.showPreviewSettings();
     Bus.on('stats', () => this.refreshFps());
   },
 
@@ -2750,12 +2832,22 @@ const UI = {
     const dropped = Math.round(stats.dropped * 100);
     label.textContent = `${fps} fps${dropped ? ` · ${dropped}% dropped` : ''}`;
     label.classList.toggle('warn', stats.fps < stats.target * 0.9 || stats.dropped > 0.05);
+    const decoding = stats.cpu
+      ? stats.cpu === stats.open
+        ? ', all decoded on the processor'
+        : `, ${stats.cpu} decoded on the processor`
+      : '';
     label.title =
-      `Preview: ${stats.fps.toFixed(1)} of ${stats.target} frames a second drawn (the composition's frame rate is ` +
-      `the most it draws).\nClips: ${stats.clipFps.toFixed(1)} frames a second each, on average, from ` +
-      `${stats.playing} playing videos (${stats.open} open).\nDropped: ${(stats.dropped * 100).toFixed(1)}% of ` +
-      `their frames came too late to show.\n\nIf the preview falls short or frames drop: make proxies, use ` +
-      `fewer cells or fewer blends at once, or turn off textures in the Look.`;
+      `Preview: ${stats.fps.toFixed(1)} of ${stats.target} frames a second drawn (${
+        stats.capped ? 'the Preview frame-rate cap' : "the composition's frame rate"
+      } is the most it draws).\nClips: ${stats.clipFps.toFixed(1)} frames a second each, on average, from ` +
+      `${stats.playing} playing videos (${stats.open} open${decoding}).\nDropped: ${(
+        stats.dropped * 100
+      ).toFixed(
+        1
+      )}% of their frames came too late to show.\n\nIf the preview falls short or frames drop: make proxies, ` +
+      `try Decode: Processor in the Preview settings (click here), use fewer cells or fewer blends at once, or ` +
+      `turn off textures in the Look.`;
   },
 
   refreshTransport() {

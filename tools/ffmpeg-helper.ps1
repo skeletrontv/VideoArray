@@ -16,7 +16,7 @@
 #   POST /cancel?job=ID         stops ffmpeg and deletes the unfinished file -> { ok }
 # Proxies (version 3), for clips Chrome can't decode: the page sends the clip, ffmpeg makes a small H.264 copy in
 # the temporary folder, the page fetches it back, and both temporary files are deleted. One at a time.
-#   POST /proxy?height=H&ext=E (clip bytes) -> { job }
+#   POST /proxy?height=H&ext=E[&fps=R] (clip bytes) -> { job }   (version 4: fps, a lower frame rate such as 30000/1001)
 #   GET  /proxy?job=ID          -> { state: 'running' | 'done' | 'failed', time (seconds made so far), error? }
 #   GET  /proxy-file?job=ID     the proxy (MP4); its temporary files are deleted once it is sent
 #   POST /proxy-cancel?job=ID   stops ffmpeg and deletes its temporary files -> { ok }
@@ -27,7 +27,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = 3 # 2: sound (/audio), 3: proxies (/proxy)
+$Version = 4 # 2: sound (/audio), 3: proxies (/proxy), 4: proxies at a lower frame rate (/proxy?fps=)
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 # -- formats: name -> label, file extension, ffmpeg options after the input --
@@ -148,6 +148,13 @@ function Start-Proxy($request) {
   $extension = ([string]$request.QueryString['ext']) -replace '[^A-Za-z0-9]', ''
   if ($extension.Length -gt 5) { $extension = $extension.Substring(0, 5) }
   if (-not $extension) { $extension = 'mov' }
+  $rate = [string]$request.QueryString['fps']
+  if ($rate) {
+    if ($rate -notmatch '^(\d{1,6})(/(\d{1,6}))?$') { throw "Unsupported proxy frame rate $rate" }
+    $over = 1.0
+    if ($Matches[3]) { $over = [double]$Matches[3] }
+    if ($over -eq 0 -or ([double]$Matches[1] / $over) -lt 1 -or ([double]$Matches[1] / $over) -gt 240) { throw "Unsupported proxy frame rate $rate" }
+  }
   # one at a time; a job the page stopped asking about is replaced
   if ($script:Proxy -and ((Get-Date) - $script:Proxy.lastSeen).TotalSeconds -lt 30) { throw 'The helper is already making a proxy.' }
   Remove-Proxy
@@ -171,11 +178,14 @@ function Start-Proxy($request) {
   $info = New-Object System.Diagnostics.ProcessStartInfo
   $info.FileName = $Ffmpeg
   $filter = $ProxyFilter -f $height
+  if ($rate) { $filter = "$filter,fps=fps=$rate" }
   $info.Arguments = "-hide_banner -loglevel error -stats -nostdin -y -i `"$($job.input)`" -map 0:v:0 -an -vf `"$filter`" $ProxyOptions -progress `"$($job.progress)`" `"$($job.output)`""
   $info.UseShellExecute = $false # ffmpeg's progress shows in this window
   $job.process = [System.Diagnostics.Process]::Start($info)
   $job.lastSeen = Get-Date
-  Write-Host ("  Making a {0}p proxy ({1:N0} MB clip)" -f $height, ($length / 1000000))
+  $rateNote = ''
+  if ($rate) { $rateNote = ", $rate fps" }
+  Write-Host ("  Making a {0}p proxy ({1:N0} MB clip{2})" -f $height, ($length / 1000000), $rateNote)
   return @{ job = $id }
 }
 
