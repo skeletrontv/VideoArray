@@ -321,8 +321,8 @@ class PngOutput {
 const Exporter = {
   running: false,
   cancelled: false,
-  // while rendering: the frame drawn last → { canvas, frame, frames, time, length, count }, for the preview and
-  // the transport to show (the canvas always holds a whole frame between the render's steps)
+  // while rendering: the frame drawn last → { canvas, frame, frames, time, length, count, layout }, for the
+  // preview and the transport to show (the canvas always holds a whole frame between the render's steps)
   view: null,
 
   baseName(project) {
@@ -517,7 +517,7 @@ const Exporter = {
         Compositor.finish(out.ctx, base.canvas, 1, scene, layout, time, mosh);
         if (step < 0) continue;
         const count = this.view ? this.view.count + 1 : 1;
-        this.view = { canvas: out.canvas, frame, frames, time, length: frames / fps, count };
+        this.view = { canvas: out.canvas, frame, frames, time, length: frames / fps, count, layout };
         await output.add(frame, time, 1 / fps);
         if (frame % 5 === 0 || frame === frames - 1) this.progress(report, frame, frames, startedAt);
       }

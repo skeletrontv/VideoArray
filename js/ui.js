@@ -466,6 +466,8 @@ const UI = {
         if (!busy) Clock.seek(0);
       } else if (key === 'f' && !command && !event.altKey) {
         this.toggleFullscreen();
+      } else if (key === 'm' && !command && !event.altKey) {
+        this.toggleMonitorView();
       } else if (key === 'a' && command) {
         event.preventDefault();
         Preview.selectAll();

@@ -51,6 +51,7 @@
         <div id="preview-stack">
           <canvas id="preview-canvas"></canvas>
           <div id="preview-overlay"></div>
+          <span id="view-badge" hidden>MONITOR VIEW · 4:3</span>
           <div id="viewfinder" aria-hidden="true">
             <span class="viewfinder-label">RENDERING<span class="cursor">_</span></span>
           </div>
@@ -62,6 +63,13 @@
           <button id="play" type="button" title="Play / pause (Space)">Play</button>
           <button id="stop-render" type="button" title="Stop the render" hidden>■ Stop</button>
           <button id="fullscreen" type="button" title="Full screen (F). Esc to leave">⛶ Full</button>
+          <button
+            id="monitor-view"
+            type="button"
+            title="Monitor view (M): each cell as a 4:3 monitor shows it. The preview only; the render is unchanged"
+          >
+            ▭ 4:3
+          </button>
           <div id="readout"><span id="time">00:00:00:00</span><span id="length"></span></div>
           <span id="transport-status"></span>
           <span id="fps" title="Frame rate">– fps</span>

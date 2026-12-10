@@ -570,6 +570,19 @@ button.quiet {
 #preview-stack {
   position: relative;
 }
+/* monitor view is on: a reminder that the render won't look like this */
+#view-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  background: rgba(0, 0, 0, 0.75);
+  border: 1px solid var(--line-strong);
+  color: var(--fg);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  pointer-events: none;
+}
 #preview-canvas {
   display: block;
   background: #000;
@@ -683,7 +696,8 @@ body:not(.playing) .cell-label {
   text-align: left;
 }
 #play.on,
-#fullscreen.on {
+#fullscreen.on,
+#monitor-view.on {
   background: var(--fg);
   border-color: var(--fg);
   color: var(--ink);

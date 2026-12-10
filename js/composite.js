@@ -15,8 +15,8 @@
 'use strict';
 
 const Layout = {
-  /* → { cellW, cellH, rects: [{ x, y, w, h } or null], bezels: [{ x, y, w, h }] } in output pixels, cells in
-     reading order. A span (project.spans: { col, row, cols, rows }) gives its top-left cell the whole block, gaps
+  /* → { cellW, cellH, rects: [{ x, y, w, h } or null], bezels: [{ x, y, w, h }], grid: [{ x, y, w, h }] } in
+     output pixels, cells in reading order. `grid` is every cell's own place, spans or not (one per monitor). A span (project.spans: { col, row, cols, rows }) gives its top-left cell the whole block, gaps
      included, and the other cells in it null: they aren't drawn. With project.spanBezel the gaps inside a span
      are listed in `bezels` and painted over the picture at the end, like a video wall's monitor edges. */
   compute(project) {
@@ -46,6 +46,7 @@ const Layout = {
         rects.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
       }
     }
+    const grid = rects.map((rect) => ({ ...rect })); // before spans take over their cells
     const bezels = [];
     for (const span of this.validSpans(project)) {
       const at = (col, row) => rects[row * cols + col];
@@ -69,7 +70,7 @@ const Layout = {
         for (let col = span.col; col < span.col + span.cols; col++) rects[row * cols + col] = null;
       rects[span.row * cols + span.col] = union;
     }
-    return { cellW, cellH, rects, bezels };
+    return { cellW, cellH, rects, bezels, grid };
   },
 
   /* the project's spans that fit the grid and don't overlap an earlier one */

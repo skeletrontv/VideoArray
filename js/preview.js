@@ -620,6 +620,7 @@ const Preview = {
     decode: 'cpu', // 'cpu': proxies decoded on the processor | 'gpu': <video> elements (the graphics card's decoder)
     fpsCap: 30, //   most frames a second the preview draws (0: the composition's frame rate)
     size: 1, //      1: the canvas at screen resolution | 0.5: half (the picture is scaled up)
+    view: 'signal', // 'signal': the picture as rendered | 'monitors': each cell as a 4:3 monitor shows it
   },
 
   /* This computer's Preview settings (localStorage), with the defaults for anything not saved. */
@@ -635,6 +636,7 @@ const Preview = {
       decode: chosen ? saved.decode : d.decode,
       fpsCap: [0, 12, 15, 20, 24, 25, 30, 50, 60].includes(saved.fpsCap) ? saved.fpsCap : d.fpsCap,
       size: saved.size === 0.5 ? 0.5 : d.size,
+      view: saved.view === 'monitors' ? 'monitors' : d.view,
     };
   },
 
@@ -847,6 +849,42 @@ const Preview = {
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingQuality = 'high';
     Compositor.finish(ctx, this.base, this.scale, project, layout, Clock.time, this.mosh);
+    if (this.settings.view === 'monitors') this.squeezeToMonitors(ctx, layout, this.scale);
+  },
+
+  /* Monitor view (preview only: the render is always the signal). A 4:3 monitor fed a 16:9 signal squeezes the
+     whole picture into its 4:3 screen, so each grid cell (each monitor, spans included) is squeezed the same way,
+     centred, with black either side: cells in 16:9→4:3 mode look right, any others look squashed, as they will on
+     the monitors. The frame and its text are squeezed too, as they will be. `scale`: canvas pixels per output
+     pixel. */
+  squeezeToMonitors(ctx, layout, scale) {
+    const canvas = ctx.canvas;
+    const copy = (this.monitorCopy ||= document.createElement('canvas'));
+    if (copy.width !== canvas.width || copy.height !== canvas.height) {
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+    }
+    const copyCtx = copy.getContext('2d', { alpha: false });
+    copyCtx.drawImage(canvas, 0, 0);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#000';
+    for (const rect of layout.grid) {
+      const x = Math.round(rect.x * scale);
+      const y = Math.round(rect.y * scale);
+      const w = Math.round((rect.x + rect.w) * scale) - x;
+      const h = Math.round((rect.y + rect.h) * scale) - y;
+      // the biggest 4:3 screen that fits the cell
+      const screenW = Math.min(w, (h * 4) / 3);
+      const screenH = Math.min(h, (w * 3) / 4);
+      ctx.fillRect(x, y, w, h);
+      ctx.drawImage(copy, x, y, w, h, x + (w - screenW) / 2, y + (h - screenH) / 2, screenW, screenH);
+    }
+    ctx.restore();
   },
 
   /* Stop playing and drawing, and let go of every file (the export needs the decoders). */
@@ -875,6 +913,8 @@ const Preview = {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(view.canvas, 0, 0, this.canvas.width, this.canvas.height);
+    if (this.settings.view === 'monitors' && view.layout)
+      this.squeezeToMonitors(ctx, view.layout, this.canvas.width / view.canvas.width);
   },
 
   /* ── the grid overlay: selection and drop targets ── */
