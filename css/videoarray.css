@@ -170,34 +170,46 @@ body.exporting #views {
   position: relative;
 }
 .seq-ruler {
-  position: relative;
-  height: 22px;
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
   border-bottom: 1px solid var(--line);
-  cursor: pointer;
+}
+.seq-corner {
+  width: 76px;
+  flex: none;
+  box-sizing: border-box;
+  border-right: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
   font-size: 10px;
   color: var(--faint);
 }
-.seq-corner {
-  position: absolute;
-  left: 8px;
-  top: 5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+.seq-warn {
+  color: var(--danger);
+  font-weight: bold;
 }
-.seq-tick {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-left: 1px solid var(--line);
-  padding: 5px 0 0 3px;
-  pointer-events: none;
+.seq-slot {
+  flex: 1;
+  min-width: 0;
+}
+/* the transport's ruler, moved over the lanes: shorter, without its frame */
+.seq-slot #ruler {
+  height: 34px;
+  border: 0;
 }
 .seq-row {
   display: flex;
   border-bottom: 1px solid var(--line);
 }
 .seq-name {
-  width: 110px;
+  width: 76px;
+  box-sizing: border-box;
+  font-size: 10.5px;
   flex: none;
   text-align: left;
   background: transparent;
@@ -215,7 +227,7 @@ body.exporting #views {
 .seq-lane {
   position: relative;
   flex: 1;
-  height: 44px;
+  height: 28px;
   overflow: hidden;
 }
 .seq-lane.drop {
@@ -223,17 +235,30 @@ body.exporting #views {
 }
 .seq-bar {
   position: absolute;
-  top: 5px;
-  bottom: 5px;
+  top: 3px;
+  bottom: 3px;
   box-sizing: border-box;
   border: 1px solid var(--line-strong);
   background: color-mix(in srgb, var(--fg) 16%, var(--ink));
   color: var(--text);
-  font-size: 11px;
-  padding: 3px 12px 3px 6px;
+  font-size: 10.5px;
+  line-height: 20px;
+  padding: 0 10px 0 5px;
   overflow: hidden;
   white-space: nowrap;
   cursor: grab;
+}
+.seq-bar.repeat {
+  opacity: 0.45;
+  pointer-events: none;
+  border-style: dashed;
+}
+.seq-pass {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--line-strong);
+  pointer-events: none;
 }
 .seq-bar span {
   color: var(--muted);
@@ -260,14 +285,15 @@ body.exporting #views {
 }
 .seq-roll {
   position: absolute;
-  bottom: 6px;
+  bottom: 3px;
   background: var(--fg);
   opacity: 0.55;
   pointer-events: none;
 }
 .seq-playhead {
   position: absolute;
-  top: 0;
+  top: 35px;
+  z-index: 1;
   bottom: 0;
   width: 1px;
   background: var(--danger);

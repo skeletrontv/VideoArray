@@ -1,13 +1,17 @@
 /* panels/sequencer.js: the Sequencer view: the scenes to place (left), the layered timeline under the preview,
  * the selected bar and the sequence's settings (right), with its seed.
  *
- * Adds to UI: buildSequencer, sequenceLength, addBar, addSceneBar, addRandomBar, selectedBar, refreshSequencer,
+ * Adds to UI: buildSequencer, sequenceLength, seqTimeAt, addBar, addSceneBar, addRandomBar, fitSequence,
+ *             selectedBar, refreshSequencer,
  *             laneRow, barNode, barPointer, refreshBar, randomRows, refreshSequenceSettings, refreshSequenceNow
  *
  * The sequence is Project.data.timeline (see scenes.js): bars on layers, layer 0 the base. Drag a scene from the
  * left onto a layer (or click it: it lands on the selected layer at the playhead); drag a bar to move it, its
  * right edge to resize it (both snap to other bars' edges and the playhead); click one to edit it on the right.
- * A random bar shows its takeovers for this pass as marks along its bottom (how tall: how many cells).
+ * The lanes share one timeline with the transport: setView moves the transport's ruler (#ruler) over them, so
+ * they span the render length like it. The sequence starts over after its last bar: its later passes show as
+ * faint copies. A random bar shows its takeovers in each pass as marks along its bottom (how tall: how many
+ * cells). Drag on an empty lane to move the playhead.
  */
 'use strict';
 
@@ -19,7 +23,8 @@ UI.SECTION_INFO['sequence-settings'] =
   'Play the sequence: the preview and the render play the sequence (the Scenes view always shows the open scene).\n\nChange: how the base layer goes from one scene to the next (a cut, a dip, or a TV transition), over this many seconds. Takeovers cut in and out.\n\nSeed: everything random on the sequence comes from it, so the same seed always gives the same render. Copy one you liked to keep it; type it back to get that render again.\n\nNew roll each lap: in the preview, random bars roll afresh every time the preview loops (for a wall running live). The render always uses the seed as it is.\n\nThe sequence repeats after its last bar. Fit render length makes the render one pass of it.';
 
 Object.assign(UI, {
-  SEQ_LABEL: 110, // px: the layer names on the left of the lanes
+  SEQ_LABEL: 76, // px: the layer names on the left of the lanes (.seq-name, .seq-corner)
+  SEQ_PASSES: 50, // repeats of the sequence drawn along the lanes at most
 
   buildSequencer() {
     const timeline = () => Project.data.timeline;
@@ -38,19 +43,16 @@ Object.assign(UI, {
     );
     this.seq.scenes = scenes;
 
-    // under the preview: the lanes
+    // under the transport: the ruler (the transport's own, moved here by setView) over the lanes
     const box = $('#sequencer');
-    const ruler = el('div.seq-ruler');
+    const corner = el('div.seq-corner');
+    const rulerSlot = el('div.seq-slot');
+    const ruler = el('div.seq-ruler', {}, corner, rulerSlot);
     const lanes = el('div.seq-lanes');
     const playhead = el('div.seq-playhead');
     const body = el('div.seq-body', {}, ruler, lanes, playhead);
     box.append(body);
-    Object.assign(this.seq, { ruler, lanes, playhead, body });
-    // a click on the ruler moves the playhead
-    ruler.addEventListener('pointerdown', (event) => {
-      const at = this.seqTimeAt(event.clientX);
-      if (at !== null) Clock.seek(this.frameTime ? this.frameTime(at) : at);
-    });
+    Object.assign(this.seq, { ruler, corner, rulerSlot, lanes, playhead, body });
 
     // right: the selected bar, and the sequence's settings
     this.seq.bar = $('#bar');
@@ -117,16 +119,7 @@ Object.assign(UI, {
       el(
         'div.buttons',
         {},
-        this.button(
-          'Fit render length',
-          () => {
-            const total = Scenes.total(Project.data);
-            if (total <= 0) return;
-            Project.data.exportDuration = Math.round(total * 100) / 100;
-            Project.changed('export');
-          },
-          '.small'
-        ),
+        this.button('Fit render length', () => this.fitSequence(), '.small'),
         this.button(
           '+ Layer',
           () => {
@@ -144,19 +137,17 @@ Object.assign(UI, {
     window.addEventListener('resize', () => this.view === 'sequencer' && this.refreshSequencer());
   },
 
-  /* the seconds the lanes show: a pass of the sequence or the render, whichever is longer */
+  /* the seconds the lanes show: the render length, like the ruler over them */
   sequenceLength() {
-    const project = Project.data;
-    return Math.max(10, Scenes.total(project), project.exportDuration || 0);
+    return Math.max(0.1, Project.data.exportDuration || 0);
   },
 
-  /* the time under the pointer at screen x (on the lanes), or null off them */
+  /* the time under the pointer at screen x (on the lanes), on a whole frame, or null off them */
   seqTimeAt(clientX) {
-    const rect = this.seq.ruler.getBoundingClientRect();
-    const left = rect.left + this.SEQ_LABEL;
-    const width = rect.width - this.SEQ_LABEL;
-    if (width <= 0) return null;
-    return clamp((clientX - left) / width, 0, 1) * this.sequenceLength();
+    const rect = this.seq.rulerSlot.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+    const share = clamp((clientX - rect.left) / rect.width, 0, 1);
+    return this.frameTime(Math.round(share * this.sequenceLength() * Project.data.fps));
   },
 
   addBar(bar) {
@@ -197,6 +188,14 @@ Object.assign(UI, {
     this.addBar({ kind: 'random', layer, start: Clock.time, length: 60, rule });
   },
 
+  /* the render length: one pass of the sequence */
+  fitSequence() {
+    const total = Scenes.total(Project.data);
+    if (total <= 0) return;
+    Project.data.exportDuration = Math.round(total * 100) / 100;
+    Project.changed('export');
+  },
+
   selectedBar() {
     return Project.data.timeline.bars.find((bar) => bar.id === this.seq.selected) || null;
   },
@@ -228,18 +227,21 @@ Object.assign(UI, {
     if (!project.scenes.length)
       this.seq.scenes.append(el('div.note', {}, 'No scenes yet: make some in Scenes.'));
 
-    // the ruler: a label every so many seconds
+    // the corner over the layer names: what one pass lasts, and Fit when it runs past the render
     const length = this.sequenceLength();
-    const width = Math.max(1, this.seq.body.clientWidth - this.SEQ_LABEL);
-    const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((s) => (s / length) * width >= 60) || 600;
-    this.seq.ruler.textContent = '';
-    this.seq.ruler.append(el('span.seq-corner', {}, 'Layers'));
-    for (let t = 0; t <= length + 1e-6; t += step)
-      this.seq.ruler.append(
+    const total = Scenes.total(project);
+    this.seq.corner.textContent = '';
+    if (total > length + 1e-6)
+      this.seq.corner.append(
+        this.button('Fit ⇥', () => this.fitSequence(), '.small'),
+        el('span.seq-warn', { title: `One pass lasts ${fmtTime(total)}: longer than the render` }, '!')
+      );
+    else
+      this.seq.corner.append(
         el(
-          'span.seq-tick',
-          { style: `left: calc(${this.SEQ_LABEL}px + (100% - ${this.SEQ_LABEL}px) * ${t / length})` },
-          fmtTime(t)
+          'span',
+          { title: total ? `The sequence starts over every ${fmtTime(total)}` : '' },
+          total ? `↻ ${fmtTime(total).replace(/\.0$/, '')}` : 'Layers'
         )
       );
     this.seq.lanes.textContent = '';
@@ -283,30 +285,42 @@ Object.assign(UI, {
       this.seq.layer = layer;
       this.seq.selected = null;
       Clock.seek(this.seqTimeAt(event.clientX));
+      this.seq.scrub = true; // dragging on the empty lane moves the playhead, like the ruler
       this.refreshSequencer();
     });
-    const pass = Scenes.pass(
-      Project.data,
-      Math.floor(Clock.time / Math.max(1e-6, Scenes.total(Project.data)) + 1e-9) || 0,
-      Clock.lap
-    );
+    // the bars, then their repeats: the sequence starts over after its last bar, as far as the render goes
+    const project = Project.data;
+    const total = Scenes.total(project);
+    const passes = total > 0 ? Math.min(this.SEQ_PASSES, Math.ceil(length / total - 1e-9)) : 1;
+    const cells = project.cells.length;
     for (const bar of timeline.bars.filter((b) => (b.layer || 0) === layer)) {
       lane.append(this.barNode(bar, length));
-      if (bar.kind === 'random' && bar.rule.source && bar.length > 0) {
-        const cells = Project.data.cells.length;
-        for (const event of Scenes.events(Project.data, bar, pass, cells))
+      for (let p = 1; p < passes; p++) {
+        const start = p * total + bar.start;
+        if (start >= length) break;
+        lane.append(this.barNode(bar, length, start));
+      }
+      if (bar.kind !== 'random' || !bar.rule.source || bar.length <= 0) continue;
+      for (let p = 0; p < passes; p++) {
+        const offset = p * total;
+        if (offset + bar.start >= length) break;
+        for (const event of Scenes.events(project, bar, Scenes.pass(project, p, Clock.lap), cells))
           lane.append(
             el('div.seq-roll', {
-              style: `left: ${(event.start / length) * 100}%; width: ${((event.end - event.start) / length) * 100}%; height: ${6 + (event.cells.length / cells) * 18}px`,
+              style: `left: ${((offset + event.start) / length) * 100}%; width: ${((event.end - event.start) / length) * 100}%; height: ${4 + (event.cells.length / cells) * 12}px`,
               title: `${plural(event.cells.length, 'cell')} for ${(event.end - event.start).toFixed(1)} s`,
             })
           );
       }
     }
+    // where each pass starts over
+    for (let p = 1; p < passes; p++)
+      lane.append(el('div.seq-pass', { style: `left: ${((p * total) / length) * 100}%` }));
     return row;
   },
 
-  barNode(bar, length) {
+  /* a bar on its lane; with `repeat`, a copy of it where a later pass of the sequence plays it (not editable) */
+  barNode(bar, length, repeat = null) {
     const scene = bar.kind === 'scene' ? Scenes.find(Project.data, bar.scene) : null;
     const name = bar.kind === 'random' ? 'Random takeover' : scene ? scene.name : '(deleted scene)';
     const meta =
@@ -316,18 +330,22 @@ Object.assign(UI, {
           ? bar.claim === 'groups'
             ? 'its matrix groups'
             : 'all cells'
-          : `${fmtTime(bar.length)}`;
+          : scene
+            ? `${scene.data.cols}×${scene.data.rows} · ${fmtTime(bar.length)}`
+            : '';
+    const start = repeat === null ? bar.start : repeat;
     const node = el(
-      `div.seq-bar.${bar.kind}${bar.id === this.seq.selected ? '.on' : ''}`,
+      `div.seq-bar.${bar.kind}${bar.id === this.seq.selected ? '.on' : ''}${repeat === null ? '' : '.repeat'}`,
       {
-        style: `left: ${(bar.start / length) * 100}%; width: ${(bar.length / length) * 100}%`,
-        title: `${name}: ${fmtTime(bar.start)} for ${fmtTime(bar.length)}`,
+        style: `left: ${(start / length) * 100}%; width: ${(bar.length / length) * 100}%`,
+        title: `${name}: ${fmtTime(start)} to ${fmtTime(start + bar.length)}${repeat === null ? '' : ' (the sequence again)'}`,
       },
       el('b', {}, name),
       ' ',
       el('span', {}, meta),
-      el('span.seq-grip')
+      repeat === null ? el('span.seq-grip') : null
     );
+    if (repeat !== null) return node;
     node.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -342,6 +360,11 @@ Object.assign(UI, {
 
   /* Dragging a bar ('move'), or its right edge, and letting go ('up': one undo step). */
   barPointer(type, event) {
+    if (this.seq && this.seq.scrub) {
+      if (type === 'up') this.seq.scrub = false;
+      else Clock.seek(this.seqTimeAt(event.clientX));
+      return;
+    }
     const drag = this.seq && this.seq.drag;
     if (!drag) return;
     if (type === 'up') {
@@ -349,7 +372,7 @@ Object.assign(UI, {
       if (drag.moved) Project.changed('scenes', { apart: true });
       return;
     }
-    const width = Math.max(1, this.seq.body.clientWidth - this.SEQ_LABEL);
+    const width = Math.max(1, this.seq.rulerSlot.clientWidth);
     const length = this.sequenceLength();
     const perPixel = length / width;
     const dt = (event.clientX - drag.x) * perPixel;
@@ -556,7 +579,7 @@ Object.assign(UI, {
   refreshSequenceNow() {
     if (!this.seq || this.view !== 'sequencer') return;
     const length = this.sequenceLength();
-    const t = Clock.time % length;
+    const t = clamp(Clock.time, 0, length);
     this.seq.playhead.style.left = `calc(${this.SEQ_LABEL}px + (100% - ${this.SEQ_LABEL}px) * ${t / length})`;
   },
 });

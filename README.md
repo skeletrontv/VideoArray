@@ -151,7 +151,8 @@ and write video, which other browsers don't fully support yet.
     export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
-    the _Sequencer_, drag a scene onto a layer under the preview (or click it to add it at the playhead). The
+    the _Sequencer_, the layers sit under the transport's own ruler, one timeline over the render length (the
+    sequence's later passes show faintly); drag a scene onto a layer (or click it to add it at the playhead). The
     bottom layer, _Base_, plays one scene at a time over the whole grid; a scene on a higher layer covers all
     the cells or only its matrix groups (_Covers_), and the layers below show through the rest. _+ Random
     takeover_ adds a striped bar that is a rule: every so often (_Every_), for a while (_Lasts_), it takes some

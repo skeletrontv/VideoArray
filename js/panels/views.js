@@ -59,6 +59,11 @@ Object.assign(UI, {
       node.hidden = !shown.has(node.dataset.key);
     document.body.classList.toggle('no-right', !view.right.length);
     $('#sequencer').hidden = !view.sequencer;
+    // one timeline in the Sequencer: the transport's ruler moves into the lanes, over the layers
+    const ruler = $('#ruler');
+    const home = view.sequencer && this.seq ? this.seq.rulerSlot : $('#transport');
+    if (ruler.parentNode !== home) home.append(ruler);
+    this.drawRuler(); // with or without the scene strip
     for (const tab of this.viewTabs) tab.classList.toggle('on', tab.dataset.view === key);
 
     if (before === 'wall' && key !== 'wall') this.closeWallEditor();

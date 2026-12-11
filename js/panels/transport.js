@@ -180,7 +180,7 @@ Object.assign(UI, {
   },
 
   /* Draw the ticks: long labelled ones, mid ones halfway, short ones between, hanging from the top edge like a
-     measuring tape; with the timeline on, the scene strip above them. Redrawn when the ruler's size, the render
+     measuring tape; with the timeline on, the scene strip above them (not in the Sequencer, whose lanes show it). Redrawn when the ruler's size, the render
      length, the frame rate, the timeline or the theme change. */
   drawRuler() {
     const canvas = this.rulerCanvas;
@@ -198,7 +198,8 @@ Object.assign(UI, {
     const project = Project.data;
     const length = project.exportDuration;
     const colours = this.rulerColours();
-    const top = Scenes.on(project) ? this.drawSceneStrip(ctx, project, width, colours) : 0;
+    const top =
+      Scenes.on(project) && this.view !== 'sequencer' ? this.drawSceneStrip(ctx, project, width, colours) : 0;
     const tape = height - top;
     this.drawRange(ctx, project, width, top, tape, colours); // under the ticks
     ctx.fillStyle = colours.edge;
