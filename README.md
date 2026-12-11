@@ -154,8 +154,8 @@ and write video, which other browsers don't fully support yet.
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
     its lines carried down through them (the sequence's later passes show faintly). The wheel scrolls it sideways
     when zoomed in, Alt + wheel zooms; _Snap_ pulls bars to the lines, the playhead and other bars' edges; _+ Layer_
-    / _− Layer_, and double-click a layer's name to rename it. Scene bars are gold, wall scenes (with matrix
-    groups) violet, takeovers striped. Drag a scene onto a layer (or click it to add it at
+    / _− Layer_, and double-click a layer's name to rename it. The colour says what a bar plays (gold: cells,
+    violet: the wall's matrix groups, takeovers included); stripes mean random. Drag a scene onto a layer (or click it to add it at
     the playhead). The bottom layer, _Base_, plays one scene at a time over the whole grid; a scene on a higher
     layer covers all
     the cells or only its matrix groups (_Covers_), and the layers below show through the rest. _+ Random

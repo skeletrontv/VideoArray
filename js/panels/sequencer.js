@@ -83,11 +83,11 @@ Object.assign(UI, {
         'span.seq-legend',
         { title: 'Bar colours' },
         el('i.scene'),
-        'Scene',
+        'Cells',
         el('i.wall'),
-        'Wall scene (matrix groups)',
+        'Wall (matrix groups)',
         el('i.random'),
-        'Takeover'
+        'Striped: random'
       ),
       el('span.gap'),
       el('span', {}, 'Zoom'),
@@ -293,7 +293,8 @@ Object.assign(UI, {
     );
   },
 
-  /* a scene made for the wall: some of its cells are in a video matrix group (violet on the timeline; others gold) */
+  /* a scene made for the wall: some of its cells are in a video matrix group (violet on the timeline, like the
+     takeovers, which play as matrix groups; other scenes gold) */
   wallScene(scene) {
     return scene.data.cells.some((cell) => cell && cell.matrix);
   },
