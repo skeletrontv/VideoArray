@@ -1970,6 +1970,105 @@ const check = (ok, message) => {
     await wallContext.close();
   }
 
+  // Detect: a photo of a wall of lit screens, taken at an angle, is squared up and every screen boxed in one go
+  {
+    const detectPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+    detectPage.on('pageerror', (error) => errors.push('detect: ' + error.message));
+    await detectPage.addInitScript(() => localStorage.clear());
+    await detectPage.goto('file://' + path.join(root, 'index.html'));
+    const detected = await detectPage.evaluate(async () => {
+      // the wall seen square-on: a grey wall, six monitors of different sizes, their screens lit with a picture
+      const W = 1200;
+      const H = 800;
+      const flat = new OffscreenCanvas(W, H);
+      const g = flat.getContext('2d');
+      g.fillStyle = '#857f78';
+      g.fillRect(0, 0, W, H);
+      const random = seededRandom(5);
+      const glass = [
+        [150, 160, 260, 195],
+        [470, 130, 300, 225],
+        [830, 190, 200, 150],
+        [140, 440, 330, 245],
+        [530, 450, 220, 165],
+        [820, 420, 260, 200],
+      ];
+      for (const [x, y, w, h] of glass) {
+        g.fillStyle = '#1c1c1e';
+        g.fillRect(x - 28, y - 24, w + 56, h + 70); // the cabinet and bezel
+        const fill = g.createLinearGradient(x, y, x + w, y + h);
+        fill.addColorStop(0, `hsl(${random() * 360}, 60%, 82%)`);
+        fill.addColorStop(1, `hsl(${random() * 360}, 60%, 70%)`);
+        g.fillStyle = fill;
+        g.fillRect(x, y, w, h);
+        g.fillStyle = '#333';
+        g.fillRect(x + w * 0.35, y + h * 0.4, w * 0.25, h * 0.3); // something dark in the picture
+      }
+      // the photo: the same wall seen from below and to the left, turned a little
+      const view = [
+        [-0.06, 0.06],
+        [1.03, -0.04],
+        [0.98, 1.07],
+        [0.02, 0.93],
+      ];
+      const photo = Wall.straighten(flat, view, W, H);
+      const blob = await new Promise((resolve) => photo.toBlob(resolve, 'image/png'));
+      await UI.loadWallPhoto(new File([blob], 'angle.png', { type: 'image/png' }));
+      const wall = Project.data.wall;
+      // where each screen's corners should land in wall space: flat → photo → straightened
+      const unit = [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ];
+      const toPhoto = Wall.homography(
+        view.map(([x, y]) => [x * W, y * H]),
+        unit
+      );
+      const toWall = Wall.homography(wall.corners || unit, unit);
+      const truth = glass.map(([x, y, w, h]) => {
+        const [a, b, c, d] = [
+          [x, y],
+          [x + w, y],
+          [x + w, y + h],
+          [x, y + h],
+        ].map(([px, py]) => toWall(...toPhoto(px, py)));
+        return { x: (a[0] + d[0]) / 2, y: (a[1] + b[1]) / 2, x1: (b[0] + c[0]) / 2, y1: (d[1] + c[1]) / 2 };
+      });
+      // each true screen's nearest box, and how far its sides are (in fractions of the wall)
+      const off = truth.map((t) => {
+        const near = wall.screens
+          .map((s) =>
+            Math.max(
+              Math.abs(s.x - t.x),
+              Math.abs(s.y - t.y),
+              Math.abs(s.x + s.w - t.x1),
+              Math.abs(s.y + s.h - t.y1)
+            )
+          )
+          .sort((p, q) => p - q);
+        return near[0];
+      });
+      return {
+        found: wall.screens.length,
+        labels: wall.screens.map((s) => `${s.label}:${s.cell}`).join(' '),
+        straightened: !!wall.corners,
+        off: off.map((v) => +v.toFixed(3)),
+        open: !UI.wallEdit.box.hidden && UI.wallEdit.mode,
+      };
+    });
+    check(
+      detected.found === 6 &&
+        detected.straightened &&
+        detected.off.every((v) => v < 0.02) &&
+        detected.open === 'screens' &&
+        detected.labels.split(' ').sort().join(' ') === '1:0 2:1 3:2 4:3 5:4 6:5',
+      `Detect squares up a photo taken at an angle and boxes every lit screen (${detected.found} found, sides off by ${detected.off})`
+    );
+    await detectPage.close();
+  }
+
   // video matrix: a group of cells shows one clip across their screens on the wall, each the part behind its
   // own screen (bezels hidden, a turned monitor turned back); only the group's lead decodes
   {

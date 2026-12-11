@@ -155,8 +155,12 @@ and write video, which other browsers don't fully support yet.
     swaps, shuffles, noise and mosh (the same ones every time you render the batch). _4:3 mode_ _Both_ renders
     each with 16:9 → 4:3 mode off and on. Files are named after what they are
     (`videoarray-3x3-1920x1080-timeline-v2-43.mp4`).
-16. **Wall** (left pane): map your real monitor wall from a photo of it. _Photo…_ loads the picture and opens
-    the editor over the preview. In _Corners_, drag the four corners onto the outer corners of the wall: a photo
+16. **Wall** (left pane): map your real monitor wall from a photo of it, taken with every screen lit (white or
+    any bright picture). _Photo…_ loads the picture and sets the wall up in one go: the photo is squared up
+    (turned and keystoned until the screens stand upright), every lit screen gets a box on its glass, numbered in
+    reading order and given a cell (the grid grows to one cell per screen if it's smaller). _Detect_ does it
+    again; in the editor, _Square up_ and _Find screens_ do each half. Then refine by hand in the editor over the
+    preview. In _Corners_, drag the four corners onto the outer corners of the wall: a photo
     taken at an angle is straightened. In _Screens_, drag a box over each monitor's visible picture (the glass,
     not the bezel); drag a box to move it, the corners of the selected one to resize it. Each screen has a label,
     the cell whose signal feeds it and how far the monitor is turned. _Number_ numbers them in reading order

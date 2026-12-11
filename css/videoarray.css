@@ -1464,6 +1464,12 @@ button.remove:hover {
 .wall-gap {
   flex: 1;
 }
+.wall-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
 #wall-canvas {
   flex: 1;
   min-height: 0;

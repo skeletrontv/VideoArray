@@ -2,8 +2,8 @@
  * stack, straightened, with a box for each monitor's screen, its label and the cell that feeds it; saved walls.
  *
  * Adds to UI: buildWall, buildWallEditor, refreshWall, wallScreenRow, refreshWallSetups, loadWallPhoto,
- *             openWallEditor, closeWallEditor, setWallMode, drawWallEditor, wallPointer, numberWallScreens,
- *             clearWall, saveWallSetup
+ *             detectWall, squareUpWall, wallHint, openWallEditor, closeWallEditor, setWallMode, drawWallEditor,
+ *             wallBoxCorners, wallPointer, numberWallScreens, clearWall, saveWallSetup
  *
  * The wall is Project.data.wall (Wall, wall.js); its photo and the saved walls are kept in this browser
  * (WallStore). The editor draws on its own canvas over the preview while it's open. A drag edits the project
@@ -12,7 +12,7 @@
 'use strict';
 
 UI.SECTION_INFO.wall =
-  "Map your monitor wall from a photo, so each cell lands on the screen it feeds.\n\nPhoto… loads a picture of the monitor stack (taken as square-on as you can). Edit wall opens the editor over the preview. Corners: drag the four corners onto the outer corners of the wall; the photo is straightened to them. Screens: drag on the photo to draw a box over each screen's visible picture (the glass, not the bezel); drag a box to move it, its corners to resize it.\n\nEach screen has a label and the cell whose signal feeds that monitor. Number numbers the screens in reading order and gives screen N cell N. Turn: how far the monitor is turned clockwise.\n\nShape: the wall's width ÷ height, guessed from the corners. If the wall is 240 cm × 135 cm, type 1.78.\n\nWall view (▦ Wall under the preview, or W) shows each cell on its screen in the photo. The render is unchanged: it stays the grid signal, one cell per monitor.\n\nSave wall keeps the wall (with a thumbnail) in this browser, to load into any project. The photo stays in this browser too, not in the project file.";
+  "Map your monitor wall from a photo, so each cell lands on the screen it feeds.\n\nPhoto… loads a picture of the monitor stack, with every screen lit (white or any bright picture). The app squares the photo up and boxes every screen it finds, numbered in reading order; Detect does it again. Then refine by hand: Edit wall opens the editor over the preview. Corners: drag the four corners onto the outer corners of the wall; the photo is straightened to them (Square up finds them from the screens). Screens: drag on the photo to draw a box over each screen's visible picture (the glass, not the bezel); drag a box to move it, its corners to resize it.\n\nEach screen has a label and the cell whose signal feeds that monitor. Number numbers the screens in reading order and gives screen N cell N. Turn: how far the monitor is turned clockwise.\n\nShape: the wall's width ÷ height, guessed from the corners. If the wall is 240 cm × 135 cm, type 1.78.\n\nWall view (▦ Wall under the preview, or W) shows each cell on its screen in the photo. The render is unchanged: it stays the grid signal, one cell per monitor.\n\nSave wall keeps the wall (with a thumbnail) in this browser, to load into any project. The photo stays in this browser too, not in the project file.";
 
 Object.assign(UI, {
   buildWall() {
@@ -46,7 +46,8 @@ Object.assign(UI, {
         {},
         file,
         this.button('Photo…', () => file.click()),
-        this.button('Edit wall', () => this.openWallEditor(), '.primary'),
+        (controls.detect = this.button('Detect', () => this.detectWall(), '.primary')),
+        this.button('Edit wall', () => this.openWallEditor()),
         controls.number,
         controls.clear
       ),
@@ -79,11 +80,18 @@ Object.assign(UI, {
     const tools = (this.wallEdit.tools = {
       screens: this.button('Screens', () => this.setWallMode('screens'), '.small'),
       corners: this.button('Corners', () => this.setWallMode('corners'), '.small'),
+      squareUp: this.button('Square up', () => this.squareUpWall(), '.small'),
+      detect: this.button('Find screens', () => this.detectWall(false), '.small'),
     });
+    tools.squareUp.title = 'Straighten the photo automatically, from the screens found in it';
+    tools.detect.title = 'Find the lit screens in the photo and box each one (replaces the boxes)';
     box.querySelector('.wall-tools').append(
       el('span.wall-title', {}, 'WALL'),
       tools.screens,
       tools.corners,
+      el('span.wall-sep'),
+      tools.squareUp,
+      tools.detect,
       this.button('Number', () => this.numberWallScreens(), '.small'),
       el('span.wall-gap'),
       this.button('Done', () => this.closeWallEditor(), '.small.primary')
@@ -113,6 +121,7 @@ Object.assign(UI, {
       wall.screens.length ? ` · ${fed} of ${plural(cells, 'cell')} on screens` : ''
     }`;
     controls.number.disabled = !wall.screens.length;
+    controls.detect.disabled = state !== 'ready';
     controls.clear.disabled = !wall.screens.length && !wall.photo;
     controls.screens.textContent = '';
     // in label order (numbers as numbers); the boxes keep the order they were drawn in
@@ -226,7 +235,69 @@ Object.assign(UI, {
       return;
     }
     Project.changed('wall', { apart: true });
-    this.openWallEditor(wall.screens.length ? 'screens' : 'corners');
+    if (wall.screens.length) this.openWallEditor('screens');
+    else this.detectWall(); // one go: squared up, screens boxed and numbered (Undo, or refine by hand)
+  },
+
+  /* Detect: square the photo up and box every lit screen, numbered (`straighten` false: the photo as it is now
+     squared, only the screens). The grid grows to one cell per screen if it has fewer. One undo step. */
+  detectWall(straighten = true) {
+    const project = Project.data;
+    const wall = project.wall;
+    if (!Wall.photo(wall) || Exporter.running) return;
+    const before = { corners: wall.corners, aspect: wall.aspect };
+    const found = Wall.detect(wall, project.cells.length, { straighten });
+    if (!found) {
+      Object.assign(wall, before);
+      this.openWallEditor(straighten ? 'corners' : 'screens');
+      this.wallHint(
+        'No screens found. Photograph the wall with every screen lit (white or a bright picture), or draw them by hand.'
+      );
+      return;
+    }
+    let grew = '';
+    if (found > project.cells.length) {
+      project.cols = Math.ceil(Math.sqrt(found));
+      project.rows = Math.ceil(found / project.cols);
+      Project.resizeCells(project);
+      Wall.number(wall, project.cells.length);
+      grew = ` The grid is now ${project.cols}×${project.rows}, one cell per screen.`;
+    }
+    this.wallEdit.selected = null;
+    Project.changed('wall', { apart: true });
+    this.openWallEditor('screens');
+    this.wallHint(
+      `Found ${plural(found, 'screen')}, numbered in reading order.${grew} Drag a box or its corners to fit the glass; draw any that were missed. Undo takes it all back.`
+    );
+  },
+
+  /* Square up on its own: straighten the photo from the screens found in it (the boxes stay where they are on
+     the wall, so square up before drawing them). */
+  squareUpWall() {
+    const wall = Project.data.wall;
+    const photo = Wall.photo(wall);
+    if (!photo) return;
+    const corners = Wall.squareUp(
+      Wall.findScreens(photo).map((s) => s.quad),
+      photo.width,
+      photo.height
+    );
+    if (!corners) {
+      this.wallHint('Not enough lit screens found to square up from: drag the four corners instead.');
+      return;
+    }
+    wall.corners = corners;
+    wall.aspect = Wall.quadAspect(corners, photo.width, photo.height);
+    Project.changed('wall', { apart: true });
+    this.setWallMode('corners');
+    this.wallHint(
+      'Squared up from the screens. Drag a corner to adjust; Screens shows the straightened photo.'
+    );
+  },
+
+  /* A line in the editor's hint bar until the mode changes. */
+  wallHint(text) {
+    this.wallEdit.box.querySelector('.wall-hint').textContent = text;
   },
 
   openWallEditor(mode = this.wallEdit.mode) {
@@ -251,6 +322,8 @@ Object.assign(UI, {
     edit.tools.screens.classList.toggle('on', mode === 'screens');
     edit.tools.corners.classList.toggle('on', mode === 'corners');
     edit.tools.corners.disabled = !photo;
+    edit.tools.squareUp.disabled = !photo;
+    edit.tools.detect.disabled = !photo;
     edit.box.querySelector('.wall-hint').textContent =
       mode === 'corners'
         ? 'Drag the four corners onto the outer corners of the wall. Straighten before drawing screens: the screens move with it.'

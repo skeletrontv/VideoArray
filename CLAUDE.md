@@ -101,6 +101,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `corners`, 0–1 each way, `aspect` = width ÷ height), each fed by one grid cell. Wall view
   (`Preview.settings.view === 'wall'`) is drawn by `Wall.drawView` after `Compositor.finish`, in the preview only,
   like the monitor view. The photo and saved walls live in IndexedDB (`WallStore`), not in the project.
+  Detect (`Wall.detect`: `findScreens` → `squareUp` → `findScreens` on the straightened picture → `number`) works
+  on brightness alone; `npm test` checks it on a synthetic wall photographed at an angle.
 - Video matrix (`js/matrix.js`): cells with the same `cell.matrix` group that feed a screen on the wall show one
   picture. `Compositor.cells` skips the members and `drawMatrix` paints the lead's layers once into a canvas the
   shape of the group's screens, then crops each member's screen into its cell (turned back by `screen.rotate`).

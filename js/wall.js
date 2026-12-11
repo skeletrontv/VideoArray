@@ -16,6 +16,11 @@
  * (Preview.settings.view 'wall', the preview only) draws each cell into its screen on the photo, the way the
  * wall will show it.
  *
+ * Detect (Wall.detect) does the setup in one go from a photo of the wall with its screens lit: findScreens cuts the
+ * photo at several brightness levels and keeps the screen-shaped patches that stand out from their bezels (a line
+ * fitted along each side gives its corners), squareUp turns and keystones the photo until those screens stand
+ * upright, then the straightened picture is searched again for the boxes, numbered in reading order.
+ *
  * Saved walls ("setups") are kept in this browser too, with a thumbnail: { key, name, wall, thumb, saved }.
  */
 'use strict';
@@ -269,6 +274,391 @@ const Wall = {
     }
     this.straightCache = { key, canvas };
     return canvas;
+  },
+
+  /* ── finding screens and squaring up (Detect) ── */
+
+  DETECT_WIDTH: 480, // the photo is searched at this width (pixels)
+
+  /* The general perspective map taking four points onto four others ([x, y] × 4 each): solves the 8 unknowns.
+     → (x, y) → [x, y] */
+  homography(from, to) {
+    const rows = [];
+    const rhs = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = from[i];
+      const [u, v] = to[i];
+      rows.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+      rhs.push(u);
+      rows.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+      rhs.push(v);
+    }
+    // Gaussian elimination with partial pivoting
+    for (let c = 0; c < 8; c++) {
+      let pivot = c;
+      for (let r = c + 1; r < 8; r++) if (Math.abs(rows[r][c]) > Math.abs(rows[pivot][c])) pivot = r;
+      [rows[c], rows[pivot]] = [rows[pivot], rows[c]];
+      [rhs[c], rhs[pivot]] = [rhs[pivot], rhs[c]];
+      const p = rows[c][c] || 1e-12;
+      for (let r = 0; r < 8; r++) {
+        if (r === c) continue;
+        const f = rows[r][c] / p;
+        if (!f) continue;
+        for (let k = c; k < 8; k++) rows[r][k] -= f * rows[c][k];
+        rhs[r] -= f * rhs[c];
+      }
+    }
+    const [a, b, c, d, e, f, g, h] = rhs.map((value, i) => value / (rows[i][i] || 1e-12));
+    return (x, y) => {
+      const w = g * x + h * y + 1;
+      return [(a * x + b * y + c) / w, (d * x + e * y + f) / w];
+    };
+  },
+
+  /* The image's brightness at about DETECT_WIDTH wide. → { lum (Float32Array), width, height } */
+  brightness(image, size = this.DETECT_WIDTH) {
+    const width = Math.max(8, Math.round(Math.min(size, image.width)));
+    const height = Math.max(8, Math.round((width * image.height) / image.width));
+    const ctx = new OffscreenCanvas(width, height).getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, width, height);
+    const data = ctx.getImageData(0, 0, width, height).data;
+    const lum = new Float32Array(width * height);
+    for (let i = 0; i < lum.length; i++)
+      lum[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+    return { lum, width, height };
+  },
+
+  /* Lit screens in an image: regions brighter than what's round them, roughly rectangular (a lit screen sits in
+     a darker bezel). The image is cut at several brightness levels; at each, every patch that doesn't touch the
+     edge of the photo, is screen-sized, screen-shaped and fills most of its box is a candidate, and the biggest
+     candidates that don't overlap win (a lower level finds a screen whole, a higher one only its bright parts).
+     → [{ quad: [[x, y] × 4] (top left, top right, bottom right, bottom left), box: { x, y, w, h } }] in fractions
+     of the image */
+  findScreens(image) {
+    const { lum, width, height } = this.brightness(image);
+    const total = width * height;
+    const sorted = Float32Array.from(lum).sort();
+    const levels = [];
+    for (let p = 0.5; p <= 0.97; p += 0.04) levels.push(sorted[Math.floor(p * (total - 1))]);
+    const mask = new Uint8Array(total);
+    const seen = new Uint8Array(total);
+    const stack = new Int32Array(total);
+    const candidates = [];
+    for (const level of levels) {
+      for (let i = 0; i < total; i++) mask[i] = lum[i] > level ? 1 : 0;
+      // a pixel needs a bright neighbour on each side to count: thin bright lines (reflections, cables) go
+      for (let y = 1; y < height - 1; y++)
+        for (let x = 1; x < width - 1; x++) {
+          const i = y * width + x;
+          if (
+            mask[i] &&
+            (lum[i - 1] <= level || lum[i + 1] <= level) &&
+            (lum[i - width] <= level || lum[i + width] <= level)
+          )
+            mask[i] = 0;
+        }
+      seen.fill(0);
+      for (let start = 0; start < total; start++) {
+        if (!mask[start] || seen[start]) continue;
+        let count = 0;
+        let top = 0;
+        stack[top++] = start;
+        seen[start] = 1;
+        let edge = false;
+        while (top) {
+          const i = stack[--top];
+          stack[total - 1 - count++] = i; // the patch's pixels, kept at the far end of the same buffer
+          const x = i % width;
+          const y = (i - x) / width;
+          if (x === 0 || y === 0 || x === width - 1 || y === height - 1) edge = true;
+          if (x > 0 && mask[i - 1] && !seen[i - 1]) (seen[i - 1] = 1), (stack[top++] = i - 1);
+          if (x < width - 1 && mask[i + 1] && !seen[i + 1]) (seen[i + 1] = 1), (stack[top++] = i + 1);
+          if (y > 0 && mask[i - width] && !seen[i - width]) (seen[i - width] = 1), (stack[top++] = i - width);
+          if (y < height - 1 && mask[i + width] && !seen[i + width])
+            (seen[i + width] = 1), (stack[top++] = i + width);
+        }
+        if (edge || count < total * 0.0025 || count > total * 0.25) continue;
+        let x0 = width;
+        let x1 = 0;
+        let y0 = height;
+        let y1 = 0;
+        for (let k = 0; k < count; k++) {
+          const i = stack[total - 1 - k];
+          const x = i % width;
+          const y = (i - x) / width;
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+        const w = x1 - x0 + 1;
+        const h = y1 - y0 + 1;
+        const shape = w / h;
+        if (shape < 0.6 || shape > 2.6 || w < 8 || h < 6) continue;
+        // each row's leftmost and rightmost pixel, each column's top and bottom one
+        const left = new Int32Array(h).fill(width);
+        const right = new Int32Array(h).fill(-1);
+        const topmost = new Int32Array(w).fill(height);
+        const bottom = new Int32Array(w).fill(-1);
+        for (let k = 0; k < count; k++) {
+          const i = stack[total - 1 - k];
+          const x = i % width;
+          const y = (i - x) / width;
+          if (x < left[y - y0]) left[y - y0] = x;
+          if (x > right[y - y0]) right[y - y0] = x;
+          if (y < topmost[x - x0]) topmost[x - x0] = y;
+          if (y > bottom[x - x0]) bottom[x - x0] = y;
+        }
+        // how much of its outline the patch fills, holes (dark parts of the picture) filled in row by row
+        let filled = 0;
+        for (let r = 0; r < h; r++) if (right[r] >= 0) filled += right[r] - left[r] + 1;
+        const quad = this.edgeQuad(left, right, topmost, bottom, x0, y0);
+        if (!quad) continue;
+        const [a, b, c, d] = quad;
+        const quadArea =
+          Math.abs(
+            a[0] * b[1] -
+              b[0] * a[1] +
+              (b[0] * c[1] - c[0] * b[1]) +
+              (c[0] * d[1] - d[0] * c[1]) +
+              (d[0] * a[1] - a[0] * d[1])
+          ) / 2;
+        const fill = Math.max(filled / (w * h), Math.min(1, filled / (quadArea || 1)));
+        if (fill < 0.82) continue;
+        // a lit screen is brighter than what's round it (its bezel); a bright patch of wall isn't
+        let inside = 0;
+        for (let k = 0; k < count; k++) inside += lum[stack[total - 1 - k]];
+        inside /= count;
+        const pad = Math.max(2, Math.round(Math.min(w, h) * 0.08));
+        let ring = 0;
+        let ringCount = 0;
+        for (let y = Math.max(0, y0 - pad); y <= Math.min(height - 1, y1 + pad); y++)
+          for (let x = Math.max(0, x0 - pad); x <= Math.min(width - 1, x1 + pad); x++) {
+            if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue;
+            ring += lum[y * width + x];
+            ringCount++;
+          }
+        const contrast = inside - ring / ringCount;
+        if (!ringCount || contrast < 30) continue;
+        candidates.push({ x0, y0, x1: x1 + 1, y1: y1 + 1, area: w * h, quad, contrast });
+      }
+    }
+    // the best first: big and standing out from its surroundings (a screen whole beats its bright parts; a screen
+    // run together with a pale cabinet stands out less); one mostly inside one already taken is the same screen
+    const score = (c) => Math.sqrt(c.area) * c.contrast;
+    candidates.sort((p, q) => score(q) - score(p));
+    const taken = [];
+    for (const c of candidates) {
+      const inside = taken.some((t) => {
+        const ix = Math.max(0, Math.min(c.x1, t.x1) - Math.max(c.x0, t.x0));
+        const iy = Math.max(0, Math.min(c.y1, t.y1) - Math.max(c.y0, t.y0));
+        return (ix * iy) / Math.min(c.area, t.area) > 0.3;
+      });
+      if (!inside) taken.push(c);
+    }
+    return taken.map((c) => ({
+      quad: c.quad.map(([x, y]) => [x / width, y / height]),
+      box: this.quadBox(c.quad, width, height),
+    }));
+  },
+
+  /* A straight line through edge points [[t, v]…] (v = a t + b), fitted twice: the second time through the 70%
+     closest to the first (a dark patch of picture at the edge pulls a few points in). → [a, b] or null */
+  fitEdge(points) {
+    const fit = (pts) => {
+      const n = pts.length;
+      if (n < 3) return null;
+      let st = 0,
+        sv = 0,
+        stt = 0,
+        stv = 0;
+      for (const [t, v] of pts) {
+        st += t;
+        sv += v;
+        stt += t * t;
+        stv += t * v;
+      }
+      const den = n * stt - st * st;
+      if (!den) return null;
+      const a = (n * stv - st * sv) / den;
+      return [a, (sv - a * st) / n];
+    };
+    const first = fit(points);
+    if (!first) return null;
+    const close = points
+      .map((p) => [Math.abs(p[1] - (first[0] * p[0] + first[1])), p])
+      .sort((p, q) => p[0] - q[0])
+      .slice(0, Math.max(3, Math.ceil(points.length * 0.7)))
+      .map(([, p]) => p);
+    return fit(close) || first;
+  },
+
+  /* A patch's four corners from lines fitted along its sides (the middle 60% of each side: CRT glass has round
+     corners). `left` / `right` per row from y0, `top` / `bottom` per column from x0 (missing: past the image).
+     → [[x, y] × 4] (top left, top right, bottom right, bottom left), or null */
+  edgeQuad(left, right, top, bottom, x0, y0) {
+    const middle = (length, value, missing) => {
+      const out = [];
+      for (let k = Math.floor(length * 0.2); k < Math.ceil(length * 0.8); k++) {
+        const v = value(k);
+        if (v !== missing) out.push(k);
+      }
+      return out;
+    };
+    const rows = middle(left.length, (r) => right[r], -1);
+    const cols = middle(top.length, (c) => bottom[c], -1);
+    const w = top.length;
+    const h = left.length;
+    // only the points out at the patch's edge: where the picture is dark at a side, the patch's edge there is
+    // inside the glass, not on it. Too few left (the side is mostly dark): that side is taken straight.
+    const side = (points, outer, band, flat) => {
+      const near = points.filter(([, v]) => Math.abs(v - outer) <= band);
+      const line = near.length >= Math.max(3, points.length * 0.25) ? this.fitEdge(near) : null;
+      return line && Math.abs(line[0]) <= 0.2 ? line : [0, flat];
+    };
+    const l = side(
+      rows.map((r) => [y0 + r + 0.5, left[r]]),
+      x0,
+      w * 0.12,
+      x0
+    );
+    const r = side(
+      rows.map((r) => [y0 + r + 0.5, right[r] + 1]),
+      x0 + w,
+      w * 0.12,
+      x0 + w
+    );
+    const t = side(
+      cols.map((c) => [x0 + c + 0.5, top[c]]),
+      y0,
+      h * 0.12,
+      y0
+    );
+    const b = side(
+      cols.map((c) => [x0 + c + 0.5, bottom[c] + 1]),
+      y0 + h,
+      h * 0.12,
+      y0 + h
+    );
+    // where a side x = a y + b meets a side y = c x + d
+    const meet = ([a1, b1], [c1, d1]) => {
+      const x = (a1 * d1 + b1) / (1 - a1 * c1 || 1e-9);
+      return [x, c1 * x + d1];
+    };
+    return [meet(l, t), meet(r, t), meet(r, b), meet(l, b)];
+  },
+
+  /* The box a quad stands for: its sides averaged (in a straightened picture they're all but upright), in
+     fractions of a width × height image. */
+  quadBox([a, b, c, d], width, height) {
+    const x0 = clamp((a[0] + d[0]) / 2, 0, width);
+    const x1 = clamp((b[0] + c[0]) / 2, 0, width);
+    const y0 = clamp((a[1] + b[1]) / 2, 0, height);
+    const y1 = clamp((d[1] + c[1]) / 2, 0, height);
+    return { x: x0 / width, y: y0 / height, w: (x1 - x0) / width, h: (y1 - y0) / height };
+  },
+
+  /* Square up: the photo's corners for the wall (Wall.corners) that make the screens found in it come out as
+     upright rectangles: a turn and a keystone each way, fitted so each screen's top and bottom edges end up
+     level and its sides plumb, around all the screens with a little room. `quads` in fractions of the photo,
+     `photoW` × `photoH` its size. → corners, or null with fewer than two screens */
+  squareUp(quads, photoW, photoH, room = 0.06) {
+    if (quads.length < 2) return null;
+    const px = quads.map((quad) => quad.map(([x, y]) => [x * photoW, y * photoH]));
+    const all = px.flat();
+    const x0 = Math.min(...all.map((p) => p[0]));
+    const x1 = Math.max(...all.map((p) => p[0]));
+    const y0 = Math.min(...all.map((p) => p[1]));
+    const y1 = Math.max(...all.map((p) => p[1]));
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const hw = ((x1 - x0) / 2) * (1 + room * 2);
+    const hh = ((y1 - y0) / 2) * (1 + room * 2);
+    // turn (radians), top-vs-bottom width (kx) and left-vs-right height (ky) → the quad in the photo
+    const quadFor = ([turn, kx, ky]) => {
+      const raw = [
+        [-hw * (1 + kx), -hh * (1 + ky)],
+        [hw * (1 + kx), -hh * (1 - ky)],
+        [hw * (1 - kx), hh * (1 - ky)],
+        [-hw * (1 - kx), hh * (1 + ky)],
+      ];
+      const cos = Math.cos(turn);
+      const sin = Math.sin(turn);
+      return raw.map(([x, y]) => [cx + x * cos - y * sin, cy + x * sin + y * cos]);
+    };
+    const square = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ];
+    const cost = (params) => {
+      const map = this.homography(quadFor(params), square);
+      let sum = 0;
+      for (const quad of px) {
+        const [a, b, c, d] = quad.map(([x, y]) => map(x, y));
+        const w = Math.abs(b[0] - a[0]) + Math.abs(c[0] - d[0]) || 1e-6;
+        const h = Math.abs(d[1] - a[1]) + Math.abs(c[1] - b[1]) || 1e-6;
+        sum +=
+          ((a[1] - b[1]) ** 2 + (d[1] - c[1]) ** 2) / h ** 2 +
+          ((a[0] - d[0]) ** 2 + (b[0] - c[0]) ** 2) / w ** 2;
+      }
+      return sum;
+    };
+    let best = [0, 0, 0];
+    let bestCost = cost(best);
+    for (const step of [0.08, 0.04, 0.02, 0.01, 0.005, 0.0025, 0.001]) {
+      let improved = true;
+      while (improved) {
+        improved = false;
+        for (let k = 0; k < 3; k++)
+          for (const sign of [-1, 1]) {
+            const next = [...best];
+            next[k] += sign * step;
+            if (Math.abs(next[1]) > 0.5 || Math.abs(next[2]) > 0.5 || Math.abs(next[0]) > 0.5) continue;
+            const value = cost(next);
+            if (value < bestCost - 1e-12) {
+              best = next;
+              bestCost = value;
+              improved = true;
+            }
+          }
+      }
+    }
+    return quadFor(best).map(([x, y]) => [clamp(x / photoW, -0.5, 1.5), clamp(y / photoH, -0.5, 1.5)]);
+  },
+
+  /* One click: square the photo up from the screens found in it (straight already: left as it is), then find the
+     screens again in the straightened picture and put a box on each, numbered in reading order. Replaces the
+     wall's corners, shape and screens. → how many screens were found */
+  detect(wall, cellCount, { straighten = true } = {}) {
+    const photo = this.photo(wall);
+    if (!photo) return 0;
+    if (straighten) {
+      const found = this.findScreens(photo);
+      const corners = this.squareUp(
+        found.map((s) => s.quad),
+        photo.width,
+        photo.height
+      );
+      if (corners) {
+        wall.corners = corners;
+        wall.aspect = this.quadAspect(corners, photo.width, photo.height);
+      }
+    }
+    const picture = this.picture(wall);
+    const screens = this.findScreens(picture).map(({ box }) => ({
+      id: uid('s'),
+      label: '',
+      cell: -1,
+      ...box,
+      rotate: 0,
+    }));
+    if (!screens.length) return 0;
+    wall.screens = screens;
+    this.number(wall, cellCount);
+    return screens.length;
   },
 
   /* ── screens ── */
