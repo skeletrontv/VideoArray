@@ -16,10 +16,12 @@
  * (Preview.settings.view 'wall', the preview only) draws each cell into its screen on the photo, the way the
  * wall will show it.
  *
- * Detect (Wall.detect) does the setup in one go from a photo of the wall with its screens lit: findScreens cuts the
- * photo at several brightness levels and keeps the screen-shaped patches that stand out from their bezels (a line
- * fitted along each side gives its corners), squareUp turns and keystones the photo until those screens stand
- * upright, then the straightened picture is searched again for the boxes, numbered in reading order.
+ * Detect (Wall.detect) does the setup in one go from a photo of the wall. Square up first (squareUpPhoto): edges
+ * finds the straight edges in the photo (cabinet sides, the stack's outline, shelf lines; lit screens or not) and
+ * upright turns and keystones the photo until they run level and plumb (squareUp, from the screens found, when
+ * there are too few edges). findScreens cuts a picture at several brightness levels and keeps the screen-shaped
+ * patches that stand out from their bezels (a line fitted along each side gives its corners); the straightened
+ * picture, a closer look at the stack and the photo itself are searched, and the boxes numbered in reading order.
  *
  * Saved walls ("setups") are kept in this browser too, with a thumbnail: { key, name, wall, thumb, saved }.
  */
@@ -654,9 +656,19 @@ const Wall = {
           }
       }
     }
-    // the screens found may not be all of them: widen the straightened picture to take in the whole photo (at
-    // most 30% more each way), so the rest can be found or drawn
-    const quad = quadFor(best);
+    // the screens found may not be all of them: take in the whole photo, so the rest can be found or drawn
+    return this.coverPhoto(quadFor(best), photoW, photoH);
+  },
+
+  /* Corners for the wall (fractions of the photo) from `quad`, a straightened rectangle in photo pixels, widened
+     the same way to take in the whole photo (at most 30% more each way). */
+  coverPhoto(quad, photoW, photoH) {
+    const square = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ];
     const toSquare = this.homography(quad, square);
     const toPhoto = this.homography(square, quad);
     const ends = [
@@ -680,36 +692,329 @@ const Wall = {
     });
   },
 
-  /* One click: square the photo up from the screens found in it (straight already: left as it is), then find the
+  /* Straight edges in an image: runs of strong brightness change that keep one direction (cabinet sides, bezels,
+     shelf lines), grown pixel by pixel and kept where they're long and thin. Only edges within 30° of level or
+     plumb are kept. → [{ a: [x, y], b: [x, y], length, plumb (true: up-and-down) }] in pixels of the image */
+  edges(image, size = 800) {
+    const { lum, width, height } = this.brightness(image, size);
+    const total = width * height;
+    const mag = new Float32Array(total);
+    const dir = new Float32Array(total); // the edge's own direction (along it), 0…π
+    for (let y = 1; y < height - 1; y++)
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        const gx =
+          lum[i - width + 1] +
+          2 * lum[i + 1] +
+          lum[i + width + 1] -
+          lum[i - width - 1] -
+          2 * lum[i - 1] -
+          lum[i + width - 1];
+        const gy =
+          lum[i + width - 1] +
+          2 * lum[i + width] +
+          lum[i + width + 1] -
+          lum[i - width - 1] -
+          2 * lum[i - width] -
+          lum[i - width + 1];
+        mag[i] = Math.hypot(gx, gy);
+        let a = Math.atan2(gy, gx) + Math.PI / 2;
+        if (a < 0) a += Math.PI;
+        if (a >= Math.PI) a -= Math.PI;
+        dir[i] = a;
+      }
+    const sorted = Float32Array.from(mag).sort();
+    const threshold = Math.max(24, sorted[Math.floor(total * 0.85)]);
+    const used = new Uint8Array(total);
+    const order = [];
+    for (let i = 0; i < total; i++) if (mag[i] >= threshold) order.push(i);
+    order.sort((p, q) => mag[q] - mag[p]);
+    const tolerance = Math.PI / 10; // 18°
+    const minLength = Math.max(12, Math.min(width, height) * 0.04);
+    const found = [];
+    const region = [];
+    const angleOff = (a, b) => {
+      const d = Math.abs(a - b) % Math.PI;
+      return Math.min(d, Math.PI - d);
+    };
+    for (const seed of order) {
+      if (used[seed]) continue;
+      region.length = 0;
+      region.push(seed);
+      used[seed] = 1;
+      // the region's direction: the mean of doubled angles, so 1° and 179° agree
+      let sx = Math.cos(2 * dir[seed]);
+      let sy = Math.sin(2 * dir[seed]);
+      let angle = dir[seed];
+      for (let k = 0; k < region.length; k++) {
+        const i = region[k];
+        const x = i % width;
+        const y = (i - x) / width;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx < 1 || ny < 1 || nx >= width - 1 || ny >= height - 1) continue;
+            const n = ny * width + nx;
+            if (used[n] || mag[n] < threshold || angleOff(dir[n], angle) > tolerance) continue;
+            used[n] = 1;
+            region.push(n);
+            sx += Math.cos(2 * dir[n]);
+            sy += Math.sin(2 * dir[n]);
+            angle = Math.atan2(sy, sx) / 2;
+            if (angle < 0) angle += Math.PI;
+          }
+      }
+      if (region.length < minLength) continue;
+      // fit a line through the region (principal axis) and measure it
+      let mx = 0;
+      let my = 0;
+      for (const i of region) {
+        mx += i % width;
+        my += Math.floor(i / width);
+      }
+      mx /= region.length;
+      my /= region.length;
+      let xx = 0;
+      let xy = 0;
+      let yy = 0;
+      for (const i of region) {
+        const dx = (i % width) - mx;
+        const dy = Math.floor(i / width) - my;
+        xx += dx * dx;
+        xy += dx * dy;
+        yy += dy * dy;
+      }
+      const theta = Math.atan2(2 * xy, xx - yy) / 2;
+      const ux = Math.cos(theta);
+      const uy = Math.sin(theta);
+      let lo = Infinity;
+      let hi = -Infinity;
+      let spread = 0;
+      for (const i of region) {
+        const dx = (i % width) - mx;
+        const dy = Math.floor(i / width) - my;
+        const t = dx * ux + dy * uy;
+        lo = Math.min(lo, t);
+        hi = Math.max(hi, t);
+        spread += (dy * ux - dx * uy) ** 2;
+      }
+      const length = hi - lo;
+      if (length < minLength || Math.sqrt(spread / region.length) > 1.6) continue;
+      const tilt = Math.abs(Math.atan2(uy, ux)); // 0 … π from level
+      const level = Math.min(tilt, Math.PI - tilt);
+      const plumb = Math.abs(tilt - Math.PI / 2);
+      if (Math.min(level, plumb) > Math.PI / 6) continue;
+      const scale = image.width / width;
+      found.push({
+        a: [(mx + ux * lo) * scale, (my + uy * lo) * scale],
+        b: [(mx + ux * hi) * scale, (my + uy * hi) * scale],
+        length: length * scale,
+        plumb: plumb < level,
+      });
+    }
+    return found;
+  },
+
+  /* Where the stack is: round the screens found (findScreens), with room for the cabinets round them.
+     → { x, y, w, h } in fractions of the image, or null with fewer than two */
+  stackArea(found, room = 0.12) {
+    if (found.length < 2) return null;
+    const points = found.flatMap((s) => s.quad);
+    const x0 = Math.min(...points.map((p) => p[0]));
+    const x1 = Math.max(...points.map((p) => p[0]));
+    const y0 = Math.min(...points.map((p) => p[1]));
+    const y1 = Math.max(...points.map((p) => p[1]));
+    const dx = (x1 - x0) * room;
+    const dy = (y1 - y0) * room;
+    return { x: x0 - dx, y: y0 - dy, w: x1 - x0 + dx * 2, h: y1 - y0 + dy * 2 };
+  },
+
+  /* Square up from straight edges (works whether the screens are lit or not): the photo's corners for the wall
+     that make the edges found in it run level or plumb, as many as possible: a turn and a keystone each way,
+     fitted so the long edges count most and the odd edge that isn't level or plumb in the room (a floor line
+     seen at an angle) gives way. Upright lines anywhere in the room are upright in the world, so they all count;
+     level ones only where they lie on the stack (`area`: { x, y, w, h } in fractions of the photo, round the
+     screens found), as a level line on another wall or the floor runs off in another direction. The picture
+     takes in the whole photo, at most 30% more each way. → corners, or null with too few edges */
+  upright(image, area = null) {
+    const photoW = image.width;
+    const photoH = image.height;
+    const inside = (line) => {
+      if (line.plumb || !area) return true;
+      const x = (line.a[0] + line.b[0]) / 2 / photoW;
+      const y = (line.a[1] + line.b[1]) / 2 / photoH;
+      return x >= area.x && y >= area.y && x <= area.x + area.w && y <= area.y + area.h;
+    };
+    const lines = this.edges(image).filter(inside);
+    if (lines.filter((l) => l.plumb).length < 2 || lines.filter((l) => !l.plumb).length < 2) return null;
+    const cx = photoW / 2;
+    const cy = photoH / 2;
+    const hw = photoW / 2;
+    const hh = photoH / 2;
+    const quadFor = ([turn, kx, ky]) => {
+      const raw = [
+        [-hw * (1 + kx), -hh * (1 + ky)],
+        [hw * (1 + kx), -hh * (1 - ky)],
+        [hw * (1 - kx), hh * (1 - ky)],
+        [-hw * (1 - kx), hh * (1 + ky)],
+      ];
+      const cos = Math.cos(turn);
+      const sin = Math.sin(turn);
+      return raw.map(([x, y]) => [cx + x * cos - y * sin, cy + x * sin + y * cos]);
+    };
+    const square = [
+      [0, 0],
+      [photoW, 0],
+      [photoW, photoH],
+      [0, photoH],
+    ];
+    const soft = (3 * Math.PI) / 180; // past about 3° off, an edge counts less and less
+    const cost = (params) => {
+      const map = this.homography(quadFor(params), square);
+      let sum = 0;
+      for (const line of lines) {
+        const a = map(line.a[0], line.a[1]);
+        const b = map(line.b[0], line.b[1]);
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const off = line.plumb
+          ? Math.atan2(Math.abs(dx), Math.abs(dy))
+          : Math.atan2(Math.abs(dy), Math.abs(dx));
+        sum += (line.length * off * off) / (off * off + soft * soft);
+      }
+      return sum;
+    };
+    // a coarse look round first (a strong keystone is far from straight), then smaller steps
+    let best = [0, 0, 0];
+    let bestCost = cost(best);
+    for (let kx = -0.4; kx <= 0.4001; kx += 0.1)
+      for (let ky = -0.4; ky <= 0.4001; ky += 0.1)
+        for (let turn = -0.2; turn <= 0.2001; turn += 0.05) {
+          const value = cost([turn, kx, ky]);
+          if (value < bestCost) {
+            best = [turn, kx, ky];
+            bestCost = value;
+          }
+        }
+    for (const step of [0.04, 0.02, 0.01, 0.005, 0.0025, 0.001]) {
+      let improved = true;
+      while (improved) {
+        improved = false;
+        for (let k = 0; k < 3; k++)
+          for (const sign of [-1, 1]) {
+            const next = [...best];
+            next[k] += sign * step;
+            if (Math.abs(next[0]) > 0.5 || Math.abs(next[1]) > 0.6 || Math.abs(next[2]) > 0.6) continue;
+            const value = cost(next);
+            if (value < bestCost - 1e-9) {
+              best = next;
+              bestCost = value;
+              improved = true;
+            }
+          }
+      }
+    }
+    return this.coverPhoto(quadFor(best), photoW, photoH);
+  },
+
+  /* Square up a photo: from its straight edges (the stack's outline, cabinet sides and shelf lines, lit or not),
+     or from the screens found in it when there are too few edges. → corners, or null */
+  squareUpPhoto(photo) {
+    const found = this.findScreens(photo);
+    return (
+      this.upright(photo, this.stackArea(found)) ||
+      this.squareUp(
+        found.map((s) => s.quad),
+        photo.width,
+        photo.height
+      )
+    );
+  },
+
+  /* One click: square the photo up (squareUpPhoto; straight already: left as it is), then find the
      screens again in the straightened picture and put a box on each, numbered in reading order. Replaces the
      wall's corners, shape and screens. → how many screens were found */
   detect(wall, cellCount, { straighten = true } = {}) {
     const photo = this.photo(wall);
     if (!photo) return 0;
     if (straighten) {
-      const found = this.findScreens(photo);
-      const corners = this.squareUp(
-        found.map((s) => s.quad),
-        photo.width,
-        photo.height
-      );
+      const corners = this.squareUpPhoto(photo);
       if (corners) {
         wall.corners = corners;
         wall.aspect = this.quadAspect(corners, photo.width, photo.height);
       }
     }
     const picture = this.picture(wall);
-    const screens = this.findScreens(picture).map(({ box }) => ({
-      id: uid('s'),
-      label: '',
-      cell: -1,
-      ...box,
-      rotate: 0,
-    }));
-    if (!screens.length) return 0;
-    wall.screens = screens;
+    // screens can be missed at one size and framing and found at another: look in the straightened picture,
+    // then closer in on the stack, then take any the photo itself showed (carried into wall space)
+    const boxes = this.findScreens(picture).map((s) => s.box);
+    const add = (more) => {
+      for (const box of more) {
+        const overlaps = boxes.some((b) => {
+          const ix = Math.max(0, Math.min(box.x + box.w, b.x + b.w) - Math.max(box.x, b.x));
+          const iy = Math.max(0, Math.min(box.y + box.h, b.y + b.h) - Math.max(box.y, b.y));
+          return (ix * iy) / Math.min(box.w * box.h, b.w * b.h) > 0.3;
+        });
+        if (!overlaps && box.w > 0.005 && box.h > 0.005) boxes.push(box);
+      }
+    };
+    const toWall = this.homography(
+      wall.corners || [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ]
+    );
+    const fromPhoto = this.findScreens(photo).map((s) =>
+      this.quadBox(
+        s.quad.map(([x, y]) => toWall(x, y)),
+        1,
+        1
+      )
+    );
+    const area = this.stackArea(
+      [...boxes, ...fromPhoto].map((b) => ({
+        quad: [
+          [b.x, b.y],
+          [b.x + b.w, b.y + b.h],
+        ],
+      })),
+      0.15
+    );
+    if (area) {
+      const x0 = clamp(area.x, 0, 1);
+      const y0 = clamp(area.y, 0, 1);
+      const w = clamp(area.x + area.w, 0, 1) - x0;
+      const h = clamp(area.y + area.h, 0, 1) - y0;
+      if (w > 0.05 && h > 0.05 && w * h < 0.8) {
+        const crop = new OffscreenCanvas(
+          Math.max(8, Math.round(w * picture.width)),
+          Math.max(8, Math.round(h * picture.height))
+        );
+        crop.getContext('2d').drawImage(picture, -x0 * picture.width, -y0 * picture.height);
+        add(
+          this.findScreens(crop).map(({ box: b }) => ({
+            x: x0 + b.x * w,
+            y: y0 + b.y * h,
+            w: b.w * w,
+            h: b.h * h,
+          }))
+        );
+      }
+    }
+    add(fromPhoto);
+    if (!boxes.length) return 0;
+    wall.screens = boxes.map((box) => ({ id: uid('s'), label: '', cell: -1, ...box, rotate: 0 }));
     this.number(wall, cellCount);
-    return screens.length;
+    return boxes.length;
   },
 
   /* ── screens ── */

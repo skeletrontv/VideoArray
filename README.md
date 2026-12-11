@@ -157,7 +157,8 @@ and write video, which other browsers don't fully support yet.
     (`videoarray-3x3-1920x1080-timeline-v2-43.mp4`).
 16. **Wall** (left pane): map your real monitor wall from a photo of it, taken with every screen lit (white or
     any bright picture). _Photo…_ loads the picture and sets the wall up in one go: the photo is squared up
-    (turned and keystoned until the screens stand upright), every lit screen gets a box on its glass, numbered in
+    (turned and keystoned until the straight edges of the stack run level and plumb, so it works with the
+    screens off too), every lit screen gets a box on its glass, numbered in
     reading order and given a cell (the grid grows to one cell per screen if it's smaller). _Detect_ does it
     again; in the editor, _Square up_ and _Find screens_ do each half. Then refine by hand in the editor over the
     preview. In _Corners_, drag the four corners onto the outer corners of the wall: a photo

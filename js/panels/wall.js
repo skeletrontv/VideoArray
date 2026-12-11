@@ -83,7 +83,8 @@ Object.assign(UI, {
       squareUp: this.button('Square up', () => this.squareUpWall(), '.small'),
       detect: this.button('Find screens', () => this.detectWall(false), '.small'),
     });
-    tools.squareUp.title = 'Straighten the photo automatically, from the screens found in it';
+    tools.squareUp.title =
+      "Straighten the photo automatically, so the stack's edges run straight across and down";
     tools.detect.title = 'Find the lit screens in the photo and box each one (replaces the boxes)';
     box.querySelector('.wall-tools').append(
       el('span.wall-title', {}, 'WALL'),
@@ -271,19 +272,15 @@ Object.assign(UI, {
     );
   },
 
-  /* Square up on its own: straighten the photo from the screens found in it (the boxes stay where they are on
+  /* Square up on its own: straighten the photo from the stack's straight edges (the boxes stay where they are on
      the wall, so square up before drawing them). */
   squareUpWall() {
     const wall = Project.data.wall;
     const photo = Wall.photo(wall);
     if (!photo) return;
-    const corners = Wall.squareUp(
-      Wall.findScreens(photo).map((s) => s.quad),
-      photo.width,
-      photo.height
-    );
+    const corners = Wall.squareUpPhoto(photo);
     if (!corners) {
-      this.wallHint('Not enough lit screens found to square up from: drag the four corners instead.');
+      this.wallHint('Not enough straight edges found to square up from: drag the four corners instead.');
       return;
     }
     wall.corners = corners;
@@ -291,7 +288,7 @@ Object.assign(UI, {
     Project.changed('wall', { apart: true });
     this.setWallMode('corners');
     this.wallHint(
-      'Squared up from the screens. Drag a corner to adjust; Screens shows the straightened photo.'
+      'Squared up from the straight edges of the stack. Drag a corner to adjust; Screens shows the straightened photo.'
     );
   },
 
