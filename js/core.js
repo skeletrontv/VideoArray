@@ -153,6 +153,7 @@ const Project = {
       clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
+      wall: Wall.defaults(), // the monitors' screens on a photo of the wall (see Wall, wall.js)
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
       exportDuration: 30,
       range: { on: false, start: 0, end: 0 }, // render only part, in seconds (I / O): see Exporter.frameRange
@@ -324,6 +325,7 @@ const Project = {
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
     project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);
+    project.wall = Wall.normalise(data && data.wall);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
     return project;

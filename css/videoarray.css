@@ -1,7 +1,7 @@
 /* VideoArray: all styles. A dark terminal look in one phosphor colour (themes: white, green, red), hard edges.
    Sections: base · layout · brand · groups and sections · info · forms · library · preview and overlay · transport
    (and the ruler) · rendering · full screen · export · drop · look and frame · logos · audio · scenes · library
-   extras */
+   extras · wall */
 
 /* ── base: one phosphor colour per theme, everything else mixed from it ── */
 :root {
@@ -718,7 +718,8 @@ body:not(.playing) .cell-label {
 }
 #play.on,
 #fullscreen.on,
-#monitor-view.on {
+#monitor-view.on,
+#wall-view.on {
   background: var(--fg);
   border-color: var(--fg);
   color: var(--ink);
@@ -875,6 +876,7 @@ body.exporting #right {
   pointer-events: none;
 }
 body.exporting #preview-overlay,
+body.exporting #wall-editor,
 body.exporting #ruler-hover {
   display: none;
 }
@@ -1377,4 +1379,101 @@ button.remove:focus-visible {
 button.remove:hover {
   color: var(--fg);
   text-shadow: var(--glow);
+}
+
+/* ── wall: the Wall section and the wall editor over the preview ── */
+#preview-stack.wall-view #preview-overlay {
+  display: none; /* the cell boxes are the signal's, not the screens' */
+}
+.subhead {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.wall-screens .scene-row {
+  cursor: pointer;
+  padding: 1px 2px;
+  border: 1px solid transparent;
+}
+.wall-screens .scene-row.selected {
+  border-color: var(--line-strong);
+  background: var(--raised);
+}
+.scene-row input.wall-label {
+  flex: 0 0 52px;
+  width: 52px;
+}
+.wall-screens .scene-row select:last-of-type {
+  flex: 0 0 58px;
+}
+.wall-setup {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.wall-thumb {
+  flex: 0 0 auto;
+  width: 72px;
+  border: 1px solid var(--line);
+  background: #000;
+}
+.wall-setup-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wall-setup-side input {
+  width: 100%;
+}
+.wall-setup-side .buttons {
+  margin: 0;
+}
+#wall-editor {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+#wall-editor[hidden] {
+  display: none;
+}
+.wall-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.wall-tools button.on {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--ink);
+}
+.wall-title {
+  margin-right: 6px;
+  color: var(--fg);
+  text-shadow: var(--glow);
+  letter-spacing: 0.1em;
+}
+.wall-gap {
+  flex: 1;
+}
+#wall-canvas {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.wall-hint {
+  padding: 4px 8px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11px;
 }

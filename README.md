@@ -155,6 +155,15 @@ and write video, which other browsers don't fully support yet.
     swaps, shuffles, noise and mosh (the same ones every time you render the batch). _4:3 mode_ _Both_ renders
     each with 16:9 → 4:3 mode off and on. Files are named after what they are
     (`videoarray-3x3-1920x1080-timeline-v2-43.mp4`).
+16. **Wall** (left pane): map your real monitor wall from a photo of it. _Photo…_ loads the picture and opens
+    the editor over the preview. In _Corners_, drag the four corners onto the outer corners of the wall: a photo
+    taken at an angle is straightened. In _Screens_, drag a box over each monitor's visible picture (the glass,
+    not the bezel); drag a box to move it, the corners of the selected one to resize it. Each screen has a label,
+    the cell whose signal feeds it and how far the monitor is turned. _Number_ numbers them in reading order
+    and gives screen N cell N. **Wall view** (_▦ Wall_ under the preview, or W) shows each cell on its screen in
+    the photo, so you see the wall before you render; the render itself is unchanged (still the grid signal, one
+    cell per monitor). _Save wall_ keeps the wall with a thumbnail in this browser, to load into any project; the
+    photo stays in this browser too, not in the project file.
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
@@ -276,6 +285,8 @@ js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vi
 js/transitions.js     TRANSITIONS, Transitions: the generated TV transitions
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
 js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the timeline, scene changes
+js/wall.js            WallStore (photos and saved walls in IndexedDB), Wall: the screens on the wall photo,
+                      straightening, Wall view
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
@@ -289,7 +300,7 @@ js/batch.js           Batch: the variations of a batch render (Exporter.startBat
 js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "ffmpeg helper" export)
 js/ui.js              start-up of the panels, the shared form helpers, [i] popovers (Tip), theme and folding
                       (Chrome), drag and drop, keys
-js/panels/*.js        one file per side-panel section: library, images, scenes, project, preview, composition
+js/panels/*.js        one file per side-panel section: library, images, wall (+ the wall editor), scenes, project, preview, composition
                       (+ Distribution), swaps (Transitions), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)

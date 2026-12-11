@@ -16,7 +16,7 @@
         >
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
-          <div class="brand-version" title="Version: the date of the latest change">v2026.12.10</div>
+          <div class="brand-version" title="Version: the date of the latest change">v2026.12.11</div>
           <div class="themes" id="themes"></div>
         </div>
       </header>
@@ -32,6 +32,10 @@
         <div id="image-actions" class="buttons"></div>
         <div id="image-status" class="note"></div>
         <div id="image-list"></div>
+      </section>
+      <section data-key="wall">
+        <h2>Wall</h2>
+        <div id="wall"></div>
       </section>
       <section data-key="scenes">
         <h2>Scenes</h2>
@@ -56,10 +60,15 @@
         <div id="preview-stack">
           <canvas id="preview-canvas"></canvas>
           <div id="preview-overlay"></div>
-          <span id="view-badge" hidden>MONITOR VIEW · 4:3</span>
+          <span id="view-badge" hidden></span>
           <div id="viewfinder" aria-hidden="true">
             <span class="viewfinder-label">RENDERING<span class="cursor">_</span></span>
           </div>
+        </div>
+        <div id="wall-editor" hidden>
+          <div class="wall-tools"></div>
+          <canvas id="wall-canvas"></canvas>
+          <div class="wall-hint"></div>
         </div>
       </div>
       <div id="transport">
@@ -74,6 +83,13 @@
             title="Monitor view (M): each cell as a 4:3 monitor shows it. The preview only; the render is unchanged"
           >
             ▭ 4:3
+          </button>
+          <button
+            id="wall-view"
+            type="button"
+            title="Wall view (W): each cell on its screen in the photo of the wall. The preview only; the render is unchanged"
+          >
+            ▦ Wall
           </button>
           <div id="readout"><span id="time">00:00:00:00</span><span id="length"></span></div>
           <span id="transport-status"></span>
@@ -176,6 +192,7 @@
     <script src="js/mosh.js"></script>
     <script src="js/scenes.js"></script>
     <script src="js/presets.js"></script>
+    <script src="js/wall.js"></script>
     <script src="js/images.js"></script>
     <script src="js/logos.js"></script>
     <script src="js/sound.js"></script>
@@ -190,6 +207,7 @@
     <script src="js/panels/images.js"></script>
     <script src="js/panels/scenes.js"></script>
     <script src="js/panels/presets.js"></script>
+    <script src="js/panels/wall.js"></script>
     <script src="js/panels/project.js"></script>
     <script src="js/panels/preview.js"></script>
     <script src="js/panels/transport.js"></script>

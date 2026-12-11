@@ -108,6 +108,14 @@ Object.assign(UI, {
     },
     {
       group: 'View',
+      keys: 'W',
+      does: 'wall view (each cell on its screen in the wall photo)',
+      match: (event, key, command) => !command && !event.altKey && key === 'w',
+      run: () => UI.toggleWallView(),
+      rendering: true,
+    },
+    {
+      group: 'View',
       keys: '/',
       does: 'find clips in the library',
       match: (event) => event.key === '/',

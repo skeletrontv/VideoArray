@@ -620,7 +620,9 @@ const Preview = {
     decode: 'cpu', // 'cpu': proxies decoded on the processor | 'gpu': <video> elements (the graphics card's decoder)
     fpsCap: 30, //   most frames a second the preview draws (0: the composition's frame rate)
     size: 1, //      1: the canvas at screen resolution | 0.5: half (the picture is scaled up)
-    view: 'signal', // 'signal': the picture as rendered | 'monitors': each cell as a 4:3 monitor shows it
+    // 'signal': the picture as rendered | 'monitors': each cell as a 4:3 monitor shows it | 'wall': each cell on
+    // its screen in the photo of the wall (Wall.drawView)
+    view: 'signal',
   },
 
   /* This computer's Preview settings (localStorage), with the defaults for anything not saved. */
@@ -636,7 +638,7 @@ const Preview = {
       decode: chosen ? saved.decode : d.decode,
       fpsCap: [0, 12, 15, 20, 24, 25, 30, 50, 60].includes(saved.fpsCap) ? saved.fpsCap : d.fpsCap,
       size: saved.size === 0.5 ? 0.5 : d.size,
-      view: saved.view === 'monitors' ? 'monitors' : d.view,
+      view: ['monitors', 'wall'].includes(saved.view) ? saved.view : d.view,
     };
   },
 
@@ -684,7 +686,7 @@ const Preview = {
       this.drawOverlayLabels();
       this.dirty = true;
     });
-    for (const name of ['clock', 'images', 'thumb']) Bus.on(name, () => (this.dirty = true));
+    for (const name of ['clock', 'images', 'thumb', 'wall']) Bus.on(name, () => (this.dirty = true));
     // a hidden or minimised window draws nothing, so its videos needn't decode either (they resume on return)
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) return;
@@ -849,7 +851,14 @@ const Preview = {
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingQuality = 'high';
     Compositor.finish(ctx, this.base, this.scale, project, layout, Clock.time, this.mosh);
-    if (this.settings.view === 'monitors') this.squeezeToMonitors(ctx, layout, this.scale);
+    this.drawView(ctx, layout, this.scale);
+  },
+
+  /* The preview's view of the finished picture (the render is always the signal): 4:3 monitors or the wall. */
+  drawView(ctx, layout, scale) {
+    const view = this.settings.view;
+    if (view === 'monitors') this.squeezeToMonitors(ctx, layout, scale);
+    else if (view === 'wall') Wall.drawView(ctx, Project.data.wall, layout.grid, scale);
   },
 
   /* Monitor view (preview only: the render is always the signal). A 4:3 monitor fed a 16:9 signal squeezes the
@@ -913,8 +922,7 @@ const Preview = {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(view.canvas, 0, 0, this.canvas.width, this.canvas.height);
-    if (this.settings.view === 'monitors' && view.layout)
-      this.squeezeToMonitors(ctx, view.layout, this.canvas.width / view.canvas.width);
+    if (view.layout) this.drawView(ctx, view.layout, this.canvas.width / view.canvas.width);
   },
 
   /* ── the grid overlay: selection and drop targets ── */

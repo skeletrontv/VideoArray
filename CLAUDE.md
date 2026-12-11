@@ -97,6 +97,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `StillOutput`.
 - Monitor view (`Preview.settings.view === 'monitors'`) is drawn by `squeezeToMonitors` after
   `Compositor.finish`, in the preview only, over `layout.grid` (the plain cell rects, before spans).
+- The wall (`project.wall`, `js/wall.js`): screens are boxes in wall space (the photo straightened to its
+  `corners`, 0–1 each way, `aspect` = width ÷ height), each fed by one grid cell. Wall view
+  (`Preview.settings.view === 'wall'`) is drawn by `Wall.drawView` after `Compositor.finish`, in the preview only,
+  like the monitor view. The photo and saved walls live in IndexedDB (`WallStore`), not in the project.
 - Presets (`js/presets.js`) and remembered folders (`FolderStore`, IndexedDB `videoarray-folders`, in
   `media.js`) belong to the browser, not the project. `Chrome.load()` runs first in `UI.init`, so panels can read
   saved interface choices (`Chrome.state`) while they're built.

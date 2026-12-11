@@ -1792,6 +1792,165 @@ const check = (ok, message) => {
   );
   await qol.close();
 
+  {
+    // the wall: a photo taken at an angle is straightened to its corners, screens are drawn and numbered in reading
+    // order, Wall view puts each cell on its screen (the photo shows between them), and a saved wall comes back
+    const wallContext = await browser.newContext({ viewport: { width: 1500, height: 900 } });
+    const wallPage = await wallContext.newPage();
+    wallPage.on('pageerror', (error) => errors.push('wall: ' + error.message));
+    wallPage.on('dialog', (dialog) => dialog.accept());
+    await wallPage.goto('file://' + path.join(root, 'index.html'));
+    await wallPage.evaluate(() => {
+      localStorage.clear();
+      Project.replace(Project.defaults());
+      Project.data.proxies.make = false;
+      Project.changed('proxies');
+    });
+    await wallPage
+      .locator('#library-actions input[webkitdirectory]')
+      .setInputFiles(path.join(clips, 'Set A'));
+    await wallPage.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 9);
+    await wallPage.click('text=One clip per cell');
+    const straight = await wallPage.evaluate(async () => {
+      // a grey room with the wall as a green quad, seen at an angle
+      const canvas = new OffscreenCanvas(1200, 900);
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#556';
+      g.fillRect(0, 0, 1200, 900);
+      const quad = [
+        [200, 150],
+        [1000, 100],
+        [1050, 800],
+        [150, 750],
+      ];
+      g.fillStyle = '#00aa00';
+      g.beginPath();
+      quad.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.fill();
+      const blob = await canvas.convertToBlob({ type: 'image/png' });
+      await UI.loadWallPhoto(new File([blob], 'wall.png', { type: 'image/png' }));
+      const wall = Project.data.wall;
+      wall.corners = quad.map(([x, y]) => [x / 1200, y / 900]);
+      wall.aspect = Wall.quadAspect(wall.corners, 1200, 900);
+      Project.changed('wall', { apart: true });
+      const picture = Wall.picture(wall);
+      const read = picture.getContext('2d');
+      const pixel = (x, y) => [...read.getImageData(x, y, 1, 1).data.slice(0, 3)];
+      const w = picture.width - 1;
+      const h = picture.height - 1;
+      const corners = [
+        pixel(1, 1),
+        pixel(w - 1, 1),
+        pixel(w - 1, h - 1),
+        pixel(1, h - 1),
+        pixel(w / 2, h / 2),
+      ];
+      // the map sends the unit square's corners to the quad's
+      const map = Wall.squareToQuad(quad);
+      const ends = [map(0, 0), map(1, 0), map(1, 1), map(0, 1)].flat().map(Math.round).join(',');
+      return { corners, ends, mode: UI.wallEdit.mode, aspect: wall.aspect };
+    });
+    check(
+      straight.corners.every(([r, g, b]) => r < 20 && g > 150 && b < 20) &&
+        straight.ends === '200,150,1000,100,1050,800,150,750' &&
+        straight.mode === 'corners' &&
+        straight.aspect > 1.1 &&
+        straight.aspect < 1.4,
+      `a wall photo taken at an angle is straightened to its four corners (aspect ${straight.aspect.toFixed(2)})`
+    );
+
+    // draw a screen in the editor by dragging; one undo step takes it away
+    await wallPage.click('#wall-editor >> text=Screens');
+    const editor = await wallPage.locator('#wall-canvas').boundingBox();
+    const at = (u, v) =>
+      wallPage.evaluate(
+        ([u, v]) => {
+          const area = UI.wallEdit.area;
+          const rect = $('#wall-canvas').getBoundingClientRect();
+          return [rect.left + area.x + u * area.w, rect.top + area.y + v * area.h];
+        },
+        [u, v]
+      );
+    const [x0, y0] = await at(0.1, 0.1);
+    const [x1, y1] = await at(0.4, 0.4);
+    await wallPage.mouse.move(x0, y0);
+    await wallPage.mouse.down();
+    await wallPage.mouse.move(x1, y1, { steps: 6 });
+    await wallPage.mouse.up();
+    const drawn = await wallPage.evaluate(() => {
+      const [s] = Project.data.wall.screens;
+      return s && [s.label, s.cell, s.x.toFixed(2), s.y.toFixed(2), s.w.toFixed(2), s.h.toFixed(2)].join(' ');
+    });
+    await wallPage.keyboard.press('Control+z');
+    const undone = await wallPage.evaluate(() => Project.data.wall.screens.length);
+    check(
+      drawn === '1 0 0.10 0.10 0.30 0.30' && undone === 0 && editor.width > 100,
+      `a screen is drawn in the wall editor by dragging, and undone in one step (${drawn})`
+    );
+
+    // four screens drawn out of order are numbered in reading order; Wall view shows each cell on its screen
+    const view = await wallPage.evaluate(async () => {
+      const wall = Project.data.wall;
+      const box = (id, x, y) => ({ id, label: '', cell: -1, x, y, w: 0.4, h: 0.4, rotate: 0 });
+      wall.screens = [box('a', 0.55, 0.05), box('b', 0.05, 0.06), box('c', 0.56, 0.55), box('d', 0.05, 0.54)];
+      Project.changed('wall', { apart: true });
+      UI.numberWallScreens();
+      const numbered = wall.screens.map((s) => `${s.id}${s.label}:${s.cell}`).join(' ');
+      UI.closeWallEditor();
+      Clock.seek(1);
+      Preview.setSetting('view', 'wall');
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const canvas = $('#preview-canvas');
+      const ctx = canvas.getContext('2d');
+      const area = Wall.fit(wall.aspect, { x: 0, y: 0, w: canvas.width, h: canvas.height });
+      const pixel = (u, v) => [
+        ...ctx
+          .getImageData(Math.round(area.x + u * area.w), Math.round(area.y + v * area.h), 1, 1)
+          .data.slice(0, 3),
+      ];
+      return {
+        numbered,
+        screen: pixel(0.25, 0.26), // screen b, fed by cell 1's clip
+        bezel: pixel(0.5, 0.5), // between the screens: the photo
+        badge: $('#view-badge').textContent,
+        boxes: getComputedStyle($('#preview-overlay')).display,
+      };
+    });
+    await wallPage.evaluate(() => Preview.setSetting('view', 'signal'));
+    const [r, g, b] = view.bezel;
+    check(
+      view.numbered === 'a2:1 b1:0 c4:3 d3:2' &&
+        r < 30 &&
+        g > 140 &&
+        b < 30 &&
+        !(view.screen[0] < 30 && view.screen[1] > 140) &&
+        view.screen.some((v) => v > 30) &&
+        view.badge === 'WALL VIEW' &&
+        view.boxes === 'none',
+      `screens are numbered in reading order and Wall view puts each cell on its screen in the photo (${view.numbered}; screen ${view.screen}, bezel ${view.bezel})`
+    );
+
+    // a saved wall (with a thumbnail) loads back after clearing, and the wall and its photo survive a reload
+    await wallPage.click('text=Save wall');
+    await wallPage.waitForFunction(() => Wall.setups.length === 1);
+    await wallPage.evaluate(() => UI.clearWall());
+    const cleared = await wallPage.evaluate(() => Project.data.wall.screens.length);
+    await wallPage.click('.wall-setup >> text=Load');
+    await wallPage.reload();
+    await wallPage.waitForFunction(() => Wall.photoState(Project.data.wall) === 'ready');
+    const kept = await wallPage.evaluate(() => ({
+      screens: Project.data.wall.screens.length,
+      setups: Wall.setups.length,
+      thumb: Wall.setups[0] && Wall.setups[0].thumb.startsWith('data:image/png'),
+      shown: document.querySelectorAll('.wall-thumb').length,
+    }));
+    check(
+      cleared === 0 && kept.screens === 4 && kept.setups === 1 && kept.thumb && kept.shown === 1,
+      `a saved wall with a thumbnail loads back, and the wall and its photo are kept after a reload (${JSON.stringify(kept)})`
+    );
+    await wallContext.close();
+  }
+
   // remembered folders: a dropped folder comes back after a reload; when Chrome asks first, a Reconnect line
   // does it in one click; removing the folder forgets it
   const folderContext = await browser.newContext({ viewport: { width: 1500, height: 900 } });
