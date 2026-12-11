@@ -6,7 +6,7 @@
  * Each section of the side panels has its own file in js/panels/, which adds its build… and refresh… functions
  * to UI (with Object.assign) and its [i] text to UI.SECTION_INFO:
  *   along the top: views.js (Library, Wall, Scenes, Sequencer, Render: which sections each view shows)
- *   left panel:    library.js (and generate.js: test cards), images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js, project.js, preview.js
+ *   left panel:    library.js (and generate.js: test cards; loops.js: the loop finder, in the Library view's right panel), images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js, project.js, preview.js
  *   Sequencer:     sequencer.js (scenes to place on the left, the lanes under the preview, the bar and settings on the right)
  *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
  *   Global group:  composition.js (with Distribution), swaps.js (Transitions), logos.js, audio.js, mosh.js,
@@ -177,6 +177,7 @@ const UI = {
     // each panel once, from js/panels/
     this.buildLibrary();
     this.buildGenerate();
+    this.buildLoops();
     this.buildImages();
     this.buildWall();
     this.buildComposition();
@@ -208,6 +209,7 @@ const UI = {
       this.nextFrame('media', () => {
         this.refreshExport();
         this.refreshLibrary();
+        this.refreshLoops();
         this.refreshSourceLists();
         this.refreshSwaps();
         this.refreshCell();

@@ -112,6 +112,13 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Presets (`js/presets.js`) and remembered folders (`FolderStore`, IndexedDB `videoarray-folders`, in
   `media.js`) belong to the browser, not the project. `Chrome.load()` runs first in `UI.init`, so panels can read
   saved interface choices (`Chrome.state`) while they're built.
+- Loop finder (`js/loops.js` → `LoopFinder`, panel `js/panels/loops.js`, editor `#loop-editor` over the preview
+  in the Library view): reads the original file (`LoopFinder.fileFor`: the proxy only for `proxyOnly` clips),
+  frame features at 128 × 72 → 16 × 9 colour grid + RGB histograms, a full distance matrix (≤ `MAX_FRAMES`), pair
+  cost = neighbours along the diagonal (`cost`) + `motion`; scores between the clip's own yardsticks (`measure`).
+  Pair (a, b) plays a … b−1. Blends (`plan` / `mix`) are shared by the seam preview and `render`, which writes an
+  MP4 kept in `GeneratedStore` under `Loops/` (`Generator.restore` / `forget` cover it). Its settings belong to
+  the browser (localStorage `videoarray.loops`); only Use as in/out edits the project.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 

@@ -561,7 +561,7 @@ Object.assign(UI, {
   },
 
   /* The inspector's controls for one clip: a player that loops between the in and out points, the two points
-     (typed, or Set from where the player is), ☆ and Clear in/out. */
+     (typed, or Set from where the player is), ☆, Find loops (the loop finder: panels/loops.js) and Clear in/out. */
   buildInspector(box, clip) {
     box.textContent = '';
     const set = (change) => {
@@ -569,7 +569,13 @@ Object.assign(UI, {
       this.tidyMarks(clip.id);
       Project.changed('marks');
     };
-    const video = el('video', { src: Library.clipUrl(clip), controls: true, muted: true, preload: 'auto' });
+    const video = el('video', {
+      src: Library.clipUrl(clip),
+      controls: true,
+      muted: true,
+      loop: true,
+      preload: 'auto',
+    });
     const here = () => Math.round(video.currentTime * 100) / 100;
     const controls = (this.inspector = {
       id: clip.id,
@@ -610,6 +616,7 @@ Object.assign(UI, {
         'div.buttons',
         {},
         controls.length,
+        this.button('⟲ Find loops', () => this.openLoops(clip.id), '.small'),
         this.button(
           'Clear in/out',
           () => set((mark) => Object.assign(mark, { in: 0, out: 0 })),

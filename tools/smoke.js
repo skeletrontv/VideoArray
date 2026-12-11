@@ -2,7 +2,7 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, logos.mp4, span.mp4, transitions.mp4,
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, loop-finder.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, logos.mp4, span.mp4, transitions.mp4,
  * png/, helper/. Also makes proxies in the app (in Chrome, and through the helper for a ProRes clip).
  */
 const { chromium } = require('playwright');
@@ -177,6 +177,36 @@ function makeClips() {
       path.join(clips, 'Set B', `bars${i}.mov`)
     );
   }
+}
+
+/* A noisy clip for the loop finder: a colour pattern that repeats every 2 s and a box that swings every 3 s,
+   under heavy grain and a colour fringe, so the picture repeats exactly every 6 s (180 frames) and only there. */
+function makeLoopClip() {
+  const file = path.join(clips, 'Loop', 'noisy.mp4');
+  if (fs.existsSync(file)) return file;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  ffmpeg(
+    '-f',
+    'lavfi',
+    '-i',
+    'color=black:s=320x180:r=30:d=10',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=white:s=36x36:r=30:d=10',
+    '-filter_complex',
+    "[0]geq=r='128+90*sin(X/12+2*PI*T/2)*cos(Y/16-2*PI*T/2)':g='128+90*sin(Y/9+2*PI*T/2+X/45)':" +
+      "b='128+80*cos((X+Y)/20-2*PI*T/2)'[bg];[bg][1]overlay=x='142+110*sin(2*PI*t/3)':y=72," +
+      'noise=alls=45:allf=t+u,rgbashift=rh=2:bh=-2',
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-g',
+    '30',
+    file
+  );
+  return file;
 }
 
 const failures = [];
@@ -1160,7 +1190,7 @@ const check = (ok, message) => {
     return out;
   });
   check(
-    views.library.shown === 'library,images,project,preview' &&
+    views.library.shown === 'library,images,project,preview,loop' &&
       views.wall.shown === 'wall' &&
       views.scenes.shown.startsWith('library,scenes,presets') &&
       !views.scenes.on &&
@@ -1196,6 +1226,91 @@ const check = (ok, message) => {
       card.left === 0,
     `a test card is made into the Generated folder, kept, and forgotten when removed (${card.id} ${card.duration} ${card.size})`
   );
+
+  // the loop finder: in a noisy clip that repeats every 180 frames, the best loops are 180 frames (or a multiple)
+  // long; a loop sets the clip's in/out points, and is written as a file of exactly its frames into Loops
+  await page.locator('#library-actions input[webkitdirectory]').setInputFiles(path.dirname(makeLoopClip()));
+  await page.waitForFunction(
+    () => Media.clip('Loop/noisy.mp4') && Media.clip('Loop/noisy.mp4').status === 'ready'
+  );
+  await page.evaluate(() => {
+    UI.setView('library');
+    UI.inspectClip('Loop/noisy.mp4');
+    LoopFinder.settings.minLength = 1;
+    LoopFinder.settings.maxLength = 0;
+    LoopFinder.settings.blend = 'crossfade';
+    LoopFinder.settings.blendFrames = 8;
+  });
+  await page.click('#clip-inspector button:has-text("Find loops")');
+  await page.waitForFunction(() => LoopFinder.analysis && UI.loopPick, null, { timeout: 60000 });
+  const finder = await page.evaluate(async () => {
+    const analysis = LoopFinder.analysis;
+    const top = analysis.candidates.slice(0, 5);
+    const worst = analysis.candidates[analysis.candidates.length - 1];
+    const pick = top[0];
+    UI.useLoopMarks();
+    const clip = Media.clip('Loop/noisy.mp4');
+    const trimmed = Media.trimmed(clip);
+    const file = await LoopFinder.render(clip, pick);
+    const id = LoopFinder.addToLibrary(file);
+    for (let i = 0; i < 100 && !(Media.clip(id) && Media.clip(id).duration); i++)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    const made = Media.clip(id);
+    const kept = (await GeneratedStore.all()).some((record) => record.key === id);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000)
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    Library.remove([id]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const forgotten = !(await GeneratedStore.all()).some((record) => record.key === id);
+    delete Project.data.clipMarks['Loop/noisy.mp4'];
+    Project.changed('marks');
+    UI.closeLoopEditor();
+    return {
+      count: analysis.count,
+      lengths: top.map((c) => c.frames),
+      scores: top.map((c) => Math.round(c.score * 100)),
+      worst: Math.round(worst.score * 100),
+      pick: [pick.a, pick.b],
+      blend: LoopFinder.blendFor(analysis, pick),
+      trimmed: Math.round(trimmed.duration * 1000) / 1000,
+      made: made && made.folderId,
+      kept,
+      forgotten,
+      base64: btoa(binary),
+    };
+  });
+  const finderFile = path.join(out, 'loop-finder.mp4');
+  fs.writeFileSync(finderFile, Buffer.from(finder.base64, 'base64'));
+  const finderFrames = execFileSync('ffprobe', [
+    '-v',
+    'error',
+    '-count_frames',
+    '-show_entries',
+    'stream=nb_read_frames',
+    '-of',
+    'csv=p=0',
+    finderFile,
+  ])
+    .toString()
+    .trim();
+  check(
+    finder.count === 300 &&
+      finder.lengths.every((length) => length % 180 === 0) &&
+      finder.scores.every((score) => score >= 95) &&
+      finder.worst < 90,
+    `the loop finder finds the 180-frame loops in noisy video (${finder.lengths} at ${finder.scores}%, the last listed ${finder.worst}%)`
+  );
+  check(
+    finder.trimmed === 6 && finderFrames === String(finder.lengths[0]) && finder.blend.frames === 8,
+    `a loop sets the in/out points (${finder.trimmed} s) and is written as a ${finderFrames}-frame file, blended over ${finder.blend.frames} frames`
+  );
+  check(
+    finder.made === 'Loops' && finder.kept && finder.forgotten,
+    'a loop file joins the Loops folder, is kept in the browser, and is forgotten when removed'
+  );
+  await showAll();
 
   // quality of life: in/out points, favourites, undo/redo, thumbnails, cell adjustments, image pan & zoom
   await page.click('#library-list .folder:has-text("Set A")');

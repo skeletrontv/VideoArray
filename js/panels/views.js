@@ -4,6 +4,8 @@
  *
  * Adds to UI: VIEWS, buildViews, setView, refreshViews
  *
+ * The Library view's right panel is the loop finder (panels/loops.js); leaving the view closes its editor.
+ *
  * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the open scene, so the
  * preview there shows it, not the sequence: entering Scenes turns the sequence off, entering the Sequencer turns
  * it on (when it has bars). Render plays whichever is on (the Export section's "Render" choice switches it).
@@ -12,7 +14,7 @@
 
 Object.assign(UI, {
   VIEWS: {
-    library: { label: 'Library', left: ['library', 'images', 'project', 'preview'], right: [] },
+    library: { label: 'Library', left: ['library', 'images', 'project', 'preview'], right: ['loop'] },
     wall: { label: 'Wall', left: ['wall'], right: [] },
     scenes: { label: 'Scenes', left: ['library', 'scenes', 'presets'], right: ['g-global', 'g-cell'] },
     sequencer: {
@@ -67,6 +69,7 @@ Object.assign(UI, {
     for (const tab of this.viewTabs) tab.classList.toggle('on', tab.dataset.view === key);
 
     if (before === 'wall' && key !== 'wall') this.closeWallEditor();
+    if (before === 'library' && key !== 'library') this.closeLoopEditor();
     if (key === 'wall' && Wall.photo(Project.data.wall)) this.openWallEditor();
     if (!quiet && before !== key) {
       // the Scenes view edits the open scene, so it shows that; the Sequencer plays the sequence

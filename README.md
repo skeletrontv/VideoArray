@@ -46,6 +46,21 @@ and write video, which other browsers don't fully support yet.
    (on a row under the pointer) removes a clip or a whole folder from the library, and the same in Logos &
    images. The files on your computer stay as they are. Cells and settings that used it show "not loaded" until
    you add it again (you're asked first when something uses it).
+   **Loop finder** (Library view, right panel): click a clip, then _⟲ Find loops_. It reads every frame of the
+   original file (up to 4,000 frames; _Search_ picks a part of a longer clip) and lists the pairs of frames that
+   make the most seamless loops, e.g. `62 → 788`: play frame 62 to 787, then 62 again. Frames are compared
+   small and blurred, by colour patches and colour histograms, so grain and noise don't hide a match, and the
+   frames around the pair must match too, so the motion carries on through the jump. The _score_ is 100% when
+   the jump is no bigger than the step between two neighbouring frames, 0% when it's as big as between two random
+   frames. _Length_ sets the shortest and longest loop. Over the preview: the seam playing (the end of the loop,
+   then its start), a map of every frame against every other (bright spots away from the diagonal are loops:
+   click one), the two frames that meet, and ±1 frame nudges for the in and out frames. Where the ends don't quite
+   match, _Blend_ fades the last frames of the loop into the frames that lead to its first: _Crossfade_,
+   _Crossfade, eased_, _Dissolve (grain)_ (pixel by pixel, keeps the grain crisp) or _Luma_ (bright parts first);
+   _Frames_ empty = suggested for the score. _Use as in/out_ sets the clip's in/out points to the loop (a straight
+   cut); _Add to library_ writes the loop, blend and all, as an MP4 at the clip's size and frame rate (video only)
+   into the Library's _Loops_ folder (kept in this browser; it gets a proxy like any clip); _Save MP4…_ saves it
+   to your computer.
 2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
    rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
    _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).
