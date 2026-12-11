@@ -124,6 +124,11 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   halfway points, best per block + the map) → `readAround` the `REFINE` best spots into `analysis.fine` (frame
   number → features) → `bestAround`. There an index is a frame number and `LoopFinder.time(analysis, k)` is
   computed from the fps (a quarter frame in); use `time` / `featureAt` / `distance`, never `times` or the matrix.
+  Drift (`addDrift` → `driftFor`, after the search in both modes): a candidate with `drift: { dx, dy, r, w0 }`
+  shows the frame through `cropAt(candidate, t)` (window w0, moving dx/dy and zooming by r across the loop);
+  `plan`'s 4th value is the partner's loop time, so blends crop it as the next lap. The search compares 32 × 18
+  draws (`DRIFT_SEAM` frames), the result is judged by `fullCost` on cropped views against the same loop
+  cropped still (`DRIFT_GAIN`). `npm test` checks it on a panning clip.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 

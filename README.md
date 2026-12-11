@@ -70,6 +70,15 @@ and write video, which other browsers don't fully support yet.
    an hour), and the frame-by-frame pass about 50 s, both faster with the graphics card's decoder. _Search_
    (seconds, m:ss or h:mm:ss) limits it to part of the file; the quick pass is kept, so changing _Length_ looks
    again without reading the file again; _Stop_ ends a scan.
+   **Drift** (on by default, _up to 5%_): where a loop's end is nearly its start but the picture has slid or
+   zoomed a little (a slow pan, a drifting signal), the finder zooms in slightly and moves the crop steadily
+   across the loop, so the last frame lines up with the first. It tries the best loops that aren't seamless
+   (and the out point a few frames either way); one that drift makes clearly better is listed beside the plain
+   one, marked `~` after its score (hover it, or see the editor, for how far it moves: "drift 2.7% ←, 1.7% ↑
+   (zoomed in 11.1%)"). The preview and the loop file show the moving crop; _Use as in/out_ can't (in/out
+   points don't move the picture), so it's off for those. On a test clip that pans 17 px per lap it found the
+   exact lap and travel at 100%; on real glitch clips it helps some loops (one of the test clips went from 33%
+   to 53%) and not others. More room (_up to 10%_) zooms in more and didn't find better loops in those tests.
 2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
    rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
    _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).

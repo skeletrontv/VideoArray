@@ -209,6 +209,31 @@ function makeLoopClip() {
   return file;
 }
 
+/* A noisy clip that repeats every 2 s (60 frames) while the view pans slowly (4 px right and 2 px down per lap
+   of 320 × 180), so its loops only line up with drift. */
+function makeDriftClip() {
+  const file = path.join(clips, 'Drift', 'panning.mp4');
+  if (fs.existsSync(file)) return file;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  ffmpeg(
+    '-f',
+    'lavfi',
+    '-i',
+    'color=black:s=360x200:r=30:d=6',
+    '-vf',
+    "geq=r='128+90*sin(X/12+2*PI*T/2)*cos(Y/16-2*PI*T/2)':g='128+90*sin(Y/9+2*PI*T/2+X/45)':" +
+      "b='128+80*cos((X+Y)/20-2*PI*T/2)',crop=320:180:'10+2*t':'5+t',noise=alls=45:allf=t+u",
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-g',
+    '30',
+    file
+  );
+  return file;
+}
+
 /* A long noisy recording for the loop finder's two passes (2.5 min, more than it compares frame by frame): smooth
    colours that never repeat, except a 6 s stretch that comes twice, 20.43 s apart (out of step with the
    keyframes), so the one seamless loop runs from 1:00.0 to 1:20.43 (613 frames), or a little later. */
@@ -1362,6 +1387,39 @@ const check = (ok, message) => {
     finder.made === 'Loops' && finder.kept && finder.forgotten,
     'a loop file joins the Loops folder, is kept in the browser, and is forgotten when removed'
   );
+  // drift: in a panning clip the loops line up only with the crop moving across the loop
+  await page.locator('#library-actions input[webkitdirectory]').setInputFiles(path.dirname(makeDriftClip()));
+  await page.waitForFunction(
+    () => Media.clip('Drift/panning.mp4') && Media.clip('Drift/panning.mp4').status === 'ready'
+  );
+  const drift = await page.evaluate(async () => {
+    Object.assign(LoopFinder.settings, { minLength: 1, maxLength: 0, drift: 0.05, blendFrames: 0 });
+    const clip = Media.clip('Drift/panning.mp4');
+    const analysis = await LoopFinder.analyse(clip);
+    const top = analysis.candidates[0];
+    const plain = analysis.candidates.find((c) => !c.drift);
+    const file = await LoopFinder.render(clip, top);
+    LoopFinder.analysis = null;
+    return {
+      frames: top.frames,
+      score: Math.round(top.score * 100),
+      plain: Math.round(plain.score * 100),
+      dx: top.drift && Math.round(top.drift.dx * 320),
+      dy: top.drift && Math.round(top.drift.dy * 180),
+      name: file.name,
+    };
+  });
+  check(
+    drift.frames % 60 === 0 &&
+      drift.score >= 95 &&
+      drift.plain <= drift.score - 5 &&
+      Math.abs(drift.dx + 4) <= 1 &&
+      Math.abs(drift.dy + 2) <= 1 &&
+      /-drift\.mp4$/.test(drift.name),
+    `drift lines up a panning loop (${drift.frames} frames at ${drift.score}%, plain ${drift.plain}%, crop moves ${drift.dx}, ${drift.dy} px)`
+  );
+  await page.evaluate(() => (LoopFinder.settings.drift = 0));
+
   // a long recording: the quick pass over its keyframes, then frame by frame around the best spots
   await page
     .locator('#library-actions input[webkitdirectory]')

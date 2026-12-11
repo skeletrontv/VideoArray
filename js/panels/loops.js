@@ -29,7 +29,9 @@ Object.assign(UI, {
         // a long recording looks again (its quick pass is kept, so that part is instant)
         if (LoopFinder.analysis.mode === 'long') return this.findLoops();
         LoopFinder.findCandidates();
+        this.sortLoops();
         this.pickLoop(LoopFinder.analysis.candidates[0] || null);
+        this.addLoopDrift();
       }
       if (again === 'sort') this.sortLoops();
       if (again === 'blend') this.loadLoopPreview();
@@ -48,6 +50,15 @@ Object.assign(UI, {
           ['2', 'every 2 s'],
         ],
         (value) => set('sample', Number(value))
+      ),
+      drift: this.select(
+        [
+          ['0', 'off'],
+          ['0.03', 'up to 3%'],
+          ['0.05', 'up to 5%'],
+          ['0.1', 'up to 10%'],
+        ],
+        (value) => set('drift', Number(value), 'list')
       ),
       sort: this.select(
         [
@@ -96,6 +107,7 @@ Object.assign(UI, {
       this.row('Search', ui.from, el('span.unit', {}, 'to'), ui.to),
       this.row('Length', ui.min, el('span.unit', {}, 'to'), ui.max, el('span.unit', {}, 's')),
       this.row('Quick pass', ui.sample, this.info(this.QUICK_PASS_INFO)),
+      this.row('Drift', ui.drift, this.info(this.DRIFT_INFO)),
       el('div.buttons', {}, ui.find, ui.stop),
       ui.progress,
       this.row('List', ui.sort),
@@ -296,6 +308,25 @@ Object.assign(UI, {
     return input;
   },
 
+  DRIFT_INFO:
+    "Where a loop's end is nearly its start but moved a little (the picture slid or zoomed), drift zooms in slightly and moves the crop steadily across the loop, so the last frame lines up with the first. The setting is how much of the frame it may give up at each side.\n\nThe best loops that aren't seamless are tried; one that drift makes clearly better is listed beside the plain one, marked ~ after its score (hover it for how much it moves). Drift needs a loop clip (Add to library, Save MP4): in/out points can't move the picture.",
+
+  /* Short clips: try drift on the list after a new length range (long recordings do it in the search). */
+  async addLoopDrift() {
+    const analysis = LoopFinder.analysis;
+    const clip = analysis && Media.clip(analysis.clipId);
+    if (!clip || LoopFinder.running) return;
+    const run = (LoopFinder.running = { clipId: clip.id, cancel: false });
+    this.refreshLoops();
+    try {
+      await LoopFinder.addDrift(clip, analysis, run);
+    } finally {
+      if (LoopFinder.running === run) LoopFinder.running = null;
+    }
+    if (LoopFinder.analysis === analysis) this.sortLoops();
+    this.refreshLoops();
+  },
+
   /* The list in the order picked: best first, or in time order. */
   sortLoops() {
     const analysis = LoopFinder.analysis;
@@ -347,6 +378,7 @@ Object.assign(UI, {
     field(ui.from, s.from > 0 ? LoopFinder.clock(s.from, s.from % 1 ? 1 : 0) : '');
     field(ui.to, s.to > 0 ? LoopFinder.clock(s.to, s.to % 1 ? 1 : 0) : '');
     ui.sample.value = String(s.sample || 0);
+    ui.drift.value = String(s.drift || 0);
     ui.sort.value = s.sort || 'score';
     field(ui.min, s.minLength);
     field(ui.max, s.maxLength > 0 ? s.maxLength : '');
@@ -360,6 +392,10 @@ Object.assign(UI, {
     const pick = this.loopPick;
     const ready = !!(pick && analysis && clip && analysis.clipId === clip.id);
     for (const button of [ui.use, ui.add, ui.save]) button.disabled = !ready || running || !!this.loopBusy;
+    // drift needs a loop clip: in/out points can't move the picture
+    if (ready && pick.drift) ui.use.disabled = true;
+    ui.use.title =
+      ready && pick.drift ? 'A loop with drift needs a loop clip: Add to library or Save MP4' : '';
     if (ready) {
       const blend = LoopFinder.blendFor(analysis, pick);
       const suggested = LoopFinder.suggestedBlend(analysis, pick);
@@ -386,16 +422,18 @@ Object.assign(UI, {
       return;
     }
     const pick = this.loopPick;
-    const same = (x, y) => x && y && x.a === y.a && y.b === x.b;
+    const same = (x, y) => x && y && x.a === y.a && y.b === x.b && !x.drift === !y.drift;
     const row = (candidate, rank) => {
-      const frames = `frames ${LoopFinder.frameNumber(analysis, candidate.a)} → ${LoopFinder.frameNumber(analysis, candidate.b)}`;
+      const frames =
+        `frames ${LoopFinder.frameNumber(analysis, candidate.a)} → ${LoopFinder.frameNumber(analysis, candidate.b)}` +
+        (candidate.drift ? `\n${LoopFinder.driftText(candidate.drift)}` : '');
       return el(
         `button.loop-row${same(pick, candidate) ? '.on' : ''}`,
         { type: 'button', title: frames, onclick: () => this.pickLoop(candidate) },
         el('span.loop-rank', {}, rank.padStart(2, ' ')),
         el('span.loop-frames', {}, this.loopEnds(analysis, candidate)),
         el('span.loop-len', {}, `${candidate.seconds.toFixed(1)} s`),
-        el('span.loop-score', {}, `${Math.round(candidate.score * 100)}%`)
+        el('span.loop-score', {}, `${Math.round(candidate.score * 100)}%${candidate.drift ? '~' : ' '}`)
       );
     };
     const list = analysis.candidates || [];
@@ -479,7 +517,7 @@ Object.assign(UI, {
     } else if (edit.drawn === `${edit.t}|${pick.a}|${pick.b}`) return;
     edit.t %= frames.length;
     const blend = LoopFinder.blendFor(analysis, pick);
-    const [main, partner, weight] = LoopFinder.plan(pick, blend, frames[edit.t]);
+    const [main, partner, weight, partnerT] = LoopFinder.plan(pick, blend, frames[edit.t]);
     const mainBitmap = LoopFinder.previewFrames.get(main);
     const partnerBitmap = partner >= 0 ? LoopFinder.previewFrames.get(partner) : null;
     if (!mainBitmap || (partner >= 0 && !partnerBitmap)) return; // still decoding: keep the last picture
@@ -500,7 +538,8 @@ Object.assign(UI, {
       fw,
       fh,
       edit.scratch,
-      (pick.a * 7919 + pick.b) | 0
+      (pick.a * 7919 + pick.b) | 0,
+      [LoopFinder.cropAt(pick, frames[edit.t]), LoopFinder.cropAt(pick, partnerT)]
     );
     const scale = Math.min(canvas.width / fw, canvas.height / fh);
     const dw = fw * scale;
@@ -661,7 +700,8 @@ Object.assign(UI, {
       `score ${Math.round(pick.score * 100)}%` +
       (blend.frames
         ? `\nblend ${blend.frames} frames, ${LOOP_BLENDS[blend.mode].toLowerCase()}`
-        : '\nno blend (a cut)');
+        : '\nno blend (a cut)') +
+      (pick.drift ? `\n${LoopFinder.driftText(pick.drift).replace(' (', '\n    (')}` : '');
     const key = `${pick.a}|${pick.b}`;
     const draw = () => {
       if (this.loopPick !== pick) return;
@@ -670,8 +710,15 @@ Object.assign(UI, {
       const fw = 124;
       const fh = Math.round((fw * analysis.height) / analysis.width) || 70;
       const top = Math.max(0, (h - fh) / 2);
-      if (left) ctx.drawImage(left, 0, top, fw, fh);
-      if (right) ctx.drawImage(right, w - fw, top, fw, fh);
+      // through the end's and the start's crops, with drift
+      const view = (bitmap, crop, x) => {
+        ctx.save();
+        ctx.translate(x, top);
+        LoopFinder.drawView(ctx, bitmap, crop, fw, fh);
+        ctx.restore();
+      };
+      if (left) view(left, LoopFinder.cropAt(pick, pick.frames), 0);
+      if (right) view(right, LoopFinder.cropAt(pick, 0), w - fw);
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.fillRect(0, top, 30, 13);
       ctx.fillRect(w - fw, top, 22, 13);
@@ -707,7 +754,8 @@ Object.assign(UI, {
     if (!clip || !pick || this.loopBusy) return;
     const ui = this.loopUi;
     const s = LoopFinder.settings;
-    const key = `${clip.id}|${pick.a}|${pick.b}|${s.blend}|${s.blendFrames}`;
+    const drift = pick.drift ? JSON.stringify(pick.drift) : '';
+    const key = `${clip.id}|${pick.a}|${pick.b}|${s.blend}|${s.blendFrames}|${drift}`;
     this.loopBusy = true;
     this.refreshLoops();
     try {

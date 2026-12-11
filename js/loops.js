@@ -52,6 +52,7 @@ const LoopFinder = {
     maxLength: 60,
     blend: 'crossfade',
     blendFrames: -1, // -1: as suggested for the loop's score
+    drift: 0.05, //   drift search: the share of the frame it may give up at each side (0: off)
     sort: 'score', // the list: 'score' (best first) or 'time'
     sample: 0, //     a long recording's quick pass: a fingerprint every so many seconds (0: auto, the keyframes)
     seam: 1.5, //     seconds either side of the seam the preview plays
@@ -189,6 +190,10 @@ const LoopFinder = {
       this.measure(analysis);
       this.analysis = analysis;
       this.findCandidates();
+      await this.addDrift(clip, analysis, run, (done) =>
+        progress(0.99, `Trying drift: ${Math.round(done * 100)}%`)
+      );
+      if (run.cancel) return null;
       return analysis;
     } finally {
       if (this.running === run) this.running = null;
@@ -758,6 +763,10 @@ const LoopFinder = {
       if (!picked.some((p) => Math.abs(p.a - pair.a) < apart && Math.abs(p.b - pair.b) < apart))
         picked.push(this.candidate(analysis, pair.a, pair.b));
     analysis.candidates = picked;
+    await this.addDrift(clip, analysis, run, (done) =>
+      progress(0.99, `Trying drift: ${Math.round(done * 100)}%`)
+    );
+    if (run.cancel) return null;
     return analysis;
   },
 
@@ -793,6 +802,220 @@ const LoopFinder = {
     return hours ? `${hours}:${rest.padStart(decimals ? 6 + decimals : 5, '0')}` : rest;
   },
 
+  /* ── drift: a loop whose end is its start moved a little (a slow pan or zoom) ── */
+
+  /* The part of the frame shown at loop time t (0 … length; a little outside for blends): null without drift,
+     else { cx, cy, w } in 0–1 of the frame (centre, and width and height as a share of the frame's). The
+     window moves steadily from the start's crop to the end's, so the last frame, seen through the end's crop,
+     lines up with the first, seen through the start's. */
+  cropAt(candidate, t) {
+    const drift = candidate.drift;
+    if (!drift) return null;
+    const u = t / candidate.frames;
+    const w = Math.min(1, drift.w0 * drift.r ** (u - 0.5));
+    const cx = clamp(0.5 + drift.dx * (u - 0.5), w / 2, 1 - w / 2);
+    const cy = clamp(0.5 + drift.dy * (u - 0.5), w / 2, 1 - w / 2);
+    return { cx, cy, w };
+  },
+
+  /* Draw `source` (a frame, bitmap or canvas) into ctx at w × h, through `crop` (or whole). */
+  drawView(ctx, source, crop, w, h) {
+    if (!crop) return ctx.drawImage(source, 0, 0, w, h);
+    const sw = source.displayWidth || source.width;
+    const sh = source.displayHeight || source.height;
+    ctx.drawImage(
+      source,
+      (crop.cx - crop.w / 2) * sw,
+      (crop.cy - crop.w / 2) * sh,
+      crop.w * sw,
+      crop.w * sh,
+      0,
+      0,
+      w,
+      h
+    );
+  },
+
+  DRIFT_SEARCH: 12, // loops the drift search tries (the best plain ones short of seamless)
+  DRIFT_SLIDE: 6, //  frames the out point may move with drift (the plain search's pick was made without it)
+  DRIFT_SEAM: [0], //  frames either side of the seam the quick search compares
+  DRIFT_GAIN: 0.85, // a drifted loop is listed when it costs at most this share of the same loop without
+
+  /* Try drift on the best loops that aren't seamless: for each, the zoom and x/y travel (within
+     settings.drift, the share of the frame given up at each side) that makes its end line up with its start
+     best, checked on the frames around the seam like any loop; one that's clearly better joins the list beside
+     the plain one. */
+  async addDrift(clip, analysis, run, progress = () => {}) {
+    const margin = this.settings.drift;
+    if (!(margin > 0) || !analysis.candidates) return;
+    const tries = analysis.candidates.filter((c) => !c.drift && c.score < 0.97).slice(0, this.DRIFT_SEARCH);
+    if (!tries.length) return;
+    const indexes = [];
+    const slide = this.DRIFT_SLIDE;
+    for (const c of tries) {
+      for (let k = -2; k <= 2; k++) indexes.push(c.a + k);
+      for (let k = -slide - 2; k <= slide + 2; k++) indexes.push(c.b + k);
+    }
+    const frames = await this.readBitmaps(clip, analysis, indexes, 320);
+    try {
+      let done = 0;
+      for (const candidate of tries) {
+        if (run && run.cancel) return;
+        const drifted = this.driftFor(analysis, candidate, frames, margin);
+        if (drifted) analysis.candidates.push(drifted);
+        progress(++done / tries.length);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    } finally {
+      for (const bitmap of frames.values()) bitmap.close();
+    }
+    analysis.candidates.sort((x, y) => x.cost - y.cost);
+  },
+
+  /* Decode these frames at `width` → Map index → ImageBitmap. */
+  async readBitmaps(clip, analysis, indexes, width) {
+    const wanted = [...new Set(indexes)].filter((i) => i >= 0 && i < analysis.count).sort((x, y) => x - y);
+    const { input, track } = await this.openTrack(clip);
+    const height = Math.round((width * track.displayHeight) / track.displayWidth / 2) * 2;
+    const sink = new Mediabunny.CanvasSink(track, { width, height, fit: 'fill' });
+    const frames = new Map();
+    let n = 0;
+    try {
+      for await (const wrapped of sink.canvasesAtTimestamps(wanted.map((i) => this.time(analysis, i)))) {
+        const index = wanted[n++];
+        if (wrapped) frames.set(index, await createImageBitmap(wrapped.canvas));
+      }
+    } finally {
+      input.dispose && input.dispose();
+    }
+    return frames;
+  },
+
+  /* The best drift for one loop → a drifted copy of the candidate, or null when drift doesn't help enough. */
+  driftFor(analysis, candidate, frames, margin) {
+    const small = (this.driftCanvas ||= new OffscreenCanvas(this.SMALL_W, this.SMALL_H));
+    const ctx = small.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const dims = analysis.dims;
+    const gridDims = this.GRID_W * this.GRID_H * 3;
+    const view = (index, crop) => {
+      const bitmap = frames.get(index);
+      if (!bitmap) return null;
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'copy';
+      this.drawView(ctx, bitmap, crop, this.SMALL_W, this.SMALL_H);
+      const features = new Float32Array(dims);
+      this.features(ctx.getImageData(0, 0, this.SMALL_W, this.SMALL_H).data, features, 0);
+      return features;
+    };
+    const w0 = 1 - 2 * margin;
+    const trial = (dx, dy, r, c = candidate) => ({ ...c, drift: { dx, dy, r, w0 } });
+    // the seam alone, for the search: frame b through the end's crop against frame a through the start's, drawn
+    // 32 × 18 (which averages the grain away) and compared pixel by pixel
+    const tiny = (this.driftTiny ||= new OffscreenCanvas(32, 18));
+    const tctx = tiny.getContext('2d', { willReadFrequently: true });
+    tctx.imageSmoothingEnabled = true;
+    tctx.imageSmoothingQuality = 'high';
+    const quick = (index, crop) => {
+      const bitmap = frames.get(index);
+      if (!bitmap) return null;
+      tctx.globalAlpha = 1;
+      tctx.globalCompositeOperation = 'copy';
+      this.drawView(tctx, bitmap, crop, 32, 18);
+      return tctx.getImageData(0, 0, 32, 18).data;
+    };
+    // (DRIFT_SEAM: the frames compared, from the seam; more of them made the search worse in tests, not better)
+    const seam = (c) => {
+      let sum = 0;
+      for (const k of this.DRIFT_SEAM) {
+        const pa = quick(c.a + k, this.cropAt(c, k));
+        const pb = quick(c.b + k, this.cropAt(c, c.frames + k));
+        if (!pa || !pb) continue;
+        for (let p = 0; p < pa.length; p += 4)
+          sum += Math.abs(pa[p] - pb[p]) + Math.abs(pa[p + 1] - pb[p + 1]) + Math.abs(pa[p + 2] - pb[p + 2]);
+      }
+      return sum;
+    };
+    const fits = (dx, dy, r) => {
+      const w = w0 * Math.max(r ** 0.5, r ** -0.5);
+      return w <= 1 && Math.abs(dx) / 2 + w / 2 <= 0.5 + 1e-9 && Math.abs(dy) / 2 + w / 2 <= 0.5 + 1e-9;
+    };
+    // coarse to fine: each stage a grid of travels (and three zooms) around the best so far, finer each time
+    const search = (c, start, stages) => {
+      let best = { ...start, d: seam(trial(start.dx, start.dy, start.r, c)) };
+      let reach = stages[0][1];
+      let zoom = stages[0][2];
+      for (const [steps] of stages) {
+        const centre = best;
+        for (let i = -steps; i <= steps; i++)
+          for (let j = -steps; j <= steps; j++)
+            for (const z of [1 / zoom, 1, zoom]) {
+              const dx = centre.dx + (i / steps) * reach;
+              const dy = centre.dy + (j / steps) * reach;
+              const r = centre.r * z;
+              if ((i || j || z !== 1) && fits(dx, dy, r)) {
+                const d = seam(trial(dx, dy, r, c));
+                if (d < best.d) best = { dx, dy, r, d };
+              }
+            }
+        reach /= steps;
+        zoom = Math.sqrt(zoom);
+      }
+      return best;
+    };
+    // the whole seam, through the crops of each frame's place in the loop
+    const full = (c) => {
+      const fine = new Map();
+      for (let k = -2; k <= 2; k++) {
+        const fa = view(c.a + k, this.cropAt(c, k));
+        const fb = view(c.b + k, this.cropAt(c, c.frames + k));
+        if (fa) fine.set(10 + k, fa);
+        if (fb) fine.set(20 + k, fb);
+      }
+      return this.fullCost({ fine, dims, count: 40 }, 10, 20);
+    };
+    const shortest = Math.max(4, Math.round(this.settings.minLength * analysis.fps));
+    // a search over the whole margin, half of it and a quarter (more room can find a worse fit that only
+    // looks good small), each with the out point a few frames either way; the best by the whole seam wins
+    let winner = null;
+    for (const reach of [margin, margin / 2, margin / 4]) {
+      const around = search(candidate, { dx: 0, dy: 0, r: 1 }, [[8, 2 * reach, 1 + reach], [2], [2], [2]]);
+      let best = around;
+      let pick = candidate;
+      const fine = [[2, (2 * reach) / 8, Math.sqrt(Math.sqrt(1 + reach))]];
+      for (let k = -this.DRIFT_SLIDE; k <= this.DRIFT_SLIDE; k++) {
+        if (!k || candidate.frames + k < shortest || !frames.has(candidate.b + k)) continue;
+        const moved = this.candidate(analysis, candidate.a, candidate.b + k);
+        const found = search(moved, around, fine);
+        if (found.d < best.d) {
+          best = found;
+          pick = moved;
+        }
+      }
+      best = search(pick, best, [[2, (2 * reach) / 32, Math.sqrt(Math.sqrt(Math.sqrt(1 + reach)))], [2]]);
+      if (!best.dx && !best.dy && best.r === 1) continue;
+      const drifted = trial(best.dx, best.dy, best.r, pick);
+      // against the same loop zoomed in but still (the zoom alone changes the numbers a little)
+      const ratio = full(drifted) / full(trial(0, 0, 1, pick));
+      if (!winner || ratio * pick.cost < winner.cost) winner = { ...drifted, cost: pick.cost * ratio, ratio };
+    }
+    if (!winner || !(winner.ratio < this.DRIFT_GAIN)) return null;
+    delete winner.ratio;
+    return { ...winner, score: this.score(analysis, winner.cost) };
+  },
+
+  /* How much a drift moves, for the panels: "drift 2.1% →, 0.8% ↓, zoom +1.2%" */
+  driftText(drift) {
+    if (!drift) return '';
+    const pct = (v) => `${(Math.abs(v) * 100).toFixed(1)}%`;
+    const parts = [];
+    if (Math.abs(drift.dx) > 0.0005) parts.push(`${pct(drift.dx)} ${drift.dx > 0 ? '→' : '←'}`);
+    if (Math.abs(drift.dy) > 0.0005) parts.push(`${pct(drift.dy)} ${drift.dy > 0 ? '↓' : '↑'}`);
+    if (Math.abs(drift.r - 1) > 0.0005) parts.push(`zoom ${drift.r < 1 ? 'in' : 'out'} ${pct(drift.r - 1)}`);
+    return `drift ${parts.join(', ') || 'none'} (zoomed in ${pct(1 / drift.w0 - 1)})`;
+  },
+
   /* ── blending ── */
 
   /* Blend frames suggested for a score: none when it's seamless, more the less alike the ends are. */
@@ -822,34 +1045,37 @@ const LoopFinder = {
     return { mode: frames ? mode : 'cut', frames, side };
   },
 
-  /* Output frame t of the loop (0 … length−1) → [frame index, partner index or −1, partner's weight 0 … 1]. */
+  /* Output frame t of the loop (0 … length−1) → [frame index, partner index or −1, partner's weight 0 … 1, the
+     partner's place in the loop (for its drift: t − length or t + length)]. */
   plan(candidate, blend, t) {
     const length = candidate.frames;
     const main = candidate.a + t;
     const n = blend.frames;
-    if (!n) return [main, -1, 0];
+    if (!n) return [main, -1, 0, 0];
     if (blend.side === 'tail' && t >= length - n) {
-      // the frames before the in point fade in, so the end leads into the first frame
-      return [main, main - length, (t - (length - n) + 1) / (n + 1)];
+      // the frames before the in point fade in, so the end leads into the first frame (the next lap's: its drift
+      // is the next lap's too)
+      return [main, main - length, (t - (length - n) + 1) / (n + 1), t - length];
     }
     if (blend.side === 'head' && t < n) {
       // the frames after the out point fade out, so the start carries on from the last frame
-      return [main, main + length, (n - t) / (n + 1)];
+      return [main, main + length, (n - t) / (n + 1), t + length];
     }
-    return [main, -1, 0];
+    return [main, -1, 0, 0];
   },
 
   /* Draw a blended frame: `main` with `partner` mixed in at `weight` (both canvases or frames of w × h) into ctx.
-     `scratch` is a canvas of the same size for the pixel modes; `seed` fixes the dissolve's grain. */
-  mix(ctx, main, partner, weight, mode, w, h, scratch, seed = 1) {
+     `scratch` is a canvas of the same size for the pixel modes; `seed` fixes the dissolve's grain; `crops` the
+     part of each frame shown (drift, see cropAt; none: all of it). */
+  mix(ctx, main, partner, weight, mode, w, h, scratch, seed = 1, crops = []) {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'copy';
-    ctx.drawImage(main, 0, 0, w, h);
+    this.drawView(ctx, main, crops[0], w, h);
     ctx.globalCompositeOperation = 'source-over';
     if (!partner || weight <= 0 || mode === 'cut') return;
     if (mode === 'crossfade' || mode === 'ease') {
       ctx.globalAlpha = mode === 'ease' ? weight * weight * (3 - 2 * weight) : weight;
-      ctx.drawImage(partner, 0, 0, w, h);
+      this.drawView(ctx, partner, crops[1], w, h);
       ctx.globalAlpha = 1;
       return;
     }
@@ -857,7 +1083,7 @@ const LoopFinder = {
     const sctx = scratch.getContext('2d', { willReadFrequently: true });
     sctx.globalAlpha = 1;
     sctx.globalCompositeOperation = 'copy';
-    sctx.drawImage(partner, 0, 0, w, h);
+    this.drawView(sctx, partner, crops[1], w, h);
     const image = sctx.getImageData(0, 0, w, h);
     const data = image.data;
     if (mode === 'dissolve') {
@@ -964,7 +1190,8 @@ const LoopFinder = {
   fileName(clip, candidate) {
     const analysis = this.analysis;
     const base = clip.name.replace(/\.[^.]*$/, '');
-    return `${base}-loop-${this.frameNumber(analysis, candidate.a)}-${this.frameNumber(analysis, candidate.b)}.mp4`;
+    const drift = candidate.drift ? '-drift' : '';
+    return `${base}-loop-${this.frameNumber(analysis, candidate.a)}-${this.frameNumber(analysis, candidate.b)}${drift}.mp4`;
   },
 
   /* Write the loop (blended) as an MP4 at the clip's size and frame rate → File. progress(fraction). */
@@ -1014,7 +1241,7 @@ const LoopFinder = {
         const next = await main.next();
         if (next.done) throw new Error(`The clip ended early (frame ${t + 1} of ${length})`);
         const sample = next.value;
-        const [, partnerIndex, weight] = this.plan(candidate, blend, t);
+        const [, partnerIndex, weight, partnerT] = this.plan(candidate, blend, t);
         let partner = null;
         if (partnerIndex >= 0 && partners) {
           const got = await partners.next();
@@ -1022,7 +1249,10 @@ const LoopFinder = {
         }
         const mainFrame = sample.toVideoFrame();
         const partnerFrame = partner ? partner.toVideoFrame() : null;
-        this.mix(ctx, mainFrame, partnerFrame, weight, blend.mode, w, h, scratch, seed);
+        this.mix(ctx, mainFrame, partnerFrame, weight, blend.mode, w, h, scratch, seed, [
+          this.cropAt(candidate, t),
+          this.cropAt(candidate, partnerT),
+        ]);
         mainFrame.close();
         if (partnerFrame) partnerFrame.close();
         sample.close();
