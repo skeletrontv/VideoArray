@@ -164,6 +164,13 @@ and write video, which other browsers don't fully support yet.
     the photo, so you see the wall before you render; the render itself is unchanged (still the grid signal, one
     cell per monitor). _Save wall_ keeps the wall with a thumbnail in this browser, to load into any project; the
     photo stays in this browser too, not in the project file.
+17. **Video matrix** (Cell panel, needs the Wall set up): put cells in the same group (A–D) and they show one
+    picture together, spread over their monitors as they really sit on the wall. Each monitor shows only the part
+    behind its screen, so the picture lines up across bezels and screens of different sizes, and a turned monitor
+    gets its part turned back. The group's lowest-numbered cell plays the picture with its own source and settings
+    (transitions, filter, fit…); the other cells' own sources rest while they're in the group, and only that one
+    clip is decoded. To switch between the grid and the matrix during a piece, save a scene with the group on and
+    one with it off, and play them on the timeline.
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
@@ -287,6 +294,7 @@ js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, 
 js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the timeline, scene changes
 js/wall.js            WallStore (photos and saved walls in IndexedDB), Wall: the screens on the wall photo,
                       straightening, Wall view
+js/matrix.js          MATRIX_GROUPS, Matrix: video matrix groups (one picture cropped to each member's screen)
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export

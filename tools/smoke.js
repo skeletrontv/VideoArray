@@ -125,6 +125,25 @@ function makeClips() {
       ...['-c:v', 'prores_ks', path.join(clips, 'Fast', 'fast50.mov')]
     );
   }
+  if (!fs.existsSync(path.join(clips, 'Matrix', 'gradient.mp4'))) {
+    // red grows left to right, green top to bottom: where a pixel came from in the clip shows in its colour
+    fs.mkdirSync(path.join(clips, 'Matrix'), { recursive: true });
+    ffmpeg(
+      '-f',
+      'lavfi',
+      '-i',
+      'color=black:s=1280x720:r=30:d=2',
+      '-vf',
+      "format=gbrp,geq=r='X*255/W':g='Y*255/H':b=0",
+      '-c:v',
+      'libx264',
+      '-crf',
+      '8',
+      '-pix_fmt',
+      'yuv420p',
+      path.join(clips, 'Matrix', 'gradient.mp4')
+    );
+  }
   if (fs.existsSync(path.join(clips, 'Set B', 'bars3.mov'))) return;
   fs.mkdirSync(path.join(clips, 'Set A'), { recursive: true });
   fs.mkdirSync(path.join(clips, 'Set B'), { recursive: true });
@@ -1949,6 +1968,115 @@ const check = (ok, message) => {
       `a saved wall with a thumbnail loads back, and the wall and its photo are kept after a reload (${JSON.stringify(kept)})`
     );
     await wallContext.close();
+  }
+
+  // video matrix: a group of cells shows one clip across their screens on the wall, each the part behind its
+  // own screen (bezels hidden, a turned monitor turned back); only the group's lead decodes
+  {
+    const matrixPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+    matrixPage.on('pageerror', (error) => errors.push('matrix: ' + error.message));
+    await matrixPage.addInitScript(() => localStorage.clear());
+    await matrixPage.goto('file://' + path.join(root, 'index.html'));
+    await matrixPage.evaluate(() => {
+      Project.data.proxies.make = false;
+      Project.changed('proxies');
+    });
+    await matrixPage
+      .locator('#library-actions input[webkitdirectory]')
+      .setInputFiles(path.join(clips, 'Matrix'));
+    await matrixPage
+      .locator('#library-actions input[webkitdirectory]')
+      .setInputFiles(path.join(clips, 'Set A'));
+    await matrixPage.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 10);
+    const matrix = await matrixPage.evaluate(async () => {
+      const project = Project.data;
+      Object.assign(project, { width: 1280, height: 720, cols: 2, rows: 2, exportDuration: 1 });
+      Project.resizeCells();
+      const screen = (cell, x, y, w, h, rotate = 0) => ({
+        id: `s${cell}`,
+        label: '',
+        cell,
+        x,
+        y,
+        w,
+        h,
+        rotate,
+      });
+      project.wall.aspect = 16 / 9;
+      project.wall.screens = [
+        screen(0, 0.02, 0.03, 0.45, 0.42),
+        screen(1, 0.52, 0.05, 0.4, 0.38),
+        screen(2, 0.03, 0.52, 0.46, 0.44),
+        screen(3, 0.6, 0.5, 0.25, 0.48, 90),
+      ];
+      project.cells.forEach((cell, i) => {
+        cell.source = { kind: 'clip', id: i ? `Set A/clip${i}.mp4` : 'Matrix/gradient.mp4' };
+        cell.matrix = 'A';
+      });
+      project.cells[0].fit = 'stretch';
+      Project.changed('cells');
+      const capture = async () => {
+        const frames = [];
+        const output = {
+          async start(p, canvas) {
+            this.canvas = canvas;
+          },
+          async add() {
+            frames.push(this.canvas.getContext('2d').getImageData(0, 0, 1280, 720).data.slice());
+          },
+          async finish() {
+            return 'captured';
+          },
+          async abort() {},
+        };
+        await Exporter.render(project, output, () => {}, { first: 15, last: 16, total: 30 });
+        const frame = frames[0];
+        return (x, y) => {
+          const at = (Math.round(y) * 1280 + Math.round(x)) * 4;
+          return [frame[at], frame[at + 1]];
+        };
+      };
+      const grid = Preview.layout.grid.map((rect) => ({ ...rect }));
+      const pixel = await capture();
+      // the clip on its own, stretched over the whole frame: the colour it has at a point of the group's box
+      // (the screens' union)
+      const saved = structuredClone(project);
+      Object.assign(project, { cols: 1, rows: 1 });
+      Project.resizeCells();
+      project.cells[0].matrix = '';
+      Project.changed('cells');
+      const plain = await capture();
+      Project.replace(saved);
+      const box = { x: 0.02, y: 0.03, w: 0.9, h: 0.95 };
+      const expected = (u, v) => plain(((u - box.x) / box.w) * 1279, ((v - box.y) / box.h) * 719);
+      const s = project.wall.screens;
+      const off = (got, want) => Math.max(...got.map((v, i) => Math.abs(v - want[i])));
+      const errors = [
+        // each cell's middle is its screen's middle
+        ...[0, 1, 2, 3].map((i) => {
+          const r = grid[i];
+          return off(pixel(r.x + r.w / 2, r.y + r.h / 2), expected(s[i].x + s[i].w / 2, s[i].y + s[i].h / 2));
+        }),
+        // cell 4's monitor is turned 90° clockwise: the top of its signal shows on the screen's right side
+        off(pixel(960, 378), expected(s[3].x + s[3].w * 0.95, s[3].y + s[3].h / 2)),
+      ];
+      Clock.seek(0.5);
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      const decks = Preview.players.map((player) => player.decks.length).join(',');
+      Project.data.cells[1].matrix = '';
+      Project.changed('cells');
+      const outside = Matrix.groups(Project.data, Preview.layout)[0]
+        .members.map((m) => m.index)
+        .join(',');
+      return { errors, decks, outside, note: (UI.matrixInfo(0) || {}).text };
+    });
+    check(
+      matrix.errors.every((e) => e <= 6) &&
+        /^[1-9]\d*,0,0,0$/.test(matrix.decks) &&
+        matrix.outside === '0,2,3',
+      `a video matrix spreads the lead's clip over the screens as they sit on the wall, turned monitors too, and only the lead decodes (off by ${matrix.errors}; decks ${matrix.decks})`
+    );
+    await matrixPage.close();
   }
 
   // remembered folders: a dropped folder comes back after a reload; when Chrome asks first, a Reconnect line

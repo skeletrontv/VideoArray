@@ -699,14 +699,18 @@ const Exporter = {
 
   /* decode what every cell shows at `time` → per cell, its layers as pictures for Compositor.cells */
   readCells(reading, scene, layout, time) {
+    const resting = Matrix.resting(scene, layout); // video matrix members that show their group's lead
     return Promise.all(
       scene.cells.map(async (cell, index) => {
         const rect = layout.rects[index];
-        const state = rect ? Schedule.at(cell, time, scene) : null;
+        const state = rect && !resting.has(index) ? Schedule.at(cell, time, scene) : null;
         const layers = state ? state.layers : [];
         const readers = reading.readers[index];
-        // a clip across several cells reads the full-size file where the proxy isn't sharp enough
-        const spanning = !!rect && (rect.w > layout.cellW + 1 || rect.h > layout.cellH + 1);
+        // a clip across several cells (a span, a matrix group) reads the full-size file where the proxy isn't
+        // sharp enough
+        const spanning =
+          !!rect &&
+          (rect.w > layout.cellW + 1 || rect.h > layout.cellH + 1 || !!Matrix.groupOf(scene, layout, index));
         const pictures = await Promise.all(
           layers.map(async (layer) => {
             let reader = readers.get(layer.key);

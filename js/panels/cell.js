@@ -1,10 +1,10 @@
 /* panels/cell.js: the Cell group (right panel): settings for the selected cells (click a cell in the preview;
  * shift-click for more). Its source (a clip, a folder, favourites, images), how a folder plays, where it starts,
- * how the picture fits, per-cell overrides of the Global settings, image cells, brightness / contrast /
+ * its video matrix group, how the picture fits, per-cell overrides of the Global settings, image cells, brightness / contrast /
  * saturation / hue, merging cells into a span, and copying, pasting and swapping cells.
  *
  * Adds to UI: buildCell, mergeSelection, splitSelection, copyCell, pasteCell, swapCells, refreshCell, cellTitle,
- *             cellInfo, refreshCellSources
+ *             matrixInfo, cellInfo, refreshCellSources
  *
  * A cell is an entry of Project.data.cells (newCell in core.js); spans are Project.data.spans, laid out by Layout
  * (composite.js). Which cells are selected is Preview.selected. Every change applies to all of them.
@@ -58,6 +58,9 @@ Object.assign(UI, {
       frame: choice('frame', [AS_COMPOSITION, OFF]),
       mosh: choice('mosh', [AS_COMPOSITION, OFF]),
       logo: choice('logo', [AS_COMPOSITION, ON, OFF]),
+      // video matrix: one picture across this group's screens on the wall (matrix.js)
+      matrix: choice('matrix', [['', 'Off'], ...MATRIX_GROUPS.map((name) => [name, `Group ${name}`])]),
+      matrixNote: el('div.note'),
       // image cells (an image, or a folder of them, on a colour)
       imageBackground: el('input', {
         type: 'color',
@@ -99,6 +102,14 @@ Object.assign(UI, {
         )
       ),
       this.row('Source', controls.source),
+      this.row(
+        'Video matrix',
+        controls.matrix,
+        this.info(
+          "Cells in the same group show one picture together, spread over their monitors as they really sit on the wall (set up in the Wall section): each monitor shows only the part of the picture behind its screen, so the picture lines up across bezels and different sizes.\n\nThe group's lowest-numbered cell plays the picture with its own source and settings (transitions, filter, fit…); the other cells' own sources rest until the group is off. A cell counts only when a screen on the wall is fed by it.\n\nTo switch between the grid and the matrix over time, save one scene with the group on and one with it off, and play them on the timeline."
+        )
+      ),
+      controls.matrixNote,
       (controls.orderRow = this.row('Play', controls.order, controls.reshuffle)),
       this.row('Start at', controls.offset, el('span.unit', {}, 's')),
       this.row('Fit', controls.fit),
@@ -243,6 +254,11 @@ Object.assign(UI, {
       'imageFit',
     ])
       controls[key].value = same(key) ? first[key] : '';
+    if (same('matrix')) controls.matrix.value = first.matrix || '';
+    else controls.matrix.selectedIndex = -1;
+    const matrix = indices.length === 1 ? this.matrixInfo(indices[0]) : { text: '', error: false };
+    controls.matrixNote.textContent = matrix.text;
+    controls.matrixNote.classList.toggle('error', matrix.error);
     controls.offset.value = same('offset') ? first.offset : '';
     controls.offset.placeholder = same('offset') ? '' : 'mixed';
     controls.imageRow.hidden = !cells.some((cell) => Logos.isImageSource(cell.source));
@@ -264,6 +280,24 @@ Object.assign(UI, {
     if (indices.length > 1) return `${indices.length} cells selected`;
     const span = spanAt(indices[0]);
     return span ? `Span ${indices[0] + 1} (${span.cols}×${span.rows})` : `Cell ${indices[0] + 1}`;
+  },
+
+  /* A cell's video matrix group, as it stands: → { text, error } */
+  matrixInfo(index) {
+    const project = Project.data;
+    const name = project.cells[index].matrix;
+    if (!name) return { text: '', error: false };
+    const group = Matrix.groupOf(project, Preview.layout, index);
+    if (!group)
+      return { text: 'No screen on the wall is fed by this cell: it plays on its own.', error: true };
+    const cells = group.members.map((m) => m.index + 1).join(', ');
+    return {
+      text:
+        group.lead === index
+          ? `Group ${name}: cells ${cells}. This cell's source plays across them.`
+          : `Group ${name}: cells ${cells}. Shows cell ${group.lead + 1}'s picture on this screen.`,
+      error: false,
+    };
   },
 
   /* What one cell plays, or what's missing: → { text, error } */

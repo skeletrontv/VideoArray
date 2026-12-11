@@ -120,6 +120,7 @@ function newCell() {
     contrast: 1, //       0–2
     saturation: 1, //     0–3
     hue: 0, //            degrees, -180–180
+    matrix: '', //        video matrix group: '' (none) | 'A'… (MATRIX_GROUPS): see Matrix (matrix.js)
     seed: newSeed(),
   };
 }

@@ -101,6 +101,11 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `corners`, 0–1 each way, `aspect` = width ÷ height), each fed by one grid cell. Wall view
   (`Preview.settings.view === 'wall'`) is drawn by `Wall.drawView` after `Compositor.finish`, in the preview only,
   like the monitor view. The photo and saved walls live in IndexedDB (`WallStore`), not in the project.
+- Video matrix (`js/matrix.js`): cells with the same `cell.matrix` group that feed a screen on the wall show one
+  picture. `Compositor.cells` skips the members and `drawMatrix` paints the lead's layers once into a canvas the
+  shape of the group's screens, then crops each member's screen into its cell (turned back by `screen.rotate`).
+  The other members are `Matrix.resting`: the preview and the export don't decode them; the lead reads the
+  full-size clip in the render (like a span).
 - Presets (`js/presets.js`) and remembered folders (`FolderStore`, IndexedDB `videoarray-folders`, in
   `media.js`) belong to the browser, not the project. `Chrome.load()` runs first in `UI.init`, so panels can read
   saved interface choices (`Chrome.state`) while they're built.

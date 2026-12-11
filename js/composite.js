@@ -7,6 +7,7 @@
  * preview deck or a decoded VideoSample in the export) with its alpha and blend. cells() draws them with the fit
  * mode, 4:3 mode, colour filter, cell adjustments, blends and TV transitions; finish() copies the cells onto the
  * output and draws mosh, logos, the Look's textures and the Frame on top (effects.js, logos.js, mosh.js).
+ * A video matrix group (matrix.js) is drawn once from its lead's layers and cropped into each member's cell.
  *
  * 16:9→4:3 mode: take the centre 4:3 of the clip (trimming the sides, or the top and bottom of anything taller
  * than 4:3) and stretch it across the whole 16:9 frame. It looks too wide on a 16:9 screen and right on a 4:3
@@ -174,9 +175,11 @@ const Compositor = {
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = project.background || '#000';
     if (clearAll) ctx.fillRect(0, 0, project.width, project.height);
+    const groups = Matrix.groups(project, layout); // video matrix groups: drawn once each, below
+    const grouped = new Set(groups.flatMap((group) => group.members.map((member) => member.index)));
     for (let i = 0; i < layout.rects.length; i++) {
       const rect = layout.rects[i];
-      if (!rect) continue; // inside a span
+      if (!rect || grouped.has(i)) continue; // inside a span, or part of a matrix group
       const layers = layersFor(i);
       if (layers === 'keep') continue;
       if (!clearAll) {
@@ -198,9 +201,49 @@ const Compositor = {
       } else this.drawCell(ctx, layers, rect, cell, i, project, frameNo, filter);
       if (filter !== 'none') ctx.restore();
     }
+    groups.forEach((group, g) =>
+      this.drawMatrix(ctx, group, g, layersFor(group.lead), project, layout, frameNo, time)
+    );
     ctx.filter = 'none';
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+  },
+
+  /* A video matrix group (matrix.js): the lead's layers drawn once, with the lead's settings, into a canvas the
+     shape of the group's screens together, then each member's part of it copied into its cell. 'keep' (the lead's
+     video is seeking in the preview) leaves the members' last pictures. */
+  matrixCanvases: [],
+  drawMatrix(ctx, group, g, layers, project, layout, frameNo, time) {
+    if (layers === 'keep') return;
+    const { width, height } = Matrix.size(group, layout, Math.abs(ctx.getTransform().a) || 1);
+    let canvas = this.matrixCanvases[g];
+    if (!canvas) canvas = this.matrixCanvases[g] = new OffscreenCanvas(width, height);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const gctx = canvas.getContext('2d', { alpha: false });
+    gctx.setTransform(1, 0, 0, 1, 0, 0);
+    gctx.imageSmoothingQuality = 'high';
+    gctx.globalAlpha = 1;
+    gctx.globalCompositeOperation = 'source-over';
+    gctx.filter = 'none';
+    gctx.fillStyle = project.background || '#000';
+    gctx.fillRect(0, 0, width, height);
+    const rect = { x: 0, y: 0, w: width, h: height };
+    const cell = project.cells[group.lead];
+    if (layers) {
+      const filter = Effects.cssFilter(cell, project);
+      if (Logos.isImageSource(cell.source)) {
+        gctx.filter = filter;
+        Logos.drawCell(gctx, rect, cell, group.lead, project, time);
+        gctx.filter = 'none';
+      } else this.drawCell(gctx, layers, rect, cell, group.lead, project, frameNo, filter);
+    }
+    for (const { index, screen } of group.members) {
+      const crop = Matrix.crop(group, screen, width, height);
+      Matrix.drawMember(ctx, canvas, crop, layout.rects[index], screen.rotate);
+    }
   },
 
   /* Save the context and clip it to the cell, grown to whole pixels of the canvas, so a filtered draw filters

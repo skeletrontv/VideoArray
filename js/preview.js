@@ -838,8 +838,9 @@ const Preview = {
     }
     const layout = this.drawLayout;
     const cells = project.cells;
+    const resting = Matrix.resting(project, layout); // video matrix members show their group's lead
     for (let i = 0; i < this.players.length; i++) {
-      const shown = i < cells.length && layout.rects[i];
+      const shown = i < cells.length && layout.rects[i] && !resting.has(i);
       this.players[i].update(shown ? Schedule.at(cells[i], Clock.time, project) : null, Clock.playing);
     }
     const base = this.baseCtx;
@@ -992,8 +993,16 @@ const Preview = {
       node.classList.toggle('missing', !!missing);
       node.classList.toggle('empty', !cell.source);
       const label = node.firstChild;
-      label.textContent = `${index + 1}${cell.source ? ' · ' + Media.sourceName(cell.source) : ''}${
-        missing ? ' (not loaded)' : ''
+      // a video matrix member other than its lead shows the lead's picture, not its own source
+      const group = cell.matrix && Matrix.groupOf(Project.data, this.layout, index);
+      const what =
+        group && group.lead !== index
+          ? ` · cell ${group.lead + 1}'s picture`
+          : cell.source
+            ? ' · ' + Media.sourceName(cell.source)
+            : '';
+      label.textContent = `${index + 1}${cell.matrix ? ` ▦${cell.matrix}` : ''}${what}${
+        missing && !(group && group.lead !== index) ? ' (not loaded)' : ''
       }`;
     }
   },

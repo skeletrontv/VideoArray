@@ -338,7 +338,8 @@ Object.assign(UI, {
       ctx.strokeRect(x, y, w, h);
       ctx.fillStyle = '#000';
       ctx.font = `bold ${size}px ui-monospace, monospace`;
-      const cell = screen.cell >= 0 ? `cell ${screen.cell + 1}` : 'no cell';
+      const fed = Project.data.cells[screen.cell];
+      const cell = fed ? `cell ${screen.cell + 1}${fed.matrix ? ` ▦${fed.matrix}` : ''}` : 'no cell';
       const lines = [screen.label || '·', `${cell}${screen.rotate ? ` ${screen.rotate}°` : ''}`];
       ctx.fillStyle = fg;
       ctx.shadowColor = '#000';
