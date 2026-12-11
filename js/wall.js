@@ -213,7 +213,7 @@ const Wall = {
   },
 
   /* The photo straightened: the quad `corners` (fractions of the photo) stretched out to a width × height canvas,
-     sampling the photo through the perspective map (bilinear). */
+     sampling the photo through the perspective map (bilinear). Past the photo's edges it's black. */
   straighten(image, corners, width, height) {
     const iw = image.width;
     const ih = image.height;
@@ -232,6 +232,10 @@ const Wall = {
       const v = (j + 0.5) / height;
       for (let i = 0; i < width; i++, o += 4) {
         const [x, y] = map((i + 0.5) / width, v);
+        if (!(x > -1 && y > -1 && x < iw && y < ih)) {
+          dst[o + 3] = 255; // outside the photo
+          continue;
+        }
         const x0 = Math.floor(x);
         const y0 = Math.floor(y);
         const fx = x - x0;
@@ -336,11 +340,23 @@ const Wall = {
      → [{ quad: [[x, y] × 4] (top left, top right, bottom right, bottom left), box: { x, y, w, h } }] in fractions
      of the image */
   findScreens(image) {
+    // lit screens are found surely in the bright half; unlit glass needs the dark levels too, where a cabinet can
+    // pass for a screen, so those win only when they find clearly more
+    const lit = this.screensAt(image, 0.5);
+    const all = this.screensAt(image, 0.05);
+    return lit.length >= all.length * 0.8 ? lit : all;
+  },
+
+  /* findScreens with the cuts from brightness percentile `from` up: 0.5 finds lit screens (the bright half of the
+     photo); lower, it also tries the dark levels where unlit glass stands out from a black bezel (less sure:
+     cabinets can pass for screens there). */
+  screensAt(image, from) {
     const { lum, width, height } = this.brightness(image);
     const total = width * height;
     const sorted = Float32Array.from(lum).sort();
     const levels = [];
-    for (let p = 0.5; p <= 0.97; p += 0.04) levels.push(sorted[Math.floor(p * (total - 1))]);
+    const step = from >= 0.5 ? 0.04 : 0.03;
+    for (let p = from; p <= 0.97; p += step) levels.push(sorted[Math.floor(p * (total - 1))]);
     const mask = new Uint8Array(total);
     const seen = new Uint8Array(total);
     const stack = new Int32Array(total);
@@ -425,7 +441,8 @@ const Wall = {
               (d[0] * a[1] - a[0] * d[1])
           ) / 2;
         const fill = Math.max(filled / (w * h), Math.min(1, filled / (quadArea || 1)));
-        if (fill < 0.82) continue;
+        // and solid: a ring (a pale cabinet round a darker screen) fills its outline but not itself
+        if (fill < 0.82 || count < w * h * 0.5) continue;
         // a lit screen is brighter than what's round it (its bezel); a bright patch of wall isn't
         let inside = 0;
         for (let k = 0; k < count; k++) inside += lum[stack[total - 1 - k]];
@@ -448,8 +465,19 @@ const Wall = {
     // run together with a pale cabinet stands out less); one mostly inside one already taken is the same screen
     const score = (c) => Math.sqrt(c.area) * c.contrast;
     candidates.sort((p, q) => score(q) - score(p));
+    // a patch round two or more screens (cabinets run together at a dark level) is a group, not a screen
+    const within = (o, c) => o.x0 >= c.x0 - 1 && o.x1 <= c.x1 + 1 && o.y0 >= c.y0 - 1 && o.y1 <= c.y1 + 1;
+    const apart = (p, q) => p.x1 <= q.x0 || q.x1 <= p.x0 || p.y1 <= q.y0 || q.y1 <= p.y0;
+    const groups = new Set();
+    for (const c of candidates) {
+      const inner = candidates.filter(
+        (o) => o !== c && o.area >= c.area * 0.1 && o.area < c.area * 0.7 && within(o, c)
+      );
+      if (inner.some((p, i) => inner.slice(i + 1).some((q) => apart(p, q)))) groups.add(c);
+    }
     const taken = [];
     for (const c of candidates) {
+      if (groups.has(c)) continue;
       const inside = taken.some((t) => {
         const ix = Math.max(0, Math.min(c.x1, t.x1) - Math.max(c.x0, t.x0));
         const iy = Math.max(0, Math.min(c.y1, t.y1) - Math.max(c.y0, t.y0));
@@ -626,7 +654,30 @@ const Wall = {
           }
       }
     }
-    return quadFor(best).map(([x, y]) => [clamp(x / photoW, -0.5, 1.5), clamp(y / photoH, -0.5, 1.5)]);
+    // the screens found may not be all of them: widen the straightened picture to take in the whole photo (at
+    // most 30% more each way), so the rest can be found or drawn
+    const quad = quadFor(best);
+    const toSquare = this.homography(quad, square);
+    const toPhoto = this.homography(square, quad);
+    const ends = [
+      [0, 0],
+      [photoW, 0],
+      [photoW, photoH],
+      [0, photoH],
+    ].map(([x, y]) => toSquare(x, y));
+    const u0 = clamp(Math.min(...ends.map((p) => p[0])), -0.3, 0);
+    const u1 = clamp(Math.max(...ends.map((p) => p[0])), 1, 1.3);
+    const v0 = clamp(Math.min(...ends.map((p) => p[1])), -0.3, 0);
+    const v1 = clamp(Math.max(...ends.map((p) => p[1])), 1, 1.3);
+    return [
+      [u0, v0],
+      [u1, v0],
+      [u1, v1],
+      [u0, v1],
+    ].map(([u, v]) => {
+      const [x, y] = toPhoto(u, v);
+      return [x / photoW, y / photoH];
+    });
   },
 
   /* One click: square the photo up from the screens found in it (straight already: left as it is), then find the
