@@ -1859,8 +1859,34 @@ button.remove:hover {
   font-size: 11px;
 }
 
-/* the Scenes view keeps the Library to the clips: proxy settings and test cards are in the Library view */
+/* the Scenes view keeps the Library to the clips: proxy settings, test cards and Drive are in the Library view */
 body[data-view='scenes'] #proxy-box,
-body[data-view='scenes'] #generate-box {
+body[data-view='scenes'] #generate-box,
+body[data-view='scenes'] #drive-box {
   display: none;
+}
+
+/* Google Drive's linked folders */
+.drive-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.drive-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#drive-box .note {
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#drive-box .row-controls input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
 }

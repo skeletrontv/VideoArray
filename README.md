@@ -22,6 +22,10 @@ and write video, which other browsers don't fully support yet.
    app: a film-leader countdown (4, 3, 2, 1 with the sweeping hand), colour bars, a solid colour, TV snow, a
    text card or an alignment grid. Each is a seamless 1280 × 720 loop in the library's _Generated_ folder,
    kept in this browser for next time.
+   **Google Drive** (Library view, folded too): paste the link of a folder shared with "anyone with the link"
+   and its videos (and logos, subfolders included) download into the library under the folder's name. It needs
+   a free Google API key of your own (the [i] there says how to make one), kept in this browser only. Nothing
+   stays on disk: ↻ loads a linked folder again after reopening the app.
    **Proxies** keep the preview smooth, and are made for you: as soon as clips are added, the app makes a
    small H.264 copy (240p; _Proxy size_ for 360p, 480p or 720p) of every clip taller than 1.5 × that size,
    one at a time. While they're made, a box under the Library's status line shows the clip being made (a long
@@ -326,6 +330,7 @@ js/logos.js           Logos: logo placement and timing, image cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/generate.js        CARDS, GeneratedStore, Generator: test cards made in the app
+js/drive.js           Drive: a shared Google Drive folder into the library, with the user's API key
 js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes proxies after clips are added)
 js/preview.js         Clock, VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to
                       four decks per cell), Preview (canvas, overlay, frame loop, Preview settings)

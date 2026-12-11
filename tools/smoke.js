@@ -1197,6 +1197,80 @@ const check = (ok, message) => {
     `a test card is made into the Generated folder, kept, and forgotten when removed (${card.id} ${card.duration} ${card.size})`
   );
 
+  // Google Drive: a shared folder (the API answered here by stand-ins) downloads into the library by its name
+  const driveClip = fs.readFileSync(path.join(clips, 'Set A', 'clip1.mp4'));
+  const cors = { 'access-control-allow-origin': '*' };
+  const driveCalls = [];
+  await page.route('https://www.googleapis.com/drive/v3/**', (route) => {
+    const url = new URL(route.request().url());
+    driveCalls.push(url.pathname + (url.searchParams.get('alt') || ''));
+    const json = (body) =>
+      route.fulfill({
+        status: 200,
+        headers: cors,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      });
+    if (url.searchParams.get('key') !== 'TESTKEY')
+      return route.fulfill({ status: 400, headers: cors, body: '{"error":{"message":"API key not valid"}}' });
+    if (url.pathname.endsWith('/files/FOLDER1234567'))
+      return json({ id: 'FOLDER1234567', name: 'Shoot', mimeType: 'application/vnd.google-apps.folder' });
+    if (url.searchParams.get('alt') === 'media')
+      return route.fulfill({ status: 200, headers: cors, contentType: 'video/mp4', body: driveClip });
+    const q = url.searchParams.get('q');
+    if (q.includes('FOLDER1234567'))
+      return json({
+        files: [
+          {
+            id: 'FILE_A',
+            name: 'a.mp4',
+            mimeType: 'video/mp4',
+            size: String(driveClip.length),
+            modifiedTime: '2026-01-01T00:00:00Z',
+          },
+          { id: 'SUB1', name: 'More', mimeType: 'application/vnd.google-apps.folder' },
+          { id: 'DOC', name: 'notes.txt', mimeType: 'text/plain', size: '5' },
+        ],
+      });
+    if (q.includes('SUB1'))
+      return json({
+        files: [{ id: 'FILE_B', name: 'b.mp4', mimeType: 'video/mp4', size: String(driveClip.length) }],
+      });
+    return json({ files: [] });
+  });
+  const drive = await page.evaluate(async () => {
+    // (a refused key is read from Google's answer; not fetched here, as a failed request logs a page error)
+    const refused = await Drive.problem(
+      new Response('{"error":{"message":"API key not valid. Please pass a valid API key."}}', { status: 400 })
+    );
+    Drive.setKey('TESTKEY');
+    const added = await Drive.addFolder('https://drive.google.com/drive/folders/FOLDER1234567?usp=sharing');
+    const ids = ['Shoot/a.mp4', 'Shoot/More/b.mp4'];
+    for (let i = 0; i < 100 && !ids.every((id) => Media.clip(id) && Media.clip(id).duration); i++)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    const result = {
+      refused,
+      added,
+      durations: ids.map((id) => Media.clip(id) && Media.clip(id).duration),
+      linked: Drive.load().folders,
+    };
+    Library.removeFolder('Shoot');
+    Library.removeFolder('Shoot/More');
+    Drive.forget('FOLDER1234567');
+    Drive.setKey('');
+    return result;
+  });
+  await page.unroute('https://www.googleapis.com/drive/v3/**');
+  check(
+    drive.refused === 'that API key is not valid' &&
+      drive.added.count === 2 &&
+      drive.durations.every((d) => d > 1) &&
+      drive.linked.length === 1 &&
+      drive.linked[0].name === 'Shoot' &&
+      driveCalls.filter((call) => call.endsWith('media')).length === 2,
+    `a Drive folder link loads its videos, subfolders too, with the key (${JSON.stringify(drive.added)}, ${drive.refused})`
+  );
+
   // quality of life: in/out points, favourites, undo/redo, thumbnails, cell adjustments, image pan & zoom
   await page.click('#library-list .folder:has-text("Set A")');
   await page.waitForFunction(() => [...Media.clips.values()].filter((clip) => clip.thumb).length >= 9, null, {
