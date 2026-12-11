@@ -16,7 +16,7 @@
         >
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
-          <div class="brand-version" title="Version: the date of the latest change">v2026.12.11.13</div>
+          <div class="brand-version" title="Version: the date of the latest change">v2026.12.11.16</div>
           <div class="themes" id="themes"></div>
         </div>
       </header>
@@ -72,6 +72,7 @@
             <span class="viewfinder-label">RENDERING<span class="cursor">_</span></span>
           </div>
         </div>
+        <div id="loop-editor" hidden></div>
         <div id="wall-editor" hidden>
           <div class="wall-tools"></div>
           <canvas id="wall-canvas"></canvas>
@@ -114,6 +115,10 @@
     </main>
 
     <aside id="right" class="panel">
+      <section data-key="loop">
+        <h2>Loop finder</h2>
+        <div id="loop"></div>
+      </section>
       <section data-key="bar">
         <h2>Bar</h2>
         <div id="bar"></div>
@@ -216,6 +221,7 @@
     <script src="js/media.js"></script>
     <script src="js/generate.js"></script>
     <script src="js/drive.js"></script>
+    <script src="js/loops.js"></script>
     <script src="js/proxymaker.js"></script>
     <script src="js/preview.js"></script>
     <script src="js/export.js"></script>
@@ -225,6 +231,7 @@
     <script src="js/panels/library.js"></script>
     <script src="js/panels/generate.js"></script>
     <script src="js/panels/drive.js"></script>
+    <script src="js/panels/loops.js"></script>
     <script src="js/panels/images.js"></script>
     <script src="js/panels/scenes.js"></script>
     <script src="js/panels/presets.js"></script>

@@ -1890,3 +1890,160 @@ body[data-view='scenes'] #drive-box {
   min-width: 0;
   width: auto;
 }
+/* the loop finder (panels/loops.js): its panel in the Library view, and its editor over the preview */
+#loop .loop-clip {
+  margin-bottom: 4px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+#loop input[type='number'] {
+  width: 60px;
+}
+.loop-progress,
+.loop-status,
+.loop-info {
+  white-space: pre-wrap;
+}
+.loop-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  margin: 4px 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+}
+.loop-list:empty {
+  display: none;
+}
+button.loop-row {
+  display: grid;
+  grid-template-columns: 22px 1fr 52px 38px;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: pre;
+}
+button.loop-row.on {
+  background: var(--fg);
+  color: var(--ink);
+}
+.loop-row .loop-len,
+.loop-row .loop-score {
+  text-align: right;
+}
+.loop-head {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  font-weight: normal;
+  letter-spacing: 0.1em;
+  color: var(--faint);
+  text-transform: uppercase;
+}
+#loop-editor {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+#loop-editor[hidden] {
+  display: none;
+}
+body.exporting #loop-editor {
+  display: none;
+}
+.loop-name {
+  color: var(--faint);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.loop-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+}
+.loop-stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.loop-view {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: #000;
+}
+.loop-bar {
+  position: relative;
+  height: 10px;
+  border: 1px solid var(--line);
+}
+.loop-seam {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fg);
+  box-shadow: var(--glow);
+}
+.loop-head-pos {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 6px;
+  margin-left: -3px;
+  background: color-mix(in srgb, var(--fg) 55%, transparent);
+}
+.loop-side {
+  width: 258px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+.loop-map {
+  width: 256px;
+  height: 256px;
+  border: 1px solid var(--line);
+  cursor: crosshair;
+  image-rendering: pixelated;
+}
+.loop-pair {
+  width: 256px;
+  height: 72px;
+  border: 1px solid var(--line);
+}
+.loop-nudge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.loop-nudge span {
+  color: var(--faint);
+}
+.loop-nudge span + button {
+  margin-left: 2px;
+}
+.loop-info {
+  color: var(--fg);
+  font-size: 11px;
+  line-height: 1.5;
+}
+#loop input.loop-time {
+  width: 76px;
+}
+.loop-list.long button.loop-row {
+  grid-template-columns: 16px 1fr 46px 34px;
+  font-size: 11px;
+}

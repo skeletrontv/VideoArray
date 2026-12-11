@@ -17,9 +17,9 @@ Object.assign(UI, {
     {
       group: 'Playback',
       keys: 'Space',
-      does: 'play / pause',
+      does: 'play / pause (the loop preview while the loop finder is open)',
       match: (event) => event.code === 'Space',
-      run: () => Clock.toggle(),
+      run: () => (UI.loopEditorOpen() ? UI.toggleLoopPlay() : Clock.toggle()),
     },
     {
       group: 'Playback',

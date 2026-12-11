@@ -6,7 +6,7 @@
  *
  * Generator.make(recipe) draws the card frame by frame into an OffscreenCanvas and encodes it with Mediabunny
  * (H.264, in memory). The files are kept in IndexedDB (GeneratedStore, keyed by their path) and added back to
- * the library at start-up (Generator.restore); taking one out of the library forgets it there too. A card's
+ * the library at start-up (Generator.restore: loop files from the loop finder, kept here too, with them); taking one out of the library forgets it there too. A card's
  * drawing is a function of its frame number alone, so its last frame leads into its first.
  */
 'use strict';
@@ -303,8 +303,11 @@ const Generator = {
     }
   },
 
-  /* A generated clip left the library: forget its file too. */
+  /* A generated clip (or a loop made by the loop finder, kept in the same store) left the library: forget its
+     file too. */
   forget(clipIds) {
-    for (const id of clipIds) if (id.startsWith(`${this.FOLDER}/`)) GeneratedStore.remove(id).catch(() => {});
+    for (const id of clipIds)
+      if (id.startsWith(`${this.FOLDER}/`) || id.startsWith(`${LoopFinder.FOLDER}/`))
+        GeneratedStore.remove(id).catch(() => {});
   },
 };

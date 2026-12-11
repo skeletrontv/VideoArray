@@ -112,6 +112,23 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Presets (`js/presets.js`) and remembered folders (`FolderStore`, IndexedDB `videoarray-folders`, in
   `media.js`) belong to the browser, not the project. `Chrome.load()` runs first in `UI.init`, so panels can read
   saved interface choices (`Chrome.state`) while they're built.
+- Loop finder (`js/loops.js` → `LoopFinder`, panel `js/panels/loops.js`, editor `#loop-editor` over the preview
+  in the Library view): reads the original file (`LoopFinder.fileFor`: the proxy only for `proxyOnly` clips),
+  frame features at 128 × 72 → 16 × 9 colour grid + RGB histograms, a full distance matrix (≤ `MAX_FRAMES`), pair
+  cost = neighbours along the diagonal (`cost`) + `motion`; scores between the clip's own yardsticks (`measure`).
+  Pair (a, b) plays a … b−1. Blends (`plan` / `mix`) are shared by the seam preview and `render`, which writes an
+  MP4 kept in `GeneratedStore` under `Loops/` (`Generator.restore` / `forget` cover it). Its settings belong to
+  the browser (localStorage `videoarray.loops`); only Use as in/out edits the project. Past `MAX_FRAMES` a
+  clip is a long recording (`analyseLong`): `coarseScan` (8 × 4 fingerprints of the keyframes or every
+  `settings.sample` s, streamed, kept in `coarseCache`) → `sweep` (lags in the length range, phase-tolerant via
+  halfway points, best per block + the map) → `readAround` the `REFINE` best spots into `analysis.fine` (frame
+  number → features) → `bestAround`. There an index is a frame number and `LoopFinder.time(analysis, k)` is
+  computed from the fps (a quarter frame in); use `time` / `featureAt` / `distance`, never `times` or the matrix.
+  Drift (`addDrift` → `driftFor`, after the search in both modes): a candidate with `drift: { dx, dy, r, w0 }`
+  shows the frame through `cropAt(candidate, t)` (window w0, moving dx/dy and zooming by r across the loop);
+  `plan`'s 4th value is the partner's loop time, so blends crop it as the next lap. The search compares 32 × 18
+  draws (`DRIFT_SEAM` frames), the result is judged by `fullCost` on cropped views against the same loop
+  cropped still (`DRIFT_GAIN`). `npm test` checks it on a panning clip.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 

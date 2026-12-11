@@ -50,6 +50,39 @@ and write video, which other browsers don't fully support yet.
    (on a row under the pointer) removes a clip or a whole folder from the library, and the same in Logos &
    images. The files on your computer stay as they are. Cells and settings that used it show "not loaded" until
    you add it again (you're asked first when something uses it).
+   **Loop finder** (Library view, right panel): click a clip, then _⟲ Find loops_. It reads every frame of the
+   original file and lists the pairs of frames that
+   make the most seamless loops, e.g. `62 → 788`: play frame 62 to 787, then 62 again. Frames are compared
+   small and blurred, by colour patches and colour histograms, so grain and noise don't hide a match, and the
+   frames around the pair must match too, so the motion carries on through the jump. The _score_ is 100% when
+   the jump is no bigger than the step between two neighbouring frames, 0% when it's as big as between two random
+   frames. _Length_ sets the shortest and longest loop. Over the preview: the seam playing (the end of the loop,
+   then its start), a map of every frame against every other (bright spots away from the diagonal are loops:
+   click one), the two frames that meet, and ±1 frame nudges for the in and out frames. Where the ends don't quite
+   match, _Blend_ fades the last frames of the loop into the frames that lead to its first: _Crossfade_,
+   _Crossfade, eased_, _Dissolve (grain)_ (pixel by pixel, keeps the grain crisp) or _Luma_ (bright parts first);
+   _Frames_ empty = suggested for the score. _Use as in/out_ sets the clip's in/out points to the loop (a straight
+   cut); _Add to library_ writes the loop, blend and all, as an MP4 at the clip's size and frame rate (video only)
+   into the Library's _Loops_ folder (kept in this browser; it gets a proxy like any clip); _Save MP4…_ saves it
+   to your computer.
+   **Long recordings** (an hour or more) are scanned in two passes: a _quick pass_ takes a small fingerprint of
+   a frame every second or so through the whole file (by default the keyframes, which decode on their own, so
+   it skips nearly all the decoding), finds where two fingerprints match with a length in range, then reads the
+   frames around the 30 best spots one by one to find the exact frames. The list then shows times
+   (`0:12:03.4 → 0:12:31.0`) and can be sorted in time order. A 1-hour test file took 18 s in the test machine
+   (a small 320 × 180 file); at 1080p the quick pass took about 40 ms a keyframe there in software (2.5 minutes
+   an hour), and the frame-by-frame pass about 50 s, both faster with the graphics card's decoder. _Search_
+   (seconds, m:ss or h:mm:ss) limits it to part of the file; the quick pass is kept, so changing _Length_ looks
+   again without reading the file again; _Stop_ ends a scan.
+   **Drift** (on by default, _up to 5%_): where a loop's end is nearly its start but the picture has slid or
+   zoomed a little (a slow pan, a drifting signal), the finder zooms in slightly and moves the crop steadily
+   across the loop, so the last frame lines up with the first. It tries the best loops that aren't seamless
+   (and the out point a few frames either way); one that drift makes clearly better is listed beside the plain
+   one, marked `~` after its score (hover it, or see the editor, for how far it moves: "drift 2.7% ←, 1.7% ↑
+   (zoomed in 11.1%)"). The preview and the loop file show the moving crop; _Use as in/out_ can't (in/out
+   points don't move the picture), so it's off for those. On a test clip that pans 17 px per lap it found the
+   exact lap and travel at 100%; on real glitch clips it helps some loops (one of the test clips went from 33%
+   to 53%) and not others. More room (_up to 10%_) zooms in more and didn't find better loops in those tests.
 2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
    rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
    _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).

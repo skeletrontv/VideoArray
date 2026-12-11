@@ -2,7 +2,7 @@
  * renders 4 seconds and checks the MP4 (size and frame count).
  *
  * Needs Playwright (with Chromium) and ffmpeg / ffprobe on the PATH.
- * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, logos.mp4, span.mp4, transitions.mp4,
+ * Writes to test-output/ (git-ignored): clips/, preview.png, render.mp4, loop-finder.mp4, swaps.png, swaps.mp4, loop.mp4, look.mp4, logos.mp4, span.mp4, transitions.mp4,
  * png/, helper/. Also makes proxies in the app (in Chrome, and through the helper for a ProRes clip).
  */
 const { chromium } = require('playwright');
@@ -177,6 +177,113 @@ function makeClips() {
       path.join(clips, 'Set B', `bars${i}.mov`)
     );
   }
+}
+
+/* A noisy clip for the loop finder: a colour pattern that repeats every 2 s and a box that swings every 3 s,
+   under heavy grain and a colour fringe, so the picture repeats exactly every 6 s (180 frames) and only there. */
+function makeLoopClip() {
+  const file = path.join(clips, 'Loop', 'noisy.mp4');
+  if (fs.existsSync(file)) return file;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  ffmpeg(
+    '-f',
+    'lavfi',
+    '-i',
+    'color=black:s=320x180:r=30:d=10',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=white:s=36x36:r=30:d=10',
+    '-filter_complex',
+    "[0]geq=r='128+90*sin(X/12+2*PI*T/2)*cos(Y/16-2*PI*T/2)':g='128+90*sin(Y/9+2*PI*T/2+X/45)':" +
+      "b='128+80*cos((X+Y)/20-2*PI*T/2)'[bg];[bg][1]overlay=x='142+110*sin(2*PI*t/3)':y=72," +
+      'noise=alls=45:allf=t+u,rgbashift=rh=2:bh=-2',
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-g',
+    '30',
+    file
+  );
+  return file;
+}
+
+/* A noisy clip that repeats every 2 s (60 frames) while the view pans slowly (4 px right and 2 px down per lap
+   of 320 × 180), so its loops only line up with drift. */
+function makeDriftClip() {
+  const file = path.join(clips, 'Drift', 'panning.mp4');
+  if (fs.existsSync(file)) return file;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  ffmpeg(
+    '-f',
+    'lavfi',
+    '-i',
+    'color=black:s=360x200:r=30:d=6',
+    '-vf',
+    "geq=r='128+90*sin(X/12+2*PI*T/2)*cos(Y/16-2*PI*T/2)':g='128+90*sin(Y/9+2*PI*T/2+X/45)':" +
+      "b='128+80*cos((X+Y)/20-2*PI*T/2)',crop=320:180:'10+2*t':'5+t',noise=alls=45:allf=t+u",
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-g',
+    '30',
+    file
+  );
+  return file;
+}
+
+/* A long noisy recording for the loop finder's two passes (2.5 min, more than it compares frame by frame): smooth
+   colours that never repeat, except a 6 s stretch that comes twice, 20.43 s apart (out of step with the
+   keyframes), so the one seamless loop runs from 1:00.0 to 1:20.43 (613 frames), or a little later. */
+function makeLongLoopClip() {
+  const file = path.join(clips, 'LongLoop', 'recording.mp4');
+  if (fs.existsSync(file)) return file;
+  const dir = path.join(clips, 'LongLoop', 'parts');
+  fs.mkdirSync(dir, { recursive: true });
+  const part = (name, offset, seconds) =>
+    ffmpeg(
+      '-f',
+      'lavfi',
+      '-i',
+      `color=black:s=160x90:r=30:d=${seconds}`,
+      '-vf',
+      `geq=r='128+80*sin(X/6+(T+${offset})*1.414)*cos(Y/7-(T+${offset})*0.618)':` +
+        `g='128+80*sin(Y/4+(T+${offset})*0.906+X/20)':b='128+70*cos((X+Y)/10-(T+${offset})*0.785)'`,
+      '-c:v',
+      'libx264',
+      '-crf',
+      '14',
+      '-pix_fmt',
+      'yuv420p',
+      path.join(dir, name)
+    );
+  part('a.mp4', 0, 60);
+  part('x.mp4', 1000, 6);
+  part('b.mp4', 2000, 14.43);
+  part('c.mp4', 3000, 63.57);
+  const list = path.join(dir, 'list.txt');
+  fs.writeFileSync(list, ['a', 'x', 'b', 'x', 'c'].map((name) => `file '${name}.mp4'`).join('\n'));
+  ffmpeg(
+    '-f',
+    'concat',
+    '-safe',
+    '0',
+    '-i',
+    list,
+    '-vf',
+    'noise=alls=40:allf=t+u,rgbashift=rh=2:bh=-2',
+    '-c:v',
+    'libx264',
+    '-g',
+    '30',
+    '-pix_fmt',
+    'yuv420p',
+    file
+  );
+  fs.rmSync(dir, { recursive: true });
+  return file;
 }
 
 const failures = [];
@@ -1160,7 +1267,7 @@ const check = (ok, message) => {
     return out;
   });
   check(
-    views.library.shown === 'library,images,project,preview' &&
+    views.library.shown === 'library,images,project,preview,loop' &&
       views.wall.shown === 'wall' &&
       views.scenes.shown.startsWith('library,scenes,presets') &&
       !views.scenes.on &&
@@ -1270,6 +1377,171 @@ const check = (ok, message) => {
       driveCalls.filter((call) => call.endsWith('media')).length === 2,
     `a Drive folder link loads its videos, subfolders too, with the key (${JSON.stringify(drive.added)}, ${drive.refused})`
   );
+
+  // the loop finder: in a noisy clip that repeats every 180 frames, the best loops are 180 frames (or a multiple)
+  // long; a loop sets the clip's in/out points, and is written as a file of exactly its frames into Loops
+  await page.locator('#library-actions input[webkitdirectory]').setInputFiles(path.dirname(makeLoopClip()));
+  await page.waitForFunction(
+    () => Media.clip('Loop/noisy.mp4') && Media.clip('Loop/noisy.mp4').status === 'ready'
+  );
+  await page.evaluate(() => {
+    UI.setView('library');
+    UI.inspectClip('Loop/noisy.mp4');
+    LoopFinder.settings.minLength = 1;
+    LoopFinder.settings.maxLength = 0;
+    LoopFinder.settings.blend = 'crossfade';
+    LoopFinder.settings.blendFrames = 8;
+  });
+  await page.click('#clip-inspector button:has-text("Find loops")');
+  await page.waitForFunction(() => LoopFinder.analysis && UI.loopPick, null, { timeout: 60000 });
+  const finder = await page.evaluate(async () => {
+    const analysis = LoopFinder.analysis;
+    const top = analysis.candidates.slice(0, 5);
+    const worst = analysis.candidates[analysis.candidates.length - 1];
+    const pick = top[0];
+    UI.useLoopMarks();
+    const clip = Media.clip('Loop/noisy.mp4');
+    const trimmed = Media.trimmed(clip);
+    const file = await LoopFinder.render(clip, pick);
+    const id = LoopFinder.addToLibrary(file);
+    for (let i = 0; i < 100 && !(Media.clip(id) && Media.clip(id).duration); i++)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    const made = Media.clip(id);
+    const kept = (await GeneratedStore.all()).some((record) => record.key === id);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000)
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    Library.remove([id]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const forgotten = !(await GeneratedStore.all()).some((record) => record.key === id);
+    delete Project.data.clipMarks['Loop/noisy.mp4'];
+    Project.changed('marks');
+    UI.closeLoopEditor();
+    return {
+      count: analysis.count,
+      lengths: top.map((c) => c.frames),
+      scores: top.map((c) => Math.round(c.score * 100)),
+      worst: Math.round(worst.score * 100),
+      pick: [pick.a, pick.b],
+      blend: LoopFinder.blendFor(analysis, pick),
+      trimmed: Math.round(trimmed.duration * 1000) / 1000,
+      made: made && made.folderId,
+      kept,
+      forgotten,
+      base64: btoa(binary),
+    };
+  });
+  const finderFile = path.join(out, 'loop-finder.mp4');
+  fs.writeFileSync(finderFile, Buffer.from(finder.base64, 'base64'));
+  const finderFrames = execFileSync('ffprobe', [
+    '-v',
+    'error',
+    '-count_frames',
+    '-show_entries',
+    'stream=nb_read_frames',
+    '-of',
+    'csv=p=0',
+    finderFile,
+  ])
+    .toString()
+    .trim();
+  check(
+    finder.count === 300 &&
+      finder.lengths.every((length) => length % 180 === 0) &&
+      finder.scores.every((score) => score >= 95) &&
+      finder.worst < 90,
+    `the loop finder finds the 180-frame loops in noisy video (${finder.lengths} at ${finder.scores}%, the last listed ${finder.worst}%)`
+  );
+  check(
+    finder.trimmed === 6 && finderFrames === String(finder.lengths[0]) && finder.blend.frames === 8,
+    `a loop sets the in/out points (${finder.trimmed} s) and is written as a ${finderFrames}-frame file, blended over ${finder.blend.frames} frames`
+  );
+  check(
+    finder.made === 'Loops' && finder.kept && finder.forgotten,
+    'a loop file joins the Loops folder, is kept in the browser, and is forgotten when removed'
+  );
+  // drift: in a panning clip the loops line up only with the crop moving across the loop
+  await page.locator('#library-actions input[webkitdirectory]').setInputFiles(path.dirname(makeDriftClip()));
+  await page.waitForFunction(
+    () => Media.clip('Drift/panning.mp4') && Media.clip('Drift/panning.mp4').status === 'ready'
+  );
+  const drift = await page.evaluate(async () => {
+    Object.assign(LoopFinder.settings, { minLength: 1, maxLength: 0, drift: 0.05, blendFrames: 0 });
+    const clip = Media.clip('Drift/panning.mp4');
+    const analysis = await LoopFinder.analyse(clip);
+    const top = analysis.candidates[0];
+    const plain = analysis.candidates.find((c) => !c.drift);
+    const file = await LoopFinder.render(clip, top);
+    LoopFinder.analysis = null;
+    return {
+      frames: top.frames,
+      score: Math.round(top.score * 100),
+      plain: Math.round(plain.score * 100),
+      dx: top.drift && Math.round(top.drift.dx * 320),
+      dy: top.drift && Math.round(top.drift.dy * 180),
+      name: file.name,
+    };
+  });
+  check(
+    drift.frames % 60 === 0 &&
+      drift.score >= 95 &&
+      drift.plain <= drift.score - 5 &&
+      Math.abs(drift.dx + 4) <= 1 &&
+      Math.abs(drift.dy + 2) <= 1 &&
+      /-drift\.mp4$/.test(drift.name),
+    `drift lines up a panning loop (${drift.frames} frames at ${drift.score}%, plain ${drift.plain}%, crop moves ${drift.dx}, ${drift.dy} px)`
+  );
+  await page.evaluate(() => (LoopFinder.settings.drift = 0));
+
+  // a long recording: the quick pass over its keyframes, then frame by frame around the best spots
+  await page
+    .locator('#library-actions input[webkitdirectory]')
+    .setInputFiles(path.dirname(makeLongLoopClip()));
+  await page.waitForFunction(
+    () => Media.clip('LongLoop/recording.mp4') && Media.clip('LongLoop/recording.mp4').status === 'ready'
+  );
+  const longFinder = await page.evaluate(async () => {
+    Object.assign(LoopFinder.settings, { minLength: 2, maxLength: 60, sample: 0, blendFrames: -1 });
+    const clip = Media.clip('LongLoop/recording.mp4');
+    const started = performance.now();
+    const analysis = await LoopFinder.analyse(clip);
+    const seconds = (performance.now() - started) / 1000;
+    const top = analysis.candidates[0];
+    const file = await LoopFinder.render(clip, top);
+    const probe = await new Promise((resolve) => {
+      const video = document.createElement('video');
+      video.onloadedmetadata = () => resolve(video.duration);
+      video.src = URL.createObjectURL(file);
+    });
+    return {
+      mode: analysis.mode,
+      how: analysis.scan.how,
+      samples: analysis.scan.n,
+      a: top.a,
+      b: top.b,
+      score: Math.round(top.score * 100),
+      seconds: Math.round(seconds * 10) / 10,
+      duration: Math.round(probe * 100) / 100,
+      list: analysis.candidates.length,
+    };
+  });
+  check(
+    longFinder.mode === 'long' &&
+      longFinder.how === 'keyframes' &&
+      Math.abs(longFinder.b - longFinder.a - 613) <= 1 &&
+      longFinder.a >= 1800 &&
+      longFinder.a < 1980 &&
+      longFinder.score >= 95,
+    `a long recording is scanned in two passes and its seamless loop found (${longFinder.samples} keyframes, ` +
+      `frames ${longFinder.a} → ${longFinder.b} at ${longFinder.score}%, ${longFinder.seconds} s)`
+  );
+  check(
+    Math.abs(longFinder.duration - (longFinder.b - longFinder.a) / 30) < 0.05,
+    `its loop is written at the right length (${longFinder.duration} s)`
+  );
+  await page.evaluate(() => (LoopFinder.analysis = null));
+  await showAll();
 
   // quality of life: in/out points, favourites, undo/redo, thumbnails, cell adjustments, image pan & zoom
   await page.click('#library-list .folder:has-text("Set A")');
