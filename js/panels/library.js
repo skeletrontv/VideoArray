@@ -339,6 +339,24 @@ Object.assign(UI, {
     this.findUi.box.hidden = !folders.length;
     const words = this.findWords();
     let shown = 0;
+    // your own folders (made in the Library view's browser): drag one onto a cell like a folder
+    if (!words.length && Project.data.bins.length)
+      list.append(
+        ...this.binList().map(([bin, depth]) =>
+          el(
+            'div.folder.bin-row',
+            {
+              draggable: true,
+              title: 'Your folder: drag it onto a cell',
+              style: `padding-left: ${8 + depth * 14}px`,
+              ondragstart: this.dragSource({ kind: 'bin', id: bin.id }),
+            },
+            el('span.br-dot', { style: `background: ${BIN_COLOURS[bin.colour] || 'transparent'}` }),
+            el('span.name', {}, bin.name),
+            el('span.meta', {}, String(bin.clipIds.length))
+          )
+        )
+      );
     for (const folder of folders) {
       let clips = folder.clipIds.map((id) => Media.clip(id));
       if (words.length) {

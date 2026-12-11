@@ -724,6 +724,7 @@ const Preview = {
     const project = Project.data;
     const area = $('#preview-area');
     const ratio = window.devicePixelRatio || 1;
+    if (area.clientWidth < 40 || area.clientHeight < 40) return; // hidden (the Library view): keep the last size
     const margin = document.fullscreenElement === area ? 0 : this.MARGIN;
     const fit = Math.min(
       (area.clientWidth - margin) / project.width,

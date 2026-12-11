@@ -85,6 +85,11 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Removing from the libraries (`Library.remove` / `removeFolder`, `Images.remove`) never edits the project:
   cells and settings keep the name and show "not loaded", as after reopening the app. It marks the clip objects
   `removed` (queues and `ProxyMaker` drop them) and revokes their blob URLs a little later.
+- Your folders (`Project.data.bins`, `js/panels/browser.js`, the Library view's file browser in place of the
+  preview): lists of clip ids that nest (`parent`) and are a source kind `'bin'` (`Media.playlistFor`, shuffled
+  like `'folder'`). Only the browser's Remove takes a file out of bins; `Library.remove` itself still never edits
+  the project. Edits end in `Project.changed('bins')`. The Library view pauses the clock and hides the preview
+  (`Preview.resize` skips while it is hidden; the loop editor shows it again).
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
   `Project.changed`, or the edit is folded into the next step. Edits of the same kind less than 0.8 s apart merge
   into one step; pass `{ apart: true }` for deliberate one-off edits (paste, assign, apply a preset, Delete).

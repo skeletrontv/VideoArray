@@ -133,7 +133,8 @@ const Schedule = {
   repeatsWithin(cell, duration, fps) {
     const clips = Media.playlistFor(cell.source);
     if (!clips.length) return false;
-    if (clips.length > 1 && cell.order === 'shuffle' && cell.source.kind === 'folder') return false;
+    if (clips.length > 1 && cell.order === 'shuffle' && ['folder', 'bin'].includes(cell.source.kind))
+      return false;
     const period = this.cycleLength(cell);
     const cycles = Math.round(duration / period);
     return cycles >= 1 && Math.abs(duration - cycles * period) < 0.5 / fps;
@@ -143,7 +144,7 @@ const Schedule = {
 
   /* The playlist for one pass. `pass` only matters for shuffle. */
   pass(cell, pass) {
-    const shuffle = cell.order === 'shuffle' && cell.source && cell.source.kind === 'folder';
+    const shuffle = cell.order === 'shuffle' && cell.source && ['folder', 'bin'].includes(cell.source.kind);
     const key = `${this.mediaVersion}|${cell.source ? cell.source.kind + ':' + cell.source.id : ''}|${
       shuffle ? cell.seed + ':' + pass : 'seq'
     }`;

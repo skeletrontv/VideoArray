@@ -1262,12 +1262,15 @@ const check = (ok, message) => {
     for (const key of ['library', 'wall', 'scenes', 'sequencer', 'render']) {
       document.querySelector(`#view-tabs button[data-view=${key}]`).click();
       out[key] = { shown: shown(), on: Project.data.timeline.on, lanes: !$('#sequencer').hidden };
+      if (key === 'library')
+        out.browser = getComputedStyle($('#browser')).display === 'grid' && !$('#preview-area').offsetWidth;
     }
     out.saved = JSON.parse(localStorage.getItem('videoarray.ui')).view;
     return out;
   });
   check(
-    views.library.shown === 'library,images,project,preview,loop' &&
+    views.library.shown === 'library,loop,images,project' &&
+      views.browser &&
       views.wall.shown === 'wall' &&
       views.scenes.shown.startsWith('library,scenes,presets') &&
       !views.scenes.on &&
@@ -1283,6 +1286,51 @@ const check = (ok, message) => {
     Project.changed('scenes');
   });
   await showAll();
+
+  // your own folders (the Library view's browser): a file can be in several, they nest, keep an order, play in a
+  // cell like a folder from disk, and Remove there takes a file out of every folder
+  page.once('dialog', (dialog) => dialog.accept()); // Remove asks first when cells use the file
+  const bins = await page.evaluate(async () => {
+    const ids = Media.folder('Set A').clipIds.slice(0, 3);
+    const name = (id) => id.split('/').pop();
+    UI.newBin('');
+    const top = UI.browser.bin;
+    Media.bin(top).name = 'Picks';
+    UI.addToBin(top, ids);
+    UI.newBin(top);
+    const inner = UI.browser.bin;
+    UI.addToBin(inner, [ids[0]]);
+    UI.browser.bin = top;
+    UI.moveInBin([ids[2]], ids[0]);
+    const order = Media.bin(top).clipIds.map(name);
+    const saved = JSON.parse(JSON.stringify(Project.data.bins));
+    const cell = Project.data.cells[0];
+    const before = cell.source;
+    cell.source = { kind: 'bin', id: top };
+    Project.changed('cells');
+    const plays = Schedule.at(cell, 0.5).layers.map((layer) => name(layer.clip.id));
+    const label = Media.sourceName(cell.source);
+    cell.source = before;
+    Project.changed('cells');
+    const file = Media.clip(ids[0]).file;
+    UI.removeBrowserClips([ids[0]]);
+    const after = [Media.bin(top).clipIds.length, Media.bin(inner).clipIds.length, !!Media.clip(ids[0])];
+    Library.add([{ file, path: ids[0] }]); // back, for the tests after this
+    for (let i = 0; i < 100 && Media.clip(ids[0]).status !== 'ready'; i++)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    Project.data.bins = [];
+    Project.changed('bins');
+    return { order, nested: saved[1].parent === saved[0].id, plays, label, after, first: name(ids[2]) };
+  });
+  check(
+    bins.order.join() === [bins.first, ...bins.order.slice(1)].join() &&
+      bins.order[0] === bins.first &&
+      bins.nested &&
+      bins.order.includes(bins.plays[0]) &&
+      bins.label === '▦ Picks' &&
+      bins.after.join() === '2,0,false',
+    `your folders nest, keep their order, play in a cell, and Remove takes a file out of all of them (${bins.order.join(' ')} → ${bins.plays.join()}, ${bins.after.join()})`
+  );
   // test cards: a countdown leader made in the app joins the library's Generated folder as a 4 s clip
   const card = await page.evaluate(async () => {
     const id = await Generator.add({ kind: 'countdown', seconds: 4 });

@@ -4,7 +4,9 @@
  *
  * Adds to UI: VIEWS, buildViews, setView, refreshViews
  *
- * The Library view's right panel is the loop finder (panels/loops.js); leaving the view closes its editor.
+ * The Library view has no preview: the file browser (panels/browser.js) takes the middle, and the loop finder
+ * (panels/loops.js) sits in the left panel; its editor shows over the preview area (body.loop-editing), and
+ * leaving the view closes it. Entering the view pauses playback, so the hidden cells don't decode.
  *
  * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the open scene, so the
  * preview there shows it, not the sequence: entering Scenes turns the sequence off, entering the Sequencer turns
@@ -14,7 +16,7 @@
 
 Object.assign(UI, {
   VIEWS: {
-    library: { label: 'Library', left: ['library', 'images', 'project', 'preview'], right: ['loop'] },
+    library: { label: 'Library', left: ['library', 'loop', 'images', 'project'], right: [] },
     wall: { label: 'Wall', left: ['wall'], right: [] },
     scenes: { label: 'Scenes', left: ['library', 'scenes', 'presets'], right: ['g-global', 'g-cell'] },
     sequencer: {
@@ -80,6 +82,10 @@ Object.assign(UI, {
         timeline.on = on;
         Project.changed('scenes');
       }
+    }
+    if (key === 'library') {
+      if (Clock.playing) Clock.pause();
+      this.refreshBrowser();
     }
     Preview.dirty = true;
     window.dispatchEvent(new Event('resize')); // the middle column's width changed

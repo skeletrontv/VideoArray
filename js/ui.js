@@ -179,6 +179,7 @@ const UI = {
     this.buildGenerate();
     this.buildDrive();
     this.buildLoops();
+    this.buildBrowser();
     this.buildImages();
     this.buildWall();
     this.buildComposition();
@@ -226,7 +227,8 @@ const UI = {
     // the project changed: an edit, undo / redo, or ('all') a project opened
     Bus.on('project', (what) => {
       this.refreshSettings();
-      if (what === 'all') this.refreshLibrary();
+      if (what === 'all' || what === 'bins') this.refreshLibrary();
+      if (what === 'all') this.refreshSourceLists();
       if (what === 'marks' || what === 'all') {
         this.refreshMarks();
         this.refreshInspector();

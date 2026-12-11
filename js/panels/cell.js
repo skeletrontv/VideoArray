@@ -268,7 +268,9 @@ Object.assign(UI, {
     controls.imageSizeRow.hidden = controls.imageRow.hidden || first.imageFit === 'cover';
     controls.imageMotionRow.hidden = controls.imageRow.hidden;
     for (const key of ['brightness', 'contrast', 'saturation', 'hue']) controls[key].show(first[key]);
-    controls.orderRow.hidden = !cells.some((cell) => cell.source && cell.source.kind === 'folder');
+    controls.orderRow.hidden = !cells.some(
+      (cell) => cell.source && ['folder', 'bin'].includes(cell.source.kind)
+    );
 
     const info = cells.length === 1 ? this.cellInfo(first) : { text: '', error: false };
     controls.info.textContent = info.text;
@@ -333,6 +335,13 @@ Object.assign(UI, {
         option('favourites:★', '★ Favourites'),
         folders.map((folder) => option(`folder:${folder.id}`, folder.id))
       ),
+      Project.data.bins.length
+        ? el(
+            'optgroup',
+            { label: 'Your folders' },
+            UI.binList().map(([bin, depth]) => option(`bin:${bin.id}`, `${'  '.repeat(depth)}▦ ${bin.name}`))
+          )
+        : '',
       // spread: el() flattens lists of children, but the DOM's own append() doesn't
       ...folders.map((folder) =>
         el(

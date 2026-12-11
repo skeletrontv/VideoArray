@@ -1,0 +1,666 @@
+/* panels/browser.js: the Library view's file browser, in the middle in place of the preview. Split down the
+ * middle: on the left your own folders (top third) and the files in the one you picked (below); on the right
+ * the picked file playing with its details (top third) and every file in the project (below).
+ *
+ * Adds to UI: buildBrowser, binList, refreshBrowser, browserClips, usedClips, proxyState, browserRow, browserPick,
+ *             binsRow, binDrop, newBin, deleteBin, editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer,
+ *             tagClips, removeBrowserClips, useBinInCells
+ *
+ * Your folders are Project.data.bins: { id, name, colour, parent, clipIds }. They only list files (a file stays
+ * where it is on disk, and can be in several folders), nest (parent), and are a source like a folder from disk:
+ * kind 'bin' in cells, matrix groups and random takeovers (Media.playlistFor plays them in their order). File tags
+ * are Project.data.tags (clip id → a BIN_COLOURS name). Removing a file here (Remove) takes it out of every folder
+ * too; removing it from the side panel's list doesn't, so its name stays and shows "not loaded" (as cells do).
+ *
+ * Drag files from either list onto a folder to add them, onto a row of the open folder to move them there (the
+ * order it plays in), a folder onto another to put it inside. Shift + click picks a run, Ctrl + click one more.
+ */
+'use strict';
+
+UI.BROWSER_INFO =
+  "Your folders are groups you make here: New, Inside (a folder in the picked one), Delete (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover.\n\nClick a column's name to sort by it, again to reverse. Shift + click picks a run of files, Ctrl + click adds or drops one.";
+
+Object.assign(UI, {
+  browser: { bin: '', sel: [], anchor: '', sort: 'name', dir: 1, find: '', filter: 'all' },
+
+  buildBrowser() {
+    const ui = (this.browserUi = {});
+    const half = (...children) => el('div.br-half', {}, ...children);
+    // left top: the folders
+    ui.tree = el('div.br-tree');
+    ui.name = el('input', {
+      type: 'text',
+      placeholder: 'folder name',
+      spellcheck: false,
+      onchange: (event) =>
+        this.editBins((bins, bin) => bin && (bin.name = event.target.value.trim() || bin.name)),
+    });
+    ui.swatches = el('span.br-swatches');
+    ui.inside = this.button('+ Inside', () => this.newBin(this.browser.bin), '.small');
+    ui.remove = this.button('Delete', () => this.deleteBin(), '.small.quiet');
+    const folders = el(
+      'div.br-pane',
+      {},
+      el(
+        'div.br-head',
+        {},
+        el('span.lab', {}, 'Your folders'),
+        el('span.gap'),
+        this.button('+ New', () => this.newBin(''), '.small'),
+        ui.inside,
+        ui.remove,
+        this.info(this.BROWSER_INFO)
+      ),
+      ui.tree,
+      el('div.br-foot', {}, ui.name, ui.swatches)
+    );
+    // left bottom: the open folder's files
+    ui.binTitle = el('b');
+    ui.binMeta = el('span.unit');
+    ui.takeOut = this.button('Take out', () => this.takeOutOfBin(), '.small');
+    ui.useIn = this.button('Use in selected cells', () => this.useBinInCells(), '.small');
+    ui.binRows = el('tbody');
+    ui.binEmpty = el('div.br-empty', {}, 'Empty. Drag files here from All files.');
+    ui.binList = el(
+      'div.br-scroll',
+      {},
+      el('table.br-table', {}, this.browserHead(false), ui.binRows),
+      ui.binEmpty
+    );
+    ui.binList.addEventListener('dragover', (event) => this.binDrop(event, this.browser.bin, false));
+    ui.binList.addEventListener('drop', (event) => this.binDrop(event, this.browser.bin, true));
+    const contents = el(
+      'div.br-pane',
+      {},
+      el(
+        'div.br-head',
+        {},
+        el('span.br-dot.big'),
+        ui.binTitle,
+        ui.binMeta,
+        el('span.gap'),
+        ui.takeOut,
+        ui.useIn
+      ),
+      ui.binList
+    );
+    // right top: the picked file
+    ui.player = el('video', { muted: true, loop: true, playsInline: true, controls: true });
+    ui.player.muted = true;
+    ui.details = el('div.br-details');
+    const player = el('div.br-pane.br-player', {}, el('div.br-screen', {}, ui.player), ui.details);
+    // right bottom: every file
+    ui.find = el('input', {
+      type: 'search',
+      placeholder: 'find…',
+      spellcheck: false,
+      oninput: (event) => {
+        this.browser.find = event.target.value;
+        this.refreshBrowser();
+      },
+    });
+    ui.filters = el('span.br-filters');
+    ui.count = el('span.unit');
+    ui.rows = el('tbody');
+    ui.add = this.button(
+      '← Add to folder',
+      () => this.addToBin(this.browser.bin, this.browser.sel),
+      '.small.primary'
+    );
+    ui.selInfo = el('span.unit');
+    ui.head = this.browserHead(true);
+    const all = el(
+      'div.br-pane',
+      {},
+      el('div.br-head', {}, el('span.lab', {}, 'All files'), ui.count, el('span.gap'), ui.find, ui.filters),
+      el('div.br-scroll', {}, el('table.br-table', {}, ui.head, ui.rows)),
+      el('div.br-foot', {}, ui.selInfo, el('span.gap'), ui.add)
+    );
+    const box = el(
+      'div',
+      { id: 'browser' },
+      el('div.br-col', {}, half(folders), el('div.br-half.tall', {}, contents)),
+      el('div.br-col', {}, half(player), el('div.br-half.tall', {}, all))
+    );
+    $('#preview-area').before(box);
+    Bus.on('media', () => this.view === 'library' && this.nextFrame('browser', () => this.refreshBrowser()));
+    Bus.on(
+      'project',
+      () => this.view === 'library' && this.nextFrame('browser', () => this.refreshBrowser())
+    );
+  },
+
+  /* the column heads; in All files they sort */
+  browserHead(all) {
+    const columns = all
+      ? [
+          ['name', 'Name'],
+          ['duration', 'Duration'],
+          ['size', 'Size'],
+          ['height', 'Res'],
+          ['proxy', 'Proxy'],
+          ['source', 'Source'],
+          ['bins', 'In folders'],
+        ]
+      : [
+          ['', '#'],
+          ['', 'Name'],
+          ['', 'Duration'],
+          ['', 'Size'],
+          ['', 'Proxy'],
+        ];
+    return el(
+      'thead',
+      {},
+      el(
+        'tr',
+        {},
+        columns.map(([key, label]) =>
+          el(
+            'th',
+            { scope: 'col' },
+            key
+              ? el(
+                  'button',
+                  {
+                    type: 'button',
+                    dataset: { sort: key },
+                    onclick: () => {
+                      const b = this.browser;
+                      if (b.sort === key) b.dir = -b.dir;
+                      else Object.assign(b, { sort: key, dir: 1 });
+                      this.refreshBrowser();
+                    },
+                  },
+                  label
+                )
+              : label
+          )
+        )
+      )
+    );
+  },
+
+  /* your folders as a tree: [bin, depth] in order, children under their parent */
+  binList(project = Project.data) {
+    const out = [];
+    const walk = (parent, depth) => {
+      for (const bin of project.bins.filter((b) => b.parent === parent)) {
+        out.push([bin, depth]);
+        if (depth < 20) walk(bin.id, depth + 1);
+      }
+    };
+    walk('', 0);
+    return out;
+  },
+
+  /* every clip in the library (videos), and the ones the project plays somewhere */
+  browserClips() {
+    return [...Media.clips.values()].filter((clip) => !clip.removed);
+  },
+
+  usedClips(project = Project.data) {
+    const used = new Set();
+    const add = (source) => {
+      if (!source) return;
+      if (source.kind === 'clip') used.add(source.id);
+      else if (source.kind === 'folder')
+        (Media.folder(source.id) || { clipIds: [] }).clipIds.forEach((id) => used.add(id));
+      else if (source.kind === 'bin')
+        (Media.bin(source.id) || { clipIds: [] }).clipIds.forEach((id) => used.add(id));
+      else if (source.kind === 'favourites')
+        Object.entries(project.clipMarks).forEach(([id, mark]) => mark && mark.fav && used.add(id));
+    };
+    for (const data of [project, ...project.scenes.map((scene) => scene.data || {})])
+      for (const cell of data.cells || []) add(cell && cell.source);
+    for (const bar of project.timeline.bars) if (bar.rule) add(bar.rule.source);
+    return used;
+  },
+
+  /* a clip's proxy, as a word and a colour class */
+  proxyState(clip) {
+    if (clip.status === 'probing') return ['reading…', 'faint'];
+    if (clip.status === 'error') return ['error', 'bad'];
+    const proxy = Media.proxyFor(clip);
+    if (proxy) return [`${proxy.height || ''}p ✓`, 'good'];
+    const wanted = ProxyMaker.wanted(clip);
+    if (wanted === 'helper') return ['via helper', 'warn'];
+    if (wanted === 'browser') return ['waiting', 'muted'];
+    if (clip.status === 'unsupported' || clip.proxyOnly) return ["can't play", 'bad'];
+    return ['not needed', 'faint'];
+  },
+
+  /* ── refreshing ── */
+
+  refreshBrowser() {
+    const ui = this.browserUi;
+    if (!ui || this.view !== 'library') return;
+    const b = this.browser;
+    const project = Project.data;
+    const bins = this.binList();
+    if (!Media.bin(b.bin)) b.bin = bins.length ? bins[0][0].id : '';
+    const bin = Media.bin(b.bin);
+    b.sel = b.sel.filter((id) => Media.clip(id));
+    const binsOf = new Map();
+    for (const [each] of bins)
+      for (const id of each.clipIds) binsOf.set(id, [...(binsOf.get(id) || []), each.name]);
+
+    // the folders
+    ui.tree.textContent = '';
+    ui.tree.append(...bins.map(([each, depth]) => this.binsRow(each, depth)));
+    if (!bins.length) ui.tree.append(el('div.br-empty', {}, 'No folders yet: + New makes one.'));
+    if (document.activeElement !== ui.name) ui.name.value = bin ? bin.name : '';
+    ui.name.disabled = ui.inside.disabled = ui.remove.disabled = !bin;
+    ui.swatches.textContent = '';
+    ui.swatches.append(
+      ...Object.entries(BIN_COLOURS).map(([name, colour]) =>
+        el(`button.br-swatch${bin && bin.colour === name ? '.on' : ''}`, {
+          type: 'button',
+          title: name,
+          disabled: !bin,
+          style: `background: ${colour || 'var(--line)'}`,
+          onclick: () => this.editBins((all, picked) => picked && (picked.colour = name)),
+        })
+      )
+    );
+
+    // the open folder's files
+    const inBin = bin ? bin.clipIds : [];
+    ui.binTitle.textContent = bin ? bin.name : 'No folder';
+    ui.binTitle.previousSibling.style.background = bin
+      ? BIN_COLOURS[bin.colour] || 'var(--line)'
+      : 'transparent';
+    const length = inBin.reduce((sum, id) => sum + ((Media.clip(id) || {}).duration || 0), 0);
+    ui.binMeta.textContent = bin ? `${plural(inBin.length, 'file')} · ${fmtTime(length)}` : '';
+    ui.takeOut.disabled = !b.sel.some((id) => inBin.includes(id));
+    ui.useIn.disabled = !bin;
+    ui.useIn.textContent = `Use in ${Preview.selected.size > 1 ? `${Preview.selected.size} cells` : 'selected cell'}`;
+    ui.binRows.textContent = '';
+    ui.binRows.append(...inBin.map((id, index) => this.browserRow(id, inBin, binsOf, index + 1)));
+    ui.binEmpty.hidden = !bin || inBin.length > 0;
+
+    // every file
+    const used = b.filter === 'unused' ? this.usedClips(project) : null;
+    const words = b.find.toLowerCase().split(/\s+/).filter(Boolean);
+    let clips = this.browserClips().filter((clip) => {
+      if (
+        words.length &&
+        !words.every((word) => `${clip.name} ${clip.folderId}`.toLowerCase().includes(word))
+      )
+        return false;
+      if (b.filter === 'unfiled') return !binsOf.has(clip.id);
+      if (b.filter === 'unused') return !used.has(clip.id);
+      if (b.filter === 'proxy')
+        return ['waiting', 'via helper', "can't play"].includes(this.proxyState(clip)[0]);
+      return true;
+    });
+    const keys = {
+      name: (clip) => clip.name.toLowerCase(),
+      duration: (clip) => clip.duration || 0,
+      size: (clip) => (clip.file && clip.file.size) || 0,
+      height: (clip) => clip.height || 0,
+      proxy: (clip) => this.proxyState(clip)[0],
+      source: (clip) => clip.folderId.toLowerCase(),
+      bins: (clip) => (binsOf.get(clip.id) || []).join(', '),
+    };
+    const key = keys[b.sort] || keys.name;
+    clips.sort((x, y) => {
+      const a = key(x);
+      const c = key(y);
+      return (a < c ? -1 : a > c ? 1 : x.id.localeCompare(y.id)) * b.dir;
+    });
+    const order = clips.map((clip) => clip.id);
+    ui.count.textContent = `${clips.length} of ${this.browserClips().length}`;
+    for (const button of ui.head.querySelectorAll('button[data-sort]')) {
+      button.classList.toggle('on', button.dataset.sort === b.sort);
+      button.dataset.dir = button.dataset.sort === b.sort ? (b.dir > 0 ? '▲' : '▼') : '';
+    }
+    ui.rows.textContent = '';
+    ui.rows.append(...order.map((id) => this.browserRow(id, order, binsOf)));
+    ui.filters.textContent = '';
+    ui.filters.append(
+      ...[
+        ['all', 'All'],
+        ['unfiled', 'In no folder'],
+        ['unused', 'Unused'],
+        ['proxy', 'Needs proxy'],
+      ].map(([key, label]) =>
+        this.button(
+          label,
+          () => {
+            b.filter = key;
+            this.refreshBrowser();
+          },
+          `.small${b.filter === key ? '.on' : ''}`
+        )
+      )
+    );
+    ui.selInfo.textContent = b.sel.length
+      ? `${plural(b.sel.length, 'file')} picked · drag onto a folder`
+      : 'Shift / Ctrl + click picks several';
+    ui.add.textContent = bin ? `← Add to ${bin.name}` : '← Add to folder';
+    ui.add.disabled = !bin || !b.sel.length;
+    this.refreshPlayer(binsOf);
+  },
+
+  /* one folder in the tree: pick it, drop files or a folder on it, drag it */
+  binsRow(bin, depth) {
+    const row = el(
+      `button.br-bin${bin.id === this.browser.bin ? '.on' : ''}`,
+      {
+        type: 'button',
+        draggable: true,
+        style: `padding-left: ${6 + depth * 16}px`,
+        onclick: () => {
+          this.browser.bin = bin.id;
+          this.refreshBrowser();
+        },
+        ondragstart: (event) => {
+          event.dataTransfer.setData('text/x-videoarray-bin', bin.id);
+          this.dragSource({ kind: 'bin', id: bin.id })(event); // onto a cell, where the preview shows
+        },
+      },
+      el('span.br-dot', { style: `background: ${BIN_COLOURS[bin.colour] || 'var(--line)'}` }),
+      el('span.name', {}, bin.name),
+      el('span.unit', {}, String(bin.clipIds.length))
+    );
+    row.addEventListener('dragover', (event) => this.binDrop(event, bin.id, false));
+    row.addEventListener('dragleave', () => row.classList.remove('drop'));
+    row.addEventListener('drop', (event) => this.binDrop(event, bin.id, true));
+    return row;
+  },
+
+  /* files (or a folder) dragged over / dropped on folder `binId` */
+  binDrop(event, binId, drop) {
+    const types = event.dataTransfer.types;
+    const files = types.includes('text/x-videoarray-clips');
+    const folder = types.includes('text/x-videoarray-bin');
+    if (!binId || (!files && !folder)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const row = event.currentTarget;
+    if (!drop) {
+      if (row.classList) row.classList.add('drop');
+      return;
+    }
+    if (row.classList) row.classList.remove('drop');
+    if (files) {
+      const ids = JSON.parse(event.dataTransfer.getData('text/x-videoarray-clips') || '[]');
+      this.addToBin(binId, ids);
+    } else {
+      const moved = event.dataTransfer.getData('text/x-videoarray-bin');
+      // never into itself or one of its own folders
+      for (let at = binId; at; at = (Media.bin(at) || {}).parent) if (at === moved) return;
+      this.editBins((bins) => {
+        const bin = bins.find((each) => each.id === moved);
+        if (bin) bin.parent = binId;
+      });
+    }
+  },
+
+  /* one file in a list: `scope` is that list's order (for Shift + click); `number` in the folder's list */
+  browserRow(id, scope, binsOf, number = 0) {
+    const clip = Media.clip(id);
+    const b = this.browser;
+    const picked = b.sel.includes(id);
+    const tag = BIN_COLOURS[Project.data.tags[id]] || '';
+    const dot = el('span.br-dot', { style: `background: ${tag || 'transparent'}` });
+    let cells;
+    if (!clip) {
+      cells = [
+        el('td', {}, dot, id.split('/').pop()),
+        el('td.unit', { colSpan: number ? 3 : 6 }, 'not loaded'),
+      ];
+    } else {
+      const [proxy, ink] = this.proxyState(clip);
+      const size =
+        clip.file && clip.file.size
+          ? `${(clip.file.size / 1e6).toFixed(clip.file.size < 1e7 ? 1 : 0)} MB`
+          : '';
+      cells = [
+        el('td', { title: clip.id }, dot, clip.name),
+        el('td', {}, clip.duration ? fmtTime(clip.duration) : '…'),
+        el('td', {}, size),
+        number ? null : el('td', {}, clip.height ? `${clip.width}×${clip.height}` : ''),
+        el(`td.${ink}`, {}, proxy),
+        number ? null : el('td.unit', {}, clip.folderId),
+        number ? null : el('td.unit', {}, (binsOf.get(id) || []).join(', ')),
+      ];
+    }
+    const row = el(
+      `tr${picked ? '.on' : ''}`,
+      {
+        draggable: true,
+        onclick: (event) => this.browserPick(id, scope, event),
+        ondragstart: (event) => {
+          if (!b.sel.includes(id)) this.browserPick(id, scope, {});
+          event.dataTransfer.setData('text/x-videoarray-clips', JSON.stringify(b.sel));
+          event.dataTransfer.effectAllowed = 'copyMove';
+          if (number) event.dataTransfer.setData('text/x-videoarray-order', id);
+        },
+      },
+      number ? el('td.unit', {}, String(number)) : null,
+      cells
+    );
+    if (number) {
+      // in the folder's list, dropping on a row moves the dragged files before it
+      row.addEventListener('dragover', (event) => {
+        if (event.dataTransfer.types.includes('text/x-videoarray-order')) {
+          event.preventDefault();
+          event.stopPropagation();
+          row.classList.add('drop');
+        }
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('drop'));
+      row.addEventListener('drop', (event) => {
+        if (!event.dataTransfer.types.includes('text/x-videoarray-order')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.moveInBin(JSON.parse(event.dataTransfer.getData('text/x-videoarray-clips') || '[]'), id);
+      });
+    }
+    return row;
+  },
+
+  /* a click on a file: just it, a run to it (Shift), or one more or less (Ctrl / ⌘) */
+  browserPick(id, scope, event) {
+    const b = this.browser;
+    if (event.shiftKey && b.anchor && scope.includes(b.anchor)) {
+      const [from, to] = [scope.indexOf(b.anchor), scope.indexOf(id)].sort((x, y) => x - y);
+      b.sel = scope.slice(from, to + 1);
+    } else if (event.ctrlKey || event.metaKey) {
+      b.sel = b.sel.includes(id) ? b.sel.filter((x) => x !== id) : [...b.sel, id];
+      b.anchor = id;
+    } else {
+      b.sel = [id];
+      b.anchor = id;
+    }
+    if (b.sel.length === 1 && Media.clip(b.sel[0])) this.loopClip = b.sel[0]; // the loop finder works on it
+    if (this.refreshLoops) this.refreshLoops();
+    this.refreshBrowser();
+  },
+
+  /* the picked file playing, with its details; or the picked files */
+  refreshPlayer(binsOf) {
+    const ui = this.browserUi;
+    const b = this.browser;
+    const clip = b.sel.length === 1 ? Media.clip(b.sel[0]) : null;
+    const playable = clip && clip.status === 'ready' ? Media.forPreview(clip) : null;
+    const url =
+      playable && !(clip.proxyOnly && playable === clip)
+        ? playable.url || (playable.file ? Library.clipUrl(playable) : '')
+        : '';
+    if ((ui.player.dataset.src || '') !== url) {
+      ui.player.dataset.src = url;
+      if (url) {
+        ui.player.src = url;
+        ui.player.play().catch(() => {});
+      } else {
+        ui.player.removeAttribute('src');
+        ui.player.load();
+      }
+    }
+    ui.player.hidden = !url;
+    ui.details.textContent = '';
+    if (!b.sel.length) {
+      ui.details.append(
+        el('div.note', {}, 'Click a file to play it here. Shift + click picks a run, Ctrl + click one more.')
+      );
+      return;
+    }
+    const swatches = el(
+      'div.br-swatches',
+      {},
+      el('span.unit', {}, 'Tag'),
+      ...Object.entries(BIN_COLOURS).map(([name, colour]) =>
+        el(`button.br-swatch${clip && (Project.data.tags[clip.id] || 'none') === name ? '.on' : ''}`, {
+          type: 'button',
+          title: name,
+          style: `background: ${colour || 'var(--line)'}`,
+          onclick: () => this.tagClips(b.sel, name),
+        })
+      )
+    );
+    const remove = this.button('Remove', () => this.removeBrowserClips(b.sel), '.small.quiet');
+    if (!clip) {
+      const total = b.sel.reduce((sum, id) => sum + ((Media.clip(id) || {}).duration || 0), 0);
+      ui.details.append(
+        el('div.lab', {}, `${b.sel.length} files`),
+        el('div.unit', {}, `${fmtTime(total)} in all. Drag them onto a folder, or ← Add.`),
+        swatches,
+        el('div.buttons', {}, remove)
+      );
+      return;
+    }
+    const fav = !!(Project.data.clipMarks[clip.id] || {}).fav;
+    const [proxy, ink] = this.proxyState(clip);
+    const line = (label, value, cls = '') => [el('span.unit', {}, label), el(`span${cls}`, {}, value)];
+    const usedIn = Library.usage((source) => source.kind === 'clip' && source.id === clip.id).cells;
+    ui.details.append(
+      el('div.br-name', { title: clip.id }, clip.name),
+      el(
+        'div.br-grid',
+        {},
+        line(
+          'Size',
+          clip.height
+            ? `${clip.width}×${clip.height}${clip.fps ? ` · ${Math.round(clip.fps * 100) / 100} fps` : ''}`
+            : ''
+        ),
+        line(
+          'File',
+          `${clip.file && clip.file.size ? `${(clip.file.size / 1e6).toFixed(1)} MB` : ''}${clip.codec ? ` · ${clip.codec}` : ''}`
+        ),
+        line('Length', clip.duration ? fmtTime(clip.duration) : ''),
+        line('Proxy', proxy, `.${ink}`),
+        line('Folders', (binsOf.get(clip.id) || []).join(', ') || '–'),
+        line('Source', clip.folderId),
+        line('In cells', usedIn ? plural(usedIn, 'cell') : '–')
+      ),
+      swatches,
+      el(
+        'div.buttons',
+        {},
+        this.button(fav ? '★' : '☆', () => this.toggleFavourite(clip.id), '.small'),
+        this.button('In / out…', () => this.inspectClip && this.inspectClip(clip.id), '.small'),
+        this.openLoops ? this.button('Loops…', () => this.openLoops(clip.id), '.small') : null,
+        remove
+      )
+    );
+  },
+
+  /* ── editing your folders (each one undo step) ── */
+
+  /* edit(bins, picked bin) then record it */
+  editBins(edit) {
+    const bins = Project.data.bins;
+    edit(
+      bins,
+      bins.find((bin) => bin.id === this.browser.bin)
+    );
+    Project.changed('bins', { apart: true });
+    this.refreshSourceLists();
+  },
+
+  newBin(parent) {
+    const id = uid('bin');
+    const names = new Set(Project.data.bins.map((bin) => bin.name));
+    let name = 'New folder';
+    for (let n = 2; names.has(name); n++) name = `New folder ${n}`;
+    this.editBins((bins) => bins.push({ id, name, colour: 'none', parent: parent || '', clipIds: [] }));
+    this.browser.bin = id;
+    this.refreshBrowser();
+    this.browserUi.name.focus();
+    this.browserUi.name.select();
+  },
+
+  /* the picked folder goes; its files stay in the library, the folders inside it move up a level */
+  deleteBin() {
+    const bin = Media.bin(this.browser.bin);
+    if (!bin) return;
+    this.editBins((bins) => {
+      for (const child of bins) if (child.parent === bin.id) child.parent = bin.parent;
+      bins.splice(bins.indexOf(bin), 1);
+    });
+  },
+
+  addToBin(binId, ids) {
+    const bin = Media.bin(binId);
+    if (!bin || !ids.length) return;
+    const fresh = ids.filter((id) => !bin.clipIds.includes(id));
+    if (!fresh.length) return;
+    this.editBins(() => bin.clipIds.push(...fresh));
+  },
+
+  takeOutOfBin() {
+    const bin = Media.bin(this.browser.bin);
+    if (!bin) return;
+    const gone = new Set(this.browser.sel);
+    this.editBins(() => (bin.clipIds = bin.clipIds.filter((id) => !gone.has(id))));
+  },
+
+  /* in the open folder, move `ids` to just before `beforeId` */
+  moveInBin(ids, beforeId) {
+    const bin = Media.bin(this.browser.bin);
+    if (!bin || ids.includes(beforeId)) return;
+    const moving = bin.clipIds.filter((id) => ids.includes(id));
+    if (!moving.length) return;
+    this.editBins(() => {
+      const rest = bin.clipIds.filter((id) => !ids.includes(id));
+      rest.splice(rest.indexOf(beforeId), 0, ...moving);
+      bin.clipIds = rest;
+    });
+  },
+
+  tagClips(ids, colour) {
+    const tags = Project.data.tags;
+    for (const id of ids) {
+      if (colour === 'none') delete tags[id];
+      else tags[id] = colour;
+    }
+    Project.changed('bins', { apart: true });
+  },
+
+  /* Remove from the library (the files on disk stay) and from every one of your folders */
+  removeBrowserClips(ids) {
+    const gone = new Set(ids);
+    const usage = Library.usage((source) => source.kind === 'clip' && gone.has(source.id));
+    if (!this.confirmRemoval(plural(ids.length, 'file'), usage)) return;
+    for (const bin of Project.data.bins) bin.clipIds = bin.clipIds.filter((id) => !gone.has(id));
+    Project.changed('bins', { apart: true });
+    if (gone.has(this.inspecting)) this.closeInspector();
+    this.browser.sel = [];
+    Library.remove(ids);
+  },
+
+  /* the open folder becomes the source of the cells picked in the preview (Scenes view) */
+  useBinInCells() {
+    const bin = Media.bin(this.browser.bin);
+    if (!bin) return;
+    for (const index of Preview.selected) {
+      const cell = Project.data.cells[index];
+      if (cell) cell.source = { kind: 'bin', id: bin.id };
+    }
+    Project.changed('cells', { apart: true });
+  },
+});

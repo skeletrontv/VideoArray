@@ -1,6 +1,6 @@
 /* core.js: shared helpers, the project (what the composition is) and the media library (the clips loaded).
  *
- * Defines: $, el, clamp, plural, errorText, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
+ * Defines: $, el, clamp, plural, errorText, BIN_COLOURS, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
  *          VIDEO_EXTENSIONS, Project, newCell, Media
  *
  * Nothing here draws or plays video: the schedule (schedule.js) and the compositor (composite.js) read these
@@ -36,6 +36,16 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /* what went wrong, for a message: an Error's text, or whatever was thrown */
 const errorText = (error) => String((error && error.message) || error);
+
+/* the tag colours of your own folders and of files (Library view), the same in every theme */
+const BIN_COLOURS = {
+  none: '',
+  red: '#ff5a4d',
+  amber: '#ffb000',
+  green: '#3dff74',
+  blue: '#4da3ff',
+  violet: '#a57cff',
+};
 
 /* 75.4 → "1:15.4" */
 function fmtTime(seconds, decimals = 1) {
@@ -152,6 +162,8 @@ const Project = {
       batch: { sources: ['working'], copies: 1, fourThree: 'as' }, // see Batch
       // see Media.forPreview / forRender (render: 'cells' | 'all' | 'never') and ProxyMaker (make, height)
       proxies: { preview: true, render: 'cells', make: true, height: 240 },
+      bins: [], //           your own folders (Library view): { id, name, colour, parent, clipIds }; a source kind 'bin'
+      tags: {}, //           clip id → a tag colour's name (BIN_COLOURS)
       clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
@@ -355,6 +367,23 @@ const Project = {
     project.scenes = Array.isArray(project.scenes) ? project.scenes : [];
     project.batch = Object.assign({ sources: ['working'], copies: 1, fourThree: 'as' }, data && data.batch);
     project.clipMarks = project.clipMarks && typeof project.clipMarks === 'object' ? project.clipMarks : {};
+    // your own folders: a file can be in several; parent '' is the top level
+    project.bins = (Array.isArray(project.bins) ? project.bins : [])
+      .filter((bin) => bin && typeof bin.id === 'string')
+      .map((bin) => ({
+        id: bin.id,
+        name: String(bin.name || 'Folder').slice(0, 60),
+        colour: BIN_COLOURS[bin.colour] ? bin.colour : 'none',
+        parent: typeof bin.parent === 'string' ? bin.parent : '',
+        clipIds: Array.isArray(bin.clipIds)
+          ? [...new Set(bin.clipIds.filter((id) => typeof id === 'string'))]
+          : [],
+      }));
+    const ids = new Set(project.bins.map((bin) => bin.id));
+    for (const bin of project.bins) if (!ids.has(bin.parent) || bin.parent === bin.id) bin.parent = '';
+    project.tags = project.tags && typeof project.tags === 'object' ? project.tags : {};
+    for (const id of Object.keys(project.tags))
+      if (!BIN_COLOURS[project.tags[id]] || project.tags[id] === 'none') delete project.tags[id];
     project.proxies = Object.assign(
       { preview: true, render: 'cells', make: true, height: 240 },
       data && data.proxies
@@ -387,7 +416,7 @@ const Project = {
     if (this.data.openScene && what !== 'scenes') Scenes.syncOpen(this.data);
     this.remember(what, apart);
     this.save();
-    if (what === 'marks' || what === 'all') {
+    if (what === 'marks' || what === 'bins' || what === 'all') {
       Media.trimCache.clear();
       Schedule.mediaChanged();
     }
@@ -526,6 +555,15 @@ const Media = {
       return clip && clip.status === 'ready' ? [this.trimmed(clip)] : [];
     }
     if (source.kind === 'favourites') return this.favourites();
+    if (source.kind === 'bin') {
+      const bin = this.bin(source.id);
+      return bin
+        ? bin.clipIds
+            .map((id) => this.clips.get(id))
+            .filter((clip) => clip && clip.status === 'ready')
+            .map((clip) => this.trimmed(clip))
+        : [];
+    }
     const folder = this.folder(source.id);
     if (!folder) return [];
     return folder.clipIds
@@ -572,6 +610,7 @@ const Media = {
   sourceName(source) {
     if (!source) return '';
     if (source.kind === 'favourites') return '★ Favourites';
+    if (source.kind === 'bin') return `▦ ${(this.bin(source.id) || { name: source.id }).name}`;
     if (source.kind === 'images') return `${source.id.split('/').pop()} (images)`;
     const parts = source.id.split('/');
     return parts[parts.length - 1] || source.id;
@@ -582,7 +621,13 @@ const Media = {
     if (source.kind === 'image') return Images.images.has(source.id);
     if (source.kind === 'images') return Images.folders.has(source.id);
     if (source.kind === 'favourites') return true;
+    if (source.kind === 'bin') return !!this.bin(source.id);
     return source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id);
+  },
+
+  /* one of your own folders (Library view), by id */
+  bin(id) {
+    return Project.data.bins.find((bin) => bin.id === id) || null;
   },
 
   folderList() {

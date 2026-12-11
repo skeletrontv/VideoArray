@@ -769,6 +769,15 @@ Object.assign(UI, {
         option('favourites:★', '★ Favourites'),
         Media.folderList().map((folder) => option(`folder:${folder.id}`, folder.id))
       ),
+      Project.data.bins.length
+        ? el(
+            'optgroup',
+            { label: 'Your folders' },
+            this.binList().map(([bin, depth]) =>
+              option(`bin:${bin.id}`, `${'  '.repeat(depth)}▦ ${bin.name}`)
+            )
+          )
+        : '',
       ...Media.folderList().map((folder) =>
         el(
           'optgroup',

@@ -2047,3 +2047,276 @@ body.exporting #loop-editor {
   grid-template-columns: 16px 1fr 46px 34px;
   font-size: 11px;
 }
+
+/* ── the Library view's file browser (panels/browser.js), in the middle in place of the preview ── */
+#browser {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 10px;
+  padding: 10px;
+}
+body[data-view='library']:not(.loop-editing) #browser {
+  display: grid;
+}
+body[data-view='library']:not(.loop-editing) #preview-area,
+body[data-view='library']:not(.loop-editing) #transport {
+  display: none;
+}
+.br-col {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  min-height: 0;
+}
+.br-half {
+  display: flex;
+  min-height: 0;
+}
+.br-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.br-head,
+.br-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  flex-wrap: wrap;
+  background: var(--panel);
+}
+.br-head {
+  border-bottom: 1px solid var(--line);
+}
+.br-foot {
+  border-top: 1px solid var(--line);
+}
+.br-head .gap,
+.br-foot .gap {
+  flex: 1;
+}
+.br-head .lab {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.br-head input[type='search'] {
+  width: 120px;
+}
+.br-filters {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.br-foot input[type='text'] {
+  flex: 1;
+  min-width: 80px;
+}
+.br-tree,
+.br-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--ink);
+}
+.br-tree {
+  padding: 4px;
+}
+.br-bin {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.br-bin .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.br-bin:hover {
+  border-color: var(--line);
+}
+.br-bin.on {
+  border-color: var(--fg);
+  background: var(--raised);
+}
+.br-bin.drop,
+.br-table tr.drop td {
+  outline: 1px dashed var(--fg);
+  background: color-mix(in srgb, var(--fg) 12%, var(--ink));
+}
+.br-dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border: 1px solid var(--line);
+}
+.br-dot.big {
+  width: 11px;
+  height: 11px;
+  margin-right: 0;
+}
+.br-swatches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.br-swatch {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  cursor: pointer;
+}
+.br-swatch.on {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.br-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 11.5px;
+}
+.br-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-weight: normal;
+  text-align: left;
+  white-space: nowrap;
+  padding: 4px 8px;
+}
+.br-table th button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.br-table th button.on {
+  color: var(--fg);
+}
+.br-table th button.on::after {
+  content: ' ' attr(data-dir);
+}
+.br-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--fg) 8%, var(--ink));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+.br-table tr {
+  cursor: pointer;
+}
+.br-table tr:hover td {
+  background: color-mix(in srgb, var(--fg) 6%, var(--ink));
+}
+.br-table tr.on td {
+  background: color-mix(in srgb, var(--fg) 18%, var(--ink));
+  color: var(--text);
+}
+.br-table .good {
+  color: var(--fg);
+}
+.br-table .warn,
+.br-details .warn {
+  color: #ffb000;
+}
+.br-table .bad,
+.br-details .bad {
+  color: var(--danger);
+}
+.br-table .faint {
+  color: var(--faint);
+}
+.br-table .muted {
+  color: var(--muted);
+}
+.br-empty {
+  margin: 12px;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  color: var(--faint);
+  text-align: center;
+}
+.br-player {
+  flex-direction: row;
+  gap: 10px;
+  padding: 8px;
+  overflow: hidden;
+}
+.br-screen {
+  flex: none;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  max-width: 58%;
+  background: #000;
+  border: 1px solid var(--line);
+  display: flex;
+}
+.br-screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.br-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+}
+.br-name {
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.br-grid {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 2px 6px;
+  font-size: 11.5px;
+}
+.br-grid span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.br-details .good {
+  color: var(--fg);
+}
+
+/* the Library view's browser lists your folders itself */
+body[data-view='library'] #library-list .bin-row {
+  display: none;
+}
