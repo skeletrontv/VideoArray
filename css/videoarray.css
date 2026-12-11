@@ -162,17 +162,35 @@ body.exporting #views {
 /* the whole width of the window, under the panels */
 #sequencer {
   grid-column: 1 / -1;
+  min-height: 0;
   border-top: 1px solid var(--line-strong);
   background: var(--panel);
-  max-height: 42vh;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* The Sequencer: the preview only as tall as its picture (the output's shape, --out-aspect, set by Preview),
+   and the timeline takes the rest of the height */
+body[data-view='sequencer'] {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+body[data-view='sequencer'] #preview-area {
+  flex: none;
+  aspect-ratio: var(--out-aspect, 16 / 9);
+  max-height: 56vh;
+}
+body[data-view='sequencer'] #left,
+body[data-view='sequencer'] #right {
+  min-height: 0;
+  overflow-y: auto;
+}
+.seq-body {
+  margin-right: 16px;
 }
 .seq-tools {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px;
+  padding: 3px 16px 3px 8px;
   border-bottom: 1px solid var(--line);
   font-size: 11px;
   color: var(--muted);
@@ -190,7 +208,7 @@ body.exporting #views {
 }
 .seq-grid {
   position: absolute;
-  left: 76px;
+  left: 96px;
   right: 0;
   top: 35px;
   bottom: 0;
@@ -218,7 +236,7 @@ body.exporting #views {
 .seq-scroll {
   position: relative;
   height: 8px;
-  margin-left: 76px;
+  margin-left: 96px;
   background: var(--ink);
 }
 .seq-scroll b {
@@ -231,6 +249,7 @@ body.exporting #views {
 .seq-body {
   position: relative;
 }
+
 .seq-ruler {
   display: flex;
   position: sticky;
@@ -240,7 +259,7 @@ body.exporting #views {
   border-bottom: 1px solid var(--line);
 }
 .seq-corner {
-  width: 76px;
+  width: 96px;
   flex: none;
   box-sizing: border-box;
   border-right: 1px solid var(--line);
@@ -269,7 +288,7 @@ body.exporting #views {
   border-bottom: 1px solid var(--line);
 }
 .seq-name {
-  width: 76px;
+  width: 96px;
   box-sizing: border-box;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -292,7 +311,7 @@ body.exporting #views {
 .seq-lane {
   position: relative;
   flex: 1;
-  height: 28px;
+  height: 34px;
   overflow: hidden;
 }
 .seq-lane.drop {
@@ -307,11 +326,56 @@ body.exporting #views {
   background: color-mix(in srgb, var(--fg) 16%, var(--ink));
   color: var(--text);
   font-size: 10.5px;
-  line-height: 20px;
+  line-height: 26px;
   padding: 0 10px 0 5px;
   overflow: hidden;
   white-space: nowrap;
   cursor: grab;
+}
+/* bar colours, the same in every theme: gold scenes, violet wall scenes, striped takeovers in the theme's colour */
+.seq-bar.scene {
+  --bar: #e0a526;
+  border-color: color-mix(in srgb, var(--bar) 70%, var(--ink));
+  background: color-mix(in srgb, var(--bar) 24%, var(--ink));
+}
+.seq-bar.scene.wall {
+  --bar: #a57cff;
+}
+.seq-bar.scene b {
+  color: color-mix(in srgb, var(--bar) 45%, #fff);
+}
+.seq-bar.scene.on {
+  border-color: var(--bar);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--bar) 60%, transparent);
+}
+.seq-legend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  color: var(--faint);
+}
+.seq-legend i {
+  width: 10px;
+  height: 10px;
+  margin-left: 6px;
+  border: 1px solid;
+}
+.seq-legend i.scene {
+  border-color: #e0a526;
+  background: color-mix(in srgb, #e0a526 40%, var(--ink));
+}
+.seq-legend i.wall {
+  border-color: #a57cff;
+  background: color-mix(in srgb, #a57cff 40%, var(--ink));
+}
+.seq-legend i.random {
+  border-color: var(--line-strong);
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--fg) 10%, var(--ink)) 0 2px,
+    color-mix(in srgb, var(--fg) 30%, var(--ink)) 2px 4px
+  );
 }
 .seq-bar.repeat {
   opacity: 0.45;

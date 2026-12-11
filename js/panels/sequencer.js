@@ -2,7 +2,7 @@
  * the selected bar and the sequence's settings (right), with its seed.
  *
  * Adds to UI: buildSequencer, sequenceLength, seqTimeAt, seqPct, setZoom, zoomBy, drawSequenceGrid, layerName,
- *             addLayer, removeLayer, renameLayer, snapTime, addBar, addSceneBar, addRandomBar, fitSequence,
+ *             wallScene, addLayer, removeLayer, renameLayer, snapTime, addBar, addSceneBar, addRandomBar, fitSequence,
  *             selectedBar, refreshSequencer,
  *             laneRow, barNode, barPointer, refreshBar, randomRows, refreshSequenceSettings, refreshSequenceNow
  *
@@ -26,7 +26,7 @@ UI.SECTION_INFO['sequence-settings'] =
   'Play the sequence: the preview and the render play the sequence (the Scenes view always shows the open scene).\n\nChange: how the base layer goes from one scene to the next (a cut, a dip, or a TV transition), over this many seconds. Takeovers cut in and out.\n\nSeed: everything random on the sequence comes from it, so the same seed always gives the same render. Copy one you liked to keep it; type it back to get that render again.\n\nNew roll each lap: in the preview, random bars roll afresh every time the preview loops (for a wall running live). The render always uses the seed as it is.\n\nThe sequence repeats after its last bar. Fit render length makes the render one pass of it.';
 
 Object.assign(UI, {
-  SEQ_LABEL: 76, // px: the layer names on the left of the lanes (.seq-name, .seq-corner)
+  SEQ_LABEL: 96, // px: the layer names on the left of the lanes (.seq-name, .seq-corner)
   SEQ_PASSES: 50, // repeats of the sequence drawn along the lanes at most
   SEQ_MIN_ZOOM: 1, // seconds across the lanes, zoomed in all the way
   SEQ_SNAP: 8, // px: how near an edge snaps
@@ -79,6 +79,16 @@ Object.assign(UI, {
       ),
       this.button('+ Layer', () => this.addLayer(), '.small'),
       removeLayer,
+      el(
+        'span.seq-legend',
+        { title: 'Bar colours' },
+        el('i.scene'),
+        'Scene',
+        el('i.wall'),
+        'Wall scene (matrix groups)',
+        el('i.random'),
+        'Takeover'
+      ),
       el('span.gap'),
       el('span', {}, 'Zoom'),
       this.button('−', () => this.zoomBy(1.6), '.small'),
@@ -281,6 +291,11 @@ Object.assign(UI, {
           el(`i${tick.level === 2 ? '.major' : ''}`, { style: `left: ${this.seqPct(tick.time, win)}%` })
         )
     );
+  },
+
+  /* a scene made for the wall: some of its cells are in a video matrix group (violet on the timeline; others gold) */
+  wallScene(scene) {
+    return scene.data.cells.some((cell) => cell && cell.matrix);
   },
 
   /* ── layers ── */
@@ -540,10 +555,12 @@ Object.assign(UI, {
             ? `${scene.data.cols}×${scene.data.rows} · ${fmtTime(bar.length)}`
             : '';
     const start = repeat === null ? bar.start : repeat;
+    const wall = scene && this.wallScene(scene) ? '.wall' : '';
     const node = el(
-      `div.seq-bar.${bar.kind}${bar.id === this.seq.selected ? '.on' : ''}${repeat === null ? '' : '.repeat'}`,
+      `div.seq-bar.${bar.kind}${wall}${bar.id === this.seq.selected ? '.on' : ''}${repeat === null ? '' : '.repeat'}`,
       {
-        style: `left: ${this.seqPct(start, win)}%; width: ${(bar.length / win.length) * 100}%`,
+        // a bar that starts off to the left keeps its name in sight (padding in % is of the lane's width)
+        style: `left: ${this.seqPct(start, win)}%; width: ${(bar.length / win.length) * 100}%${start < win.start ? `; padding-left: calc(${((win.start - start) / win.length) * 100}% + 5px)` : ''}`,
         title: `${name}: ${fmtTime(start)} to ${fmtTime(start + bar.length)}${repeat === null ? '' : ' (the sequence again)'}`,
       },
       el('b', {}, name),

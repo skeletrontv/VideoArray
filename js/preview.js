@@ -612,6 +612,7 @@ const Preview = {
   dirty: true, //     something changed while paused: draw on the next animation frame
   lastDraw: 0,
   lastFrameNo: -1,
+  MARGIN: 16, // px around the picture (none in full screen)
   PAUSED_RATE: 15, // draws a second while paused (seeking cells settle, live input shows)
   RENDER_VIEW_RATE: 30, // most frames a second shown while a render runs (see showRender)
   stats: null, //     { fps, target, clipFps, dropped, playing, open, cpu } over the last second (see measure)
@@ -706,6 +707,7 @@ const Preview = {
     this.dirty = true;
     this.clearAll = true; // the layout or background may have changed: repaint around the cells too
     this.layout = Layout.compute(project);
+    document.body.style.setProperty('--out-aspect', `${project.width} / ${project.height}`); // the Sequencer's preview
     this.shown = null; // draw() picks the scene again
     const count = project.cells.length;
     while (this.players.length < count) this.players.push(new CellPlayer(this.holder));
@@ -722,7 +724,7 @@ const Preview = {
     const project = Project.data;
     const area = $('#preview-area');
     const ratio = window.devicePixelRatio || 1;
-    const margin = document.fullscreenElement === area ? 0 : 32;
+    const margin = document.fullscreenElement === area ? 0 : this.MARGIN;
     const fit = Math.min(
       (area.clientWidth - margin) / project.width,
       (area.clientHeight - margin) / project.height
