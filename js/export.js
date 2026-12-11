@@ -404,9 +404,10 @@ const Exporter = {
   view: null,
 
   baseName(project) {
-    return (
-      project.renderName || `videoarray-${project.cols}x${project.rows}-${project.width}x${project.height}`
-    );
+    if (project.renderName) return project.renderName;
+    // a sequence with random takeovers: its seed, so the file can be made again
+    const seeded = Scenes.on(project) && project.timeline.bars.some((bar) => bar.kind === 'random');
+    return `videoarray-${project.cols}x${project.rows}-${project.width}x${project.height}${seeded ? `-seed${project.timeline.seed}` : ''}`;
   },
 
   /* Called from the Render button: the whole length, or the marked range when it's on. */

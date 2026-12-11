@@ -18,6 +18,10 @@ and write video, which other browsers don't fully support yet.
    the originals (deinterlaced, and stretched to square pixels where the source is squeezed, as DVCPRO HD is),
    skipping clips that already play (Mac, Linux:
    `pwsh tools/make-playable.ps1 <folder>`, or convert with ffmpeg yourself).
+   **Test cards** (Library view, folded under the Library's status line): make placeholder clips right in the
+   app: a film-leader countdown (4, 3, 2, 1 with the sweeping hand), colour bars, a solid colour, TV snow, a
+   text card or an alignment grid. Each is a seamless 1280 × 720 loop in the library's _Generated_ folder,
+   kept in this browser for next time.
    **Proxies** keep the preview smooth, and are made for you: as soon as clips are added, the app makes a
    small H.264 copy (240p; _Proxy size_ for 360p, 480p or 720p) of every clip taller than 1.5 × that size,
    one at a time. While they're made, a box under the Library's status line shows the clip being made (a long
@@ -141,14 +145,25 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Scenes and the timeline** (left pane). _Save as scene_ keeps the grid as it is: its cells and sources,
-    spans, and the Transitions, Look, Frame, Logos and Mosh settings. _Load_ puts a scene back to edit, _Update_ saves
-    what you have now into it. On the _Timeline_, list scenes with a length each (_+ Add_, ↑ ↓ to reorder),
-    pick how they _Change_ (cut, dip to black or white, or a TV transition: static, channel change, CRT off/on,
-    VHS, roll) and tick _Play the timeline_: the preview and the render play the scenes in turn, repeating
-    after the last. _Fit render length_ sets the render to one pass. Output size, frame rate, sound and loop
-    are the same for every scene; clips keep running on the render's clock, so a scene that comes back carries
-    on. With _Seamless loop_ on, the change from the last scene back to the first is the loop point.
+14. **Views, scenes and the sequencer.** The bar along the top switches between five views (or Alt+1 to Alt+5): **Library** (adding clips, proxy settings, test cards), **Wall** (the wall photo and its
+    screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
+    Global and Cell settings on the right), **Sequencer** (scenes arranged over time) and **Render** (the
+    export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
+    it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
+    change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
+    the _Sequencer_, drag a scene onto a layer under the preview (or click it to add it at the playhead). The
+    bottom layer, _Base_, plays one scene at a time over the whole grid; a scene on a higher layer covers all
+    the cells or only its matrix groups (_Covers_), and the layers below show through the rest. _+ Random
+    takeover_ adds a striped bar that is a rule: every so often (_Every_), for a while (_Lasts_), it takes some
+    cells (_Cells_, with a _Chance_) over with one source, as a matrix group when the wall has screens. The
+    marks along its bottom show where this seed's takeovers land; _Reroll_ rolls that bar again. Drag bars to
+    move them, their right edge to resize them. Base changes use _Change_ (cut, dip to black or white, or a TV
+    transition); takeovers cut. **Seed**: everything random on the sequence comes from it (Sequencer and Render
+    show the same one), so the same seed always renders the same file, and its number goes into the file name.
+    _New roll each lap_ makes the preview roll afresh each time it loops, for a wall running live. The sequence
+    repeats after its last bar; _Fit render length_ makes the render one pass. In _Render_, _Render_ picks the
+    sequence or the open scene: a project with no sequence just renders the scene. Projects saved with the old
+    timeline open with its scenes one after another on the base layer.
 15. **Batch render** (bottom of the Export panel): several renders in one go, into one folder you pick once (or
     through the ffmpeg helper), each with the format and length set above. Tick what to render: the working
     setup, the timeline, saved scenes. _Copies_: copy 1 keeps your seeds, each further copy gets new random
@@ -296,7 +311,8 @@ js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit mod
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
 js/transitions.js     TRANSITIONS, Transitions: the generated TV transitions
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
-js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the timeline, scene changes
+js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the sequence (layers, random takeovers),
+                      scene changes
 js/wall.js            WallStore (photos and saved walls in IndexedDB), Wall: the screens on the wall photo,
                       straightening, Wall view
 js/matrix.js          MATRIX_GROUPS, Matrix: video matrix groups (one picture cropped to each member's screen)
@@ -304,6 +320,7 @@ js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
+js/generate.js        CARDS, GeneratedStore, Generator: test cards made in the app
 js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes proxies after clips are added)
 js/preview.js         Clock, VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to
                       four decks per cell), Preview (canvas, overlay, frame loop, Preview settings)
@@ -313,7 +330,8 @@ js/batch.js           Batch: the variations of a batch render (Exporter.startBat
 js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "ffmpeg helper" export)
 js/ui.js              start-up of the panels, the shared form helpers, [i] popovers (Tip), theme and folding
                       (Chrome), drag and drop, keys
-js/panels/*.js        one file per side-panel section: library, images, wall (+ the wall editor), scenes, project, preview, composition
+js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequencer view); one file per side-panel
+                      section: library (+ generate: test cards), images, wall (+ the wall editor), scenes, project, preview, composition
                       (+ Distribution), swaps (Transitions), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)

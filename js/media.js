@@ -164,6 +164,7 @@ const Library = {
       folders.add(clip.folderId);
     }
     if (!gone.size) return 0;
+    Generator.forget(gone); // a test card made here is forgotten with it
     for (const folderId of folders) {
       const folder = Media.folder(folderId);
       if (!folder) continue;

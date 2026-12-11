@@ -20,6 +20,28 @@ Object.assign(UI, {
       Project.changed('export');
     };
     const controls = (this.exportUi = {
+      // what to render: the sequence, or the open scene (the working setup)
+      what: this.select(
+        [
+          ['scene', 'This scene'],
+          ['sequence', 'The sequence'],
+        ],
+        (value) =>
+          set((project) => {
+            project.timeline.on = value === 'sequence';
+          })
+      ),
+      whatNote: el('span.unit'),
+      seed: el('input.seed', {
+        type: 'text',
+        spellcheck: false,
+        inputMode: 'numeric',
+        onchange: (event) => {
+          const value = parseInt(String(event.target.value).replace(/\D/g, ''), 10);
+          if (Number.isFinite(value)) set((project) => (project.timeline.seed = value % 1e9));
+          else this.refreshExport();
+        },
+      }),
       duration: this.number({ min: 1, max: 36000, step: 1 }, (value) =>
         set((project) => (project.exportDuration = clamp(value || 30, 0.5, 36000)))
       ),
@@ -115,7 +137,18 @@ Object.assign(UI, {
       )
     );
     controls.ffmpegBox = el('div', {}, controls.targetRow, controls.helperBox, controls.commandBox);
+    controls.seedRow = this.row(
+      'Seed',
+      controls.seed,
+      this.button('⟳ New', () => set((project) => (project.timeline.seed = newSeed() % 100000)), '.small'),
+      this.info(
+        'Everything random on the sequence (its random takeovers) comes from the seed: the same seed renders the same file, and the seed goes into the file name. The same seed is in the Sequencer.'
+      )
+    );
+    controls.whatRow = this.row('Render', controls.what, controls.whatNote);
     $('#export').append(
+      controls.whatRow,
+      controls.seedRow,
       this.row('Duration', controls.duration, el('span.unit', {}, 's')),
       this.row(
         'Range',
@@ -151,6 +184,19 @@ Object.assign(UI, {
     const png = project.format === 'png';
     const helper = project.format === 'ffmpeg';
     controls.duration.value = project.exportDuration;
+    const hasSequence = Scenes.bars(project).length > 0;
+    controls.what.value = Scenes.on(project) ? 'sequence' : 'scene';
+    controls.what.disabled = !hasSequence;
+    const open = Scenes.find(project, project.openScene);
+    controls.whatNote.textContent = Scenes.on(project)
+      ? `${fmtTime(Scenes.total(project))} a pass`
+      : open
+        ? open.name
+        : 'working setup';
+    controls.seedRow.hidden = !(
+      Scenes.on(project) && project.timeline.bars.some((bar) => bar.kind === 'random')
+    );
+    if (document.activeElement !== controls.seed) controls.seed.value = String(project.timeline.seed);
     controls.format.value = project.format;
     controls.codec.value = project.codec;
     controls.quality.value = project.quality;

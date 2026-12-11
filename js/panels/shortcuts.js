@@ -61,6 +61,13 @@ Object.assign(UI, {
       run: () => Exporter.saveStill(),
     },
     {
+      group: 'View',
+      keys: 'Alt+1 – 5',
+      does: 'Library, Wall, Scenes, Sequencer, Render',
+      match: (event, key, command) => !command && event.altKey && /^(Digit|Numpad)[1-5]$/.test(event.code),
+      run: (event) => UI.setView(Object.keys(UI.VIEWS)[Number(event.code.slice(-1)) - 1]),
+    },
+    {
       group: 'Cells',
       keys: '1 – 9',
       does: 'select that cell (Shift: add it)',

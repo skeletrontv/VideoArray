@@ -147,6 +147,7 @@ const Project = {
       audio: Project.audioDefaults(),
       mosh: Project.moshDefaults(),
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
+      openScene: null, //    the scene the Scenes view edits (every edit is copied into it), or null
       timeline: Project.timelineDefaults(),
       batch: { sources: ['working'], copies: 1, fourThree: 'as' }, // see Batch
       // see Media.forPreview / forRender (render: 'cells' | 'all' | 'never') and ProxyMaker (make, height)
@@ -222,9 +223,12 @@ const Project = {
   /* Logos over the cells or the frame (logos.js). */
   timelineDefaults() {
     return {
-      on: false,
-      items: [], //          { scene: id, length: seconds }
-      transition: 'black', // see SCENE_TRANSITIONS
+      on: false, //          play the sequence (the preview in the Sequencer view, and the render)
+      bars: [], //           { id, layer (0 = base), kind: 'scene' | 'random', scene, start, length, claim, rule }
+      layers: 3, //          how many layers the Sequencer shows
+      seed: newSeed() % 100000, // rolls every random bar (Scenes.events)
+      live: false, //        the preview rolls random bars afresh each lap
+      transition: 'black', // base scene changes: see SCENE_TRANSITIONS
       length: 0.6, //        seconds, centred on each change
     };
   },
@@ -316,6 +320,34 @@ const Project = {
     project.logos = Object.assign(this.logoDefaults(), data && data.logos);
     project.mosh = Object.assign(this.moshDefaults(), data && data.mosh);
     project.timeline = Object.assign(this.timelineDefaults(), data && data.timeline);
+    // a timeline saved before the sequencer: its items one after another on the base layer
+    const timeline = project.timeline;
+    if (!Array.isArray(timeline.bars)) timeline.bars = [];
+    if (Array.isArray(timeline.items)) {
+      if (!timeline.bars.length) {
+        let start = 0;
+        for (const item of timeline.items) {
+          timeline.bars.push({
+            id: uid('b'),
+            layer: 0,
+            kind: 'scene',
+            scene: item.scene,
+            start,
+            length: item.length,
+            claim: 'all',
+          });
+          start += item.length;
+        }
+      }
+      delete timeline.items;
+    }
+    for (const bar of timeline.bars) {
+      bar.layer = bar.layer || 0;
+      bar.kind = bar.kind === 'random' ? 'random' : 'scene';
+      if (bar.kind === 'random') bar.rule = Object.assign(Scenes.ruleDefaults(), bar.rule);
+      else bar.claim = bar.claim === 'groups' ? 'groups' : 'all';
+    }
+    timeline.layers = clamp(Math.round(timeline.layers) || 3, 1, 8);
     project.scenes = Array.isArray(project.scenes) ? project.scenes : [];
     project.batch = Object.assign({ sources: ['working'], copies: 1, fourThree: 'as' }, data && data.batch);
     project.clipMarks = project.clipMarks && typeof project.clipMarks === 'object' ? project.clipMarks : {};
@@ -348,6 +380,7 @@ const Project = {
   /* Call after every edit: saves, and tells the preview and panels to refresh. `apart`: this edit is its own undo
      step even right after another of its kind (a paste, a swap, a drop: one action each, never a slider drag). */
   changed(what = 'cells', { apart = false } = {}) {
+    if (this.data.openScene && what !== 'scenes') Scenes.syncOpen(this.data);
     this.remember(what, apart);
     this.save();
     if (what === 'marks' || what === 'all') {

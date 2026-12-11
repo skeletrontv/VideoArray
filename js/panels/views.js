@@ -1,0 +1,84 @@
+/* panels/views.js: the bar along the top and the five views it switches between: Library, Wall, Scenes,
+ * Sequencer and Render. Each view shows only the sections it needs in the side panels (VIEWS: data-keys of the
+ * sections and groups); the preview and the transport stay in the middle of every view.
+ *
+ * Adds to UI: VIEWS, buildViews, setView, refreshViews
+ *
+ * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the open scene, so the
+ * preview there shows it, not the sequence: entering Scenes turns the sequence off, entering the Sequencer turns
+ * it on (when it has bars). Render plays whichever is on (the Export section's "Render" choice switches it).
+ */
+'use strict';
+
+Object.assign(UI, {
+  VIEWS: {
+    library: { label: 'Library', left: ['library', 'images', 'project', 'preview'], right: [] },
+    wall: { label: 'Wall', left: ['wall'], right: [] },
+    scenes: { label: 'Scenes', left: ['library', 'scenes', 'presets'], right: ['g-global', 'g-cell'] },
+    sequencer: {
+      label: 'Sequencer',
+      left: ['sequence'],
+      right: ['bar', 'sequence-settings'],
+      sequencer: true,
+    },
+    render: { label: 'Render', left: ['project', 'preview'], right: ['g-output'] },
+  },
+
+  buildViews() {
+    const nav = $('#view-tabs');
+    this.viewTabs = Object.entries(this.VIEWS).map(([key, view], index) =>
+      el(
+        'button',
+        {
+          type: 'button',
+          dataset: { view: key },
+          title: `${view.label} (Alt+${index + 1})`,
+          onclick: () => this.setView(key),
+        },
+        el('span.view-num', {}, String(index + 1)),
+        ` ${view.label}`
+      )
+    );
+    nav.append(...this.viewTabs);
+    this.setView(this.VIEWS[Chrome.state.view] ? Chrome.state.view : 'scenes', { quiet: true });
+  },
+
+  /* Show `key`'s sections. `quiet`: at start-up, without touching the project. */
+  setView(key, { quiet = false } = {}) {
+    if (!this.VIEWS[key] || Exporter.running) return;
+    const view = this.VIEWS[key];
+    const before = this.view;
+    this.view = key;
+    Chrome.state.view = key;
+    Chrome.save();
+    document.body.dataset.view = key;
+    const shown = new Set([...view.left, ...view.right]);
+    for (const node of document.querySelectorAll(
+      '#left > section[data-key], #right > section[data-key], #right > .group[data-key]'
+    ))
+      node.hidden = !shown.has(node.dataset.key);
+    document.body.classList.toggle('no-right', !view.right.length);
+    $('#sequencer').hidden = !view.sequencer;
+    for (const tab of this.viewTabs) tab.classList.toggle('on', tab.dataset.view === key);
+
+    if (before === 'wall' && key !== 'wall') this.closeWallEditor();
+    if (key === 'wall' && Wall.photo(Project.data.wall)) this.openWallEditor();
+    if (!quiet && before !== key) {
+      // the Scenes view edits the open scene, so it shows that; the Sequencer plays the sequence
+      const timeline = Project.data.timeline;
+      const on =
+        key === 'scenes' ? false : key === 'sequencer' ? Scenes.bars(Project.data).length > 0 : timeline.on;
+      if (on !== timeline.on) {
+        timeline.on = on;
+        Project.changed('scenes');
+      }
+    }
+    Preview.dirty = true;
+    window.dispatchEvent(new Event('resize')); // the middle column's width changed
+    if (view.sequencer) this.refreshSequencer();
+  },
+
+  refreshViews() {
+    if (this.view) document.body.dataset.view = this.view;
+  },
+});

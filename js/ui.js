@@ -5,7 +5,9 @@
  *
  * Each section of the side panels has its own file in js/panels/, which adds its build… and refresh… functions
  * to UI (with Object.assign) and its [i] text to UI.SECTION_INFO:
- *   left panel:    library.js, images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js, project.js, preview.js
+ *   along the top: views.js (Library, Wall, Scenes, Sequencer, Render: which sections each view shows)
+ *   left panel:    library.js (and generate.js: test cards), images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js, project.js, preview.js
+ *   Sequencer:     sequencer.js (scenes to place on the left, the lanes under the preview, the bar and settings on the right)
  *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
  *   Global group:  composition.js (with Distribution), swaps.js (Transitions), logos.js, audio.js, mosh.js,
  *                  look.js (with Frame)
@@ -174,6 +176,7 @@ const UI = {
     Chrome.load(); // the saved interface choices, which some panels read while they're built
     // each panel once, from js/panels/
     this.buildLibrary();
+    this.buildGenerate();
     this.buildImages();
     this.buildWall();
     this.buildComposition();
@@ -183,6 +186,7 @@ const UI = {
     this.buildAudio();
     this.buildMosh();
     this.buildScenes();
+    this.buildSequencer();
     this.buildPresets();
     this.buildLook();
     this.buildFrame();
@@ -196,6 +200,7 @@ const UI = {
     this.buildShortcutSheet();
     this.sectionInfo();
     Chrome.init(); // after the panels exist, so it can fold the sections that were folded last time
+    this.buildViews(); // the bar along the top: shows the sections of the view used last
 
     // clips were added, read, given a proxy or removed. A big folder sends one of these per clip read (hundreds
     // a second) and each refresh redraws every row, so the panels catch up once per frame at most.
@@ -253,6 +258,7 @@ const UI = {
     this.refreshLook();
     this.refreshMosh();
     this.refreshScenes();
+    if (this.view === 'sequencer') this.refreshSequencer();
     this.refreshBatch();
     this.refreshLogos();
     this.refreshAudio();

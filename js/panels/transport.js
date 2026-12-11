@@ -77,6 +77,7 @@ Object.assign(UI, {
     this.shownTime = time;
     this.transportDirty = false;
     this.refreshTransport();
+    if (this.refreshSequenceNow) this.refreshSequenceNow();
   },
 
   /* Play / Pause, the time and the playhead (from followTransport, and on Bus 'clock'). It runs every frame while
@@ -247,34 +248,37 @@ Object.assign(UI, {
     }
   },
 
-  /* The scene strip along the top: each scene of the timeline where it plays, named, as it repeats over the
-     render length → its height */
+  /* The scene strip along the top: each base scene of the sequence where it plays, named, as the sequence
+     repeats over the render length → its height */
   drawSceneStrip(ctx, project, width, colours) {
     const strip = this.SCENE_STRIP;
     const length = project.exportDuration;
-    const items = Scenes.items(project);
+    const total = Scenes.total(project);
+    const bars = Scenes.baseBars(project);
     ctx.font = '9.5px ui-monospace, Consolas, monospace';
     ctx.textBaseline = 'middle';
-    let start = 0;
-    for (let i = 0; start < length && i < 10000; i++) {
-      const item = items[i % items.length];
-      const x = (start / length) * width;
-      const end = (Math.min(length, start + item.length) / length) * width;
-      ctx.fillStyle = i % 2 ? colours.sceneB : colours.sceneA;
-      ctx.fillRect(x, 0, end - x, strip);
-      ctx.fillStyle = colours.major;
-      ctx.fillRect(Math.round(x), 0, 1, strip);
-      const scene = Scenes.find(project, item.scene);
-      if (end - x > 24) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, 0, end - x - 2, strip);
-        ctx.clip();
-        ctx.fillStyle = colours.label;
-        ctx.fillText(scene ? scene.name : '', x + 4, strip / 2 + 1);
-        ctx.restore();
+    let n = 0;
+    for (let pass = 0; pass * total < length && pass < 10000; pass++) {
+      for (const bar of bars) {
+        const start = pass * total + bar.start;
+        if (start >= length) break;
+        const x = (start / length) * width;
+        const end = (Math.min(length, start + bar.length) / length) * width;
+        ctx.fillStyle = n++ % 2 ? colours.sceneB : colours.sceneA;
+        ctx.fillRect(x, 0, end - x, strip);
+        ctx.fillStyle = colours.major;
+        ctx.fillRect(Math.round(x), 0, 1, strip);
+        const scene = Scenes.find(project, bar.scene);
+        if (end - x > 24) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x, 0, end - x - 2, strip);
+          ctx.clip();
+          ctx.fillStyle = colours.label;
+          ctx.fillText(scene ? scene.name : '', x + 4, strip / 2 + 1);
+          ctx.restore();
+        }
       }
-      start += item.length;
     }
     return strip;
   },

@@ -23,6 +23,7 @@
 /* ── Clock: the composition's time, in seconds ── */
 const Clock = {
   time: 0,
+  lap: 0, // how many times the preview has looped (live random bars roll afresh each lap)
   playing: false,
   lastTick: 0,
 
@@ -31,7 +32,10 @@ const Clock = {
       const step = Math.min(0.25, (now - this.lastTick) / 1000); // a stalled tab doesn't jump ahead
       this.time += step;
       const length = Project.data.exportDuration;
-      if (length > 0 && this.time >= length) this.time %= length; // the preview loops the export range
+      if (length > 0 && this.time >= length) {
+        this.time %= length; // the preview loops the export range
+        this.lap++;
+      }
     }
     this.lastTick = now;
   },
@@ -828,7 +832,7 @@ const Preview = {
      picture), then the base onto the screen with mosh, logos, the Look and the Frame (Compositor.finish). */
   draw() {
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
-    const project = Scenes.at(Project.data, Clock.time);
+    const project = Scenes.at(Project.data, Clock.time, Clock.lap);
     if (project !== this.shown) {
       this.shown = project;
       this.drawLayout = project === Project.data ? this.layout : Layout.compute(project);

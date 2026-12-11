@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="css/videoarray.css" />
   </head>
   <body>
-    <aside id="left" class="panel">
+    <nav id="views" aria-label="Views">
       <header class="brand">
         <pre class="logo" aria-hidden="true">
 ┌─┬─┬─┐
@@ -16,10 +16,13 @@
         >
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
-          <div class="brand-version" title="Version: the date of the latest change">v2026.12.11.5</div>
+          <div class="brand-version" title="Version: the date of the latest change">v2026.12.11.6</div>
           <div class="themes" id="themes"></div>
         </div>
       </header>
+      <div id="view-tabs"></div>
+    </nav>
+    <aside id="left" class="panel">
       <section data-key="library">
         <h2>Library</h2>
         <div id="library-actions" class="buttons"></div>
@@ -40,6 +43,10 @@
       <section data-key="scenes">
         <h2>Scenes</h2>
         <div id="scenes"></div>
+      </section>
+      <section data-key="sequence">
+        <h2>Scenes to place</h2>
+        <div id="sequence"></div>
       </section>
       <section data-key="presets">
         <h2>Presets</h2>
@@ -104,9 +111,18 @@
           <div id="playhead"></div>
         </div>
       </div>
+      <div id="sequencer" hidden></div>
     </main>
 
     <aside id="right" class="panel">
+      <section data-key="bar">
+        <h2>Bar</h2>
+        <div id="bar"></div>
+      </section>
+      <section data-key="sequence-settings">
+        <h2>Sequence</h2>
+        <div id="sequence-settings"></div>
+      </section>
       <div class="group" data-key="g-global">
         <header class="group-head">
           <span class="group-name">Global</span><span class="group-meta" id="global-meta"></span>
@@ -198,6 +214,7 @@
     <script src="js/logos.js"></script>
     <script src="js/sound.js"></script>
     <script src="js/media.js"></script>
+    <script src="js/generate.js"></script>
     <script src="js/proxymaker.js"></script>
     <script src="js/preview.js"></script>
     <script src="js/export.js"></script>
@@ -205,6 +222,7 @@
     <script src="js/helper.js"></script>
     <script src="js/ui.js"></script>
     <script src="js/panels/library.js"></script>
+    <script src="js/panels/generate.js"></script>
     <script src="js/panels/images.js"></script>
     <script src="js/panels/scenes.js"></script>
     <script src="js/panels/presets.js"></script>
@@ -220,6 +238,8 @@
     <script src="js/panels/look.js"></script>
     <script src="js/panels/cell.js"></script>
     <script src="js/panels/export.js"></script>
+    <script src="js/panels/sequencer.js"></script>
+    <script src="js/panels/views.js"></script>
     <script src="js/panels/shortcuts.js"></script>
     <script src="js/boot.js"></script>
   </body>

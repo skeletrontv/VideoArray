@@ -90,6 +90,193 @@ pre {
 body {
   display: grid;
   grid-template-columns: 270px 1fr 310px;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+body.no-right {
+  grid-template-columns: 270px 1fr 0;
+}
+body.no-right #right {
+  display: none;
+}
+#views {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: stretch;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line-strong);
+}
+#views .brand {
+  width: 270px;
+  box-sizing: border-box;
+  border-bottom: 0;
+  border-right: 1px solid var(--line);
+  padding: 8px 16px;
+}
+#view-tabs {
+  display: flex;
+}
+#view-tabs button {
+  font: inherit;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 3px solid transparent;
+  padding: 0 20px;
+  cursor: pointer;
+}
+#view-tabs button:hover {
+  color: var(--text);
+}
+#view-tabs button.on {
+  color: var(--fg);
+  background: var(--raised);
+  border-bottom-color: var(--fg);
+  text-shadow: var(--glow);
+}
+#view-tabs .view-num {
+  color: var(--faint);
+}
+body.exporting #views {
+  opacity: 0.5;
+  pointer-events: none;
+}
+/* the open scene in the Scenes list */
+.scene-row.open {
+  outline: 1px solid var(--fg);
+}
+.scene-row.open input {
+  color: var(--fg);
+}
+.scene-chip {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 4px;
+  cursor: grab;
+}
+
+/* ── the Sequencer's lanes, under the transport ── */
+#sequencer {
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  max-height: 40vh;
+  overflow-y: auto;
+  flex: none;
+}
+.seq-body {
+  position: relative;
+}
+.seq-ruler {
+  position: relative;
+  height: 22px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 10px;
+  color: var(--faint);
+}
+.seq-corner {
+  position: absolute;
+  left: 8px;
+  top: 5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.seq-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+  padding: 5px 0 0 3px;
+  pointer-events: none;
+}
+.seq-row {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.seq-name {
+  width: 110px;
+  flex: none;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  font: inherit;
+  padding: 0 10px;
+  cursor: pointer;
+}
+.seq-row.on .seq-name {
+  color: var(--fg);
+  background: var(--raised);
+}
+.seq-lane {
+  position: relative;
+  flex: 1;
+  height: 44px;
+  overflow: hidden;
+}
+.seq-lane.drop {
+  background: color-mix(in srgb, var(--fg) 12%, var(--ink));
+}
+.seq-bar {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  box-sizing: border-box;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--fg) 16%, var(--ink));
+  color: var(--text);
+  font-size: 11px;
+  padding: 3px 12px 3px 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: grab;
+}
+.seq-bar span {
+  color: var(--muted);
+}
+.seq-bar.random {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--fg) 8%, var(--ink)) 0 7px,
+    color-mix(in srgb, var(--fg) 16%, var(--ink)) 7px 14px
+  );
+}
+.seq-bar.on {
+  border-color: var(--fg);
+  box-shadow: var(--glow);
+}
+.seq-grip {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  background: color-mix(in srgb, var(--fg) 30%, transparent);
+}
+.seq-roll {
+  position: absolute;
+  bottom: 6px;
+  background: var(--fg);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.seq-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--danger);
+  pointer-events: none;
+}
+input.seed {
+  width: 9em;
+  color: var(--fg);
+  letter-spacing: 0.08em;
 }
 .panel {
   background: var(--panel);
@@ -1482,4 +1669,10 @@ button.remove:hover {
   border-top: 1px solid var(--line);
   color: var(--faint);
   font-size: 11px;
+}
+
+/* the Scenes view keeps the Library to the clips: proxy settings and test cards are in the Library view */
+body[data-view='scenes'] #proxy-box,
+body[data-view='scenes'] #generate-box {
+  display: none;
 }

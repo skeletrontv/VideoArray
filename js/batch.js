@@ -2,7 +2,7 @@
  *
  * Defines: Batch
  *
- * The batch is a list of variations (Batch.variations): each thing ticked (the working setup, the timeline,
+ * The batch is a list of variations (Batch.variations): each thing ticked (the working setup, the sequence,
  * saved scenes) × copies (copy 1 keeps the seeds you have; each further copy gets new seeds for swaps,
  * shuffles, noise, logos and mosh, made from the copy number, so the same batch renders the same files
  * again) × 16:9 → 4:3 mode as set, or both off and on. Every variation is a full project copy handed to
@@ -22,7 +22,7 @@ const Batch = {
   /* the things that can be ticked → [[value, label]] */
   choices(project) {
     const list = [['working', 'Working setup']];
-    if (Scenes.items(project).length) list.push(['timeline', 'Timeline']);
+    if (Scenes.bars(project).length) list.push(['timeline', 'Sequence']);
     for (const scene of project.scenes) list.push([scene.id, `Scene: ${scene.name}`]);
     return list;
   },
@@ -34,6 +34,7 @@ const Batch = {
     for (const key of ['swaps', 'look', 'logos', 'mosh'])
       if (data[key]) data[key].seed = next(data[key].seed || 1);
     for (const cell of data.cells || []) cell.seed = next(cell.seed || 1);
+    if (data.timeline) data.timeline.seed = next(data.timeline.seed || 1); // the sequence's random bars
   },
 
   slug(text) {

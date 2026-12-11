@@ -198,6 +198,15 @@ const check = (ok, message) => {
     delete window.showDirectoryPicker; // batch renders download too
   });
   await page.goto('file://' + path.join(root, 'index.html'));
+  // the views (Library, Wall, Scenes, Sequencer, Render) each show some sections: the views are tested on their
+  // own near the end; until then every section shows, so the tests can reach them all
+  const showAll = (on = page) =>
+    on.evaluate(() => {
+      for (const node of document.querySelectorAll('#left > section, #right > section, #right > .group'))
+        node.hidden = false;
+      document.body.classList.remove('no-right');
+    });
+  await showAll();
   // proxies made in the app are tested on their own page (below); here the full-size clips play
   await page.evaluate(() => {
     Project.data.proxies.make = false;
@@ -917,24 +926,31 @@ const check = (ok, message) => {
     Project.changed('mosh');
   });
 
-  // scenes: a 3×3 scene and a green 2×2 scene, one second each, with a dip to black between them
+  // scenes: a 3×3 scene and a green 2×2 scene, one second each on the base layer, with a dip to black between
   await page.click('#composition button:text-is("3×3")');
   await page.click('text=One clip per cell');
-  await page.click('text=Save as scene');
+  await page.click('text=+ New scene');
+  await page.click('text=+ New scene'); // a copy of the first, open: the edits below go into it
   await page.click('#composition button:text-is("2×2")');
   await page.evaluate(() => {
     Project.data.look.filter = 'green';
     Project.changed('look');
   });
-  await page.click('text=Save as scene');
-  await page.click('text=+ Add');
-  await page.click('text=+ Add');
+  const opened = await page.evaluate(() => {
+    const [a, b] = Project.data.scenes;
+    return `${a.data.cols}×${a.data.rows} ${b.data.cols}×${b.data.rows} ${b.data.look.filter} ${Project.data.openScene === b.id}`;
+  });
+  check(opened === '3×3 2×2 green true', `edits go into the open scene, not the others (${opened})`);
   await page.evaluate(() => {
-    Project.data.timeline.items.forEach((item) => (item.length = 1));
-    Object.assign(Project.data.timeline, { transition: 'black', length: 0.4 });
+    const [a, b] = Project.data.scenes;
+    UI.addSceneBar(a.id, 0, 0);
+    UI.selectedBar().length = 1;
+    UI.addSceneBar(b.id, 0, 1);
+    UI.selectedBar().length = 1;
+    Object.assign(Project.data.timeline, { transition: 'black', length: 0.4, on: false });
     Project.changed('scenes');
   });
-  await page.click('text=Play the timeline');
+  await page.click('text=Play the sequence');
   await page.click('text=Fit render length');
   const sceneCheck = await page.evaluate(() => {
     const p = Project.data;
@@ -950,20 +966,20 @@ const check = (ok, message) => {
   });
   check(
     sceneCheck.grids === '3×3 2×2' && sceneCheck.looks && sceneCheck.repeats,
-    `the timeline plays each scene's own grid and look, then repeats (${sceneCheck.grids})`
+    `the sequence plays each scene's own grid and look, then repeats (${sceneCheck.grids})`
   );
   check(
     sceneCheck.duration === 2 && sceneCheck.dip === 0.5,
-    'Fit render length gives one pass of the timeline'
+    'Fit render length gives one pass of the sequence'
   );
   probe = await render(2, 'scenes.mp4');
   check(probe === '1920,1080,60', `render with scenes is 1920×1080, 60 frames (${probe})`);
-  const pixel = (frame) => [
+  const pixel = (frame, file = 'scenes.mp4') => [
     ...execFileSync('ffmpeg', [
       '-loglevel',
       'error',
       '-i',
-      path.join(out, 'scenes.mp4'),
+      path.join(out, file),
       '-vf',
       `select=eq(n\\,${frame}),scale=1:1:flags=area`,
       '-frames:v',
@@ -980,9 +996,98 @@ const check = (ok, message) => {
     Math.max(...dip) < 20 && second[1] > second[0] * 1.5 && second[1] > second[2] * 1.5 && first[0] > 40,
     `the render dips to black between scenes and the second is green (${first} / ${dip} / ${second})`
   );
+
+  // layers: a scene on a higher layer covers only its matrix groups' cells; a random takeover rolls from the
+  // seed, the same every time, differently for another seed, and the seed goes into the file name
+  const layers = await page.evaluate(() => {
+    const p = Project.data;
+    const [a] = p.scenes;
+    const grouped = JSON.parse(JSON.stringify(a));
+    grouped.id = 'grouped';
+    grouped.name = 'Grouped';
+    grouped.data.cells.forEach((cell, i) => {
+      cell.matrix = i < 2 ? 'A' : '';
+      cell.source = { kind: 'folder', id: 'Loose files' };
+    });
+    p.scenes.push(grouped);
+    p.timeline.bars = [
+      { id: 'base', layer: 0, kind: 'scene', scene: a.id, start: 0, length: 6, claim: 'all' },
+      { id: 'top', layer: 2, kind: 'scene', scene: 'grouped', start: 1, length: 1, claim: 'groups' },
+      {
+        id: 'rnd',
+        layer: 1,
+        kind: 'random',
+        start: 2,
+        length: 4,
+        rule: {
+          every: [0.5, 1],
+          last: [0.5, 1],
+          screens: [2, 4],
+          chance: 100,
+          source: { kind: 'folder', id: 'Loose files' },
+          salt: 0,
+        },
+      },
+    ];
+    p.timeline.seed = 4242;
+    Project.changed('scenes');
+    const at1 = Scenes.at(p, 1.5);
+    const rolls = (seed) => {
+      p.timeline.seed = seed;
+      Project.changed('scenes');
+      return JSON.stringify(Scenes.events(p, p.timeline.bars[2], 0, 9));
+    };
+    const one = rolls(4242);
+    const again = rolls(4242);
+    const other = rolls(777);
+    rolls(4242);
+    const event = Scenes.events(p, p.timeline.bars[2], 0, 9)[0];
+    const during = Scenes.at(p, (event.start + event.end) / 2);
+    const taken = during.cells.filter((cell) => cell.source && cell.source.id === 'Loose files').length;
+    return {
+      covered: at1.cells.map((cell) => (cell.matrix ? 'A' : '.')).join(''),
+      kept: at1.cells[2].source.id === a.data.cells[2].source.id,
+      same: one === again,
+      differs: one !== other,
+      taken: taken === event.cells.length,
+      name: Exporter.baseName(p),
+    };
+  });
+  check(
+    layers.covered === 'AA.......' && layers.kept,
+    `a scene on a higher layer covers only its matrix group's cells (${layers.covered})`
+  );
+  check(
+    layers.same && layers.differs && layers.taken,
+    'random takeovers come from the seed and take over their cells'
+  );
+  check(/-seed4242$/.test(layers.name), `the file name carries the seed (${layers.name})`);
+  // an old timeline (items one after another) opens as base-layer bars
+  const migrated = await page.evaluate(() => {
+    const made = Project.normalise({
+      scenes: [{ id: 'x', name: 'X', data: {} }],
+      timeline: {
+        items: [
+          { scene: 'x', length: 2 },
+          { scene: 'x', length: 3 },
+        ],
+      },
+    });
+    return (
+      made.timeline.bars.map((bar) => `${bar.layer}:${bar.start}+${bar.length}`).join(' ') +
+      (made.timeline.items ? ' items' : '')
+    );
+  });
+  check(migrated === '0:0+2 0:2+3', `an old timeline opens as bars on the base layer (${migrated})`);
   await page.evaluate(() => {
-    Project.data.timeline.on = false;
-    Project.data.look.filter = 'none';
+    const p = Project.data;
+    p.scenes = p.scenes.filter((scene) => scene.id !== 'grouped');
+    p.timeline.bars = p.timeline.bars.filter((bar) => bar.layer === 0);
+    p.timeline.bars[0].length = 1;
+    p.exportDuration = 2;
+    p.timeline.on = false;
+    p.openScene = null;
+    p.look.filter = 'none';
     Project.changed('scenes');
   });
   await page.click('#composition button:text-is("3×3")');
@@ -1037,6 +1142,60 @@ const check = (ok, message) => {
     Project.data.batch = { sources: ['working'], copies: 1, fourThree: 'as' };
     Project.changed('export');
   });
+
+  // the views: the bar along the top shows each view's sections; Scenes shows the open scene, the Sequencer
+  // plays the sequence, and the view is remembered
+  const views = await page.evaluate(() => {
+    const shown = () =>
+      [...document.querySelectorAll('#left > section, #right > section, #right > .group')]
+        .filter((node) => !node.hidden)
+        .map((node) => node.dataset.key)
+        .join(',');
+    const out = {};
+    for (const key of ['library', 'wall', 'scenes', 'sequencer', 'render']) {
+      document.querySelector(`#view-tabs button[data-view=${key}]`).click();
+      out[key] = { shown: shown(), on: Project.data.timeline.on, lanes: !$('#sequencer').hidden };
+    }
+    out.saved = JSON.parse(localStorage.getItem('videoarray.ui')).view;
+    return out;
+  });
+  check(
+    views.library.shown === 'library,images,project,preview' &&
+      views.wall.shown === 'wall' &&
+      views.scenes.shown.startsWith('library,scenes,presets') &&
+      !views.scenes.on &&
+      views.sequencer.on &&
+      views.sequencer.lanes &&
+      views.sequencer.shown.includes('sequence') &&
+      views.render.shown.endsWith('g-output') &&
+      views.saved === 'render',
+    `each view shows its own sections, and the Sequencer plays the sequence (${views.scenes.shown} / ${views.sequencer.shown})`
+  );
+  await page.evaluate(() => {
+    Project.data.timeline.on = false;
+    Project.changed('scenes');
+  });
+  await showAll();
+  // test cards: a countdown leader made in the app joins the library's Generated folder as a 4 s clip
+  const card = await page.evaluate(async () => {
+    const id = await Generator.add({ kind: 'countdown', seconds: 4 });
+    for (let i = 0; i < 100 && !(Media.clip(id) && Media.clip(id).duration); i++)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    const clip = Media.clip(id);
+    const kept = (await GeneratedStore.all()).map((record) => record.key);
+    Library.remove([id]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const left = (await GeneratedStore.all()).length;
+    return { id, duration: clip && clip.duration, size: clip && `${clip.width}x${clip.height}`, kept, left };
+  });
+  check(
+    card.id === 'Generated/countdown-4s.mp4' &&
+      Math.abs(card.duration - 4) < 0.1 &&
+      card.size === '1280x720' &&
+      card.kept.includes(card.id) &&
+      card.left === 0,
+    `a test card is made into the Generated folder, kept, and forgotten when removed (${card.id} ${card.duration} ${card.size})`
+  );
 
   // quality of life: in/out points, favourites, undo/redo, thumbnails, cell adjustments, image pan & zoom
   await page.click('#library-list .folder:has-text("Set A")');
@@ -1186,7 +1345,8 @@ const check = (ok, message) => {
   await pngPage.click('text=One clip per cell');
   await pngPage.locator('#audio input[type=file]').setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
   await pngPage.waitForFunction(() => Sound.buffer);
-  await pngPage.selectOption('#export select >> nth=0', 'png');
+  await showAll(pngPage);
+  await pngPage.selectOption('#export select >> nth=1', 'png');
   await pngPage.locator('#export input[type=number]').first().fill('1');
   await pngPage.locator('#export input[type=number]').first().dispatchEvent('change');
   await pngPage.click('text=Render PNG frames…');
@@ -1255,6 +1415,7 @@ const check = (ok, message) => {
     helperPage.on('pageerror', (error) => errors.push(error.message));
     await helperPage.addInitScript(() => localStorage.clear());
     await helperPage.goto('file://' + path.join(root, 'index.html'));
+    await showAll(helperPage);
     // proxies made in the app are tested on their own page (below); here the full-size clips play
     await helperPage.evaluate(() => {
       Project.data.proxies.make = false;
@@ -1269,11 +1430,12 @@ const check = (ok, message) => {
       .locator('#audio input[type=file]')
       .setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
     await helperPage.waitForFunction(() => Sound.buffer);
-    await helperPage.selectOption('#export select >> nth=0', 'ffmpeg');
+    await showAll(helperPage);
+    await helperPage.selectOption('#export select >> nth=1', 'ffmpeg');
     await helperPage.waitForFunction(() => FfmpegHelper.status && FfmpegHelper.status.ffmpeg, null, {
       timeout: 15000,
     });
-    await helperPage.locator('#export select:visible').nth(1).selectOption('ffv1');
+    await helperPage.locator('#export select:visible').nth(2).selectOption('ffv1');
     await helperPage.locator('#export input[type=number]').first().fill('1');
     await helperPage.locator('#export input[type=number]').first().dispatchEvent('change');
     await helperPage.click('text=Render with ffmpeg');
@@ -1326,6 +1488,7 @@ const check = (ok, message) => {
     proxyPage.on('pageerror', (error) => errors.push(error.message));
     await proxyPage.addInitScript(() => localStorage.clear());
     await proxyPage.goto('file://' + path.join(root, 'index.html'));
+    await showAll(proxyPage);
     const addProxyClips = async (withProres) => {
       await proxyPage
         .locator('#library-actions input[webkitdirectory]')
@@ -1546,6 +1709,7 @@ const check = (ok, message) => {
   });
   await removePage.addInitScript(() => localStorage.clear());
   await removePage.goto('file://' + path.join(root, 'index.html'));
+  await showAll(removePage);
   await removePage.evaluate(() => {
     Project.data.proxies.make = false;
     Project.changed('proxies');
@@ -1599,6 +1763,7 @@ const check = (ok, message) => {
   qol.on('pageerror', (error) => errors.push('qol: ' + error.message));
   await qol.addInitScript(() => localStorage.clear());
   await qol.goto('file://' + path.join(root, 'index.html'));
+  await showAll(qol);
   await qol.evaluate(() => {
     Project.data.proxies.make = false;
     Project.changed('proxies');
@@ -1819,6 +1984,7 @@ const check = (ok, message) => {
     wallPage.on('pageerror', (error) => errors.push('wall: ' + error.message));
     wallPage.on('dialog', (dialog) => dialog.accept());
     await wallPage.goto('file://' + path.join(root, 'index.html'));
+    await showAll(wallPage);
     await wallPage.evaluate(() => {
       localStorage.clear();
       Project.replace(Project.defaults());
@@ -1976,6 +2142,7 @@ const check = (ok, message) => {
     detectPage.on('pageerror', (error) => errors.push('detect: ' + error.message));
     await detectPage.addInitScript(() => localStorage.clear());
     await detectPage.goto('file://' + path.join(root, 'index.html'));
+    await showAll(detectPage);
     const detected = await detectPage.evaluate(async () => {
       // the wall seen square-on: a grey wall, six monitors of different sizes, their screens lit with a picture
       const W = 1200;
@@ -2076,6 +2243,7 @@ const check = (ok, message) => {
     matrixPage.on('pageerror', (error) => errors.push('matrix: ' + error.message));
     await matrixPage.addInitScript(() => localStorage.clear());
     await matrixPage.goto('file://' + path.join(root, 'index.html'));
+    await showAll(matrixPage);
     await matrixPage.evaluate(() => {
       Project.data.proxies.make = false;
       Project.changed('proxies');
@@ -2185,6 +2353,7 @@ const check = (ok, message) => {
   folders.on('pageerror', (error) => errors.push('folders: ' + error.message));
   folders.on('dialog', (dialog) => dialog.accept());
   await folders.goto('file://' + path.join(root, 'index.html'));
+  await showAll(folders);
   await folders.evaluate(() => {
     localStorage.clear();
     const project = Object.assign(Project.defaults(), {});
@@ -2212,6 +2381,7 @@ const check = (ok, message) => {
     FileSystemHandle.prototype.queryPermission = async () => 'prompt';
   });
   await asking.goto('file://' + path.join(root, 'index.html'));
+  await showAll(asking);
   await asking.waitForFunction(() => Library.waitingFolders.length === 1);
   await asking.waitForTimeout(200);
   const line = await asking.evaluate(
