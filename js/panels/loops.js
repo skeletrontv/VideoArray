@@ -25,18 +25,36 @@ Object.assign(UI, {
     const set = (key, value, again) => {
       s[key] = value;
       LoopFinder.saveSettings();
-      if (again === 'list' && LoopFinder.analysis) {
+      if (again === 'list' && LoopFinder.analysis && !LoopFinder.running) {
+        // a long recording looks again (its quick pass is kept, so that part is instant)
+        if (LoopFinder.analysis.mode === 'long') return this.findLoops();
         LoopFinder.findCandidates();
         this.pickLoop(LoopFinder.analysis.candidates[0] || null);
       }
+      if (again === 'sort') this.sortLoops();
       if (again === 'blend') this.loadLoopPreview();
       this.refreshLoops();
     };
     const ui = (this.loopUi = {
       clip: el('div.loop-clip.note'),
-      from: this.number({ min: 0, step: 0.1 }, (value) => set('from', Math.max(0, value || 0))),
-      to: this.number({ min: 0, step: 0.1, placeholder: 'end' }, (value) =>
-        set('to', Math.max(0, value || 0))
+      from: this.timeField('start', (value) => set('from', value)),
+      to: this.timeField('end', (value) => set('to', value)),
+      sample: this.select(
+        [
+          ['0', 'auto (keyframes)'],
+          ['0.25', 'every 0.25 s'],
+          ['0.5', 'every 0.5 s'],
+          ['1', 'every 1 s'],
+          ['2', 'every 2 s'],
+        ],
+        (value) => set('sample', Number(value))
+      ),
+      sort: this.select(
+        [
+          ['score', 'best first'],
+          ['time', 'in time order'],
+        ],
+        (value) => set('sort', value, 'sort')
       ),
       min: this.number({ min: 0.2, step: 0.1 }, (value) =>
         set('minLength', Math.max(0.2, value || 0.2), 'list')
@@ -75,10 +93,12 @@ Object.assign(UI, {
     });
     $('#loop').append(
       ui.clip,
-      this.row('Search', ui.from, el('span.unit', {}, 'to'), ui.to, el('span.unit', {}, 's')),
+      this.row('Search', ui.from, el('span.unit', {}, 'to'), ui.to),
       this.row('Length', ui.min, el('span.unit', {}, 'to'), ui.max, el('span.unit', {}, 's')),
+      this.row('Quick pass', ui.sample, this.info(this.QUICK_PASS_INFO)),
       el('div.buttons', {}, ui.find, ui.stop),
       ui.progress,
+      this.row('List', ui.sort),
       ui.list,
       el('h3.loop-head', {}, 'Blend'),
       this.row('Blend', ui.blend),
@@ -149,9 +169,26 @@ Object.assign(UI, {
       const analysis = LoopFinder.analysis;
       if (!analysis) return;
       const rect = edit.map.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width;
+      const y = (event.clientY - rect.top) / rect.height;
+      if (analysis.mode === 'long') {
+        // a long recording: read the frames around that spot first
+        const clip = Media.clip(analysis.clipId);
+        const { t0, span } = analysis.map;
+        const ta = t0 + Math.min(x, y) * span;
+        const tb = t0 + Math.max(x, y) * span;
+        this.loopUi.status.textContent = `Checking ${LoopFinder.clock(ta - analysis.first)} → ${LoopFinder.clock(tb - analysis.first)}…`;
+        LoopFinder.tryAround(clip, ta, tb)
+          .then((pick) => {
+            this.loopUi.status.textContent = pick ? '' : 'No loop of an allowed length there.';
+            if (pick) this.pickLoop(pick);
+          })
+          .catch((error) => (this.loopUi.status.textContent = errorText(error)));
+        return;
+      }
       const n = analysis.count;
-      let b = Math.floor(((event.clientX - rect.left) / rect.width) * n);
-      let a = Math.floor(((event.clientY - rect.top) / rect.height) * n);
+      let b = Math.floor(x * n);
+      let a = Math.floor(y * n);
       if (a > b) [a, b] = [b, a];
       const pick = LoopFinder.nearest(a, b, Math.max(3, Math.ceil(n / 60)));
       if (pick) this.pickLoop(pick);
@@ -218,10 +255,19 @@ Object.assign(UI, {
         ui.progress.textContent = 'Stopped.';
         return;
       }
-      const seconds = analysis.times[analysis.count - 1] - analysis.times[0];
-      ui.progress.textContent =
-        `${analysis.count} frames read (${fmtTime(seconds, 1)} at ${Math.round(analysis.fps * 100) / 100} fps).` +
-        (analysis.truncated ? ` That's the most one search reads: set Search to look further on.` : '');
+      const rate = Math.round(analysis.fps * 100) / 100;
+      if (analysis.mode === 'long') {
+        const scan = analysis.scan;
+        ui.progress.textContent =
+          `${LoopFinder.clock(analysis.range[1] - analysis.range[0], 0)} scanned: ${scan.n} ` +
+          `${scan.how === 'keyframes' ? 'keyframes' : 'frames'}, one every ${scan.step.toFixed(1)} s ` +
+          `(${LoopFinder.clock(scan.seconds, 0)}), then ${analysis.candidates.length} spots checked frame by frame ` +
+          `(${LoopFinder.clock(analysis.refineSeconds, 0)}). ${rate} fps.`;
+      } else {
+        const seconds = analysis.times[analysis.count - 1] - analysis.times[0];
+        ui.progress.textContent = `${analysis.count} frames read (${fmtTime(seconds, 1)} at ${rate} fps).`;
+      }
+      this.sortLoops();
       this.drawLoopMap();
       this.pickLoop(analysis.candidates[0] || null);
     } catch (error) {
@@ -229,6 +275,35 @@ Object.assign(UI, {
     } finally {
       this.refreshLoops();
     }
+  },
+
+  QUICK_PASS_INFO:
+    'For long recordings (over about 2 minutes at 30 fps): the finder first takes a fingerprint every so often through the whole file, finds the spots where two fingerprints match, then reads the frames around the best 30 spots one by one to find the exact frames.\n\nAuto takes the keyframes, which decode on their own, so it skips nearly all the decoding: the fastest. "Every 0.5 s" looks closer (it can catch seams between keyframes) but decodes the whole file. Short clips are compared frame by frame throughout.\n\nThe quick pass is kept: changing Length looks again without reading the file again.',
+
+  /* A time field: seconds, or m:ss / h:mm:ss; empty = `empty`'s end of the clip. onChange gets seconds (0). */
+  timeField(placeholder, onChange) {
+    const input = el('input.loop-time', {
+      type: 'text',
+      placeholder,
+      onchange: () => {
+        const parts = input.value.trim().split(':').map(Number);
+        const seconds = parts.some((part) => !isFinite(part))
+          ? 0
+          : parts.reduce((sum, part) => sum * 60 + part, 0);
+        onChange(Math.max(0, seconds || 0));
+      },
+    });
+    return input;
+  },
+
+  /* The list in the order picked: best first, or in time order. */
+  sortLoops() {
+    const analysis = LoopFinder.analysis;
+    if (!analysis || !analysis.candidates) return;
+    analysis.candidates.sort((x, y) =>
+      LoopFinder.settings.sort === 'time' ? x.a - y.a || x.b - y.b : x.cost - y.cost
+    );
+    this.refreshLoopList();
   },
 
   /* Pick a loop: the list, the map, the two frames and the preview follow. */
@@ -250,6 +325,12 @@ Object.assign(UI, {
     let { a, b } = pick;
     if (end === 'a') a = clamp(a + step, 0, b - 4);
     else b = clamp(b + step, a + 4, analysis.count - 1);
+    if (analysis.mode === 'long') {
+      // a long recording reads the frames around the new ends first
+      const clip = Media.clip(analysis.clipId);
+      LoopFinder.readFrames(clip, a, b).then(() => this.pickLoop(LoopFinder.candidate(analysis, a, b)));
+      return;
+    }
     this.pickLoop(LoopFinder.candidate(analysis, a, b));
   },
 
@@ -263,8 +344,10 @@ Object.assign(UI, {
     const field = (input, value) => {
       if (document.activeElement !== input) input.value = value;
     };
-    field(ui.from, s.from || 0);
-    field(ui.to, s.to > 0 ? s.to : '');
+    field(ui.from, s.from > 0 ? LoopFinder.clock(s.from, s.from % 1 ? 1 : 0) : '');
+    field(ui.to, s.to > 0 ? LoopFinder.clock(s.to, s.to % 1 ? 1 : 0) : '');
+    ui.sample.value = String(s.sample || 0);
+    ui.sort.value = s.sort || 'score';
     field(ui.min, s.minLength);
     field(ui.max, s.maxLength > 0 ? s.maxLength : '');
     ui.blend.value = s.blend;
@@ -292,7 +375,8 @@ Object.assign(UI, {
     }
   },
 
-  /* The candidates: "#1  62 → 788  24.2 s  97%" each, the picked one lit. */
+  /* The candidates: "#1  62 → 788  24.2 s  97%" each (in a long recording "0:12:03.4 → 0:12:31.0"), the
+     picked one lit. */
   refreshLoopList() {
     const ui = this.loopUi;
     const analysis = LoopFinder.analysis;
@@ -302,41 +386,36 @@ Object.assign(UI, {
       return;
     }
     const pick = this.loopPick;
-    const rows = (analysis.candidates || []).map((candidate, index) =>
-      el(
-        `button.loop-row${pick && pick.a === candidate.a && pick.b === candidate.b ? '.on' : ''}`,
-        { type: 'button', onclick: () => this.pickLoop(candidate) },
-        el('span.loop-rank', {}, `${index + 1}`.padStart(2, ' ')),
-        el(
-          'span.loop-frames',
-          {},
-          `${LoopFinder.frameNumber(analysis, candidate.a)} → ${LoopFinder.frameNumber(analysis, candidate.b)}`
-        ),
+    const same = (x, y) => x && y && x.a === y.a && y.b === x.b;
+    const row = (candidate, rank) => {
+      const frames = `frames ${LoopFinder.frameNumber(analysis, candidate.a)} → ${LoopFinder.frameNumber(analysis, candidate.b)}`;
+      return el(
+        `button.loop-row${same(pick, candidate) ? '.on' : ''}`,
+        { type: 'button', title: frames, onclick: () => this.pickLoop(candidate) },
+        el('span.loop-rank', {}, rank.padStart(2, ' ')),
+        el('span.loop-frames', {}, this.loopEnds(analysis, candidate)),
         el('span.loop-len', {}, `${candidate.seconds.toFixed(1)} s`),
         el('span.loop-score', {}, `${Math.round(candidate.score * 100)}%`)
-      )
-    );
+      );
+    };
+    const list = analysis.candidates || [];
+    const rows = list.map((candidate, index) => row(candidate, String(index + 1)));
     if (!rows.length) rows.push(el('div.note', {}, 'No loops in that length range: try a shorter minimum.'));
     // a picked loop that isn't in the list (nudged, or from the map) shows on top
-    if (pick && !(analysis.candidates || []).some((c) => c.a === pick.a && c.b === pick.b))
-      rows.unshift(
-        el(
-          'button.loop-row.on',
-          { type: 'button' },
-          el('span.loop-rank', {}, ' *'),
-          el(
-            'span.loop-frames',
-            {},
-            `${LoopFinder.frameNumber(analysis, pick.a)} → ${LoopFinder.frameNumber(analysis, pick.b)}`
-          ),
-          el('span.loop-len', {}, `${pick.seconds.toFixed(1)} s`),
-          el('span.loop-score', {}, `${Math.round(pick.score * 100)}%`)
-        )
-      );
+    if (pick && !list.some((c) => same(c, pick))) rows.unshift(row(pick, '*'));
+    ui.list.classList.toggle('long', !analysis.times);
     const scroll = ui.list.scrollTop;
     ui.list.textContent = '';
     ui.list.append(...rows);
     ui.list.scrollTop = scroll;
+  },
+
+  /* A loop's ends: frame numbers in a short clip, times in a long recording. */
+  loopEnds(analysis, candidate) {
+    if (analysis.times)
+      return `${LoopFinder.frameNumber(analysis, candidate.a)} → ${LoopFinder.frameNumber(analysis, candidate.b)}`;
+    const at = (k) => LoopFinder.clock(k / analysis.fps, 1);
+    return `${at(candidate.a)} → ${at(candidate.b)}`;
   },
 
   /* Decode the frames the seam preview needs. */
@@ -478,46 +557,68 @@ Object.assign(UI, {
     ctx.fillRect(0, 0, size, size);
     if (!analysis) return;
     const { rgb, fg } = this.loopColours();
-    const n = analysis.count;
-    const m = analysis.matrix;
-    const per = n / size;
     const image = ctx.createImageData(size, size);
-    const low = analysis.seamless;
-    const span = analysis.random - analysis.seamless;
-    const step = Math.max(1, Math.floor(per / 4)); // sample inside each block (the min of a few)
-    const shortest = Math.round(LoopFinder.settings.minLength * analysis.fps);
-    const longest =
-      LoopFinder.settings.maxLength > 0 ? Math.round(LoopFinder.settings.maxLength * analysis.fps) : n;
-    for (let y = 0; y < size; y++) {
-      const a0 = Math.floor(y * per);
-      const a1 = Math.max(a0 + 1, Math.floor((y + 1) * per));
-      for (let x = 0; x < size; x++) {
-        const b0 = Math.floor(x * per);
-        const b1 = Math.max(b0 + 1, Math.floor((x + 1) * per));
-        let best = Infinity;
-        for (let a = a0; a < a1; a += step)
-          for (let b = b0; b < b1; b += step) best = Math.min(best, m[a * n + b]);
-        const value = clamp(1 - (best - low) / span, 0, 1) ** 2;
-        const length = Math.abs((b0 + b1) / 2 - (a0 + a1) / 2);
-        const dim = length < shortest || length > longest ? 0.35 : 1;
-        const p = (y * size + x) * 4;
-        image.data[p] = rgb[0] * value * dim;
-        image.data[p + 1] = rgb[1] * value * dim;
-        image.data[p + 2] = rgb[2] * value * dim;
-        image.data[p + 3] = 255;
+    const paint = (x, y, value, dim) => {
+      const p = (y * size + x) * 4;
+      image.data[p] = rgb[0] * value * dim;
+      image.data[p + 1] = rgb[1] * value * dim;
+      image.data[p + 2] = rgb[2] * value * dim;
+      image.data[p + 3] = 255;
+    };
+    let pos; // a frame → its place along the map's sides (pixels)
+    if (analysis.mode === 'long') {
+      // a long recording: the quick pass's best match in each square (only lengths in range were compared)
+      const map = analysis.map;
+      const values = [...map.data].filter((v) => isFinite(v)).sort((x, y) => x - y);
+      const low = values.length ? values[Math.floor(values.length * 0.01)] : 0;
+      const high = values.length ? values[values.length >> 1] : 1;
+      for (let y = 0; y < size; y++)
+        for (let x = 0; x < size; x++) {
+          const v = y <= x ? map.data[y * map.size + x] : map.data[x * map.size + y];
+          paint(x, y, isFinite(v) ? clamp(1 - (v - low) / Math.max(high - low, 1e-6), 0, 1) ** 2 : 0, 1);
+        }
+      pos = (k) => ((LoopFinder.time(analysis, k) - map.t0) / map.span) * size;
+    } else {
+      const n = analysis.count;
+      const m = analysis.matrix;
+      const per = n / size;
+      const low = analysis.seamless;
+      const span = analysis.random - analysis.seamless;
+      const step = Math.max(1, Math.floor(per / 4)); // sample inside each block (the min of a few)
+      const shortest = Math.round(LoopFinder.settings.minLength * analysis.fps);
+      const longest =
+        LoopFinder.settings.maxLength > 0 ? Math.round(LoopFinder.settings.maxLength * analysis.fps) : n;
+      for (let y = 0; y < size; y++) {
+        const a0 = Math.floor(y * per);
+        const a1 = Math.max(a0 + 1, Math.floor((y + 1) * per));
+        for (let x = 0; x < size; x++) {
+          const b0 = Math.floor(x * per);
+          const b1 = Math.max(b0 + 1, Math.floor((x + 1) * per));
+          let best = Infinity;
+          for (let a = a0; a < a1; a += step)
+            for (let b = b0; b < b1; b += step) best = Math.min(best, m[a * n + b]);
+          const length = Math.abs((b0 + b1) / 2 - (a0 + a1) / 2);
+          paint(
+            x,
+            y,
+            clamp(1 - (best - low) / span, 0, 1) ** 2,
+            length < shortest || length > longest ? 0.35 : 1
+          );
+        }
       }
+      pos = (k) => (k / n) * size;
     }
     ctx.putImageData(image, 0, 0);
     ctx.fillStyle = '#fff';
     for (const c of analysis.candidates || []) {
-      ctx.fillRect((c.b / n) * size - 1, (c.a / n) * size - 1, 3, 3);
+      ctx.fillRect(pos(c.b) - 1, pos(c.a) - 1, 3, 3);
     }
     const pick = this.loopPick;
     if (pick) {
       ctx.strokeStyle = fg;
       ctx.lineWidth = 1;
-      const x = (pick.b / n) * size;
-      const y = (pick.a / n) * size;
+      const x = pos(pick.b);
+      const y = pos(pick.a);
       ctx.strokeStyle = '#fff';
       ctx.strokeRect(x - 5.5, y - 5.5, 11, 11);
       ctx.globalAlpha = 0.5;
@@ -552,9 +653,10 @@ Object.assign(UI, {
       return;
     }
     const blend = LoopFinder.blendFor(analysis, pick);
+    const at = (k) => LoopFinder.clock(LoopFinder.frameNumber(analysis, k) / analysis.fps, 2);
     edit.info.textContent =
-      `in  frame ${LoopFinder.frameNumber(analysis, pick.a)}\n` +
-      `out frame ${LoopFinder.frameNumber(analysis, pick.b)} (plays to ${LoopFinder.frameNumber(analysis, pick.b) - 1})\n` +
+      `in  frame ${LoopFinder.frameNumber(analysis, pick.a)} at ${at(pick.a)}\n` +
+      `out frame ${LoopFinder.frameNumber(analysis, pick.b)} at ${at(pick.b)}\n    (plays to ${LoopFinder.frameNumber(analysis, pick.b) - 1})\n` +
       `${pick.frames} frames, ${pick.seconds.toFixed(2)} s\n` +
       `score ${Math.round(pick.score * 100)}%` +
       (blend.frames

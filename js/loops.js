@@ -52,6 +52,8 @@ const LoopFinder = {
     maxLength: 60,
     blend: 'crossfade',
     blendFrames: -1, // -1: as suggested for the loop's score
+    sort: 'score', // the list: 'score' (best first) or 'time'
+    sample: 0, //     a long recording's quick pass: a fingerprint every so many seconds (0: auto, the keyframes)
     seam: 1.5, //     seconds either side of the seam the preview plays
   },
   analysis: null, // the last clip analysed (see analyse)
@@ -104,6 +106,13 @@ const LoopFinder = {
       const stats = await track.computePacketStats(200).catch(() => null);
       let fps = clip.fps || (stats && stats.averagePacketRate) || 30;
       const total = Math.max(1, Math.round((to - from) * fps));
+      // a long recording: a quick pass over all of it, then frame by frame around the best spots
+      if (total > this.MAX_FRAMES) {
+        const analysis = await this.analyseLong(clip, run, { input, track, first, from, to, fps }, progress);
+        input.dispose && input.dispose();
+        if (analysis) this.analysis = analysis;
+        return analysis;
+      }
 
       const small = new OffscreenCanvas(this.SMALL_W, this.SMALL_H);
       const ctx = small.getContext('2d', { willReadFrequently: true });
@@ -153,21 +162,7 @@ const LoopFinder = {
       for (let i = 0; i < count; i++) {
         const fi = i * dims;
         for (let j = i + 1; j < count; j++) {
-          const fj = j * dims;
-          let grid = 0;
-          let peak = 0; // the patch that changes most: a small thing jumping shows even when the rest matches
-          for (let k = 0; k < gridDims; k += 3) {
-            const patch =
-              Math.abs(features[fi + k] - features[fj + k]) +
-              Math.abs(features[fi + k + 1] - features[fj + k + 1]) +
-              Math.abs(features[fi + k + 2] - features[fj + k + 2]);
-            grid += patch;
-            if (patch > peak) peak = patch;
-          }
-          let hist = 0;
-          for (let k = gridDims; k < dims; k++) hist += Math.abs(features[fi + k] - features[fj + k]);
-          // histograms: each sums to 1, so 0 … 2 per channel
-          const distance = grid / gridDims / 255 + peak / 3 / 255 / 2 + hist / 6;
+          const distance = this.fineDistance(features, fi, features, j * dims, gridDims, dims);
           matrix[i * count + j] = distance;
           matrix[j * count + i] = distance;
         }
@@ -189,7 +184,7 @@ const LoopFinder = {
         first, // the file's first timestamp
         width: track.displayWidth,
         height: track.displayHeight,
-        truncated: count >= this.MAX_FRAMES && times[count - 1] < to - 2 / fps,
+        mode: 'exact',
       };
       this.measure(analysis);
       this.analysis = analysis;
@@ -228,22 +223,65 @@ const LoopFinder = {
     for (let k = 0; k < hist.length; k++) out[at + grid.length + k] = hist[k] / pixels;
   },
 
+  /* Two frames' features (f at fi, g at gj, each gridDims of colour grid then the histograms, `dims` in all) →
+     their distance: the grid's mean difference, half the patch that changes most (a small thing jumping shows
+     even when the rest matches) and half the histograms' difference (each sums to 1: 0 … 2 a channel). */
+  fineDistance(f, fi, g, gj, gridDims, dims) {
+    let grid = 0;
+    let peak = 0;
+    for (let k = 0; k < gridDims; k += 3) {
+      const patch =
+        Math.abs(f[fi + k] - g[gj + k]) +
+        Math.abs(f[fi + k + 1] - g[gj + k + 1]) +
+        Math.abs(f[fi + k + 2] - g[gj + k + 2]);
+      grid += patch;
+      if (patch > peak) peak = patch;
+    }
+    let hist = 0;
+    for (let k = gridDims; k < dims; k++) hist += Math.abs(f[fi + k] - g[gj + k]);
+    return grid / gridDims / 255 + peak / 3 / 255 / 2 + hist / 6;
+  },
+
+  /* A frame's features: [array, offset] or null where the frame wasn't read (a long recording reads only the
+     frames around its best spots, in analysis.fine by frame number). */
+  featureAt(analysis, k) {
+    if (analysis.fine) {
+      const f = analysis.fine.get(k);
+      return f ? [f, 0] : null;
+    }
+    return k >= 0 && k < analysis.count ? [analysis.features, k * analysis.dims] : null;
+  },
+
+  /* Two frames' distance, NaN where one wasn't read. */
   distance(analysis, i, j) {
-    return analysis.matrix[i * analysis.count + j];
+    if (analysis.matrix) {
+      const n = analysis.count;
+      return i >= 0 && j >= 0 && i < n && j < n ? analysis.matrix[i * n + j] : NaN;
+    }
+    const a = this.featureAt(analysis, i);
+    const b = this.featureAt(analysis, j);
+    if (!a || !b) return NaN;
+    return this.fineDistance(a[0], a[1], b[0], b[1], this.GRID_W * this.GRID_H * 3, analysis.dims);
+  },
+
+  /* The time of a frame in the file (an index into the frames read; in a long recording, its frame number). */
+  time(analysis, k) {
+    const times = analysis.times;
+    if (!times) return analysis.first + (k + 0.25) / analysis.fps; // a quarter in, so it lands inside frame k
+    if (k < 0) return times[0] + k / analysis.fps;
+    if (k >= times.length) return times[times.length - 1] + (k - times.length + 1) / analysis.fps;
+    return times[k];
   },
 
   /* What a jump from frame b−1 back to frame a costs: frame b against frame a, and the frames around them
      against each other (the motion carrying on through the seam). Lower is better. */
   cost(analysis, a, b) {
-    const n = analysis.count;
-    const m = analysis.matrix;
     let sum = 0;
     let weights = 0;
     for (const [k, w] of this.NEIGHBOURS) {
-      const i = a + k;
-      const j = b + k;
-      if (i < 0 || j < 0 || i >= n || j >= n) continue;
-      sum += m[i * n + j] * w;
+      const d = this.distance(analysis, a + k, b + k);
+      if (d !== d) continue; // NaN: not read
+      sum += d * w;
       weights += w;
     }
     return weights ? sum / weights : Infinity;
@@ -252,23 +290,24 @@ const LoopFinder = {
      across b−2 … b+2, in the colour grids (a loop whose ends look alike but move the opposite way jolts). */
   motion(analysis, a, b) {
     const k = 2;
-    const n = analysis.count;
+    const read = (offset) => this.featureAt(analysis, a + offset) && this.featureAt(analysis, b + offset);
     // at the ends of what was read, over fewer frames (one side only), scaled up to match
-    const before = Math.min(k, a, b);
-    const after = Math.min(k, n - 1 - a, n - 1 - b);
-    if (before + after === 0) return 0;
-    const f = analysis.features;
-    const dims = analysis.dims;
+    let before = k;
+    while (before > 0 && !read(-before)) before--;
+    let after = k;
+    while (after > 0 && !read(after)) after--;
+    if (before + after === 0 || !read(0)) return 0;
+    const [fa0, a0] = this.featureAt(analysis, a - before);
+    const [fa1, a1] = this.featureAt(analysis, a + after);
+    const [fb0, b0] = this.featureAt(analysis, b - before);
+    const [fb1, b1] = this.featureAt(analysis, b + after);
     const gridDims = this.GRID_W * this.GRID_H * 3;
-    const a0 = (a - before) * dims;
-    const a1 = (a + after) * dims;
-    const b0 = (b - before) * dims;
-    const b1 = (b + after) * dims;
     let sum = 0;
     let peak = 0;
     for (let i = 0; i < gridDims; i += 3) {
       let patch = 0;
-      for (let c = i; c < i + 3; c++) patch += Math.abs(f[a1 + c] - f[a0 + c] - (f[b1 + c] - f[b0 + c]));
+      for (let c = i; c < i + 3; c++)
+        patch += Math.abs(fa1[a1 + c] - fa0[a0 + c] - (fb1[b1 + c] - fb0[b0 + c]));
       sum += patch;
       if (patch > peak) peak = patch;
     }
@@ -292,15 +331,19 @@ const LoopFinder = {
   /* The two yardsticks of the score: the cost of a step between neighbouring frames (seamless) and of a jump
      between frames picked at random (as good as any cut), both the median over the clip. */
   measure(analysis) {
-    const n = analysis.count;
+    // the frames read: all of them, or in a long recording the ones read around its best spots
+    const frames = analysis.fine ? [...analysis.fine.keys()].sort((x, y) => x - y) : null;
+    const n = frames ? frames.length : analysis.count;
+    const at = (i) => (frames ? frames[i] : i);
     const near = [];
-    for (let i = 0; i + 1 < n; i++) near.push(this.fullCost(analysis, i, i + 1));
+    for (let i = 0; i + 1 < n; i++)
+      if (at(i + 1) === at(i) + 1) near.push(this.fullCost(analysis, at(i), at(i) + 1));
     const far = [];
     const random = seededRandom(n * 7919 + 17);
-    const gap = Math.max(2, Math.floor(n / 10));
+    const gap = frames ? Math.round(10 * analysis.fps) : Math.max(2, Math.floor(n / 10));
     for (let t = 0; t < 3000; t++) {
-      const i = Math.floor(random() * n);
-      const j = Math.floor(random() * n);
+      const i = at(Math.floor(random() * n));
+      const j = at(Math.floor(random() * n));
       if (Math.abs(i - j) >= gap) far.push(this.fullCost(analysis, Math.min(i, j), Math.max(i, j)));
     }
     const median = (list) => {
@@ -323,7 +366,7 @@ const LoopFinder = {
       a,
       b,
       frames: b - a,
-      seconds: analysis.times[b] - analysis.times[a],
+      seconds: this.time(analysis, b) - this.time(analysis, a),
       cost,
       score: this.score(analysis, cost),
     };
@@ -385,7 +428,369 @@ const LoopFinder = {
 
   /* The file's frame number of an analysed frame (counting from the file's first frame). */
   frameNumber(analysis, index) {
+    if (!analysis.times) return index;
     return Math.round((analysis.times[index] - analysis.first) * analysis.fps);
+  },
+
+  /* ── long recordings: a quick pass over all of it, then frame by frame around the best spots ── */
+
+  COARSE_W: 8, // the quick pass's fingerprint: an 8 × 4 grid of colours and 8-bin histograms
+  COARSE_H: 4,
+  COARSE_BINS: 8,
+  MAX_SAMPLES: 20000, // most fingerprints one quick pass takes (it samples further apart in longer files)
+  REFINE: 30, //        spots the second pass reads frame by frame
+  coarseCache: null, // the last quick pass: kept, so a new length range doesn't read the file again
+
+  coarseDims() {
+    return this.COARSE_W * this.COARSE_H * 3 + this.COARSE_BINS * 3;
+  },
+
+  /* One frame (RGBA of SMALL_W × SMALL_H) → its quick-pass fingerprint, into out at `at`. */
+  coarseFeatures(data, out, at) {
+    const gw = this.COARSE_W;
+    const bw = this.SMALL_W / gw;
+    const bh = this.SMALL_H / this.COARSE_H;
+    const bins = this.COARSE_BINS;
+    const gridDims = gw * this.COARSE_H * 3;
+    for (let k = 0; k < this.coarseDims(); k++) out[at + k] = 0;
+    for (let y = 0; y < this.SMALL_H; y++) {
+      const gy = Math.floor(y / bh);
+      for (let x = 0; x < this.SMALL_W; x++) {
+        const p = (y * this.SMALL_W + x) * 4;
+        const g = at + (gy * gw + Math.floor(x / bw)) * 3;
+        out[g] += data[p];
+        out[g + 1] += data[p + 1];
+        out[g + 2] += data[p + 2];
+        out[at + gridDims + ((data[p] * bins) >> 8)]++;
+        out[at + gridDims + bins + ((data[p + 1] * bins) >> 8)]++;
+        out[at + gridDims + 2 * bins + ((data[p + 2] * bins) >> 8)]++;
+      }
+    }
+    for (let k = 0; k < gridDims; k++) out[at + k] /= bw * bh;
+    const pixels = this.SMALL_W * this.SMALL_H;
+    for (let k = gridDims; k < this.coarseDims(); k++) out[at + k] /= pixels;
+  },
+
+  /* The keyframes' times between from and to (read from the file's index, nothing decoded). */
+  async keyTimes(track, from, to) {
+    const sink = new Mediabunny.EncodedPacketSink(track);
+    const options = { metadataOnly: true };
+    const keys = [];
+    let packet = (await sink.getKeyPacket(from, options)) || (await sink.getFirstPacket(options));
+    while (packet && packet.timestamp < to) {
+      if (packet.timestamp >= from - 1e-6) keys.push(packet.timestamp);
+      packet = await sink.getNextKeyPacket(packet, options);
+    }
+    return keys;
+  },
+
+  /* Where the quick pass looks. Auto: the keyframes, where they're at most 2 s apart (a keyframe decodes on
+     its own, so this skips nearly all the decoding), thinned to one every 0.4 s at most; otherwise (or with
+     Sample set) one frame every so many seconds, which decodes the file through. → { targets, step, how } */
+  sampleTimes(keys, from, to) {
+    const every = this.settings.sample;
+    const span = to - from;
+    let step = Math.max(every > 0 ? every : 0.5, span / this.MAX_SAMPLES);
+    if (!(every > 0) && keys.length > 2) {
+      const gaps = [];
+      for (let i = 1; i < keys.length; i++) gaps.push(keys[i] - keys[i - 1]);
+      gaps.sort((x, y) => x - y);
+      const gap = gaps[gaps.length >> 1];
+      if (gap <= 2) {
+        const targets = [];
+        for (const key of keys)
+          if (!targets.length || key - targets[targets.length - 1] >= step * 0.8) targets.push(key);
+        return { targets, step: Math.max(step, gap), how: 'keyframes' };
+      }
+    }
+    const targets = [];
+    for (let t = from + step / 2; t < to; t += step) targets.push(t);
+    return { targets, step, how: 'frames' };
+  },
+
+  /* The quick pass: a fingerprint of a frame every `step` seconds, streamed (the frames aren't kept). */
+  async coarseScan(clip, run, file, progress) {
+    const { track, from, to, first } = file;
+    const key = `${clip.id}|${from}|${to}|${this.settings.sample}`;
+    if (this.coarseCache && this.coarseCache.key === key) return this.coarseCache;
+    this.coarseCache = null;
+    progress(0, 'Listing keyframes…');
+    const plan = this.sampleTimes(await this.keyTimes(track, from, to), from, to);
+    const dims = this.coarseDims();
+    const fp = new Float32Array(plan.targets.length * dims);
+    const times = new Float64Array(plan.targets.length);
+    const small = new OffscreenCanvas(this.SMALL_W, this.SMALL_H);
+    const ctx = small.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const sink = new Mediabunny.VideoSampleSink(track);
+    const started = performance.now();
+    let n = 0;
+    let last = -Infinity;
+    let lastReport = 0;
+    for await (const sample of sink.samplesAtTimestamps(plan.targets)) {
+      if (run.cancel) {
+        if (sample) sample.close();
+        break;
+      }
+      if (!sample) continue;
+      if (sample.timestamp <= last + 1e-6 || n >= times.length) {
+        sample.close(); // the same frame for two targets
+        continue;
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'copy';
+      sample.draw(ctx, 0, 0, this.SMALL_W, this.SMALL_H);
+      this.coarseFeatures(ctx.getImageData(0, 0, this.SMALL_W, this.SMALL_H).data, fp, n * dims);
+      times[n++] = last = sample.timestamp;
+      sample.close();
+      const now = performance.now();
+      if (now - lastReport > 150) {
+        lastReport = now;
+        const done = (last - from) / (to - from);
+        const left = done > 0.01 ? ((now - started) / 1000) * (1 / done - 1) : NaN;
+        progress(
+          0.7 * done,
+          `Quick pass: ${this.clock(last - first)} of ${this.clock(to - first)}` +
+            (isFinite(left) ? `, ${this.clock(left, 0)} left` : '')
+        );
+      }
+    }
+    if (run.cancel) return null;
+    const scan = {
+      key,
+      n,
+      dims,
+      fp,
+      times: times.subarray(0, n),
+      step: plan.step,
+      how: plan.how,
+      seconds: (performance.now() - started) / 1000,
+    };
+    this.coarseCache = scan;
+    return scan;
+  },
+
+  /* Every pair of fingerprints with a length in range → the best few spots, apart from each other, and the
+     similarity map. A fingerprint is also compared with the points halfway to its neighbours, so a match
+     between two samples taken out of step (up to half a step) still shows. */
+  async sweep(scan, run, progress) {
+    const { n, fp, dims, times, step } = scan;
+    const gridDims = this.COARSE_W * this.COARSE_H * 3;
+    const shortest = this.settings.minLength;
+    const longest = this.settings.maxLength > 0 ? this.settings.maxLength : Infinity;
+    // the halfway points
+    const mids = new Float32Array(Math.max(0, n - 1) * dims);
+    for (let j = 0; j + 1 < n; j++)
+      for (let c = 0; c < dims; c++) mids[j * dims + c] = (fp[j * dims + c] + fp[(j + 1) * dims + c]) / 2;
+    const d = (i, j) => {
+      let best = this.fineDistance(fp, i * dims, fp, j * dims, gridDims, dims);
+      if (j > 0) best = Math.min(best, this.fineDistance(fp, i * dims, mids, (j - 1) * dims, gridDims, dims));
+      if (j + 1 < n) best = Math.min(best, this.fineDistance(fp, i * dims, mids, j * dims, gridDims, dims));
+      return best;
+    };
+    const size = 256;
+    const map = new Float32Array(size * size).fill(Infinity);
+    const t0 = times[0];
+    const span = Math.max(times[n - 1] - t0, 1e-3);
+    const block = Math.max(2, 2 * step);
+    const blocks = new Map();
+    const lagMin = Math.max(1, Math.floor(shortest / step) - 1);
+    const lagMax = Math.min(n - 1, isFinite(longest) ? Math.ceil(longest / step) + 1 : n - 1);
+    let lastYield = performance.now();
+    const row = new Float32Array(n);
+    for (let lag = lagMin; lag <= lagMax; lag++) {
+      const m = n - lag;
+      for (let i = 0; i < m; i++) {
+        const length = times[i + lag] - times[i];
+        row[i] = length >= shortest - step && length <= longest + step ? d(i, i + lag) : NaN;
+      }
+      for (let i = 0; i < m; i++) {
+        if (row[i] !== row[i]) continue;
+        // the samples either side along the diagonal (the picture carries on)
+        let sum = 2 * row[i];
+        let weights = 2;
+        if (i > 0 && row[i - 1] === row[i - 1]) (sum += row[i - 1]), weights++;
+        if (i + 1 < m && row[i + 1] === row[i + 1]) (sum += row[i + 1]), weights++;
+        const cost = sum / weights;
+        const ta = times[i];
+        const tb = times[i + lag];
+        const cell =
+          Math.min(size - 1, Math.floor(((ta - t0) / span) * size)) * size +
+          Math.min(size - 1, Math.floor(((tb - t0) / span) * size));
+        if (cost < map[cell]) map[cell] = cost;
+        const key = Math.floor((ta - t0) / block) * 1e6 + Math.floor((tb - t0) / block);
+        const best = blocks.get(key);
+        if (!best || cost < best.cost) blocks.set(key, { i, j: i + lag, cost });
+      }
+      if (performance.now() - lastYield > 40) {
+        progress(0.7 + (0.1 * (lag - lagMin)) / Math.max(1, lagMax - lagMin), 'Comparing the fingerprints…');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        lastYield = performance.now();
+        if (run.cancel) return null;
+      }
+    }
+    const apart = Math.max(2, 2 * step);
+    const spots = [];
+    for (const pair of [...blocks.values()].sort((x, y) => x.cost - y.cost)) {
+      if (spots.length >= this.REFINE) break;
+      const ta = times[pair.i];
+      const tb = times[pair.j];
+      if (spots.some((s) => Math.abs(times[s.i] - ta) < apart && Math.abs(times[s.j] - tb) < apart)) continue;
+      spots.push(pair);
+    }
+    return { spots, map: { data: map, size, t0, span } };
+  },
+
+  /* Read the frames around these times (seconds in the file, ± pad) into analysis.fine, frame by frame. */
+  async readAround(clip, analysis, centres, pad, run, progress = () => {}) {
+    const fps = analysis.fps;
+    const windows = centres
+      .map((t) => [t - pad, t + pad])
+      .sort((x, y) => x[0] - y[0])
+      .reduce((list, w) => {
+        const last = list[list.length - 1];
+        if (last && w[0] <= last[1] + 1 / fps) last[1] = Math.max(last[1], w[1]);
+        else list.push([...w]);
+        return list;
+      }, []);
+    const { input, track } = await this.openTrack(clip);
+    const sink = new Mediabunny.VideoSampleSink(track);
+    const small = new OffscreenCanvas(this.SMALL_W, this.SMALL_H);
+    const ctx = small.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    try {
+      for (let w = 0; w < windows.length; w++) {
+        const [start, end] = windows[w];
+        const first = Math.max(0, Math.round((start - analysis.first) * fps));
+        const last = Math.round((end - analysis.first) * fps);
+        let all = true;
+        for (let k = first; k <= last && all; k++) all = analysis.fine.has(k);
+        if (all) continue;
+        for await (const sample of sink.samples(Math.max(analysis.first, start), end)) {
+          if (run && run.cancel) {
+            sample.close();
+            break;
+          }
+          const k = Math.round((sample.timestamp - analysis.first) * fps);
+          if (!analysis.fine.has(k)) {
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'copy';
+            sample.draw(ctx, 0, 0, this.SMALL_W, this.SMALL_H);
+            const features = new Float32Array(analysis.dims);
+            this.features(ctx.getImageData(0, 0, this.SMALL_W, this.SMALL_H).data, features, 0);
+            analysis.fine.set(k, features);
+          }
+          sample.close();
+        }
+        if (run && run.cancel) return;
+        progress((w + 1) / windows.length);
+      }
+    } finally {
+      input.dispose && input.dispose();
+    }
+  },
+
+  /* The best frame pair within ± range seconds of (ta, tb), with a length in the settings' range. */
+  bestAround(analysis, ta, tb, range) {
+    const fps = analysis.fps;
+    const frame = (t) => Math.round((t - analysis.first) * fps);
+    const shortest = Math.max(4, Math.round(this.settings.minLength * fps));
+    const longest = this.settings.maxLength > 0 ? Math.round(this.settings.maxLength * fps) : Infinity;
+    const r = Math.ceil(range * fps);
+    let best = null;
+    for (let a = Math.max(0, frame(ta) - r); a <= frame(ta) + r; a++) {
+      if (!analysis.fine.has(a)) continue;
+      for (let b = frame(tb) - r; b <= frame(tb) + r; b++) {
+        if (b - a < shortest || b - a > longest || !analysis.fine.has(b)) continue;
+        const cost = this.fullCost(analysis, a, b);
+        if (!best || cost < best.cost) best = { a, b, cost };
+      }
+    }
+    return best;
+  },
+
+  /* A long recording: the quick pass (or the one kept from last time), the sweep, then the spots it found read
+     frame by frame. file: { input, track, first, from, to, fps }. → the analysis, or null when cancelled. */
+  async analyseLong(clip, run, file, progress) {
+    const { track, first, from, to, fps } = file;
+    const scan = await this.coarseScan(clip, run, file, progress);
+    if (!scan) return null;
+    if (scan.n < 8) throw new Error('Too few frames read to look for loops');
+    const swept = await this.sweep(scan, run, progress);
+    if (!swept) return null;
+    const fileEnd = await track.computeDuration();
+    const analysis = {
+      clipId: clip.id,
+      name: clip.name,
+      mode: 'long',
+      fps,
+      first,
+      count: Math.round((fileEnd - first) * fps),
+      width: track.displayWidth,
+      height: track.displayHeight,
+      dims: this.GRID_W * this.GRID_H * 3 + this.BINS * 3,
+      fine: new Map(),
+      scan,
+      map: swept.map,
+      range: [from, to],
+    };
+    const pad = scan.step + 3 / fps;
+    const centres = [];
+    for (const spot of swept.spots) centres.push(scan.times[spot.i], scan.times[spot.j]);
+    const started = performance.now();
+    await this.readAround(clip, analysis, centres, pad, run, (done) =>
+      progress(0.8 + 0.18 * done, `Checking ${swept.spots.length} spots frame by frame…`)
+    );
+    if (run.cancel) return null;
+    analysis.refineSeconds = (performance.now() - started) / 1000;
+    const found = [];
+    for (const spot of swept.spots) {
+      const best = this.bestAround(analysis, scan.times[spot.i], scan.times[spot.j], scan.step);
+      if (best) found.push(best);
+    }
+    this.measure(analysis);
+    found.sort((x, y) => x.cost - y.cost);
+    const apart = Math.round(fps / 2);
+    const picked = [];
+    for (const pair of found)
+      if (!picked.some((p) => Math.abs(p.a - pair.a) < apart && Math.abs(p.b - pair.b) < apart))
+        picked.push(this.candidate(analysis, pair.a, pair.b));
+    analysis.candidates = picked;
+    return analysis;
+  },
+
+  /* Long recordings: try the spot at these times (from the map), reading its frames first. */
+  async tryAround(clip, ta, tb) {
+    const analysis = this.analysis;
+    const range = Math.max(0.5, analysis.scan.step);
+    await this.readAround(clip, analysis, [ta, tb], range + 3 / analysis.fps, null);
+    const best = this.bestAround(analysis, ta, tb, range);
+    return best && this.candidate(analysis, best.a, best.b);
+  },
+
+  /* Long recordings: make sure the frames around a and b (± 0.3 s) are read, for nudging. */
+  async readFrames(clip, a, b) {
+    const analysis = this.analysis;
+    if (!analysis.fine) return;
+    const need = [a, b].filter((k) => [-3, 3].some((d) => !analysis.fine.has(k + d)));
+    if (need.length)
+      await this.readAround(
+        clip,
+        analysis,
+        need.map((k) => this.time(analysis, k)),
+        0.3,
+        null
+      );
+  },
+
+  /* Seconds → "1:02:03.4" (or "2:03.4" under an hour). */
+  clock(seconds, decimals = 1) {
+    if (!isFinite(seconds)) return '–';
+    const hours = Math.floor(seconds / 3600);
+    const rest = fmtTime(seconds - hours * 3600, decimals);
+    return hours ? `${hours}:${rest.padStart(decimals ? 6 + decimals : 5, '0')}` : rest;
   },
 
   /* ── blending ── */
@@ -500,7 +905,7 @@ const LoopFinder = {
     const height = Math.round((this.PREVIEW_W * track.displayHeight) / track.displayWidth / 2) * 2;
     const sink = new Mediabunny.CanvasSink(track, { width: this.PREVIEW_W, height, fit: 'fill' });
     let n = 0;
-    for await (const wrapped of sink.canvasesAtTimestamps(wanted.map((i) => analysis.times[i]))) {
+    for await (const wrapped of sink.canvasesAtTimestamps(wanted.map((i) => this.time(analysis, i)))) {
       const index = wanted[n++];
       if (!wrapped || this.analysis !== analysis) continue;
       this.previewFrames.set(index, await createImageBitmap(wrapped.canvas));
@@ -551,8 +956,8 @@ const LoopFinder = {
     const zero = clip.start || analysis.first;
     const mark = UI.marks(clip.id);
     // a millisecond in, so the frame at the in point is the one shown (not the one before it)
-    mark.in = Math.max(0, analysis.times[candidate.a] - zero + 0.001);
-    mark.out = analysis.times[candidate.b] - zero + 0.001;
+    mark.in = Math.max(0, this.time(analysis, candidate.a) - zero + 0.001);
+    mark.out = this.time(analysis, candidate.b) - zero + 0.001;
     Project.changed('marks', { apart: true });
   },
 
@@ -591,20 +996,17 @@ const LoopFinder = {
     output.addVideoTrack(source, { frameRate: Math.round(fps * 1000) / 1000 });
     await output.start();
 
-    const times = analysis.times;
+    const time = (k) => this.time(analysis, k);
     const length = candidate.frames;
     // the loop's own frames in one pass, the blend's partners from a second reader
     const mainSink = new Mediabunny.VideoSampleSink(track);
-    const main = mainSink.samples(times[candidate.a], times[candidate.b]);
+    const main = mainSink.samples(time(candidate.a), time(candidate.b));
     let partners = null;
     if (blend.frames) {
       const firstPartner = blend.side === 'tail' ? candidate.a - blend.frames : candidate.b;
       const end = firstPartner + blend.frames;
       const partnerSink = new Mediabunny.VideoSampleSink(track);
-      partners = partnerSink.samples(
-        times[firstPartner],
-        end < analysis.count ? times[end] : times[analysis.count - 1] + 0.5 / fps
-      );
+      partners = partnerSink.samples(time(firstPartner), time(end));
     }
     const seed = (candidate.a * 7919 + candidate.b) | 0;
     try {

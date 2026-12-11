@@ -2015,3 +2015,10 @@ body.exporting #loop-editor {
   font-size: 11px;
   line-height: 1.5;
 }
+#loop input.loop-time {
+  width: 76px;
+}
+.loop-list.long button.loop-row {
+  grid-template-columns: 16px 1fr 46px 34px;
+  font-size: 11px;
+}

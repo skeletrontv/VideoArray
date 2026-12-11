@@ -47,7 +47,7 @@ and write video, which other browsers don't fully support yet.
    images. The files on your computer stay as they are. Cells and settings that used it show "not loaded" until
    you add it again (you're asked first when something uses it).
    **Loop finder** (Library view, right panel): click a clip, then _⟲ Find loops_. It reads every frame of the
-   original file (up to 4,000 frames; _Search_ picks a part of a longer clip) and lists the pairs of frames that
+   original file and lists the pairs of frames that
    make the most seamless loops, e.g. `62 → 788`: play frame 62 to 787, then 62 again. Frames are compared
    small and blurred, by colour patches and colour histograms, so grain and noise don't hide a match, and the
    frames around the pair must match too, so the motion carries on through the jump. The _score_ is 100% when
@@ -61,6 +61,15 @@ and write video, which other browsers don't fully support yet.
    cut); _Add to library_ writes the loop, blend and all, as an MP4 at the clip's size and frame rate (video only)
    into the Library's _Loops_ folder (kept in this browser; it gets a proxy like any clip); _Save MP4…_ saves it
    to your computer.
+   **Long recordings** (an hour or more) are scanned in two passes: a _quick pass_ takes a small fingerprint of
+   a frame every second or so through the whole file (by default the keyframes, which decode on their own, so
+   it skips nearly all the decoding), finds where two fingerprints match with a length in range, then reads the
+   frames around the 30 best spots one by one to find the exact frames. The list then shows times
+   (`0:12:03.4 → 0:12:31.0`) and can be sorted in time order. A 1-hour test file took 18 s in the test machine
+   (a small 320 × 180 file); at 1080p the quick pass took about 40 ms a keyframe there in software (2.5 minutes
+   an hour), and the frame-by-frame pass about 50 s, both faster with the graphics card's decoder. _Search_
+   (seconds, m:ss or h:mm:ss) limits it to part of the file; the quick pass is kept, so changing _Length_ looks
+   again without reading the file again; _Stop_ ends a scan.
 2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
    rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
    _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).

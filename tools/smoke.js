@@ -209,6 +209,58 @@ function makeLoopClip() {
   return file;
 }
 
+/* A long noisy recording for the loop finder's two passes (2.5 min, more than it compares frame by frame): smooth
+   colours that never repeat, except a 6 s stretch that comes twice, 20.43 s apart (out of step with the
+   keyframes), so the one seamless loop runs from 1:00.0 to 1:20.43 (613 frames), or a little later. */
+function makeLongLoopClip() {
+  const file = path.join(clips, 'LongLoop', 'recording.mp4');
+  if (fs.existsSync(file)) return file;
+  const dir = path.join(clips, 'LongLoop', 'parts');
+  fs.mkdirSync(dir, { recursive: true });
+  const part = (name, offset, seconds) =>
+    ffmpeg(
+      '-f',
+      'lavfi',
+      '-i',
+      `color=black:s=160x90:r=30:d=${seconds}`,
+      '-vf',
+      `geq=r='128+80*sin(X/6+(T+${offset})*1.414)*cos(Y/7-(T+${offset})*0.618)':` +
+        `g='128+80*sin(Y/4+(T+${offset})*0.906+X/20)':b='128+70*cos((X+Y)/10-(T+${offset})*0.785)'`,
+      '-c:v',
+      'libx264',
+      '-crf',
+      '14',
+      '-pix_fmt',
+      'yuv420p',
+      path.join(dir, name)
+    );
+  part('a.mp4', 0, 60);
+  part('x.mp4', 1000, 6);
+  part('b.mp4', 2000, 14.43);
+  part('c.mp4', 3000, 63.57);
+  const list = path.join(dir, 'list.txt');
+  fs.writeFileSync(list, ['a', 'x', 'b', 'x', 'c'].map((name) => `file '${name}.mp4'`).join('\n'));
+  ffmpeg(
+    '-f',
+    'concat',
+    '-safe',
+    '0',
+    '-i',
+    list,
+    '-vf',
+    'noise=alls=40:allf=t+u,rgbashift=rh=2:bh=-2',
+    '-c:v',
+    'libx264',
+    '-g',
+    '30',
+    '-pix_fmt',
+    'yuv420p',
+    file
+  );
+  fs.rmSync(dir, { recursive: true });
+  return file;
+}
+
 const failures = [];
 const check = (ok, message) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
@@ -1310,6 +1362,53 @@ const check = (ok, message) => {
     finder.made === 'Loops' && finder.kept && finder.forgotten,
     'a loop file joins the Loops folder, is kept in the browser, and is forgotten when removed'
   );
+  // a long recording: the quick pass over its keyframes, then frame by frame around the best spots
+  await page
+    .locator('#library-actions input[webkitdirectory]')
+    .setInputFiles(path.dirname(makeLongLoopClip()));
+  await page.waitForFunction(
+    () => Media.clip('LongLoop/recording.mp4') && Media.clip('LongLoop/recording.mp4').status === 'ready'
+  );
+  const longFinder = await page.evaluate(async () => {
+    Object.assign(LoopFinder.settings, { minLength: 2, maxLength: 60, sample: 0, blendFrames: -1 });
+    const clip = Media.clip('LongLoop/recording.mp4');
+    const started = performance.now();
+    const analysis = await LoopFinder.analyse(clip);
+    const seconds = (performance.now() - started) / 1000;
+    const top = analysis.candidates[0];
+    const file = await LoopFinder.render(clip, top);
+    const probe = await new Promise((resolve) => {
+      const video = document.createElement('video');
+      video.onloadedmetadata = () => resolve(video.duration);
+      video.src = URL.createObjectURL(file);
+    });
+    return {
+      mode: analysis.mode,
+      how: analysis.scan.how,
+      samples: analysis.scan.n,
+      a: top.a,
+      b: top.b,
+      score: Math.round(top.score * 100),
+      seconds: Math.round(seconds * 10) / 10,
+      duration: Math.round(probe * 100) / 100,
+      list: analysis.candidates.length,
+    };
+  });
+  check(
+    longFinder.mode === 'long' &&
+      longFinder.how === 'keyframes' &&
+      Math.abs(longFinder.b - longFinder.a - 613) <= 1 &&
+      longFinder.a >= 1800 &&
+      longFinder.a < 1980 &&
+      longFinder.score >= 95,
+    `a long recording is scanned in two passes and its seamless loop found (${longFinder.samples} keyframes, ` +
+      `frames ${longFinder.a} → ${longFinder.b} at ${longFinder.score}%, ${longFinder.seconds} s)`
+  );
+  check(
+    Math.abs(longFinder.duration - (longFinder.b - longFinder.a) / 30) < 0.05,
+    `its loop is written at the right length (${longFinder.duration} s)`
+  );
+  await page.evaluate(() => (LoopFinder.analysis = null));
   await showAll();
 
   // quality of life: in/out points, favourites, undo/redo, thumbnails, cell adjustments, image pan & zoom
