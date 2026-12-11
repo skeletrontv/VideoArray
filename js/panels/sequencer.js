@@ -90,16 +90,32 @@ Object.assign(UI, {
         'Striped: random'
       ),
       el('span.gap'),
-      el('span', {}, 'Zoom'),
-      this.button('−', () => this.zoomBy(1.6), '.small'),
-      zoomLabel,
-      this.button('+', () => this.zoomBy(1 / 1.6), '.small'),
-      this.button('All', () => this.setZoom(null), '.small'),
       this.info(
-        "The wheel scrolls the timeline sideways when zoomed in; Alt + wheel zooms in and out around the pointer. Drag the bar under the layers to scroll too. While playing, the view follows the playhead.\n\nDouble-click a layer's name to rename it. − Layer removes the selected layer and its bars (Ctrl+Z brings them back)."
+        "The wheel scrolls the timeline sideways when zoomed in; Alt + wheel zooms in and out around the pointer, and so do + and − on the right (⤢ shows the whole render again). Drag the bar under the layers to scroll too. While playing, the view follows the playhead.\n\nDouble-click a layer's name to rename it. − Layer removes the selected layer and its bars (Ctrl+Z brings them back)."
       )
     );
-    box.append(tools, body);
+    // the strip on the right: zoom in, out, and back to the whole render
+    const side = el(
+      'div.seq-side',
+      {},
+      el(
+        'button.seq-zoom-button',
+        { type: 'button', title: 'Zoom in (Alt + wheel)', onclick: () => this.zoomBy(1 / 1.6) },
+        '+'
+      ),
+      el(
+        'button.seq-zoom-button',
+        { type: 'button', title: 'Zoom out (Alt + wheel)', onclick: () => this.zoomBy(1.6) },
+        '−'
+      ),
+      el(
+        'button.seq-zoom-button',
+        { type: 'button', title: 'Show the whole timeline', onclick: () => this.setZoom(null) },
+        '⤢'
+      ),
+      zoomLabel
+    );
+    box.append(tools, el('div.seq-main', {}, body, side));
     Object.assign(this.seq, { ruler, corner, rulerSlot, lanes, playhead, body, grid, scroll, thumb, snap });
     Object.assign(this.seq, { zoom: null, zoomLabel, removeLayer });
 
@@ -455,6 +471,9 @@ Object.assign(UI, {
     // the zoom, the scroll bar, the lanes
     const win = this.rulerWindow();
     this.seq.zoomLabel.textContent = this.seq.zoom ? fmtTime(win.length).replace(/\.0$/, '') : 'all';
+    this.seq.zoomLabel.title = this.seq.zoom
+      ? `${fmtTime(win.length)} across the timeline`
+      : 'The whole render';
     this.seq.scroll.hidden = !this.seq.zoom;
     this.seq.thumb.style.left = `${(win.start / length) * 100}%`;
     this.seq.thumb.style.width = `${Math.max(1, (win.length / length) * 100)}%`;

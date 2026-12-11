@@ -183,14 +183,37 @@ body[data-view='sequencer'] #right {
   min-height: 0;
   overflow-y: auto;
 }
-.seq-body {
-  margin-right: 16px;
+.seq-main {
+  display: flex;
+  align-items: stretch;
+}
+.seq-main .seq-body {
+  flex: 1;
+  min-width: 0;
+}
+/* the strip on the right: zoom in, out, whole */
+.seq-side {
+  flex: none;
+  width: 44px;
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+}
+.seq-zoom-button {
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
 }
 .seq-tools {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 16px 3px 8px;
+  padding: 3px 8px;
   border-bottom: 1px solid var(--line);
   font-size: 11px;
   color: var(--muted);
@@ -202,7 +225,7 @@ body[data-view='sequencer'] #right {
   margin: 0;
 }
 .seq-zoom {
-  min-width: 4.5em;
+  font-size: 9.5px;
   text-align: center;
   color: var(--faint);
 }
