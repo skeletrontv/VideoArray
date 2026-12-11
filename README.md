@@ -151,9 +151,12 @@ and write video, which other browsers don't fully support yet.
     export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
-    the _Sequencer_, the layers sit under the transport's own ruler, one timeline over the render length (the
-    sequence's later passes show faintly); drag a scene onto a layer (or click it to add it at the playhead). The
-    bottom layer, _Base_, plays one scene at a time over the whole grid; a scene on a higher layer covers all
+    the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
+    its lines carried down through them (the sequence's later passes show faintly). The wheel scrolls it sideways
+    when zoomed in, Alt + wheel zooms; _Snap_ pulls bars to the lines, the playhead and other bars' edges; _+ Layer_
+    / _− Layer_, and double-click a layer's name to rename it. Drag a scene onto a layer (or click it to add it at
+    the playhead). The bottom layer, _Base_, plays one scene at a time over the whole grid; a scene on a higher
+    layer covers all
     the cells or only its matrix groups (_Covers_), and the layers below show through the rest. _+ Random
     takeover_ adds a striped bar that is a rule: every so often (_Every_), for a while (_Lasts_), it takes some
     cells (_Cells_, with a _Chance_) over with one source, as a matrix group when the wall has screens. The

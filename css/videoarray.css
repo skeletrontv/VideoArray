@@ -90,7 +90,7 @@ pre {
 body {
   display: grid;
   grid-template-columns: 270px 1fr 310px;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 body.no-right {
   grid-template-columns: 270px 1fr 0;
@@ -159,12 +159,74 @@ body.exporting #views {
 }
 
 /* ── the Sequencer's lanes, under the transport ── */
+/* the whole width of the window, under the panels */
 #sequencer {
-  border-top: 1px solid var(--line);
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line-strong);
   background: var(--panel);
-  max-height: 40vh;
+  max-height: 42vh;
   overflow-y: auto;
-  flex: none;
+  overscroll-behavior: contain;
+}
+.seq-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+.seq-tools .gap {
+  flex: 1;
+}
+.seq-tools .check {
+  margin: 0;
+}
+.seq-zoom {
+  min-width: 4.5em;
+  text-align: center;
+  color: var(--faint);
+}
+.seq-grid {
+  position: absolute;
+  left: 76px;
+  right: 0;
+  top: 35px;
+  bottom: 0;
+  pointer-events: none;
+}
+.seq-grid i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid color-mix(in srgb, var(--fg) 9%, transparent);
+}
+.seq-grid i.major {
+  border-left-color: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+.seq-lanes {
+  position: relative;
+  z-index: 1;
+}
+.seq-name input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 1px 3px;
+}
+.seq-scroll {
+  position: relative;
+  height: 8px;
+  margin-left: 76px;
+  background: var(--ink);
+}
+.seq-scroll b {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  background: color-mix(in srgb, var(--fg) 35%, var(--ink));
+  cursor: grab;
 }
 .seq-body {
   position: relative;
@@ -209,6 +271,9 @@ body.exporting #views {
 .seq-name {
   width: 76px;
   box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 10.5px;
   flex: none;
   text-align: left;

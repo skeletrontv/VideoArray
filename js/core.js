@@ -348,6 +348,10 @@ const Project = {
       else bar.claim = bar.claim === 'groups' ? 'groups' : 'all';
     }
     timeline.layers = clamp(Math.round(timeline.layers) || 3, 1, 8);
+    // the layers' names, bottom first ('' for the default: Base, Layer 2…)
+    timeline.names = (Array.isArray(timeline.names) ? timeline.names : [])
+      .slice(0, timeline.layers)
+      .map((name) => (typeof name === 'string' ? name.slice(0, 40) : ''));
     project.scenes = Array.isArray(project.scenes) ? project.scenes : [];
     project.batch = Object.assign({ sources: ['working'], copies: 1, fourThree: 'as' }, data && data.batch);
     project.clipMarks = project.clipMarks && typeof project.clipMarks === 'object' ? project.clipMarks : {};

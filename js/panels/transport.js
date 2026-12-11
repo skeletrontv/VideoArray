@@ -3,7 +3,7 @@
  * length. Click or drag the ruler to move the playhead; with the timeline on, a strip along its top shows which
  * scene plays when; a marked range (I and O) is shaded between brackets.
  *
- * Adds to UI: buildTransport, refreshTransport, placePlayhead, followTransport, bindRuler, timeAtRuler, frameTime,
+ * Adds to UI: buildTransport, refreshTransport, placePlayhead, rulerWindow, followTransport, bindRuler, timeAtRuler, frameTime,
  *             drawRuler, drawRange, drawSceneStrip, rulerScale, rulerColours, markRange, clearRange, refreshFps,
  *             fpsTooltip, showRendering, toggleFullscreen, bindFullscreen
  *
@@ -107,8 +107,13 @@ Object.assign(UI, {
   /* the playhead at `time`, and while rendering the fill behind it, from where the render started (`from`) */
   placePlayhead(time, length, rendering, from = 0) {
     const width = this.rulerWidth || 0; // measured in drawRuler: reading it here every frame would force layouts
-    const at = (seconds) => clamp(length > 0 ? (seconds / length) * width : 0, 0, width);
+    const win = rendering ? { start: 0, length } : this.rulerWindow();
+    const at = (seconds) =>
+      clamp(win.length > 0 ? ((seconds - win.start) / win.length) * width : 0, 0, width);
     const x = at(time);
+    const outside = time < win.start - 1e-6 || time > win.start + win.length + 1e-6;
+    if (outside !== this.shownOutside)
+      this.playhead.style.visibility = (this.shownOutside = outside) ? 'hidden' : '';
     this.playhead.style.transform = `translateX(${x}px)`;
     const left = rendering ? at(from) : 0;
     const fill = rendering ? Math.max(0, x - left) : 0;
@@ -118,6 +123,15 @@ Object.assign(UI, {
       this.rulerFill.style.left = `${left}px`;
       this.rulerFill.style.width = `${fill}px`;
     }
+  },
+
+  /* The stretch of the render the ruler shows → { start, length } in seconds: all of it, or in the Sequencer the
+     part it's zoomed in on (UI.seq.zoom). */
+  rulerWindow() {
+    const length = Project.data.exportDuration;
+    const zoom = this.view === 'sequencer' && this.seq ? this.seq.zoom : null;
+    if (!zoom || !(zoom.length < length)) return { start: 0, length };
+    return { start: clamp(zoom.start, 0, length - zoom.length), length: zoom.length };
   },
 
   /* ── the ruler ── */
@@ -169,7 +183,8 @@ Object.assign(UI, {
   timeAtRuler(clientX) {
     const box = this.ruler.getBoundingClientRect();
     const share = clamp((clientX - box.left) / Math.max(1, box.width), 0, 1);
-    return this.frameTime(Math.round(share * Project.data.exportDuration * Project.data.fps));
+    const win = this.rulerWindow();
+    return this.frameTime(Math.round((win.start + share * win.length) * Project.data.fps));
   },
 
   /* the time of frame `frame`, kept between the first and the last frame of the render */
@@ -197,23 +212,27 @@ Object.assign(UI, {
 
     const project = Project.data;
     const length = project.exportDuration;
+    const win = this.rulerWindow();
     const colours = this.rulerColours();
     const top =
       Scenes.on(project) && this.view !== 'sequencer' ? this.drawSceneStrip(ctx, project, width, colours) : 0;
     const tape = height - top;
-    this.drawRange(ctx, project, width, top, tape, colours); // under the ticks
+    this.drawRange(ctx, project, width, top, tape, colours, win); // under the ticks
     ctx.fillStyle = colours.edge;
     ctx.fillRect(0, top, width, 1);
 
-    const perSecond = width / Math.max(length, 0.001);
+    const perSecond = width / Math.max(win.length, 0.001);
     const { major, minor, splits } = this.rulerScale(perSecond, project.fps);
-    const count = Math.floor(length / minor + 1e-6);
+    const first = Math.ceil(win.start / minor - 1e-6);
+    const last = Math.floor((win.start + win.length) / minor + 1e-6);
     ctx.font = '10.5px ui-monospace, Consolas, monospace';
     ctx.textBaseline = 'alphabetic';
-    for (let k = 0; k <= count; k++) {
-      const x = Math.min(width - 1, Math.round(k * minor * perSecond)) + 0.5;
+    this.rulerTicks = []; // { time, level: 2 labelled, 1 mid, 0 short }: the Sequencer's grid and snapping
+    for (let k = first; k <= last; k++) {
+      const x = Math.min(width - 1, Math.round((k * minor - win.start) * perSecond)) + 0.5;
       const isMajor = k % splits === 0;
       const isMid = !isMajor && splits % 2 === 0 && k % (splits / 2) === 0;
+      this.rulerTicks.push({ time: k * minor, level: isMajor ? 2 : isMid ? 1 : 0 });
       const size = isMajor ? 0.62 : isMid ? 0.4 : 0.22;
       ctx.fillStyle = isMajor ? colours.major : isMid ? colours.mid : colours.minor;
       ctx.fillRect(x - 0.5, top, 1, Math.round(tape * size));
@@ -223,19 +242,23 @@ Object.assign(UI, {
       }
     }
     // the end of the render: a double line
-    ctx.fillStyle = colours.major;
-    ctx.fillRect(width - 1, top, 1, tape);
-    ctx.fillRect(width - 4, top, 1, tape);
+    if (win.start + win.length >= length - 1e-6) {
+      ctx.fillStyle = colours.major;
+      ctx.fillRect(width - 1, top, 1, tape);
+      ctx.fillRect(width - 4, top, 1, tape);
+    }
     this.transportDirty = true; // the playhead's place depends on the width
+    if (this.drawSequenceGrid) this.drawSequenceGrid();
   },
 
   /* The marked range, when it's on: shaded, between brackets ([ at its first frame, ] after its last). */
-  drawRange(ctx, project, width, top, tape, colours) {
+  drawRange(ctx, project, width, top, tape, colours, win) {
     if (!project.range.on) return;
     const span = Exporter.frameRange(project);
     if (span.first === 0 && span.last === span.total) return;
-    const x0 = Math.round((span.first / span.total) * width);
-    const x1 = Math.round((span.last / span.total) * width);
+    const x = (frame) => Math.round(((frame / project.fps - win.start) / win.length) * width);
+    const x0 = x(span.first);
+    const x1 = x(span.last);
     ctx.fillStyle = colours.range;
     ctx.fillRect(x0, top, x1 - x0, tape);
     ctx.fillStyle = colours.bracket;

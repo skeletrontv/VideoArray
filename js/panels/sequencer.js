@@ -1,7 +1,8 @@
 /* panels/sequencer.js: the Sequencer view: the scenes to place (left), the layered timeline under the preview,
  * the selected bar and the sequence's settings (right), with its seed.
  *
- * Adds to UI: buildSequencer, sequenceLength, seqTimeAt, addBar, addSceneBar, addRandomBar, fitSequence,
+ * Adds to UI: buildSequencer, sequenceLength, seqTimeAt, seqPct, setZoom, zoomBy, drawSequenceGrid, layerName,
+ *             addLayer, removeLayer, renameLayer, snapTime, addBar, addSceneBar, addRandomBar, fitSequence,
  *             selectedBar, refreshSequencer,
  *             laneRow, barNode, barPointer, refreshBar, randomRows, refreshSequenceSettings, refreshSequenceNow
  *
@@ -11,7 +12,9 @@
  * The lanes share one timeline with the transport: setView moves the transport's ruler (#ruler) over them, so
  * they span the render length like it. The sequence starts over after its last bar: its later passes show as
  * faint copies. A random bar shows its takeovers in each pass as marks along its bottom (how tall: how many
- * cells). Drag on an empty lane to move the playhead.
+ * cells). Drag on an empty lane to move the playhead. The ruler's lines run down through the lanes; Snap
+ * (Chrome.state.snap) pulls bars to them, the playhead and other bars' edges. Zoom (UI.seq.zoom, not saved) shows
+ * part of the render: the wheel scrolls it, Alt + wheel zooms, and the ruler follows (UI.rulerWindow).
  */
 'use strict';
 
@@ -25,6 +28,8 @@ UI.SECTION_INFO['sequence-settings'] =
 Object.assign(UI, {
   SEQ_LABEL: 76, // px: the layer names on the left of the lanes (.seq-name, .seq-corner)
   SEQ_PASSES: 50, // repeats of the sequence drawn along the lanes at most
+  SEQ_MIN_ZOOM: 1, // seconds across the lanes, zoomed in all the way
+  SEQ_SNAP: 8, // px: how near an edge snaps
 
   buildSequencer() {
     const timeline = () => Project.data.timeline;
@@ -50,9 +55,92 @@ Object.assign(UI, {
     const ruler = el('div.seq-ruler', {}, corner, rulerSlot);
     const lanes = el('div.seq-lanes');
     const playhead = el('div.seq-playhead');
-    const body = el('div.seq-body', {}, ruler, lanes, playhead);
-    box.append(body);
-    Object.assign(this.seq, { ruler, corner, rulerSlot, lanes, playhead, body });
+    const grid = el('div.seq-grid');
+    const thumb = el('b', { title: 'Drag to scroll' });
+    const scroll = el('div.seq-scroll', {}, thumb);
+    const body = el('div.seq-body', {}, ruler, grid, lanes, playhead, scroll);
+    const snap = el('input', {
+      type: 'checkbox',
+      onchange: (event) => {
+        Chrome.state.snap = event.target.checked;
+        Chrome.save();
+      },
+    });
+    snap.checked = Chrome.state.snap !== false;
+    const zoomLabel = el('span.seq-zoom');
+    const removeLayer = this.button('− Layer', () => this.removeLayer(), '.small');
+    const tools = el(
+      'div.seq-tools',
+      {},
+      this.check(
+        snap,
+        'Snap',
+        "Moving or resizing a bar snaps it to the ruler's lines, the playhead and the other bars' starts and ends (within a few pixels)."
+      ),
+      this.button('+ Layer', () => this.addLayer(), '.small'),
+      removeLayer,
+      el('span.gap'),
+      el('span', {}, 'Zoom'),
+      this.button('−', () => this.zoomBy(1.6), '.small'),
+      zoomLabel,
+      this.button('+', () => this.zoomBy(1 / 1.6), '.small'),
+      this.button('All', () => this.setZoom(null), '.small'),
+      this.info(
+        "The wheel scrolls the timeline sideways when zoomed in; Alt + wheel zooms in and out around the pointer. Drag the bar under the layers to scroll too. While playing, the view follows the playhead.\n\nDouble-click a layer's name to rename it. − Layer removes the selected layer and its bars (Ctrl+Z brings them back)."
+      )
+    );
+    box.append(tools, body);
+    Object.assign(this.seq, { ruler, corner, rulerSlot, lanes, playhead, body, grid, scroll, thumb, snap });
+    Object.assign(this.seq, { zoom: null, zoomLabel, removeLayer });
+
+    // the wheel scrolls sideways (when zoomed in), Alt + wheel (or a pinch) zooms around the pointer
+    box.addEventListener(
+      'wheel',
+      (event) => {
+        const win = this.rulerWindow();
+        if (event.altKey || event.ctrlKey) {
+          event.preventDefault();
+          const at = this.seqTimeAt(event.clientX);
+          this.zoomBy(Math.exp(clamp(event.deltaY, -200, 200) * 0.003), at === null ? undefined : at);
+          return;
+        }
+        if (!this.seq.zoom) return; // nothing to scroll sideways: the lanes scroll up and down as usual
+        event.preventDefault();
+        const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        const pixels = delta * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1);
+        const width = Math.max(1, rulerSlot.clientWidth);
+        this.setZoom({ start: win.start + (pixels * win.length) / width, length: win.length });
+      },
+      { passive: false }
+    );
+    // the scroll bar: drag its thumb, or click beside it to centre the view there
+    scroll.addEventListener('pointerdown', (event) => {
+      if (!this.seq.zoom) return;
+      event.preventDefault();
+      const win = this.rulerWindow();
+      const length = Project.data.exportDuration;
+      const box = scroll.getBoundingClientRect();
+      if (event.target !== thumb)
+        this.setZoom({
+          start: ((event.clientX - box.left) / box.width) * length - win.length / 2,
+          length: win.length,
+        });
+      this.seq.scrolling = {
+        x: event.clientX,
+        start: this.rulerWindow().start,
+        perPixel: length / box.width,
+      };
+      scroll.setPointerCapture(event.pointerId);
+    });
+    scroll.addEventListener('pointermove', (event) => {
+      const drag = this.seq.scrolling;
+      if (drag)
+        this.setZoom({
+          start: drag.start + (event.clientX - drag.x) * drag.perPixel,
+          length: this.rulerWindow().length,
+        });
+    });
+    scroll.addEventListener('pointerup', () => (this.seq.scrolling = null));
 
     // right: the selected bar, and the sequence's settings
     this.seq.bar = $('#bar');
@@ -119,15 +207,7 @@ Object.assign(UI, {
       el(
         'div.buttons',
         {},
-        this.button('Fit render length', () => this.fitSequence(), '.small'),
-        this.button(
-          '+ Layer',
-          () => {
-            timeline().layers = Math.min(8, timeline().layers + 1);
-            Project.changed('scenes');
-          },
-          '.small'
-        )
+        this.button('Fit render length', () => this.fitSequence(), '.small')
       ),
       settings.total
     );
@@ -147,7 +227,119 @@ Object.assign(UI, {
     const rect = this.seq.rulerSlot.getBoundingClientRect();
     if (rect.width <= 0) return null;
     const share = clamp((clientX - rect.left) / rect.width, 0, 1);
-    return this.frameTime(Math.round(share * this.sequenceLength() * Project.data.fps));
+    const win = this.rulerWindow();
+    return this.frameTime(Math.round((win.start + share * win.length) * Project.data.fps));
+  },
+
+  /* where `time` sits across the lanes, in % of their width (the ruler's window) */
+  seqPct(time, win = this.rulerWindow()) {
+    return ((time - win.start) / win.length) * 100;
+  },
+
+  /* ── zoom ── */
+
+  /* Show `zoom` = { start, length } seconds of the render, or all of it (null). */
+  setZoom(zoom) {
+    const length = Project.data.exportDuration;
+    if (zoom) {
+      zoom.length = clamp(zoom.length, this.SEQ_MIN_ZOOM, length);
+      if (zoom.length >= length - 1e-6) zoom = null;
+      else zoom.start = clamp(zoom.start, 0, length - zoom.length);
+    }
+    this.seq.zoom = zoom;
+    this.drawRuler();
+    if (!this.seq.queued) {
+      this.seq.queued = true;
+      requestAnimationFrame(() => {
+        this.seq.queued = false;
+        this.refreshSequencer();
+      });
+    }
+  },
+
+  /* Zoom out (factor > 1) or in, keeping `at` (default: the playhead, or the middle) where it is. */
+  zoomBy(factor, at) {
+    const win = this.rulerWindow();
+    if (at === undefined)
+      at =
+        Clock.time >= win.start && Clock.time <= win.start + win.length
+          ? Clock.time
+          : win.start + win.length / 2;
+    const length = clamp(win.length * factor, this.SEQ_MIN_ZOOM, Project.data.exportDuration);
+    this.setZoom({ start: at - (at - win.start) * (length / win.length), length });
+  },
+
+  /* The ruler's lines carried down through the lanes (after each drawRuler). */
+  drawSequenceGrid() {
+    if (!this.seq || this.view !== 'sequencer') return;
+    const win = this.rulerWindow();
+    this.seq.grid.textContent = '';
+    this.seq.grid.append(
+      ...(this.rulerTicks || [])
+        .filter((tick) => tick.level > 0)
+        .map((tick) =>
+          el(`i${tick.level === 2 ? '.major' : ''}`, { style: `left: ${this.seqPct(tick.time, win)}%` })
+        )
+    );
+  },
+
+  /* ── layers ── */
+
+  layerName(layer) {
+    return Project.data.timeline.names[layer] || (layer === 0 ? 'Base' : `Layer ${layer + 1}`);
+  },
+
+  addLayer() {
+    const timeline = Project.data.timeline;
+    if (timeline.layers >= 8) return;
+    timeline.layers++;
+    this.seq.layer = timeline.layers - 1;
+    Project.changed('scenes', { apart: true });
+  },
+
+  /* Remove the selected layer (never the base) and its bars; the layers above move down. */
+  removeLayer() {
+    const timeline = Project.data.timeline;
+    const layer = this.seq.layer;
+    if (layer < 1 || layer >= timeline.layers) return;
+    timeline.bars = timeline.bars.filter((bar) => (bar.layer || 0) !== layer);
+    for (const bar of timeline.bars) if (bar.layer > layer) bar.layer--;
+    timeline.names.splice(layer, 1);
+    timeline.layers--;
+    this.seq.layer = Math.min(layer, timeline.layers - 1);
+    if (!this.selectedBar()) this.seq.selected = null;
+    Project.changed('scenes', { apart: true });
+  },
+
+  /* Double-click on a layer's name: type a new one (Enter or leaving keeps it, Esc cancels, empty: the default). */
+  renameLayer(layer, button) {
+    const timeline = Project.data.timeline;
+    const input = el('input', {
+      type: 'text',
+      value: timeline.names[layer] || '',
+      placeholder: this.layerName(layer),
+    });
+    let done = false;
+    const finish = (keep) => {
+      if (done) return;
+      done = true;
+      if (keep) {
+        while (timeline.names.length <= layer) timeline.names.push('');
+        timeline.names[layer] = input.value.trim().slice(0, 40);
+        Project.changed('scenes', { apart: true });
+      } else this.refreshSequencer();
+    };
+    input.addEventListener('keydown', (event) => {
+      event.stopPropagation(); // typing isn't a shortcut
+      if (event.key === 'Enter') finish(true);
+      if (event.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('pointerdown', (event) => event.stopPropagation());
+    button.textContent = '';
+    button.append(input);
+    input.focus();
+    input.select();
   },
 
   addBar(bar) {
@@ -244,27 +436,40 @@ Object.assign(UI, {
           total ? `↻ ${fmtTime(total).replace(/\.0$/, '')}` : 'Layers'
         )
       );
+    // the zoom, the scroll bar, the lanes
+    const win = this.rulerWindow();
+    this.seq.zoomLabel.textContent = this.seq.zoom ? fmtTime(win.length).replace(/\.0$/, '') : 'all';
+    this.seq.scroll.hidden = !this.seq.zoom;
+    this.seq.thumb.style.left = `${(win.start / length) * 100}%`;
+    this.seq.thumb.style.width = `${Math.max(1, (win.length / length) * 100)}%`;
+    this.seq.removeLayer.disabled = this.seq.layer < 1;
     this.seq.lanes.textContent = '';
     for (let layer = timeline.layers - 1; layer >= 0; layer--)
-      this.seq.lanes.append(this.laneRow(layer, length));
+      this.seq.lanes.append(this.laneRow(layer, win));
+    this.drawSequenceGrid();
     this.refreshBar();
     this.refreshSequenceSettings();
     this.refreshSequenceNow();
   },
 
-  laneRow(layer, length) {
+  laneRow(layer, win) {
     const timeline = Project.data.timeline;
     const lane = el('div.seq-lane');
-    const row = el(
-      `div.seq-row${layer === this.seq.layer ? '.on' : ''}`,
-      {},
-      el(
-        'button.seq-name',
-        { type: 'button', onclick: () => ((this.seq.layer = layer), this.refreshSequencer()) },
-        layer === 0 ? 'Base' : `Layer ${layer + 1}`
-      ),
-      lane
+    const name = el(
+      'button.seq-name',
+      {
+        type: 'button',
+        title: 'Click to pick this layer, double-click to rename it',
+        onclick: () => {
+          if (this.seq.layer === layer) return;
+          this.seq.layer = layer;
+          this.refreshSequencer();
+        },
+        ondblclick: () => this.renameLayer(layer, name),
+      },
+      this.layerName(layer)
     );
+    const row = el(`div.seq-row${layer === this.seq.layer ? '.on' : ''}`, {}, name, lane);
     lane.addEventListener('dragover', (event) => {
       if (event.dataTransfer.types.includes('text/x-videoarray-scene')) {
         event.preventDefault();
@@ -278,49 +483,50 @@ Object.assign(UI, {
       if (!id) return;
       event.preventDefault();
       this.seq.layer = layer;
-      this.addSceneBar(id, layer, Math.round(this.seqTimeAt(event.clientX) * 10) / 10);
+      this.addSceneBar(id, layer, this.snapTime(this.seqTimeAt(event.clientX)));
     });
     lane.addEventListener('pointerdown', (event) => {
-      if (event.target !== lane) return;
+      if (event.target !== lane || event.button !== 0) return;
       this.seq.layer = layer;
       this.seq.selected = null;
       Clock.seek(this.seqTimeAt(event.clientX));
       this.seq.scrub = true; // dragging on the empty lane moves the playhead, like the ruler
       this.refreshSequencer();
     });
+
     // the bars, then their repeats: the sequence starts over after its last bar, as far as the render goes
     const project = Project.data;
     const total = Scenes.total(project);
-    const passes = total > 0 ? Math.min(this.SEQ_PASSES, Math.ceil(length / total - 1e-9)) : 1;
+    const end = win.start + win.length;
+    const firstPass = total > 0 ? Math.max(0, Math.floor(win.start / total)) : 0;
+    const lastPass = total > 0 ? Math.min(firstPass + this.SEQ_PASSES, Math.ceil(end / total - 1e-9)) : 1;
     const cells = project.cells.length;
+    const shows = (start, length) => start < end && start + length > win.start;
     for (const bar of timeline.bars.filter((b) => (b.layer || 0) === layer)) {
-      lane.append(this.barNode(bar, length));
-      for (let p = 1; p < passes; p++) {
+      for (let p = firstPass; p < lastPass; p++) {
         const start = p * total + bar.start;
-        if (start >= length) break;
-        lane.append(this.barNode(bar, length, start));
-      }
-      if (bar.kind !== 'random' || !bar.rule.source || bar.length <= 0) continue;
-      for (let p = 0; p < passes; p++) {
-        const offset = p * total;
-        if (offset + bar.start >= length) break;
+        if (p === 0) lane.append(this.barNode(bar, win));
+        else if (shows(start, bar.length)) lane.append(this.barNode(bar, win, start));
+        if (bar.kind !== 'random' || !bar.rule.source || bar.length <= 0 || !shows(start, bar.length))
+          continue;
         for (const event of Scenes.events(project, bar, Scenes.pass(project, p, Clock.lap), cells))
           lane.append(
             el('div.seq-roll', {
-              style: `left: ${((offset + event.start) / length) * 100}%; width: ${((event.end - event.start) / length) * 100}%; height: ${4 + (event.cells.length / cells) * 12}px`,
+              style: `left: ${this.seqPct(p * total + event.start, win)}%; width: ${((event.end - event.start) / win.length) * 100}%; height: ${4 + (event.cells.length / cells) * 12}px`,
               title: `${plural(event.cells.length, 'cell')} for ${(event.end - event.start).toFixed(1)} s`,
             })
           );
       }
     }
     // where each pass starts over
-    for (let p = 1; p < passes; p++)
-      lane.append(el('div.seq-pass', { style: `left: ${((p * total) / length) * 100}%` }));
+    for (let p = Math.max(1, firstPass); p < lastPass; p++)
+      if (p * total > win.start && p * total < end)
+        lane.append(el('div.seq-pass', { style: `left: ${this.seqPct(p * total, win)}%` }));
     return row;
   },
 
   /* a bar on its lane; with `repeat`, a copy of it where a later pass of the sequence plays it (not editable) */
-  barNode(bar, length, repeat = null) {
+  barNode(bar, win, repeat = null) {
     const scene = bar.kind === 'scene' ? Scenes.find(Project.data, bar.scene) : null;
     const name = bar.kind === 'random' ? 'Random takeover' : scene ? scene.name : '(deleted scene)';
     const meta =
@@ -337,7 +543,7 @@ Object.assign(UI, {
     const node = el(
       `div.seq-bar.${bar.kind}${bar.id === this.seq.selected ? '.on' : ''}${repeat === null ? '' : '.repeat'}`,
       {
-        style: `left: ${(start / length) * 100}%; width: ${(bar.length / length) * 100}%`,
+        style: `left: ${this.seqPct(start, win)}%; width: ${(bar.length / win.length) * 100}%`,
         title: `${name}: ${fmtTime(start)} to ${fmtTime(start + bar.length)}${repeat === null ? '' : ' (the sequence again)'}`,
       },
       el('b', {}, name),
@@ -372,20 +578,11 @@ Object.assign(UI, {
       if (drag.moved) Project.changed('scenes', { apart: true });
       return;
     }
-    const width = Math.max(1, this.seq.rulerSlot.clientWidth);
-    const length = this.sequenceLength();
-    const perPixel = length / width;
+    const perPixel = this.rulerWindow().length / Math.max(1, this.seq.rulerSlot.clientWidth);
     const dt = (event.clientX - drag.x) * perPixel;
     if (!drag.moved && Math.abs(event.clientX - drag.x) < 3) return;
     drag.moved = true;
-    // snap to the other bars' edges and the playhead, within 8 px
-    const edges = [0, Clock.time];
-    for (const other of Project.data.timeline.bars)
-      if (other !== drag.bar) edges.push(other.start, other.start + other.length);
-    const snap = (t) => {
-      const near = edges.find((edge) => Math.abs(edge - t) < 8 * perPixel);
-      return near === undefined ? Math.round(t * 10) / 10 : near;
-    };
+    const snap = (t) => this.snapTime(t, drag.bar, perPixel);
     const bar = drag.bar;
     if (drag.resize) bar.length = Math.max(0.5, snap(drag.start + drag.length + dt) - drag.start);
     else {
@@ -399,6 +596,30 @@ Object.assign(UI, {
     Scenes.stamp++;
     Preview.dirty = true;
     this.refreshSequencer();
+  },
+
+  /* `time` snapped (with Snap on) to the nearest of: the ruler's lines, the playhead, the start, and the other
+     bars' starts and ends, within SEQ_SNAP pixels; otherwise to a whole frame. */
+  snapTime(
+    time,
+    except = null,
+    perPixel = this.rulerWindow().length / Math.max(1, this.seq.rulerSlot.clientWidth)
+  ) {
+    const fps = Project.data.fps;
+    if (this.seq.snap.checked) {
+      const edges = [0, Clock.time, ...(this.rulerTicks || []).map((tick) => tick.time)];
+      for (const other of Project.data.timeline.bars)
+        if (other !== except) edges.push(other.start, other.start + other.length);
+      let best = null;
+      for (const edge of edges)
+        if (
+          Math.abs(edge - time) < this.SEQ_SNAP * perPixel &&
+          (best === null || Math.abs(edge - time) < Math.abs(best - time))
+        )
+          best = edge;
+      if (best !== null) return best;
+    }
+    return Math.round(time * fps) / fps;
   },
 
   /* The selected bar's settings (right panel). */
@@ -437,7 +658,7 @@ Object.assign(UI, {
     const layers = this.select(
       [...Array(project.timeline.layers).keys()]
         .reverse()
-        .map((layer) => [String(layer), layer ? `Layer ${layer + 1}` : 'Base']),
+        .map((layer) => [String(layer), this.layerName(layer)]),
       (value) => {
         bar.layer = Number(value);
         this.seq.layer = bar.layer;
@@ -575,11 +796,22 @@ Object.assign(UI, {
     settings.total.textContent = total ? `One pass: ${fmtTime(total)}` : '';
   },
 
-  /* the lanes' playhead (every tick) */
+  /* the lanes' playhead (every tick); while playing, the zoomed view pages along to keep it in sight */
   refreshSequenceNow() {
     if (!this.seq || this.view !== 'sequencer') return;
-    const length = this.sequenceLength();
-    const t = clamp(Clock.time, 0, length);
-    this.seq.playhead.style.left = `calc(${this.SEQ_LABEL}px + (100% - ${this.SEQ_LABEL}px) * ${t / length})`;
+    let win = this.rulerWindow();
+    const t = Clock.time;
+    if (
+      this.seq.zoom &&
+      Clock.playing &&
+      !Exporter.running &&
+      (t < win.start || t > win.start + win.length)
+    ) {
+      this.setZoom({ start: t - win.length * 0.05, length: win.length });
+      win = this.rulerWindow();
+    }
+    const share = (t - win.start) / win.length;
+    this.seq.playhead.hidden = share < -1e-6 || share > 1 + 1e-6;
+    this.seq.playhead.style.left = `calc(${this.SEQ_LABEL}px + (100% - ${this.SEQ_LABEL}px) * ${clamp(share, 0, 1)})`;
   },
 });
