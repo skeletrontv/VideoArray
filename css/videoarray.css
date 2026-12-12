@@ -2320,3 +2320,25 @@ body[data-view='library']:not(.loop-editing) #transport {
 body[data-view='library'] #library-list .bin-row {
   display: none;
 }
+
+/* the red ✕ at the end of each row in the Library view's browser */
+.br-x {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #ff5a4d;
+  font: inherit;
+  line-height: 18px;
+  cursor: pointer;
+}
+.br-x:hover,
+.br-x:focus-visible {
+  border-color: #ff5a4d;
+  outline: none;
+}
+.br-table td.br-x-cell {
+  width: 1%;
+  padding-right: 4px;
+  text-align: right;
+}

@@ -1312,6 +1312,16 @@ const check = (ok, message) => {
     const label = Media.sourceName(cell.source);
     cell.source = before;
     Project.changed('cells');
+    // the red ✕ on a folder's row deletes that folder; the lists have no Proxy / Source columns
+    const view = UI.view;
+    UI.setView('library');
+    UI.newBin('');
+    const spare = UI.browser.bin;
+    document.querySelector('#browser .br-bin.on .br-x').click();
+    const crossed = !Media.bin(spare) && !!Media.bin(top) && !!Media.bin(inner);
+    const heads = [...document.querySelectorAll('#browser th')].map((th) => th.textContent).join();
+    const columns = !/Proxy|Source/.test(heads) && document.querySelectorAll('#browser td .br-x').length > 0;
+    UI.setView(view);
     const file = Media.clip(ids[0]).file;
     UI.removeBrowserClips([ids[0]]);
     const after = [Media.bin(top).clipIds.length, Media.bin(inner).clipIds.length, !!Media.clip(ids[0])];
@@ -1320,7 +1330,16 @@ const check = (ok, message) => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     Project.data.bins = [];
     Project.changed('bins');
-    return { order, nested: saved[1].parent === saved[0].id, plays, label, after, first: name(ids[2]) };
+    return {
+      order,
+      nested: saved[1].parent === saved[0].id,
+      plays,
+      label,
+      after,
+      first: name(ids[2]),
+      crossed,
+      columns,
+    };
   });
   check(
     bins.order.join() === [bins.first, ...bins.order.slice(1)].join() &&
@@ -1328,8 +1347,10 @@ const check = (ok, message) => {
       bins.nested &&
       bins.order.includes(bins.plays[0]) &&
       bins.label === '▦ Picks' &&
-      bins.after.join() === '2,0,false',
-    `your folders nest, keep their order, play in a cell, and Remove takes a file out of all of them (${bins.order.join(' ')} → ${bins.plays.join()}, ${bins.after.join()})`
+      bins.after.join() === '2,0,false' &&
+      bins.crossed &&
+      bins.columns,
+    `your folders nest, keep their order, play in a cell, and Remove takes a file out of all of them, ✕ deletes a folder (${bins.crossed} ${bins.columns} ${bins.order.join(' ')} → ${bins.plays.join()}, ${bins.after.join()})`
   );
   // test cards: a countdown leader made in the app joins the library's Generated folder as a 4 s clip
   const card = await page.evaluate(async () => {

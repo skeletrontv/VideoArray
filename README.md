@@ -54,8 +54,9 @@ and write video, which other browsers don't fully support yet.
    _+ New_, _+ Inside_ (a folder in the open one), rename, a colour, _Delete_ (what was inside moves up a level;
    the files stay). Under it, the open folder's files in their order (drag to reorder, _Take out_, _Use in
    selected cells_). Top right, a player and the picked file's details (☆, tags, In/out, Loops, Remove); under
-   it _All files_, sortable by name, length, size, resolution, proxy, source or folders, with a find box and
-   filters (in no folder, unused, needs a proxy). Drag files (shift/ctrl-click for several) onto a folder, or
+   it _All files_, sortable by name, length, size, resolution or folders, with a find box and
+   filters (in no folder, unused). The red ✕ at the end of a row deletes a folder (its files stay), takes a
+   file out of the open folder, or (in All files) removes the file from the project. Drag files (shift/ctrl-click for several) onto a folder, or
    use _← Add_. A file can be in any number of folders; a folder is a source for cells, matrix groups and
    takeovers like a folder from disk (_Your folders_ in the pickers, or drag it onto a cell). _Remove_ in the
    browser takes the file out of the library and out of every folder.

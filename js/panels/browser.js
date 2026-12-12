@@ -4,7 +4,7 @@
  *
  * Adds to UI: buildBrowser, binList, refreshBrowser, browserClips, usedClips, proxyState, browserRow, browserPick,
  *             binsRow, binDrop, newBin, deleteBin, editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer,
- *             tagClips, removeBrowserClips, useBinInCells
+ *             tagClips, removeBrowserClips, useBinInCells, crossButton
  *
  * Your folders are Project.data.bins: { id, name, colour, parent, clipIds }. They only list files (a file stays
  * where it is on disk, and can be in several folders), nest (parent), and are a source like a folder from disk:
@@ -138,16 +138,15 @@ Object.assign(UI, {
           ['duration', 'Duration'],
           ['size', 'Size'],
           ['height', 'Res'],
-          ['proxy', 'Proxy'],
-          ['source', 'Source'],
           ['bins', 'In folders'],
+          ['', ''],
         ]
       : [
           ['', '#'],
           ['', 'Name'],
           ['', 'Duration'],
           ['', 'Size'],
-          ['', 'Proxy'],
+          ['', ''],
         ];
     return el(
       'thead',
@@ -290,8 +289,6 @@ Object.assign(UI, {
         return false;
       if (b.filter === 'unfiled') return !binsOf.has(clip.id);
       if (b.filter === 'unused') return !used.has(clip.id);
-      if (b.filter === 'proxy')
-        return ['waiting', 'via helper', "can't play"].includes(this.proxyState(clip)[0]);
       return true;
     });
     const keys = {
@@ -299,8 +296,6 @@ Object.assign(UI, {
       duration: (clip) => clip.duration || 0,
       size: (clip) => (clip.file && clip.file.size) || 0,
       height: (clip) => clip.height || 0,
-      proxy: (clip) => this.proxyState(clip)[0],
-      source: (clip) => clip.folderId.toLowerCase(),
       bins: (clip) => (binsOf.get(clip.id) || []).join(', '),
     };
     const key = keys[b.sort] || keys.name;
@@ -323,7 +318,6 @@ Object.assign(UI, {
         ['all', 'All'],
         ['unfiled', 'In no folder'],
         ['unused', 'Unused'],
-        ['proxy', 'Needs proxy'],
       ].map(([key, label]) =>
         this.button(
           label,
@@ -362,7 +356,8 @@ Object.assign(UI, {
       },
       el('span.br-dot', { style: `background: ${BIN_COLOURS[bin.colour] || 'var(--line)'}` }),
       el('span.name', {}, bin.name),
-      el('span.unit', {}, String(bin.clipIds.length))
+      el('span.unit', {}, String(bin.clipIds.length)),
+      this.crossButton('Delete this folder (its files stay)', () => this.deleteBin(bin.id), 'span')
     );
     row.addEventListener('dragover', (event) => this.binDrop(event, bin.id, false));
     row.addEventListener('dragleave', () => row.classList.remove('drop'));
@@ -409,10 +404,9 @@ Object.assign(UI, {
     if (!clip) {
       cells = [
         el('td', {}, dot, id.split('/').pop()),
-        el('td.unit', { colSpan: number ? 3 : 6 }, 'not loaded'),
+        el('td.unit', { colSpan: number ? 2 : 4 }, 'not loaded'),
       ];
     } else {
-      const [proxy, ink] = this.proxyState(clip);
       const size =
         clip.file && clip.file.size
           ? `${(clip.file.size / 1e6).toFixed(clip.file.size < 1e7 ? 1 : 0)} MB`
@@ -422,11 +416,19 @@ Object.assign(UI, {
         el('td', {}, clip.duration ? fmtTime(clip.duration) : '…'),
         el('td', {}, size),
         number ? null : el('td', {}, clip.height ? `${clip.width}×${clip.height}` : ''),
-        el(`td.${ink}`, {}, proxy),
-        number ? null : el('td.unit', {}, clip.folderId),
         number ? null : el('td.unit', {}, (binsOf.get(id) || []).join(', ')),
       ];
     }
+    // ✕ at the end: in a folder's list it takes the file out of that folder, in All files it removes the file
+    cells.push(
+      el(
+        'td.br-x-cell',
+        {},
+        this.crossButton(number ? 'Take out of this folder' : 'Remove from the project', () =>
+          number ? this.takeOutOfBin([id]) : this.removeBrowserClips([id])
+        )
+      )
+    );
     const row = el(
       `tr${picked ? '.on' : ''}`,
       {
@@ -595,8 +597,8 @@ Object.assign(UI, {
   },
 
   /* the picked folder goes; its files stay in the library, the folders inside it move up a level */
-  deleteBin() {
-    const bin = Media.bin(this.browser.bin);
+  deleteBin(id = this.browser.bin) {
+    const bin = Media.bin(id);
     if (!bin) return;
     this.editBins((bins) => {
       for (const child of bins) if (child.parent === bin.id) child.parent = bin.parent;
@@ -612,11 +614,28 @@ Object.assign(UI, {
     this.editBins(() => bin.clipIds.push(...fresh));
   },
 
-  takeOutOfBin() {
+  takeOutOfBin(ids = this.browser.sel) {
     const bin = Media.bin(this.browser.bin);
     if (!bin) return;
-    const gone = new Set(this.browser.sel);
+    const gone = new Set(ids);
     this.editBins(() => (bin.clipIds = bin.clipIds.filter((id) => !gone.has(id))));
+  },
+
+  /* the red ✕ at the end of a row; a span inside a folder's row, which is itself a button */
+  crossButton(title, action, tag = 'button') {
+    return el(
+      `${tag}.br-x`,
+      {
+        title,
+        ...(tag === 'button' ? { type: 'button' } : { role: 'button', tabIndex: 0 }),
+        draggable: false,
+        onclick: (event) => {
+          event.stopPropagation();
+          action();
+        },
+      },
+      '✕'
+    );
   },
 
   /* in the open folder, move `ids` to just before `beforeId` */
