@@ -135,18 +135,18 @@ Object.assign(UI, {
     const columns = all
       ? [
           ['name', 'Name'],
-          ['duration', 'Duration'],
-          ['size', 'Size'],
-          ['height', 'Res'],
-          ['bins', 'In folders'],
-          ['', ''],
+          ['duration', 'Duration', '9ch'],
+          ['size', 'Size', '9ch'],
+          ['height', 'Res', '10ch'],
+          ['bins', 'In folders', '30%'],
+          ['', '', '30px'],
         ]
       : [
-          ['', '#'],
+          ['', '#', '4ch'],
           ['', 'Name'],
-          ['', 'Duration'],
-          ['', 'Size'],
-          ['', ''],
+          ['', 'Duration', '9ch'],
+          ['', 'Size', '9ch'],
+          ['', '', '30px'],
         ];
     return el(
       'thead',
@@ -154,10 +154,11 @@ Object.assign(UI, {
       el(
         'tr',
         {},
-        columns.map(([key, label]) =>
+        // fixed widths (the table lays out from them, so a long name is cut instead of widening the pane)
+        columns.map(([key, label, width]) =>
           el(
             'th',
-            { scope: 'col' },
+            { scope: 'col', style: width ? `width: calc(${width} + 16px)` : '' },
             key
               ? el(
                   'button',

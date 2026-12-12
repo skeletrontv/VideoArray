@@ -2109,6 +2109,8 @@ body[data-view='library']:not(.loop-editing) #transport {
 }
 .br-head input[type='search'] {
   width: 120px;
+  min-width: 60px;
+  flex: 0 1 120px;
 }
 .br-filters {
   display: flex;
@@ -2194,11 +2196,14 @@ body[data-view='library']:not(.loop-editing) #transport {
 }
 .br-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 11.5px;
 }
 .br-table th {
+  overflow: hidden;
+  text-overflow: ellipsis;
   position: sticky;
   top: 0;
   z-index: 1;
@@ -2231,7 +2236,6 @@ body[data-view='library']:not(.loop-editing) #transport {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 220px;
 }
 .br-table tr {
   cursor: pointer;
@@ -2295,6 +2299,9 @@ body[data-view='library']:not(.loop-editing) #transport {
   gap: 6px;
   overflow: auto;
 }
+.br-details > * {
+  flex: none; /* scroll when short of room, never squash a line (the name once shrank away) */
+}
 .br-name {
   color: var(--fg);
   overflow: hidden;
@@ -2303,7 +2310,7 @@ body[data-view='library']:not(.loop-editing) #transport {
 }
 .br-grid {
   display: grid;
-  grid-template-columns: 64px 1fr;
+  grid-template-columns: 64px minmax(0, 1fr);
   gap: 2px 6px;
   font-size: 11.5px;
 }

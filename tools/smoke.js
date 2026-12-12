@@ -1320,7 +1320,10 @@ const check = (ok, message) => {
     document.querySelector('#browser .br-bin.on .br-x').click();
     const crossed = !Media.bin(spare) && !!Media.bin(top) && !!Media.bin(inner);
     const heads = [...document.querySelectorAll('#browser th')].map((th) => th.textContent).join();
-    const columns = !/Proxy|Source/.test(heads) && document.querySelectorAll('#browser td .br-x').length > 0;
+    const columns =
+      !/Proxy|Source/.test(heads) &&
+      document.querySelectorAll('#browser td .br-x').length > 0 &&
+      document.documentElement.scrollWidth <= innerWidth;
     UI.setView(view);
     const file = Media.clip(ids[0]).file;
     UI.removeBrowserClips([ids[0]]);
@@ -1350,7 +1353,7 @@ const check = (ok, message) => {
       bins.after.join() === '2,0,false' &&
       bins.crossed &&
       bins.columns,
-    `your folders nest, keep their order, play in a cell, and Remove takes a file out of all of them, ✕ deletes a folder (${bins.crossed} ${bins.columns} ${bins.order.join(' ')} → ${bins.plays.join()}, ${bins.after.join()})`
+    `your folders nest, keep their order, play in a cell, and Remove takes a file out of all of them, ✕ deletes a folder, the view fits the window (${bins.crossed} ${bins.columns} ${bins.order.join(' ')} → ${bins.plays.join()}, ${bins.after.join()})`
   );
   // test cards: a countdown leader made in the app joins the library's Generated folder as a 4 s clip
   const card = await page.evaluate(async () => {
