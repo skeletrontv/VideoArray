@@ -1083,6 +1083,7 @@ body:not(.playing) .cell-label {
 }
 .transport-row {
   display: flex;
+  flex-wrap: wrap; /* a narrow window wraps the readouts instead of pushing them off screen */
   align-items: center;
   gap: 8px;
   min-height: 32px;
@@ -2070,6 +2071,10 @@ body[data-view='library']:not(.loop-editing) #transport {
   gap: 10px;
   min-height: 0;
 }
+.br-col,
+.br-half {
+  min-width: 0; /* grid items: never wider than their track, whatever a long name inside wants */
+}
 .br-half {
   display: flex;
   min-height: 0;
@@ -2216,6 +2221,10 @@ body[data-view='library']:not(.loop-editing) #transport {
   padding: 4px 8px;
 }
 .br-table th button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 0;
   border: 0;
   background: transparent;

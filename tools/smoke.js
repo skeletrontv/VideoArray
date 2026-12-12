@@ -1355,6 +1355,61 @@ const check = (ok, message) => {
       bins.columns,
     `your folders nest, keep their order, play in a cell, and Remove takes a file out of all of them, ✕ deletes a folder, the view fits the window (${bins.crossed} ${bins.columns} ${bins.order.join(' ')} → ${bins.plays.join()}, ${bins.after.join()})`
   );
+  // nothing leaves the window: every view at 1280 × 720 with a long file name picked in the Library
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const bounds = await page.evaluate(async () => {
+    const id = Media.folder('Set A').clipIds[1];
+    const clip = Media.clip(id);
+    const plain = clip.name;
+    clip.name = 'YTSave.to_YouTube_Media_gnI4jrDU4UA_Free-Vj-Loop-29_001_1080p_with_a_very_long_name.mp4';
+    const view = UI.view;
+    const outside = [];
+    for (const key of ['library', 'wall', 'scenes', 'sequencer', 'render']) {
+      UI.setView(key);
+      if (key === 'library') {
+        UI.browser.sel = [id];
+        UI.refreshBrowser();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      for (const node of document.body.querySelectorAll('*')) {
+        const rect = node.getBoundingClientRect();
+        if (rect.width < 4 || rect.height < 4 || node.closest('[hidden]')) continue; // tiny: offscreen helpers
+        // inside a box that scrolls it's reachable; else it must sit inside the box that clips it, or the window
+        let box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+        let scrolls = false;
+        for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
+          const style = getComputedStyle(up);
+          const overflow = style.overflowX + style.overflowY;
+          if (/auto|scroll/.test(overflow)) {
+            scrolls = true;
+            break;
+          }
+          if (/hidden|clip/.test(overflow)) {
+            const r = up.getBoundingClientRect();
+            box = {
+              left: Math.max(box.left, r.left),
+              top: Math.max(box.top, r.top),
+              right: Math.min(box.right, r.right),
+              bottom: Math.min(box.bottom, r.bottom),
+            };
+          }
+        }
+        if (scrolls) continue;
+        if (rect.right > box.right + 1 || rect.bottom > box.bottom + 1 || rect.left < box.left - 1)
+          outside.push(
+            `${key}: ${node.tagName.toLowerCase()}${node.id ? '#' + node.id : ''}.${node.className} ${[rect.left, rect.right, rect.top, rect.bottom, box.right, box.bottom].map(Math.round)} ${node.parentElement.tagName}.${node.parentElement.className}`
+          );
+      }
+    }
+    clip.name = plain;
+    UI.setView(view);
+    return outside;
+  });
+  await page.setViewportSize({ width: 1500, height: 900 });
+  check(
+    !bounds.length,
+    `every view fits a 1280 × 720 window, long names included (${bounds.slice(0, 4).join(', ') || 'nothing outside'})`
+  );
   // test cards: a countdown leader made in the app joins the library's Generated folder as a 4 s clip
   const card = await page.evaluate(async () => {
     const id = await Generator.add({ kind: 'countdown', seconds: 4 });
