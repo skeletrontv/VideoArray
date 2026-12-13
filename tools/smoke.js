@@ -1584,6 +1584,34 @@ const check = (ok, message) => {
     `a Drive folder link loads its videos, subfolders too, with the key, into your own folders (${JSON.stringify(drive.added)}, ${drive.refused}, ${drive.bins}, ${drive.plays})`
   );
 
+  // a clip added again (or given a new proxy) lets go of the old file's blob URL: the preview closes any deck
+  // still reading it at once, rather than leave a <video> fetching from a URL about to be revoked, then reopens
+  const reopened = await page.evaluate(async () => {
+    const id = 'Set A/clip3.mp4';
+    const cell = Project.data.cells[0];
+    const before = cell.source;
+    cell.source = { kind: 'clip', id };
+    Project.changed('cells');
+    const frames = async (test) => {
+      for (let i = 0; i < 100 && !test(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+      return test();
+    };
+    const decks = () => Preview.players[0].decks.filter((deck) => deck.fileId === id);
+    const opened = await frames(() => decks().some((deck) => deck.kind === 'gpu' && deck.clip));
+    const old = decks().find((deck) => deck.clip).clip;
+    Library.add([{ file: old.file, path: id }]);
+    const dropped = !Preview.players[0].decks.some((deck) => deck.released && deck.released());
+    await frames(() => Media.clip(id).status === 'ready');
+    const again = await frames(() => decks().some((deck) => deck.clip === Media.clip(id)));
+    cell.source = before;
+    Project.changed('cells');
+    return { opened, released: !!old.released, dropped, again };
+  });
+  check(
+    reopened.opened && reopened.released && reopened.dropped && reopened.again,
+    `a clip added again: the preview drops the old file at once and opens the new one (${JSON.stringify(reopened)})`
+  );
+
   // folders in folders: a folder plays its own clips, then its sub folders' (depth first); an added folder becomes
   // your own folders nested the same way, which play their insides too; adding it again fills the same ones
   const nested = path.join(out, 'Nested');
@@ -1641,6 +1669,19 @@ const check = (ok, message) => {
         return [...new Set(ids)].sort().join();
       })(),
       option: UI.folderOption(Media.folder('Nested/b')).textContent,
+      // the side panel's list shows it once, as your folder, opening to its files and the folders inside it
+      listed: (() => {
+        UI.openFolders.add(`bin:${top.id}`);
+        UI.refreshLibrary();
+        const rows = [...document.querySelectorAll('#library-list > *')];
+        const names = rows.map((row) => (row.querySelector('.name') || row).textContent);
+        UI.openFolders.delete(`bin:${top.id}`);
+        UI.refreshLibrary();
+        // (the folder from disk it was made from isn't listed again under the app's)
+        return (
+          names.slice(0, names.indexOf('b') + 1).join(',') + (names.includes('Nested') ? ',Nested again' : '')
+        );
+      })(),
     };
   });
   check(
@@ -1654,8 +1695,8 @@ const check = (ok, message) => {
     `a folder plays its sub folders' clips too, depth first (${tree.top}; ${tree.folders}; ${tree.seen}; per cell ${tree.perCell})`
   );
   check(
-    tree.list === '0Nested,1a,1b,2c' && tree.bin === tree.top,
-    `an added folder becomes your own folders, nested as on disk, playing their insides (${tree.list}: ${tree.bin})`
+    tree.list === '0Nested,1a,1b,2c' && tree.bin === tree.top && tree.listed === 'Shoot,top.mp4,a,b',
+    `an added folder becomes your own folders, nested as on disk, playing their insides, listed once (${tree.list}: ${tree.bin}; ${tree.listed})`
   );
   fs.copyFileSync(path.join(clips, 'Set A', 'clip5.mp4'), path.join(nested, 'a', 'w.mp4'));
   await folderInput.setInputFiles(nested);
@@ -1872,7 +1913,7 @@ const check = (ok, message) => {
   await showAll();
 
   // quality of life: in/out points, favourites, undo/redo, thumbnails, cell adjustments, image pan & zoom
-  await page.click('#library-list .folder:not(.bin-row):has-text("Set A")');
+  await page.click('#library-list .folder:has-text("Set A")');
   await page.waitForFunction(() => [...Media.clips.values()].filter((clip) => clip.thumb).length >= 9, null, {
     timeout: 30000,
   });
@@ -2403,11 +2444,11 @@ const check = (ok, message) => {
     await row.hover();
     await row.locator('button.remove').click();
   };
-  await removePage.click('#library-list .folder:not(.bin-row):has-text("Set A")');
+  await removePage.click('#library-list .folder:has-text("Set A")');
   await removeRow(removePage.locator('#library-list .clip[data-clip="Set A/clip5.mp4"]'));
   const askedForClip = asked.length;
-  await removeRow(removePage.locator('#library-list .folder:not(.bin-row):has-text("Set A")'));
-  await removeRow(removePage.locator('#library-list .folder:not(.bin-row):has-text("Proxied")'));
+  await removeRow(removePage.locator('#library-list .folder:has-text("Set A")'));
+  await removeRow(removePage.locator('#library-list .folder:has-text("Proxied")'));
   await removePage.click('#image-list .folder');
   await removeRow(removePage.locator('#image-list .clip').first());
   const removed = await removePage.evaluate(() => ({
@@ -2450,29 +2491,39 @@ const check = (ok, message) => {
       Project.data.cells.map((c) => (c.source ? c.source.id.split('/').pop() : '-')).join(' ')
     );
 
-  // Find narrows the library as you type; sort orders the clips
-  await qol.fill('.library-find input', 'clip 3');
-  const found = await qol.evaluate(() =>
-    [...document.querySelectorAll('#library-list .clip')].map((row) => row.dataset.clip)
-  );
-  await qol.fill('.library-find input', 'zzz');
-  const none = await qol.evaluate(() => !!document.querySelector('#library-list .no-match'));
-  await qol.fill('.library-find input', '');
-  await qol.selectOption('.library-find select', 'longest');
-  await qol.click('#library-list .folder:not(.bin-row)');
-  const sorted = await qol.evaluate(() =>
-    [...document.querySelectorAll('#library-list .clip')].map(
-      (row) => Media.clips.get(row.dataset.clip).duration
-    )
-  );
-  await qol.selectOption('.library-find select', 'name');
+  // the Library list is one tree of folder names: no find box, no sort, no counts or times; an added folder is
+  // listed once (as your folder), a folder made in the Library view is tagged "made"; a click opens one
+  const treeList = await qol.evaluate(() => {
+    UI.newBin('');
+    const made = UI.browser.bin;
+    Media.bin(made).name = 'Picks';
+    Project.changed('bins');
+    const rows = () => [...document.querySelectorAll('#library-list > *')];
+    const closed = rows().map(
+      (row) =>
+        row.querySelector('.name').textContent +
+        (row.querySelector('.tag') ? '+' + row.querySelector('.tag').textContent : '')
+    );
+    rows()[0].click();
+    const open = rows();
+    const result = {
+      closed: closed.join(),
+      clips: open.filter((row) => row.matches('.clip')).length,
+      meta: open.filter((row) => row.querySelector('.meta')).length,
+      times: open.some((row) => /\d:\d\d/.test(row.textContent)),
+      find: !!document.querySelector('.library-find'),
+    };
+    rows()[0].click();
+    UI.deleteBin(made);
+    return result;
+  });
   check(
-    found.length === 1 &&
-      found[0] === 'Set A/clip3.mp4' &&
-      none &&
-      sorted.length === 9 &&
-      sorted.every((d, i) => !i || d <= sorted[i - 1]),
-    `Find narrows the library and sort orders it (${found.join(',')} · ${sorted.length} sorted)`
+    treeList.closed === 'Set A,Picks+made' &&
+      treeList.clips === 9 &&
+      !treeList.meta &&
+      !treeList.times &&
+      !treeList.find,
+    `the Library list is one tree of folder names, each once, no find, counts or times (${JSON.stringify(treeList)})`
   );
 
   // copy cell 1 (with a changed setting), paste onto 5 and 6: separate copies, one undo step; drag 1 onto 9 swaps

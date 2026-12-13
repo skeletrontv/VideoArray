@@ -149,7 +149,7 @@ const Library = {
     }
     const folder = Media.folder(folderId);
     const existing = Media.clip(id);
-    if (existing && existing.url) URL.revokeObjectURL(existing.url);
+    if (existing) this.release(existing); // a <video> may still be reading it: see release
     if (!existing) folder.clipIds.push(id);
     const clip = { id, folderId, ...this.unread(file) };
     Media.clips.set(id, clip);
@@ -160,7 +160,7 @@ const Library = {
   addProxy(file, path, folderId) {
     const key = Media.proxyKey(folderId, file.name);
     const old = Media.proxies.get(key);
-    if (old && old.url) URL.revokeObjectURL(old.url);
+    if (old) this.release(old);
     const proxy = { id: `proxy:${path}`, ...this.unread(file), isProxy: true };
     Media.proxies.set(key, proxy);
     this.queue.push(proxy);
@@ -243,10 +243,13 @@ const Library = {
     }
   },
 
-  /* let go of a file's blob URL, a little later: a <video> may still be reading it until its cell moves on */
+  /* let go of a file's blob URL (a clip or proxy removed, or replaced by a newer one), a little later: a <video>
+     may still be reading it. `released` tells the preview to close any deck still on it (Preview.dropReleased),
+     since a <video> can go on fetching from its URL after the revoke ("Not allowed to load local resource"). */
   release(item) {
     const url = item.url;
     item.url = null;
+    item.released = true;
     if (url) setTimeout(() => URL.revokeObjectURL(url), 10000);
   },
 

@@ -70,6 +70,7 @@ class VideoDeck {
     this.key = null; //    the schedule key it plays
     this.fileId = null; // the file it has open
     this.source = null; // the File behind it (see opened)
+    this.clip = null; //   the clip or proxy whose blob URL it reads
     this.idleSince = 0;
     this.video = el('video', { muted: true, playsInline: true, preload: 'auto' });
     this.video.muted = true;
@@ -82,10 +83,16 @@ class VideoDeck {
     return this.fileId === file.id && this.source === file.file;
   }
 
+  /* whether the clip or proxy it plays was let go of (Library.release): its blob URL is about to be revoked */
+  released() {
+    return !!this.clip && !!this.clip.released;
+  }
+
   open(file, time) {
     if (!this.opened(file)) {
       this.fileId = file.id;
       this.source = file.file;
+      this.clip = file;
       this.video.src = Library.clipUrl(file);
     }
     this.video.currentTime = time;
@@ -155,7 +162,7 @@ class VideoDeck {
     this.video.pause();
     this.video.removeAttribute('src');
     this.video.load();
-    this.key = this.fileId = this.source = null;
+    this.key = this.fileId = this.source = this.clip = null;
   }
 
   dispose() {
@@ -608,6 +615,16 @@ class CellPlayer {
     this.decks = [];
     this.held = null;
   }
+
+  /* close the decks still on a clip or proxy that was let go of (Library.release): the next frame opens the
+     clip again if it's still there (added again, or its new proxy) */
+  dropReleased() {
+    for (const deck of this.decks) {
+      if (!deck.released || !deck.released()) continue;
+      if (this.held === deck) this.held = null;
+      deck.close();
+    }
+  }
 }
 
 /* ── Preview: canvas, grid overlay and the frame loop ── */
@@ -618,6 +635,12 @@ const Preview = {
   holder: null,
   players: [],
   layout: null,
+
+  /* see CellPlayer.dropReleased */
+  dropReleased() {
+    for (const player of this.players) player.dropReleased();
+    this.dirty = true;
+  },
   scale: 1,
   selected: new Set([0]),
   suspended: false,
@@ -701,9 +724,11 @@ const Preview = {
     new ResizeObserver(() => this.resize()).observe($('#preview-area'));
     Bus.on('project', () => this.rebuild());
     Bus.on('media', () => {
+      this.dropReleased();
       this.drawOverlayLabels();
       this.dirty = true;
     });
+    Bus.on('proxymaker', () => this.dropReleased());
     for (const name of ['clock', 'images', 'thumb', 'wall']) Bus.on(name, () => (this.dirty = true));
     // a hidden or minimised window draws nothing, so its videos needn't decode either (they resume on return)
     document.addEventListener('visibilitychange', () => {
