@@ -1269,7 +1269,7 @@ const check = (ok, message) => {
     return out;
   });
   check(
-    views.library.shown === 'library,loop,images,project' &&
+    views.library.shown === 'library,images,project,loop,generate' &&
       views.browser &&
       views.wall.shown === 'wall' &&
       views.scenes.shown.startsWith('library,scenes,presets') &&
@@ -1409,6 +1409,69 @@ const check = (ok, message) => {
   check(
     !bounds.length,
     `every view fits a 1280 × 720 window, long names included (${bounds.slice(0, 4).join(', ') || 'nothing outside'})`
+  );
+  // keys 1–5 switch views; Space only plays / pauses, even on a focused button; the folder buttons; no scroll
+  // bars, and noise bands where a pane has more to show (every scrolling box in the page is in SCROLLERS)
+  const viewBefore = await page.evaluate(() => {
+    if (document.activeElement) document.activeElement.blur();
+    return UI.view;
+  });
+  const viewKeys = [];
+  for (const digit of ['2', '5', '3', '1']) {
+    await page.keyboard.press(digit);
+    viewKeys.push(await page.evaluate(() => UI.view));
+  }
+  await page.evaluate(() => {
+    Clock.pause();
+    window.spacePressed = 0;
+    const button = [...document.querySelectorAll('#browser button')].find(
+      (b) => b.textContent === '+ New folder'
+    );
+    button.addEventListener('click', () => window.spacePressed++);
+    button.focus();
+  });
+  await page.keyboard.press('Space');
+  const space = await page.evaluate(() => {
+    const out = { playing: Clock.playing, pressed: window.spacePressed, bins: Project.data.bins.length };
+    Clock.pause();
+    return out;
+  });
+  const browserButtons = await page.evaluate(() =>
+    [...document.querySelectorAll('#browser .br-head button')].map((b) => b.textContent).join('|')
+  );
+  const hints = await page.evaluate(async () => {
+    const missing = [...document.querySelectorAll('body *')].filter((node) => {
+      const style = getComputedStyle(node);
+      return /auto|scroll/.test(style.overflowX + style.overflowY) && !node.matches(ScrollHints.SCROLLERS);
+    });
+    const bars = getComputedStyle(document.querySelector('#left')).scrollbarWidth;
+    // the left panel: as short as it gets, so it has more below
+    const left = document.querySelector('#left');
+    left.scrollTop = 0;
+    ScrollHints.dirty = true;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const edges = ScrollHints.bands.filter((band) => band.pane === left).map((band) => band.edge);
+    const can = left.scrollHeight > left.clientHeight + 1;
+    return {
+      missing: missing.map((node) => node.id || node.className).join(','),
+      bars,
+      edges: edges.join(),
+      can,
+    };
+  });
+  await page.evaluate((view) => UI.setView(view), viewBefore);
+  await showAll();
+  check(
+    viewKeys.join() === 'wall,render,scenes,library' &&
+      space.playing &&
+      space.pressed === 0 &&
+      browserButtons.includes('+ New folder') &&
+      browserButtons.includes('+ New sub folder') &&
+      !browserButtons.includes('Delete') &&
+      !hints.missing &&
+      hints.bars === 'none' &&
+      (hints.can ? hints.edges === 'bottom' : hints.edges === ''),
+    `keys 1–5 switch views, Space plays (not the focused button), folder buttons, noise bands instead of scroll bars (${viewKeys.join()} ${JSON.stringify(space)} ${browserButtons} ${JSON.stringify(hints)})`
   );
   // test cards: a countdown leader made in the app joins the library's Generated folder as a 4 s clip
   const card = await page.evaluate(async () => {
@@ -2423,8 +2486,8 @@ const check = (ok, message) => {
   await qol.keyboard.press('o');
   const marked = await qol.evaluate(() => Project.data.range.on && Project.data.range.start > 1);
   await qol.keyboard.press('Alt+x');
-  await qol.keyboard.press('5');
-  await qol.keyboard.press('Shift+7');
+  await qol.keyboard.press('Alt+5');
+  await qol.keyboard.press('Alt+Shift+7');
   const picked = await qol.evaluate(() => [...Preview.selected].join(','));
   await qol.keyboard.press('Delete');
   const emptied = await qol.evaluate(() => Project.data.cells.filter((c) => !c.source).length);

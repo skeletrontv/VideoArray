@@ -17,7 +17,8 @@ Object.assign(UI, {
     {
       group: 'Playback',
       keys: 'Space',
-      does: 'play / pause (the loop preview while the loop finder is open)',
+      does: 'play / pause (the loop preview while the loop finder is open), whatever button was clicked last',
+      where: 'not-text',
       match: (event) => event.code === 'Space',
       run: () => (UI.loopEditorOpen() ? UI.toggleLoopPlay() : Clock.toggle()),
     },
@@ -62,16 +63,17 @@ Object.assign(UI, {
     },
     {
       group: 'View',
-      keys: 'Alt+1 – 5',
-      does: 'Library, Wall, Scenes, Sequencer, Render',
-      match: (event, key, command) => !command && event.altKey && /^(Digit|Numpad)[1-5]$/.test(event.code),
+      keys: '1 – 5',
+      does: 'Library, Wall, Scenes, Sequencer, Render (the numbers on the tabs)',
+      match: (event, key, command) =>
+        !command && !event.altKey && !event.shiftKey && /^(Digit|Numpad)[1-5]$/.test(event.code),
       run: (event) => UI.setView(Object.keys(UI.VIEWS)[Number(event.code.slice(-1)) - 1]),
     },
     {
       group: 'Cells',
-      keys: '1 – 9',
-      does: 'select that cell (Shift: add it)',
-      match: (event, key, command) => !command && !event.altKey && /^(Digit|Numpad)[1-9]$/.test(event.code),
+      keys: 'Alt+1 – 9',
+      does: 'select that cell (Alt+Shift: add it)',
+      match: (event, key, command) => !command && event.altKey && /^(Digit|Numpad)[1-9]$/.test(event.code),
       run: (event) => UI.selectCellByNumber(Number(event.code.slice(-1)), event.shiftKey),
     },
     {
@@ -187,6 +189,18 @@ Object.assign(UI, {
       }
       if (shortcut.run(event) !== false) event.preventDefault();
     });
+    // Space only ever plays: a focused button or checkbox would otherwise press itself when the key comes up
+    window.addEventListener(
+      'keyup',
+      (event) => {
+        if (event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.target.closest('input[type=text], input[type=search], input[type=number], textarea'))
+          return;
+        if (this.shortcutSheet && !this.shortcutSheet.hidden) return;
+        event.preventDefault();
+      },
+      true
+    );
   },
 
   /* 1–9: select that cell (Shift adds it, or takes it out). A cell inside a span selects the span. */

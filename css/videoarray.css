@@ -72,18 +72,20 @@ pre {
     opacity: 0;
   }
 }
+/* no scroll bars: panes that have more to show get a band of moving pixel noise along that edge (scrollhints.js) */
+* {
+  scrollbar-width: none;
+}
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  display: none;
 }
-::-webkit-scrollbar-track {
-  background: var(--panel);
-}
-::-webkit-scrollbar-thumb {
-  background: var(--line);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--line-strong);
+#scroll-hints {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 50;
 }
 
 /* ── layout: library | preview | settings ── */
@@ -2357,4 +2359,31 @@ body[data-view='library'] #library-list .bin-row {
   width: 1%;
   padding-right: 4px;
   text-align: right;
+}
+
+/* narrow panes drop the columns that matter least, so names keep room (All files: Res, then Size) */
+.br-pane {
+  container-type: inline-size;
+}
+@container (max-width: 640px) {
+  .br-all th:nth-child(4),
+  .br-all td:nth-child(4) {
+    display: none;
+  }
+}
+@container (max-width: 480px) {
+  .br-all th:nth-child(3),
+  .br-all td:nth-child(3),
+  .br-in-bin th:nth-child(4),
+  .br-in-bin td:nth-child(4) {
+    display: none;
+  }
+}
+@container (max-width: 360px) {
+  .br-all th:nth-child(2),
+  .br-all td:nth-child(2),
+  .br-in-bin th:nth-child(3),
+  .br-in-bin td:nth-child(3) {
+    display: none;
+  }
 }

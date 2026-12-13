@@ -1,12 +1,15 @@
-/* panels/generate.js: "Test cards" in the Library section: make a placeholder clip (a countdown leader, colour
+/* panels/generate.js: the Generate section (the Library view's right panel), home of the content makers. Test
+ * cards: make a placeholder clip (a countdown leader, colour
  * bars, a solid colour, TV snow, a text card or an alignment grid) into the library's Generated folder.
  *
  * Adds to UI: buildGenerate, makeCard
  *
- * The cards are drawn and encoded by Generator (generate.js) and kept in this browser. Folded under "Test cards"
- * until opened (like the proxy settings).
+ * The cards are drawn and encoded by Generator (generate.js) and kept in this browser.
  */
 'use strict';
+
+UI.SECTION_INFO.generate =
+  "Makers of new clips, right here in the app. Test cards: placeholder loops (a countdown, colour bars, snow, a text card…) that join the library's Generated folder.";
 
 Object.assign(UI, {
   buildGenerate() {
@@ -24,11 +27,11 @@ Object.assign(UI, {
     controls.colourRow = this.row('Colour', controls.colour);
     controls.textRow = this.row('Text', controls.text);
     const box = el(
-      'div.fold',
-      { id: 'generate-box', dataset: { key: 'generate' } },
-      el('div.fold-head', {}, el('span', {}, 'Test cards'), el('span.fold-meta', {}, 'make')),
+      'div',
+      { id: 'generate-box' },
+      el('h3.loop-head', {}, 'Test cards'),
       el(
-        'div.fold-body',
+        'div',
         {},
         this.row(
           'Card',
@@ -42,7 +45,7 @@ Object.assign(UI, {
         this.row('Length', controls.seconds, el('span.unit', {}, 's'), controls.make, controls.status)
       )
     );
-    ($('#proxy-box') || $('#library-status')).after(box);
+    $('#generate').append(box);
     this.refreshGenerate();
   },
 

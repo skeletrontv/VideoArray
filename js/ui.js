@@ -204,6 +204,7 @@ const UI = {
     this.sectionInfo();
     Chrome.init(); // after the panels exist, so it can fold the sections that were folded last time
     this.buildViews(); // the bar along the top: shows the sections of the view used last
+    ScrollHints.init(); // noise bands where a pane has more to show, in place of scroll bars
 
     // clips were added, read, given a proxy or removed. A big folder sends one of these per clip read (hundreds
     // a second) and each refresh redraws every row, so the panels catch up once per frame at most.

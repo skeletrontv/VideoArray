@@ -18,7 +18,7 @@ and write video, which other browsers don't fully support yet.
    the originals (deinterlaced, and stretched to square pixels where the source is squeezed, as DVCPRO HD is),
    skipping clips that already play (Mac, Linux:
    `pwsh tools/make-playable.ps1 <folder>`, or convert with ffmpeg yourself).
-   **Test cards** (Library view, folded under the Library's status line): make placeholder clips right in the
+   **Test cards** (Library view, the Generate section in the right panel): make placeholder clips right in the
    app: a film-leader countdown (4, 3, 2, 1 with the sweeping hand), colour bars, a solid colour, TV snow, a
    text card or an alignment grid. Each is a seamless 1280 × 720 loop in the library's _Generated_ folder,
    kept in this browser for next time.
@@ -51,7 +51,7 @@ and write video, which other browsers don't fully support yet.
    images. The files on your computer stay as they are. Cells and settings that used it show "not loaded" until
    you add it again (you're asked first when something uses it).
    **Your folders** (the Library view): the middle of the window is a file browser. Top left, _Your folders_:
-   _+ New_, _+ Inside_ (a folder in the open one), rename, a colour, _Delete_ (what was inside moves up a level;
+   _+ New folder_, _+ New sub folder_ (a folder in the open one), rename, a colour, the red ✕ deletes one (what was inside moves up a level;
    the files stay). Under it, the open folder's files in their order (drag to reorder, _Take out_, _Use in
    selected cells_). Top right, a player and the picked file's details (☆, tags, In/out, Loops, Remove); under
    it _All files_, sortable by name, length, size, resolution or folders, with a find box and
@@ -60,7 +60,7 @@ and write video, which other browsers don't fully support yet.
    use _← Add_. A file can be in any number of folders; a folder is a source for cells, matrix groups and
    takeovers like a folder from disk (_Your folders_ in the pickers, or drag it onto a cell). _Remove_ in the
    browser takes the file out of the library and out of every folder.
-   **Loop finder** (Library view, left panel): click a clip, then _⟲ Find loops_. It reads every frame of the
+   **Loop finder** (Library view, right panel): click a clip, then _⟲ Find loops_. It reads every frame of the
    original file and lists the pairs of frames that
    make the most seamless loops, e.g. `62 → 788`: play frame 62 to 787, then 62 again. Frames are compared
    small and blurred, by colour patches and colour histograms, so grain and noise don't hide a match, and the
@@ -192,7 +192,7 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Views, scenes and the sequencer.** The bar along the top switches between five views (or Alt+1 to Alt+5): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
+14. **Views, scenes and the sequencer.** The bar along the top switches between five views (or the keys 1 to 5, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
     screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right), **Sequencer** (scenes arranged over time) and **Render** (the
     export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
@@ -258,11 +258,12 @@ a strip above the ticks shows which scene plays when. **⛶ Full** shows the pre
 
 | Keys                                             | Does                                                   |
 | ------------------------------------------------ | ------------------------------------------------------ |
-| `Space`                                          | play / pause                                           |
+| `Space`                                          | play / pause (never presses a button)                  |
 | `←` `→` (`Shift`: a second) · `Home` `End`       | one frame back / on · the first / last frame           |
 | `I` `O` · `Alt+X`                                | the render range starts / ends here · forget the range |
 | `S`                                              | save a still of this frame                             |
-| `1`–`9` (`Shift` adds) · `Ctrl+A`                | select that cell · every cell                          |
+| `1`–`5`                                          | Library, Wall, Scenes, Sequencer, Render               |
+| `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                          |
 | `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells         |
 | `F` · `M` · `/`                                  | full screen · monitor view · find clips                |
 | `Ctrl+Z` · `Ctrl+Shift+Z` or `Ctrl+Y` · `Ctrl+S` | undo · redo · save the project file                    |

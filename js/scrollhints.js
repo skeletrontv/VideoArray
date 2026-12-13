@@ -1,0 +1,156 @@
+/* scrollhints.js: no scroll bars; instead, where a pane can scroll further, a band of animated pixel noise
+ * along that edge, the pane's full width (or height, for sideways scrolling).
+ *
+ * Defines: ScrollHints
+ *
+ * One canvas over the whole window (pointer-events: none) draws every band, so the panes' own markup stays as it
+ * is. The panes that can scroll are SCROLLERS: every rule in videoarray.css that sets overflow to auto or scroll
+ * (a page from file:// can't read its own style sheet's rules, so they're listed here; `npm test` checks the list
+ * against the page). The elements are looked up again every SCAN_MS. A band is drawn only where the pane is
+ * on top at that edge (elementFromPoint), so a popover over a pane hides its bands. The noise changes RATE times a
+ * second, and nothing is drawn while no pane has more to show.
+ */
+'use strict';
+
+const ScrollHints = {
+  BAND: 12, // px deep
+  PIXEL: 3, // px a noise block
+  RATE: 12, // noise frames a second
+  SCAN_MS: 500,
+  SCROLLERS:
+    '#sequencer, #left, #right, .panel, .shortcut-box, .loop-list, .loop-side, .br-tree, .br-scroll, .br-details',
+  canvas: null,
+  panes: [],
+  bands: [], // the bands drawn last: { pane, edge: 'top' | 'bottom' | 'left' | 'right' } (for the test)
+  colour: '#3dff74',
+  lastDraw: 0,
+  dirty: true,
+
+  init() {
+    this.canvas = el('canvas', { id: 'scroll-hints', 'aria-hidden': 'true' });
+    document.body.append(this.canvas);
+    this.scan();
+    setInterval(() => this.scan(), this.SCAN_MS);
+    const wake = () => (this.dirty = true);
+    window.addEventListener('scroll', wake, true); // capture: scroll events don't bubble
+    window.addEventListener('resize', wake);
+    Bus.on('theme', () => this.readColour());
+    this.readColour();
+    const loop = (now) => {
+      this.frame(now);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  },
+
+  readColour() {
+    this.colour = getComputedStyle(document.body).getPropertyValue('--fg').trim() || this.colour;
+    this.dirty = true;
+  },
+
+  scan() {
+    this.panes = [...document.querySelectorAll(this.SCROLLERS)];
+    this.dirty = true;
+  },
+
+  /* which edges of `pane` have more beyond them */
+  edges(pane) {
+    const style = getComputedStyle(pane);
+    const out = [];
+    if (/auto|scroll/.test(style.overflowY) && pane.scrollHeight > pane.clientHeight + 1) {
+      if (pane.scrollTop > 1) out.push('top');
+      if (pane.scrollTop + pane.clientHeight < pane.scrollHeight - 1) out.push('bottom');
+    }
+    if (/auto|scroll/.test(style.overflowX) && pane.scrollWidth > pane.clientWidth + 1) {
+      if (pane.scrollLeft > 1) out.push('left');
+      if (pane.scrollLeft + pane.clientWidth < pane.scrollWidth - 1) out.push('right');
+    }
+    return out;
+  },
+
+  /* the bands to draw now, each with the rectangle it covers */
+  measure() {
+    const bands = [];
+    const deep = this.BAND;
+    for (const pane of this.panes) {
+      if (!pane.isConnected) continue;
+      const rect = pane.getBoundingClientRect();
+      if (rect.width < 8 || rect.height < 8) continue;
+      const box = {
+        left: Math.max(0, rect.left),
+        top: Math.max(0, rect.top),
+        right: Math.min(innerWidth, rect.left + pane.clientLeft + pane.clientWidth),
+        bottom: Math.min(innerHeight, rect.top + pane.clientTop + pane.clientHeight),
+      };
+      // a table's sticky head stays in view: the top band goes under it
+      const head = pane.querySelector(':scope > table > thead th'); // the th cells are the sticky ones
+      if (head) box.top = Math.min(box.bottom, Math.max(box.top, head.getBoundingClientRect().bottom));
+      if (box.right - box.left < 8 || box.bottom - box.top < 8) continue;
+      for (const edge of this.edges(pane)) {
+        const r =
+          edge === 'top'
+            ? { x: box.left, y: box.top, w: box.right - box.left, h: deep }
+            : edge === 'bottom'
+              ? { x: box.left, y: box.bottom - deep, w: box.right - box.left, h: deep }
+              : edge === 'left'
+                ? { x: box.left, y: box.top, w: deep, h: box.bottom - box.top }
+                : { x: box.right - deep, y: box.top, w: deep, h: box.bottom - box.top };
+        // only where the pane is what shows there (not under a popover or another pane)
+        const probe = document.elementFromPoint(r.x + r.w / 2, r.y + r.h / 2);
+        if (!probe || !pane.contains(probe)) continue;
+        bands.push({ pane, edge, ...r });
+      }
+    }
+    return bands;
+  },
+
+  frame(now) {
+    const canvas = this.canvas;
+    const animate = now - this.lastDraw >= 1000 / this.RATE;
+    if (!animate && !this.dirty) return;
+    if (this.dirty || animate) {
+      const bands = this.measure();
+      const wasEmpty = !this.bands.length;
+      this.bands = bands;
+      this.dirty = false;
+      if (!bands.length && wasEmpty) return; // nothing then, nothing now
+    }
+    this.lastDraw = now;
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.round(innerWidth * ratio);
+    const height = Math.round(innerHeight * ratio);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.fillStyle = this.colour;
+    const px = this.PIXEL;
+    for (const band of this.bands) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(band.x, band.y, band.w, band.h);
+      ctx.clip();
+      const across = band.edge === 'top' || band.edge === 'bottom';
+      const long = across ? band.w : band.h;
+      for (let depth = 0; depth < this.BAND; depth += px) {
+        // dense at the edge, thinning out inward
+        const near = 1 - depth / this.BAND;
+        for (let along = 0; along < long; along += px) {
+          const roll = Math.random(); // the look of the interface only, never the picture
+          if (roll > near * 0.85) continue;
+          ctx.globalAlpha = 0.25 + 0.6 * near * Math.random();
+          const offset = band.edge === 'top' || band.edge === 'left' ? depth : this.BAND - px - depth;
+          if (across) ctx.fillRect(band.x + along, band.y + offset, px, px);
+          else ctx.fillRect(band.x + offset, band.y + along, px, px);
+        }
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  },
+};

@@ -90,6 +90,12 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   like `'folder'`). Only the browser's Remove takes a file out of bins; `Library.remove` itself still never edits
   the project. Edits end in `Project.changed('bins')`. The Library view pauses the clock and hides the preview
   (`Preview.resize` skips while it is hidden; the loop editor shows it again).
+- No scroll bars (CSS hides them): `ScrollHints` (`js/scrollhints.js`) draws animated noise bands on one canvas over
+  the window at the edges of panes that can scroll further. Its `SCROLLERS` lists every selector that sets
+  overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
+  and `npm test` fails if one is missing.
+- Keys 1–5 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+  focused button or checkbox from pressing itself.
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
   `Project.changed`, or the edit is folded into the next step. Edits of the same kind less than 0.8 s apart merge
   into one step; pass `{ apart: true }` for deliberate one-off edits (paste, assign, apply a preset, Delete).

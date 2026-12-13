@@ -4,8 +4,8 @@
  *
  * Adds to UI: VIEWS, buildViews, setView, refreshViews
  *
- * The Library view has no preview: the file browser (panels/browser.js) takes the middle, and the loop finder
- * (panels/loops.js) sits in the left panel; its editor shows over the preview area (body.loop-editing), and
+ * The Library view has no preview: the file browser (panels/browser.js) takes the middle; the right panel holds
+ * the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards and later makers); its editor shows over the preview area (body.loop-editing), and
  * leaving the view closes it. Entering the view pauses playback, so the hidden cells don't decode.
  *
  * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the open scene, so the
@@ -16,7 +16,7 @@
 
 Object.assign(UI, {
   VIEWS: {
-    library: { label: 'Library', left: ['library', 'loop', 'images', 'project'], right: [] },
+    library: { label: 'Library', left: ['library', 'images', 'project'], right: ['loop', 'generate'] },
     wall: { label: 'Wall', left: ['wall'], right: [] },
     scenes: { label: 'Scenes', left: ['library', 'scenes', 'presets'], right: ['g-global', 'g-cell'] },
     sequencer: {
@@ -36,7 +36,7 @@ Object.assign(UI, {
         {
           type: 'button',
           dataset: { view: key },
-          title: `${view.label} (Alt+${index + 1})`,
+          title: `${view.label} (${index + 1})`,
           onclick: () => this.setView(key),
         },
         el('span.view-num', {}, String(index + 1)),
