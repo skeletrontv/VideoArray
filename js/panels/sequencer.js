@@ -19,7 +19,7 @@
 'use strict';
 
 UI.SECTION_INFO.sequence =
-  'Drag a scene onto a layer of the timeline under the preview (or click it: it goes on the selected layer at the playhead).\n\nThe bottom layer (Base) plays one scene at a time over the whole grid. A scene on a higher layer covers the cells it claims, all of them or only its matrix groups, and the layers below show through the rest. The top layer wins.\n\n+ Random takeover adds a bar that is a rule, not a fixed clip: every so often, for a while, it takes over some cells with one source. The seed decides when, how long and which cells.';
+  'Drag a scene onto a layer of the timeline under the preview (or click it: it goes on the selected layer at the playhead).\n\nThe sequence only plays saved scenes: changes you make in Scenes reach it when you press Save there.\n\nThe bottom layer (Base) plays one scene at a time over the whole grid; where it has no bar the grid is empty. A scene on a higher layer covers all of it (its own grid and look) or only its matrix groups, and the layers below show through the rest. The top layer wins.\n\n+ Random takeover adds a bar that is a rule, not a fixed clip: every so often, for a while, it takes over some cells with one source. The seed decides when, how long and which cells.';
 UI.SECTION_INFO.bar =
   "The bar selected on the timeline. Start and Length are in seconds.\n\nCovers (higher layers): All cells, or only the cells in the scene's matrix groups, so the layers below show in the others.\n\nA random takeover rolls, from the seed: a wait (Every), a length (Lasts), how many cells (Cells) and whether it happens (Chance), over and over until the bar ends. Reroll rolls this bar again without changing the seed.";
 UI.SECTION_INFO['sequence-settings'] =
@@ -397,7 +397,8 @@ Object.assign(UI, {
       layer,
       start,
       length: clamp(room, 1, 10),
-      claim: layer ? 'groups' : 'all',
+      // a scene with matrix groups covers only them on a higher layer; any other covers every cell
+      claim: layer && this.wallScene(Scenes.find(Project.data, sceneId)) ? 'groups' : 'all',
     });
   },
 

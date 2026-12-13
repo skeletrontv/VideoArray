@@ -4,7 +4,7 @@
   "scripts": {
     "format": "prettier --write \"js/**/*.js\" \"tools/**/*.js\" css/videoarray.css index.html",
     "vendor": "node tools/build-vendor.js",
-    "test": "node tools/smoke.js"
+    "test": "node tools/scenes-test.js && node tools/smoke.js"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

@@ -93,7 +93,7 @@ Object.assign(UI, {
     {
       group: 'Cells',
       keys: 'Delete',
-      does: 'empty the selected cells',
+      does: 'empty the selected cells (Sequencer: remove the selected bar)',
       match: (event) => event.key === 'Delete' || event.key === 'Backspace',
       run: () => UI.emptySelectedCells(),
     },
@@ -208,8 +208,17 @@ Object.assign(UI, {
     Preview.select(index, add);
   },
 
-  /* Delete: the selected cells play nothing (their settings stay). One undo step. */
+  /* Delete: the selected cells play nothing (their settings stay). One undo step. In the Sequencer, whose
+     preview plays the sequence, it removes the selected bar instead and never touches the cells. */
   emptySelectedCells() {
+    if (this.view === 'sequencer') {
+      const bar = this.selectedBar();
+      if (!bar) return;
+      Project.data.timeline.bars = Project.data.timeline.bars.filter((other) => other !== bar);
+      this.seq.selected = null;
+      Project.changed('scenes', { apart: true });
+      return;
+    }
     const cells = Project.data.cells;
     const filled = [...Preview.selected].filter((index) => cells[index] && cells[index].source);
     if (!filled.length) return;

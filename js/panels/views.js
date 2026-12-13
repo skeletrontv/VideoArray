@@ -8,8 +8,8 @@
  * (panels/loops.js) sits in the left panel; its editor shows over the preview area (body.loop-editing), and
  * leaving the view closes it. Entering the view pauses playback, so the hidden cells don't decode.
  *
- * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the open scene, so the
- * preview there shows it, not the sequence: entering Scenes turns the sequence off, entering the Sequencer turns
+ * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the working setup (the open
+ * scene until saved), so the preview there shows it, not the sequence: entering Scenes turns the sequence off, entering the Sequencer turns
  * it on (when it has bars). Render plays whichever is on (the Export section's "Render" choice switches it).
  */
 'use strict';

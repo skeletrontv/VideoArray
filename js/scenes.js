@@ -4,13 +4,18 @@
  *
  * A scene is a saved setup: the grid, the cells and their sources (matrix groups included), and the Transitions
  * (swaps), Look, Frame, Logos and Mosh settings (SCENE_KEYS). Output size, frame rate, sound, render length, loop
- * and the wall stay the project's. The open scene (project.openScene) is the one the Scenes view edits: every
- * edit is copied back into it (Scenes.syncOpen, from Project.changed).
+ * and the wall stay the project's. A scene is a snapshot: its `data` shares nothing with the working setup or
+ * another scene, and only Save (Scenes.save, the open scene) or the sequencer's own bar edits change a scene.
+ * The open scene (project.openScene) is the one the Scenes view opened into the working setup; edits change the
+ * working setup only, and Scenes.dirty says when it differs from the saved scene.
  *
- * The sequence (project.timeline) is bars on layers. Layer 0 is the base: the scene its bar names plays the whole
- * grid (its own grid, look and settings; the working setup where no base bar plays). A bar on a higher layer only
- * takes over the cells it claims: a scene bar every cell (claim 'all') or only the cells of its matrix groups
- * ('groups'); a random bar is a rule (every, lasts, screens, chance, source) that the seed rolls into takeovers,
+ * The sequence (project.timeline) is bars on layers, and it only ever plays saved scenes, never the working
+ * setup. Layer 0 is the base: the scene its bar names plays the whole grid (its own grid, look and settings);
+ * where no base bar plays the grid is empty (Scenes.gap). A bar on a higher layer only takes over the cells it
+ * claims: a scene bar the whole picture (claim 'all': its grid, cells, look and settings) or only the cells of
+ * its matrix groups ('groups'; those cells carry the scene's filter and on/off choices, see ownCell; a scene
+ * without groups, or on another grid, covers all); a random bar is a rule (every, lasts, screens, chance, source)
+ * that the seed rolls into takeovers,
  * each claiming some cells for a while with one source, as a matrix group when the wall has screens. Higher
  * layers win. The sequence repeats after its last bar. Its random rolls come only from timeline.seed, the bar's
  * salt and the pass (Scenes.events), never from Math.random(), so a render matches the preview and the same seed
@@ -62,11 +67,29 @@ const Scenes = {
     return (project.scenes || []).find((scene) => scene.id === id) || null;
   },
 
-  /* Copy the working setup into the open scene (after every edit, so the open scene is always what you see). */
-  syncOpen(project) {
+  /* Save: the working setup becomes the open scene (a fresh copy). Returns the scene, or null. */
+  save(project) {
     const scene = this.find(project, project.openScene);
-    if (scene) scene.data = this.snapshot(project);
-    else project.openScene = null;
+    if (!scene) return null;
+    scene.data = this.snapshot(project);
+    return scene;
+  },
+
+  /* a scene's data as the working setup would hold it (normalised: settings it lacks get their defaults) */
+  normalised(data) {
+    return this.snapshot(Project.normalise(JSON.parse(JSON.stringify(data))));
+  },
+
+  /* Has the working setup changed since the open scene was saved? (cached until the project changes) */
+  dirtyCache: { stamp: -1, value: false },
+  dirty(project) {
+    const scene = this.find(project, project.openScene);
+    if (!scene) return false;
+    const cache = this.dirtyCache;
+    if (cache.stamp === this.stamp && cache.project === project) return cache.value;
+    const value = JSON.stringify(this.snapshot(project)) !== JSON.stringify(this.normalised(scene.data));
+    Object.assign(cache, { stamp: this.stamp, project, value });
+    return value;
   },
 
   /* a new bar's rule for random takeovers */
@@ -229,12 +252,51 @@ const Scenes = {
     return made;
   },
 
+  /* Where no base bar plays: an empty grid (nothing from the working setup), the shape of the first base
+     scene (the first scene on any layer, or the working grid when the sequence has no scenes at all), so
+     takeovers have cells to take. */
+  gap(project) {
+    const first =
+      this.baseBars(project).find((bar) => bar.kind === 'scene') ||
+      this.bars(project).find((bar) => bar.kind === 'scene');
+    const scene = first && this.find(project, first.scene);
+    const shape = scene ? scene.data : project;
+    const defaults = Project.defaults();
+    const data = {};
+    for (const key of SCENE_KEYS) data[key] = defaults[key];
+    for (const key of ['cols', 'rows', 'cellShape', 'gap', 'background', 'fourThree'])
+      if (shape[key] !== undefined) data[key] = shape[key];
+    data.cells = [];
+    data.spans = [];
+    return data;
+  },
+
+  /* A cell a 'groups' scene bar puts over another scene: its 'auto' settings follow its own scene, not the
+     scene below, as far as a cell can say so (its filter and what is on or off; amounts are the picture's). */
+  ownCell(cell, scene) {
+    const data = Project.normalise(JSON.parse(JSON.stringify(scene.data)));
+    const own = JSON.parse(JSON.stringify(cell));
+    const set = (key, value) => {
+      if (own[key] === 'auto' || own[key] === undefined) own[key] = value;
+    };
+    set('filter', data.look.filter);
+    set('swaps', data.swaps.on ? 'on' : 'off');
+    set('fourThree', data.fourThree ? 'on' : 'off');
+    if (!(data.look.grain > 0 || data.look.dust > 0 || data.look.scanlines > 0 || data.look.vhs > 0))
+      set('effects', 'off');
+    if (!Effects.frameItemsOn(data) || data.frame.scope !== 'cell') set('frame', 'off');
+    if (!data.logos.on) set('logo', 'off');
+    if (!data.mosh.on) set('mosh', 'off');
+    return own;
+  },
+
   /* the project for what plays (see playing) */
   build(project, now, pass) {
     const clone = (value) => JSON.parse(JSON.stringify(value));
     const baseScene = now.base && this.find(project, now.base.scene);
-    const data = clone(Object.assign({}, project, baseScene ? baseScene.data : {}));
-    const names = [baseScene ? baseScene.name : 'working setup'];
+    const data = clone(Object.assign({}, project, baseScene ? baseScene.data : this.gap(project)));
+    if (!baseScene) data.cells = Array.from({ length: data.cols * data.rows }, newCell);
+    const names = [baseScene ? baseScene.name : 'gap'];
     const free = () => MATRIX_GROUPS.find((name) => !data.cells.some((cell) => cell.matrix === name)) || '';
     for (const { bar, event } of now.over) {
       if (event) {
@@ -260,12 +322,11 @@ const Scenes = {
       const scene = this.find(project, bar.scene);
       const cells = scene.data.cells;
       const sameGrid = cells.length === data.cells.length && scene.data.cols === data.cols;
-      if (bar.claim === 'groups') {
-        if (!sameGrid) continue;
-        const letters = new Set(cells.map((cell) => cell.matrix).filter(Boolean));
+      const letters = new Set(cells.map((cell) => cell.matrix).filter(Boolean));
+      if (bar.claim === 'groups' && sameGrid && letters.size) {
         // the scene's groups take letters the cells below don't use (once the cells they replace are gone)
         cells.forEach((cell, index) => {
-          if (cell.matrix) data.cells[index] = Object.assign(clone(cell), { matrix: '' });
+          if (cell.matrix) data.cells[index] = Object.assign(this.ownCell(cell, scene), { matrix: '' });
         });
         for (const letter of letters) {
           const to = free();
@@ -274,8 +335,8 @@ const Scenes = {
           });
         }
       } else {
-        for (const key of ['cols', 'rows', 'cellShape', 'gap', 'fourThree', 'cells', 'spans', 'spanBezel'])
-          data[key] = clone(scene.data[key]);
+        // the whole picture is this scene: its grid, cells, look and settings
+        for (const key of SCENE_KEYS) data[key] = clone(scene.data[key]);
       }
       names.push(scene.name);
     }

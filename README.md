@@ -196,16 +196,19 @@ and write video, which other browsers don't fully support yet.
     screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right), **Sequencer** (scenes arranged over time) and **Render** (the
     export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
-    it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
-    change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
+    it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows; your changes
+    (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh) go into it only when you press _Save_
+    (a • marks unsaved changes, _Revert_ drops them, and opening another scene asks first). The sequence only ever
+    plays saved scenes, so nothing you try in Scenes reaches it until you save. In
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
     its lines carried down through them (the sequence's later passes show faintly). The wheel scrolls it sideways
     when zoomed in, Alt + wheel zooms; _Snap_ pulls bars to the lines, the playhead and other bars' edges; _+ Layer_
     / _− Layer_, and double-click a layer's name to rename it. The colour says what a bar plays (gold: cells,
     violet: the wall's matrix groups, takeovers included); stripes mean random. Drag a scene onto a layer (or click it to add it at
-    the playhead). The bottom layer, _Base_, plays one scene at a time over the whole grid; a scene on a higher
-    layer covers all
-    the cells or only its matrix groups (_Covers_), and the layers below show through the rest. _+ Random
+    the playhead). The bottom layer, _Base_, plays one scene at a time over the whole grid (where it has no bar, the grid is
+    empty); a scene on a higher layer covers the whole picture with its own grid and look, or only its matrix
+    groups (_Covers_, the default for a scene that has groups; those cells keep its filter), and the layers below
+    show through the rest. Delete removes the selected bar. _+ Random
     takeover_ adds a striped bar that is a rule: every so often (_Every_), for a while (_Lasts_), it takes some
     cells (_Cells_, with a _Chance_) over with one source, as a matrix group when the wall has screens. The
     marks along its bottom show where this seed's takeovers land; _Reroll_ rolls that bar again. Drag bars to
@@ -214,7 +217,7 @@ and write video, which other browsers don't fully support yet.
     show the same one), so the same seed always renders the same file, and its number goes into the file name.
     _New roll each lap_ makes the preview roll afresh each time it loops, for a wall running live. The sequence
     repeats after its last bar; _Fit render length_ makes the render one pass. In _Render_, _Render_ picks the
-    sequence or the open scene: a project with no sequence just renders the scene. Projects saved with the old
+    sequence or what Scenes shows: a project with no sequence just renders that. Projects saved with the old
     timeline open with its scenes one after another on the base layer.
 15. **Batch render** (bottom of the Export panel): several renders in one go, into one folder you pick once (or
     through the ffmpeg helper), each with the format and length set above. Tick what to render: the working
