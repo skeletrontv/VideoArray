@@ -779,13 +779,15 @@ Object.assign(UI, {
             )
           )
         : '',
-      ...Media.folderList().map((folder) =>
-        el(
-          'optgroup',
-          { label: folder.id },
-          folder.clipIds.map((id) => option(`clip:${id}`, Media.clip(id).name))
+      ...Media.folderList()
+        .filter((folder) => folder.clipIds.length) // a folder of folders has no clips of its own
+        .map((folder) =>
+          el(
+            'optgroup',
+            { label: folder.id },
+            folder.clipIds.map((id) => option(`clip:${id}`, Media.clip(id).name))
+          )
         )
-      )
     );
     source.value = this.sourceValue(rule.source);
     const pair = (label, key, unit, min, max) =>

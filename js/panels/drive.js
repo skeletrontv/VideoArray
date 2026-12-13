@@ -54,7 +54,7 @@ Object.assign(UI, {
         controls.list
       )
     );
-    ($('#generate-box') || $('#proxy-box') || $('#library-status')).after(box);
+    ($('#proxy-box') || $('#library-status')).after(box);
     this.refreshDrive();
   },
 

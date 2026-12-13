@@ -69,15 +69,23 @@ class VideoDeck {
     this.kind = 'gpu';
     this.key = null; //    the schedule key it plays
     this.fileId = null; // the file it has open
+    this.source = null; // the File behind it (see opened)
     this.idleSince = 0;
     this.video = el('video', { muted: true, playsInline: true, preload: 'auto' });
     this.video.muted = true;
     holder.append(this.video);
   }
 
+  /* whether the deck has `file` open: the same clip, and the same file behind it (a clip taken out of the library
+     and added again has a new one, and the old one's blob URL is revoked) */
+  opened(file) {
+    return this.fileId === file.id && this.source === file.file;
+  }
+
   open(file, time) {
-    if (this.fileId !== file.id) {
+    if (!this.opened(file)) {
       this.fileId = file.id;
+      this.source = file.file;
       this.video.src = Library.clipUrl(file);
     }
     this.video.currentTime = time;
@@ -147,7 +155,7 @@ class VideoDeck {
     this.video.pause();
     this.video.removeAttribute('src');
     this.video.load();
-    this.key = this.fileId = null;
+    this.key = this.fileId = this.source = null;
   }
 
   dispose() {
@@ -232,8 +240,13 @@ class FrameDeck {
 
   /* Show `file` (the clip or its proxy) from `time`: open the file (shared with other decks) and start
      decoding there. */
+  /* whether the deck has `file` open (the decoders read the File itself, which stays readable after a removal) */
+  opened(file) {
+    return this.fileId === file.id;
+  }
+
   open(file, time) {
-    if (this.fileId !== file.id) {
+    if (!this.opened(file)) {
       this.closeFile();
       this.fileId = file.id;
       this.file = file;
@@ -498,7 +511,7 @@ class CellPlayer {
     if (!deck) {
       deck = this.freeDeck(busy, kind);
       if (deck) this.load(deck, key, file, time);
-    } else if (deck.fileId !== file.id) {
+    } else if (!deck.opened(file)) {
       this.load(deck, key, file, time);
     }
     return deck;

@@ -327,6 +327,16 @@ const check = (ok, message) => {
     .setInputFiles(fs.readdirSync(path.join(clips, 'Set B')).map((name) => path.join(clips, 'Set B', name)));
   await page.waitForFunction(() => Library.counts().waiting === 0, null, { timeout: 30000 });
   check((await page.evaluate(() => Library.counts().ready)) === 12, 'all 12 clips read');
+  // an added folder is one of your own folders too (the Library view), marked with its path; loose files aren't
+  const firstBins = await page.evaluate(() => {
+    const bins = Project.data.bins.map(
+      (bin) => `${bin.name}|${bin.path}|${bin.parent}|${bin.clipIds.length}`
+    );
+    Project.data.bins = []; // the tests below start with none
+    Project.changed('bins');
+    return bins.join();
+  });
+  check(firstBins === 'Set A|Set A||9', `an added folder becomes your own folder too (${firstBins})`);
 
   // terminal look: themes, collapsible sections and [i] popovers (kept in localStorage, not in the project)
   await page.click('#themes button[data-theme=green]');
@@ -1270,7 +1280,7 @@ const check = (ok, message) => {
     return out;
   });
   check(
-    views.library.shown === 'library,loop,images,project' &&
+    views.library.shown === 'library,images,project,loop,generate' &&
       views.browser &&
       views.wall.shown === 'wall' &&
       views.scenes.shown.startsWith('library,scenes,presets') &&
@@ -1336,7 +1346,7 @@ const check = (ok, message) => {
     Project.changed('bins');
     return {
       order,
-      nested: saved[1].parent === saved[0].id,
+      nested: saved.find((bin) => bin.id === inner).parent === top,
       plays,
       label,
       after,
@@ -1410,6 +1420,69 @@ const check = (ok, message) => {
   check(
     !bounds.length,
     `every view fits a 1280 × 720 window, long names included (${bounds.slice(0, 4).join(', ') || 'nothing outside'})`
+  );
+  // keys 1–5 switch views; Space only plays / pauses, even on a focused button; the folder buttons; no scroll
+  // bars, and noise bands where a pane has more to show (every scrolling box in the page is in SCROLLERS)
+  const viewBefore = await page.evaluate(() => {
+    if (document.activeElement) document.activeElement.blur();
+    return UI.view;
+  });
+  const viewKeys = [];
+  for (const digit of ['2', '5', '3', '1']) {
+    await page.keyboard.press(digit);
+    viewKeys.push(await page.evaluate(() => UI.view));
+  }
+  await page.evaluate(() => {
+    Clock.pause();
+    window.spacePressed = 0;
+    const button = [...document.querySelectorAll('#browser button')].find(
+      (b) => b.textContent === '+ New folder'
+    );
+    button.addEventListener('click', () => window.spacePressed++);
+    button.focus();
+  });
+  await page.keyboard.press('Space');
+  const space = await page.evaluate(() => {
+    const out = { playing: Clock.playing, pressed: window.spacePressed, bins: Project.data.bins.length };
+    Clock.pause();
+    return out;
+  });
+  const browserButtons = await page.evaluate(() =>
+    [...document.querySelectorAll('#browser .br-head button')].map((b) => b.textContent).join('|')
+  );
+  const hints = await page.evaluate(async () => {
+    const missing = [...document.querySelectorAll('body *')].filter((node) => {
+      const style = getComputedStyle(node);
+      return /auto|scroll/.test(style.overflowX + style.overflowY) && !node.matches(ScrollHints.SCROLLERS);
+    });
+    const bars = getComputedStyle(document.querySelector('#left')).scrollbarWidth;
+    // the left panel: as short as it gets, so it has more below
+    const left = document.querySelector('#left');
+    left.scrollTop = 0;
+    ScrollHints.dirty = true;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const edges = ScrollHints.bands.filter((band) => band.pane === left).map((band) => band.edge);
+    const can = left.scrollHeight > left.clientHeight + 1;
+    return {
+      missing: missing.map((node) => node.id || node.className).join(','),
+      bars,
+      edges: edges.join(),
+      can,
+    };
+  });
+  await page.evaluate((view) => UI.setView(view), viewBefore);
+  await showAll();
+  check(
+    viewKeys.join() === 'wall,render,scenes,library' &&
+      space.playing &&
+      space.pressed === 0 &&
+      browserButtons.includes('+ New folder') &&
+      browserButtons.includes('+ New sub folder') &&
+      !browserButtons.includes('Delete') &&
+      !hints.missing &&
+      hints.bars === 'none' &&
+      (hints.can ? hints.edges === 'bottom' : hints.edges === ''),
+    `keys 1–5 switch views, Space plays (not the focused button), folder buttons, noise bands instead of scroll bars (${viewKeys.join()} ${JSON.stringify(space)} ${browserButtons} ${JSON.stringify(hints)})`
   );
   // test cards: a countdown leader made in the app joins the library's Generated folder as a 4 s clip
   const card = await page.evaluate(async () => {
@@ -1488,7 +1561,11 @@ const check = (ok, message) => {
       added,
       durations: ids.map((id) => Media.clip(id) && Media.clip(id).duration),
       linked: Drive.load().folders,
+      bins: Project.data.bins.map((bin) => `${bin.name}<${(Media.bin(bin.parent) || {}).name || ''}`).join(),
+      plays: Media.playlistFor({ kind: 'folder', id: 'Shoot' }).length,
     };
+    Project.data.bins = [];
+    Project.changed('bins');
     Library.removeFolder('Shoot');
     Library.removeFolder('Shoot/More');
     Drive.forget('FOLDER1234567');
@@ -1502,8 +1579,132 @@ const check = (ok, message) => {
       drive.durations.every((d) => d > 1) &&
       drive.linked.length === 1 &&
       drive.linked[0].name === 'Shoot' &&
+      drive.bins === 'Shoot<,More<Shoot' &&
+      drive.plays === 2 &&
       driveCalls.filter((call) => call.endsWith('media')).length === 2,
-    `a Drive folder link loads its videos, subfolders too, with the key (${JSON.stringify(drive.added)}, ${drive.refused})`
+    `a Drive folder link loads its videos, subfolders too, with the key, into your own folders (${JSON.stringify(drive.added)}, ${drive.refused}, ${drive.bins}, ${drive.plays})`
+  );
+
+  // folders in folders: a folder plays its own clips, then its sub folders' (depth first); an added folder becomes
+  // your own folders nested the same way, which play their insides too; adding it again fills the same ones
+  const nested = path.join(out, 'Nested');
+  fs.rmSync(nested, { recursive: true, force: true });
+  for (const [from, to] of [
+    ['clip1', 'top.mp4'],
+    ['clip2', 'a/x.mp4'],
+    ['clip3', 'b/c/y.mp4'],
+    ['clip4', 'b/c/z.mp4'],
+  ]) {
+    fs.mkdirSync(path.dirname(path.join(nested, to)), { recursive: true });
+    fs.copyFileSync(path.join(clips, 'Set A', `${from}.mp4`), path.join(nested, to));
+  }
+  const folderInput = page.locator('#library-actions input[webkitdirectory]');
+  await folderInput.setInputFiles(nested);
+  await page.waitForFunction(() => Library.counts().waiting === 0, null, { timeout: 30000 });
+  const tree = await page.evaluate(() => {
+    const short = (id) => id.replace('Nested/', '');
+    const folder = (id) => Media.playlistFor({ kind: 'folder', id }).map((clip) => short(clip.id));
+    const top = Project.data.bins.find((bin) => bin.path === 'Nested');
+    const list = UI.binList().map(([bin, depth]) => `${depth}${bin.name}`);
+    const bin = Media.playlistFor({ kind: 'bin', id: top.id }).map((clip) => short(clip.id));
+    // a cell on the top folder plays clips from every level over one cycle
+    const cell = Project.data.cells[0];
+    const before = { source: cell.source, order: cell.order };
+    cell.source = { kind: 'folder', id: 'Nested' };
+    cell.order = 'sequential'; // (no Project.changed: the preview would open these clips, removed below)
+    const seen = new Set();
+    for (let t = 0; t < Schedule.cycleLength(cell); t += 0.5)
+      for (const layer of Schedule.at(cell, t).layers) seen.add(short(layer.clip.id));
+    Object.assign(cell, before);
+    // renamed, coloured, then added again: the same folders, filled, with the user's name kept
+    top.name = 'Shoot';
+    top.colour = Object.keys(BIN_COLOURS)[1];
+    Project.changed('bins');
+    return {
+      folders: [...Media.folders.keys()]
+        .filter((id) => id.startsWith('Nested'))
+        .sort()
+        .join(),
+      own: Media.folder('Nested').clipIds.map(short).join(),
+      top: folder('Nested').join(),
+      b: folder('Nested/b').join(),
+      bin: bin.join(),
+      list: list.join(),
+      seen: [...seen].sort().join(),
+      perCell: (() => {
+        const saved = JSON.stringify(Project.data.cells);
+        const changed = Project.changed;
+        Project.changed = () => {}; // as above
+        Fill.folderPerCell('sequential');
+        Project.changed = changed;
+        const ids = Project.data.cells.map((c) => c.source.id).filter((id) => id.startsWith('Nested'));
+        Project.data.cells = JSON.parse(saved);
+        return [...new Set(ids)].sort().join();
+      })(),
+      option: UI.folderOption(Media.folder('Nested/b')).textContent,
+    };
+  });
+  check(
+    tree.folders === 'Nested,Nested/a,Nested/b,Nested/b/c' &&
+      tree.own === 'top.mp4' &&
+      tree.top === 'top.mp4,a/x.mp4,b/c/y.mp4,b/c/z.mp4' &&
+      tree.b === 'b/c/y.mp4,b/c/z.mp4' &&
+      tree.option === 'Nested/b (2)' &&
+      tree.perCell === 'Nested,Nested/a,Nested/b/c' &&
+      tree.seen === tree.top.split(',').sort().join(),
+    `a folder plays its sub folders' clips too, depth first (${tree.top}; ${tree.folders}; ${tree.seen}; per cell ${tree.perCell})`
+  );
+  check(
+    tree.list === '0Nested,1a,1b,2c' && tree.bin === tree.top,
+    `an added folder becomes your own folders, nested as on disk, playing their insides (${tree.list}: ${tree.bin})`
+  );
+  fs.copyFileSync(path.join(clips, 'Set A', 'clip5.mp4'), path.join(nested, 'a', 'w.mp4'));
+  await folderInput.setInputFiles(nested);
+  await page.waitForFunction(() => Library.counts().waiting === 0, null, { timeout: 30000 });
+  const again = await page.evaluate(async () => {
+    const bins = Project.data.bins.filter((bin) => bin.path.startsWith('Nested'));
+    const top = bins.find((bin) => bin.path === 'Nested');
+    const a = bins.find((bin) => bin.path === 'Nested/a');
+    // reconnecting a remembered folder (no asFolders) makes no folders of its own
+    const count = Project.data.bins.length;
+    Library.add([{ file: Media.clip('Nested/top.mp4').file, path: 'Elsewhere/top.mp4' }]);
+    const reconnected = Project.data.bins.length === count;
+    // taking the top folder out of the library takes its sub folders too; your folders keep their files' names
+    const used = Project.data.cells[1];
+    const before = used.source;
+    used.source = { kind: 'folder', id: 'Nested/a' }; // (no Project.changed, as above)
+    const ask = window.confirm;
+    let asked = '';
+    window.confirm = (text) => ((asked = text), true);
+    UI.removeLibraryFolder(Media.folder('Nested'));
+    window.confirm = ask;
+    used.source = before;
+    Library.removeFolder('Elsewhere');
+    const result = {
+      count: bins.length,
+      name: top.name,
+      colour: top.colour !== 'none',
+      a: a.clipIds.map((id) => id.split('/').pop()).join(),
+      reconnected,
+      asked: /4 clips|5 clips/.test(asked) && /1 cell/.test(asked),
+      left: [...Media.folders.keys()].filter((id) => /^(Nested|Elsewhere)/.test(id)).join(),
+      kept: Media.binClipIds(top.id).length,
+    };
+    Project.data.bins = [];
+    Project.changed('bins');
+    return result;
+  });
+  check(
+    again.count === 4 &&
+      again.name === 'Shoot' &&
+      again.colour &&
+      again.a === 'x.mp4,w.mp4' &&
+      again.reconnected,
+    `adding a folder again fills the same folders (name and colour kept), a reconnect makes none (${JSON.stringify(again)})`
+  );
+  check(
+    again.asked && again.left === '' && again.kept === 5,
+    `removing a folder from the library takes its sub folders too; your folders keep the names (${JSON.stringify(again)})`
   );
 
   // the loop finder: in a noisy clip that repeats every 180 frames, the best loops are 180 frames (or a multiple)
@@ -1672,7 +1873,7 @@ const check = (ok, message) => {
   await showAll();
 
   // quality of life: in/out points, favourites, undo/redo, thumbnails, cell adjustments, image pan & zoom
-  await page.click('#library-list .folder:has-text("Set A")');
+  await page.click('#library-list .folder:not(.bin-row):has-text("Set A")');
   await page.waitForFunction(() => [...Media.clips.values()].filter((clip) => clip.thumb).length >= 9, null, {
     timeout: 30000,
   });
@@ -2203,11 +2404,11 @@ const check = (ok, message) => {
     await row.hover();
     await row.locator('button.remove').click();
   };
-  await removePage.click('#library-list .folder:has-text("Set A")');
+  await removePage.click('#library-list .folder:not(.bin-row):has-text("Set A")');
   await removeRow(removePage.locator('#library-list .clip[data-clip="Set A/clip5.mp4"]'));
   const askedForClip = asked.length;
-  await removeRow(removePage.locator('#library-list .folder:has-text("Set A")'));
-  await removeRow(removePage.locator('#library-list .folder:has-text("Proxied")'));
+  await removeRow(removePage.locator('#library-list .folder:not(.bin-row):has-text("Set A")'));
+  await removeRow(removePage.locator('#library-list .folder:not(.bin-row):has-text("Proxied")'));
   await removePage.click('#image-list .folder');
   await removeRow(removePage.locator('#image-list .clip').first());
   const removed = await removePage.evaluate(() => ({
@@ -2259,7 +2460,7 @@ const check = (ok, message) => {
   const none = await qol.evaluate(() => !!document.querySelector('#library-list .no-match'));
   await qol.fill('.library-find input', '');
   await qol.selectOption('.library-find select', 'longest');
-  await qol.click('#library-list .folder');
+  await qol.click('#library-list .folder:not(.bin-row)');
   const sorted = await qol.evaluate(() =>
     [...document.querySelectorAll('#library-list .clip')].map(
       (row) => Media.clips.get(row.dataset.clip).duration
@@ -2424,8 +2625,8 @@ const check = (ok, message) => {
   await qol.keyboard.press('o');
   const marked = await qol.evaluate(() => Project.data.range.on && Project.data.range.start > 1);
   await qol.keyboard.press('Alt+x');
-  await qol.keyboard.press('5');
-  await qol.keyboard.press('Shift+7');
+  await qol.keyboard.press('Alt+5');
+  await qol.keyboard.press('Alt+Shift+7');
   const picked = await qol.evaluate(() => [...Preview.selected].join(','));
   await qol.keyboard.press('Delete');
   const emptied = await qol.evaluate(() => Project.data.cells.filter((c) => !c.source).length);

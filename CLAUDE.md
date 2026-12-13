@@ -94,9 +94,19 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `removed` (queues and `ProxyMaker` drop them) and revokes their blob URLs a little later.
 - Your folders (`Project.data.bins`, `js/panels/browser.js`, the Library view's file browser in place of the
   preview): lists of clip ids that nest (`parent`) and are a source kind `'bin'` (`Media.playlistFor`, shuffled
-  like `'folder'`). Only the browser's Remove takes a file out of bins; `Library.remove` itself still never edits
+  like `'folder'`). Folders include what's inside them: a `'folder'` source plays `Media.folderClipIds` (its own
+  clips, then its sub folders' depth first; `Library.addClip` also lists the folders above, with no clips of
+  their own) and a `'bin'` plays `Media.binClipIds` (own files, then child bins in `binList` order, each file once).
+  A folder the user adds (`Library.add(entries, { asFolders: true })`: picker, drop, Drive; not reconnects or
+  generated clips) becomes bins too (`fileIntoBins`), marked with `bin.path`; adding it again fills those. Only the browser's Remove takes a file out of bins; `Library.remove` itself still never edits
   the project. Edits end in `Project.changed('bins')`. The Library view pauses the clock and hides the preview
   (`Preview.resize` skips while it is hidden; the loop editor shows it again).
+- No scroll bars (CSS hides them): `ScrollHints` (`js/scrollhints.js`) draws animated noise bands on one canvas over
+  the window at the edges of panes that can scroll further. Its `SCROLLERS` lists every selector that sets
+  overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
+  and `npm test` fails if one is missing.
+- Keys 1–5 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+  focused button or checkbox from pressing itself.
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
   `Project.changed`, or the edit is folded into the next step. Edits of the same kind less than 0.8 s apart merge
   into one step; pass `{ apart: true }` for deliberate one-off edits (paste, assign, apply a preset, Delete).
@@ -210,7 +220,7 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 - A cell's decks hold decoders: `CellPlayer` opens a coming clip only `LEAD_PROXY` / `LEAD_FULL` seconds before it
   starts (the schedule's `upcoming[].in`), lets go of a file nobody used for `IDLE` seconds, and pauses the
   stand-in picture (`held`) instead of letting it decode on.
-- Two kinds of deck, one interface (`open`, `follow`, `hold`, `ready`, `width`/`height`, `paint`, `quality`,
+- Two kinds of deck, one interface (`opened`, `open`, `follow`, `hold`, `ready`, `width`/`height`, `paint`, `quality`,
   `close`, `dispose`): `VideoDeck` (a `<video>`, the graphics card's decoder) and `FrameDeck` (Mediabunny
   `VideoSampleSink` with `hardwareAcceleration: 'prefer-software'`, for files ≤ `FrameDeck.MAX_HEIGHT` with
   Decode: Processor). `CellPlayer.kindFor(file)` picks; when it changes for a key, a new deck takes over and the

@@ -13,7 +13,7 @@
 'use strict';
 
 UI.SECTION_INFO.library =
-  'Add folders or single files, or drop them anywhere on the page.\n\nFolders you add with Add folder or by dropping them are remembered in this browser: next time they come back by themselves, or with one click on Reconnect if Chrome asks first. Removing a folder forgets it.\n\nFind (or press /) shows only the clips whose name or folder has every word you type; the menu beside it sorts the list. Sorting only changes the list: a folder in a cell still plays in name order.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
+  'Add folders or single files, or drop them anywhere on the page.\n\nFolders you add with Add folder or by dropping them are remembered in this browser: next time they come back by themselves, or with one click on Reconnect if Chrome asks first. Removing a folder forgets it.\n\nFind (or press /) shows only the clips whose name or folder has every word you type; the menu beside it sorts the list. Sorting only changes the list: a folder in a cell still plays in name order, then the clips in its sub folders.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
 
 Object.assign(UI, {
   openFolders: new Set(), // the folders shown open in the list (by id)
@@ -30,7 +30,7 @@ Object.assign(UI, {
         multiple: true,
         ...attributes,
         onchange: (event) => {
-          Library.add(Library.fromInput(event.target.files));
+          Library.add(Library.fromInput(event.target.files), { asFolders: true });
           event.target.value = ''; // so picking the same folder again still counts as a change
         },
       });
@@ -61,7 +61,7 @@ Object.assign(UI, {
     if (!Library.canPickFolders()) return input.click();
     try {
       const handle = await Library.pickFolder();
-      if (handle) await Library.addHandle(handle, kind);
+      if (handle) await Library.addHandle(handle, kind, true);
     } catch (error) {
       console.warn('Folder picker refused, using the classic one', error);
       input.click(); // works if Chrome left the click usable; if not, the next click opens it
@@ -353,7 +353,7 @@ Object.assign(UI, {
             },
             el('span.br-dot', { style: `background: ${BIN_COLOURS[bin.colour] || 'transparent'}` }),
             el('span.name', {}, bin.name),
-            el('span.meta', {}, String(bin.clipIds.length))
+            el('span.meta', {}, String(Media.binClipIds(bin.id).length))
           )
         )
       );
@@ -374,14 +374,16 @@ Object.assign(UI, {
   /* A folder row: open or closed, how many clips and how long they play together. `found`: while finding, how
      many of its clips match (the row shows "3 of 12"; dragging it still brings the whole folder). */
   folderRow(folder, open, found = null) {
-    const clips = folder.clipIds.map((id) => Media.clip(id));
+    const clips = Media.folderClipIds(folder.id).map((id) => Media.clip(id)); // its sub folders' too
+    const depth = folder.id === Media.LOOSE ? 0 : folder.id.split('/').length - 1;
     const length = clips.reduce((sum, clip) => sum + (clip.status === 'ready' ? clip.duration : 0), 0);
     const finding = found !== null;
     return el(
       'div.folder',
       {
         draggable: true,
-        title: `${folder.id}\nDrag onto a cell, or onto selected cells${finding ? ' (the whole folder)' : ''}`,
+        title: `${folder.id}\nDrag onto a cell, or onto selected cells${finding ? ' (the whole folder)' : ''}: it plays its sub folders too`,
+        style: depth ? `padding-left: ${8 + depth * 14}px` : null,
         ondragstart: this.dragSource({ kind: 'folder', id: folder.id }),
         onclick: () => {
           const set = finding ? this.foldedFound : this.openFolders;
@@ -518,15 +520,16 @@ Object.assign(UI, {
     Library.remove(ids);
   },
 
+  /* a folder and its sub folders */
   removeLibraryFolder(folder) {
-    const gone = new Set(folder.clipIds);
+    const gone = new Set(Media.folderClipIds(folder.id));
+    const inside = (id) => id === folder.id || id.startsWith(`${folder.id}/`);
     const usage = Library.usage(
       (source) =>
-        (source.kind === 'folder' && source.id === folder.id) ||
-        (source.kind === 'clip' && gone.has(source.id)),
-      [folder.id]
+        (source.kind === 'folder' && inside(source.id)) || (source.kind === 'clip' && gone.has(source.id)),
+      [...Media.folders.keys()].filter(inside)
     );
-    const what = `the folder "${folder.name}" (${plural(folder.clipIds.length, 'clip')})`;
+    const what = `the folder "${folder.name}" (${plural(gone.size, 'clip')})`;
     if (!this.confirmRemoval(what, usage)) return;
     if (gone.has(this.inspecting)) this.closeInspector();
     this.openFolders.delete(folder.id);

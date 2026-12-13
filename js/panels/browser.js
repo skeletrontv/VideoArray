@@ -8,7 +8,9 @@
  *
  * Your folders are Project.data.bins: { id, name, colour, parent, clipIds }. They only list files (a file stays
  * where it is on disk, and can be in several folders), nest (parent), and are a source like a folder from disk:
- * kind 'bin' in cells, matrix groups and random takeovers (Media.playlistFor plays them in their order). File tags
+ * kind 'bin' in cells, matrix groups and random takeovers (Media.playlistFor plays them in their order, then the
+ * folders inside them: Media.binClipIds). A folder the user adds from disk (or Drive) becomes bins too, marked with
+ * its `path` (Library.fileIntoBins). File tags
  * are Project.data.tags (clip id → a BIN_COLOURS name). Removing a file here (Remove) takes it out of every folder
  * too; removing it from the side panel's list doesn't, so its name stays and shows "not loaded" (as cells do).
  *
@@ -18,7 +20,7 @@
 'use strict';
 
 UI.BROWSER_INFO =
-  "Your folders are groups you make here: New, Inside (a folder in the picked one), Delete (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover.\n\nClick a column's name to sort by it, again to reverse. Shift + click picks a run of files, Ctrl + click adds or drops one.";
+  "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Shift + click picks a run of files, Ctrl + click adds or drops one.";
 
 Object.assign(UI, {
   browser: { bin: '', sel: [], anchor: '', sort: 'name', dir: 1, find: '', filter: 'all' },
@@ -36,8 +38,7 @@ Object.assign(UI, {
         this.editBins((bins, bin) => bin && (bin.name = event.target.value.trim() || bin.name)),
     });
     ui.swatches = el('span.br-swatches');
-    ui.inside = this.button('+ Inside', () => this.newBin(this.browser.bin), '.small');
-    ui.remove = this.button('Delete', () => this.deleteBin(), '.small.quiet');
+    ui.inside = this.button('+ New sub folder', () => this.newBin(this.browser.bin), '.small');
     const folders = el(
       'div.br-pane',
       {},
@@ -46,9 +47,8 @@ Object.assign(UI, {
         {},
         el('span.lab', {}, 'Your folders'),
         el('span.gap'),
-        this.button('+ New', () => this.newBin(''), '.small'),
+        this.button('+ New folder', () => this.newBin(''), '.small'),
         ui.inside,
-        ui.remove,
         this.info(this.BROWSER_INFO)
       ),
       ui.tree,
@@ -64,7 +64,7 @@ Object.assign(UI, {
     ui.binList = el(
       'div.br-scroll',
       {},
-      el('table.br-table', {}, this.browserHead(false), ui.binRows),
+      el('table.br-table.br-in-bin', {}, this.browserHead(false), ui.binRows),
       ui.binEmpty
     );
     ui.binList.addEventListener('dragover', (event) => this.binDrop(event, this.browser.bin, false));
@@ -113,7 +113,7 @@ Object.assign(UI, {
       'div.br-pane',
       {},
       el('div.br-head', {}, el('span.lab', {}, 'All files'), ui.count, el('span.gap'), ui.find, ui.filters),
-      el('div.br-scroll', {}, el('table.br-table', {}, ui.head, ui.rows)),
+      el('div.br-scroll', {}, el('table.br-table.br-all', {}, ui.head, ui.rows)),
       el('div.br-foot', {}, ui.selInfo, el('span.gap'), ui.add)
     );
     const box = el(
@@ -138,7 +138,7 @@ Object.assign(UI, {
           ['duration', 'Duration', '9ch'],
           ['size', 'Size', '9ch'],
           ['height', 'Res', '10ch'],
-          ['bins', 'In folders', '30%'],
+          ['bins', 'In folders', '24%'],
           ['', '', '30px'],
         ]
       : [
@@ -204,10 +204,8 @@ Object.assign(UI, {
     const add = (source) => {
       if (!source) return;
       if (source.kind === 'clip') used.add(source.id);
-      else if (source.kind === 'folder')
-        (Media.folder(source.id) || { clipIds: [] }).clipIds.forEach((id) => used.add(id));
-      else if (source.kind === 'bin')
-        (Media.bin(source.id) || { clipIds: [] }).clipIds.forEach((id) => used.add(id));
+      else if (source.kind === 'folder') Media.folderClipIds(source.id).forEach((id) => used.add(id));
+      else if (source.kind === 'bin') Media.binClipIds(source.id, project).forEach((id) => used.add(id));
       else if (source.kind === 'favourites')
         Object.entries(project.clipMarks).forEach(([id, mark]) => mark && mark.fav && used.add(id));
     };
@@ -248,9 +246,9 @@ Object.assign(UI, {
     // the folders
     ui.tree.textContent = '';
     ui.tree.append(...bins.map(([each, depth]) => this.binsRow(each, depth)));
-    if (!bins.length) ui.tree.append(el('div.br-empty', {}, 'No folders yet: + New makes one.'));
+    if (!bins.length) ui.tree.append(el('div.br-empty', {}, 'No folders yet: + New folder makes one.'));
     if (document.activeElement !== ui.name) ui.name.value = bin ? bin.name : '';
-    ui.name.disabled = ui.inside.disabled = ui.remove.disabled = !bin;
+    ui.name.disabled = ui.inside.disabled = !bin;
     ui.swatches.textContent = '';
     ui.swatches.append(
       ...Object.entries(BIN_COLOURS).map(([name, colour]) =>
@@ -271,7 +269,10 @@ Object.assign(UI, {
       ? BIN_COLOURS[bin.colour] || 'var(--line)'
       : 'transparent';
     const length = inBin.reduce((sum, id) => sum + ((Media.clip(id) || {}).duration || 0), 0);
-    ui.binMeta.textContent = bin ? `${plural(inBin.length, 'file')} · ${fmtTime(length)}` : '';
+    const plays = bin ? Media.binClipIds(bin.id).length : 0; // with the folders inside it
+    ui.binMeta.textContent = bin
+      ? `${plural(inBin.length, 'file')} · ${fmtTime(length)}${plays > inBin.length ? ` · plays ${plays} with the folders inside` : ''}`
+      : '';
     ui.takeOut.disabled = !b.sel.some((id) => inBin.includes(id));
     ui.useIn.disabled = !bin;
     ui.useIn.textContent = `Use in ${Preview.selected.size > 1 ? `${Preview.selected.size} cells` : 'selected cell'}`;
@@ -357,7 +358,11 @@ Object.assign(UI, {
       },
       el('span.br-dot', { style: `background: ${BIN_COLOURS[bin.colour] || 'var(--line)'}` }),
       el('span.name', {}, bin.name),
-      el('span.unit', {}, String(bin.clipIds.length)),
+      el(
+        'span.unit',
+        { title: 'Files it plays, with the folders inside it' },
+        String(Media.binClipIds(bin.id).length)
+      ),
       this.crossButton('Delete this folder (its files stay)', () => this.deleteBin(bin.id), 'span')
     );
     row.addEventListener('dragover', (event) => this.binDrop(event, bin.id, false));
