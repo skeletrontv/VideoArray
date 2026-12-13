@@ -152,11 +152,6 @@ body.exporting #views {
 .scene-row.open input {
   color: var(--fg);
 }
-/* the open scene has unsaved changes: a dot after its grid */
-.scene-row.dirty .scene-grid::after {
-  content: ' •';
-  color: var(--fg);
-}
 .scene-chip {
   display: block;
   width: 100%;

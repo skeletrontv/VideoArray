@@ -157,7 +157,7 @@ const Project = {
       audio: Project.audioDefaults(),
       mosh: Project.moshDefaults(),
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
-      openScene: null, //    the scene opened into the working setup (Save writes it back), or null
+      openScene: null, //    the scene the Scenes view edits (every edit is copied into it), or null
       timeline: Project.timelineDefaults(),
       batch: { sources: ['working'], copies: 1, fourThree: 'as' }, // see Batch
       // see Media.forPreview / forRender (render: 'cells' | 'all' | 'never') and ProxyMaker (make, height)
@@ -415,6 +415,7 @@ const Project = {
   /* Call after every edit: saves, and tells the preview and panels to refresh. `apart`: this edit is its own undo
      step even right after another of its kind (a paste, a swap, a drop: one action each, never a slider drag). */
   changed(what = 'cells', { apart = false } = {}) {
+    if (this.data.openScene && what !== 'scenes') Scenes.syncOpen(this.data);
     this.remember(what, apart);
     this.save();
     if (what === 'marks' || what === 'bins' || what === 'all') {

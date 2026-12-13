@@ -1047,18 +1047,17 @@ const check = (ok, message) => {
   await page.click('#composition button:text-is("3×3")');
   await page.click('text=One clip per cell');
   await page.click('text=+ New scene');
-  await page.click('text=+ New scene'); // a copy of the first, open: the edits below go into it on Save
+  await page.click('text=+ New scene'); // a copy of the first, open: the edits below go into it
   await page.click('#composition button:text-is("2×2")');
   await page.evaluate(() => {
     Project.data.look.filter = 'green';
     Project.changed('look');
   });
-  await page.click('#scenes button:text-is("Save")');
   const opened = await page.evaluate(() => {
     const [a, b] = Project.data.scenes;
     return `${a.data.cols}×${a.data.rows} ${b.data.cols}×${b.data.rows} ${b.data.look.filter} ${Project.data.openScene === b.id}`;
   });
-  check(opened === '3×3 2×2 green true', `saved edits go into the open scene, not the others (${opened})`);
+  check(opened === '3×3 2×2 green true', `edits go into the open scene, not the others (${opened})`);
   await page.evaluate(() => {
     const [a, b] = Project.data.scenes;
     UI.addSceneBar(a.id, 0, 0);

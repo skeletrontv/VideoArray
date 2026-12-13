@@ -65,9 +65,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   scene playing then, with `sceneItem` set). The preview and the export call it every frame and draw with what
   it returns, recomputing the layout when it changes; `Project.data` stays the working setup the panels edit.
   Settings a scene keeps are `SCENE_KEYS`; anything new that belongs to the look of a grid goes there too.
-  A saved scene is a snapshot that only Save (`Scenes.save`) or the sequencer's bar edits change: edits change
-  the working setup (`Scenes.dirty` says it differs), and `Scenes.at` builds only from saved scenes (a gap in the
-  base layer is `Scenes.gap`, an empty grid, never the working setup). Never hand a scene's `data` (or anything
+  A scene changes only through edits while it is open in Scenes (`Scenes.syncOpen`, from `Project.changed`) or
+  the sequencer's bar edits, and `Scenes.at` builds only from scenes (a gap in the base layer is `Scenes.gap`,
+  an empty grid, never the working setup). Never hand a scene's `data` (or anything
   in it) to the working setup or another scene without a deep copy; `tools/scenes-test.js` checks all of this.
   A whole-picture bar draws with its own scene's SCENE_KEYS; a 'groups' bar's cells carry their scene's 'auto'
   choices (`Scenes.ownCell`).

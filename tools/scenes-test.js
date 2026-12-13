@@ -1,6 +1,7 @@
-/* Scenes test: a saved scene is a snapshot, and the sequence only ever plays saved scenes. Replays mason's steps
- * (a green scene over a black & white one, removing the base bar, recolouring in the Scenes view) and the other
- * ways a scene could change without being saved. Opens the app in headless Chromium; needs no clips.
+/* Scenes test: each scene is its own copy, changed only by editing it while it is open in Scenes, and the
+ * sequence only ever plays scenes (never the setup being edited). Replays mason's steps (a green scene over a
+ * black & white one, removing the base bar, recolouring in the Scenes view) and the other ways a scene could
+ * change by accident. Opens the app in headless Chromium; needs no clips.
  *
  * node tools/scenes-test.js (npm test runs it before the smoke test)
  */
@@ -57,8 +58,8 @@ function check(ok, message) {
     );
   const show = (n) => `${n.name} ${n.grid} ${n.filters} [${n.sources}]`;
 
-  // 1. a black & white 3×3 scene "Mono", then a green 2×2 scene "Green", made the way mason makes them: the
-  //    second one is set up in the working setup while Mono is open
+  // 1. a black & white 3×3 scene "Mono", then a green 2×2 scene "Green": + New scene twice (a copy, open), then
+  //    the copy is made green; the edits go into Green only
   await page.evaluate(() => {
     const p = Project.data;
     const fill = (cols, rows, name, filter) => {
@@ -72,17 +73,14 @@ function check(ok, message) {
     fill(3, 3, 'mono', 'bw');
     UI.newScene();
     p.scenes.at(-1).name = 'Mono';
-    fill(2, 2, 'green', 'green');
-    window.monoDirty = Scenes.dirty(p);
     UI.newScene();
     p.scenes.at(-1).name = 'Green';
-    Project.changed('scenes');
+    fill(2, 2, 'green', 'green');
   });
   check(
     (await scenes()) === 'Mono:3×3:bw:mono-0.mp4 Green:2×2:green:green-0.mp4',
-    `edits made while Mono is open stay out of Mono until saved (${await scenes()})`
+    `edits go into the open scene (Green) and leave Mono alone (${await scenes()})`
   );
-  check(await page.evaluate(() => window.monoDirty), 'Mono shows unsaved changes while they are made');
 
   // 2. the sequence: Mono on the base layer, Green over it on layer 2, both 0–4 s
   await page.evaluate(() => {
@@ -121,8 +119,9 @@ function check(ok, message) {
     (await scenes()) === 'Mono:3×3:bw:mono-0.mp4 Green:2×2:green:green-0.mp4',
     `Delete in the Sequencer emptied no scene's cells (${await scenes()})`
   );
-  // where nothing plays, an empty grid, never the working setup
+  // where nothing plays, an empty grid, never the working setup (edited here with no scene open)
   await page.evaluate(() => {
+    Project.data.openScene = null;
     const bar = Project.data.timeline.bars[0];
     bar.start = 2;
     bar.length = 2;
@@ -147,65 +146,30 @@ function check(ok, message) {
     Project.changed('scenes');
   });
 
-  // 4. back in Scenes, open Green and make it cyan: the sequence keeps green until Save, then plays cyan
+  // 4. back in Scenes, open Green and make it cyan: that is an edit of Green, so the sequence plays cyan; Mono
+  //    and the scene bars stay as they were
   await page.evaluate(() => {
     UI.setView('scenes');
-    const green = Project.data.scenes[1];
-    if (Project.data.openScene === green.id) UI.openScene(green, { force: true });
-    else UI.openScene(green);
+    UI.openScene(Project.data.scenes[1]);
     Project.data.look.filter = 'cyan';
     Project.changed('look');
   });
-  const asked = dialogs.length;
   now = await at(1);
   check(
-    now.filters === 'green' && (await scenes()).includes('Green:2×2:green'),
-    `recolouring the open scene to cyan leaves the saved scene and the sequence green (${show(now)})`
+    now.filters === 'cyan' && (await scenes()) === 'Mono:3×3:bw:mono-0.mp4 Green:2×2:cyan:green-0.mp4',
+    `recolouring the open Green to cyan changes Green (and its bar) and nothing else (${show(now)})`
   );
-  const ui = await page.evaluate(() => ({
-    dirty: Scenes.dirty(Project.data),
-    marked: !!document.querySelector('.scene-row.open.dirty'),
-    save: !UI.scenesUi.save.disabled,
-  }));
-  check(
-    ui.dirty && ui.marked && ui.save,
-    `the open scene is marked unsaved and Save is on (${JSON.stringify(ui)})`
-  );
-  await page.evaluate(() => UI.saveScene());
-  now = await at(1);
-  check(
-    now.filters === 'cyan' && (await scenes()).includes('Green:2×2:cyan'),
-    `Save puts cyan into the scene and the sequence (${show(now)})`
-  );
-  check(
-    await page.evaluate(() => !Scenes.dirty(Project.data) && UI.scenesUi.save.disabled),
-    'after Save nothing is unsaved'
-  );
-  check((await scenes()).startsWith('Mono:3×3:bw:mono-0.mp4'), 'saving Green leaves Mono alone');
-
-  // 5. Revert: an unsaved edit goes back to the scene as saved
-  const reverted = await page.evaluate(() => {
-    Project.data.look.filter = 'red';
-    Project.data.cells[0].source = null;
-    Project.changed('look');
-    UI.revertScene();
-    return `${Project.data.look.filter} ${Project.data.cells[0].source?.id} ${Scenes.dirty(Project.data)}`;
-  });
-  check(reverted === 'cyan green-0.mp4 false', `Revert goes back to the saved scene (${reverted})`);
-
-  // 6. opening another scene over unsaved edits asks first; the edits never reach either scene
+  // opening Mono copies it in; Green keeps cyan, and edits now go into Mono only
   await page.evaluate(() => {
-    Project.data.look.filter = 'amber';
-    Project.changed('look');
     UI.openScene(Project.data.scenes[0]);
+    Project.data.look.filter = 'sepia';
+    Project.changed('look');
+    Project.data.look.filter = 'bw';
+    Project.changed('look');
   });
-  check(
-    dialogs.length === asked + 1 && /unsaved/.test(dialogs.at(-1) || ''),
-    'opening another scene asks first'
-  );
   check(
     (await scenes()) === 'Mono:3×3:bw:mono-0.mp4 Green:2×2:cyan:green-0.mp4',
-    `unsaved edits left behind reach no scene (${await scenes()})`
+    `opening another scene leaves the one before as it was (${await scenes()})`
   );
 
   // 7. no shared objects: changing what the sequence drew, the working setup or one scene changes no other
@@ -216,8 +180,6 @@ function check(ok, message) {
     const drawn = Scenes.at(p, 1);
     drawn.cells[0].source = null;
     drawn.look.filter = 'invert';
-    p.cells[0].source = null; // the working setup is Mono, opened
-    p.look.filter = 'invert';
     const objects = (data) => [
       data,
       data.cells,
@@ -231,7 +193,6 @@ function check(ok, message) {
     const seen = new Set(objects(p));
     const overlap = [mono.data, green.data].some((data) => objects(data).some((o) => o && seen.has(o)));
     const cross = objects(mono.data).some((o) => o && objects(green.data).includes(o));
-    Project.changed('look');
     return { untouched: JSON.stringify(p.scenes) === before, overlap, cross };
   });
   check(
@@ -239,7 +200,7 @@ function check(ok, message) {
     `scenes share no objects with the working setup, each other or the drawn copy (${JSON.stringify(shared)})`
   );
   now = await at(1);
-  check(now.filters === 'cyan', `the sequence still plays the saved Green (${show(now)})`);
+  check(now.filters === 'cyan', `the sequence still plays Green as it was (${show(now)})`);
 
   // 8. a scene with matrix groups on a higher layer covers only its groups, and those cells keep its own look
   const groups = await page.evaluate(() => {

@@ -200,10 +200,8 @@ and write video, which other browsers don't fully support yet.
     screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right), **Sequencer** (scenes arranged over time) and **Render** (the
     export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
-    it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows; your changes
-    (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh) go into it only when you press _Save_
-    (a • marks unsaved changes, _Revert_ drops them, and opening another scene asks first). The sequence only ever
-    plays saved scenes, so nothing you try in Scenes reaches it until you save. In
+    it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
+    change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
     its lines carried down through them (the sequence's later passes show faintly). The wheel scrolls it sideways
     when zoomed in, Alt + wheel zooms; _Snap_ pulls bars to the lines, the playhead and other bars' edges; _+ Layer_

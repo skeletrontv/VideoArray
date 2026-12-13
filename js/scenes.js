@@ -4,13 +4,11 @@
  *
  * A scene is a saved setup: the grid, the cells and their sources (matrix groups included), and the Transitions
  * (swaps), Look, Frame, Logos and Mosh settings (SCENE_KEYS). Output size, frame rate, sound, render length, loop
- * and the wall stay the project's. A scene is a snapshot: its `data` shares nothing with the working setup or
- * another scene, and only Save (Scenes.save, the open scene) or the sequencer's own bar edits change a scene.
- * The open scene (project.openScene) is the one the Scenes view opened into the working setup; edits change the
- * working setup only, and Scenes.dirty says when it differs from the saved scene.
+ * and the wall stay the project's. A scene's `data` is its own copy: it shares nothing with the working setup or
+ * another scene. The open scene (project.openScene) is the one the Scenes view edits: every edit is copied back
+ * into it (Scenes.syncOpen, from Project.changed); nothing else changes a scene but the sequencer's bar edits.
  *
- * The sequence (project.timeline) is bars on layers, and it only ever plays saved scenes, never the working
- * setup. Layer 0 is the base: the scene its bar names plays the whole grid (its own grid, look and settings);
+ * The sequence (project.timeline) is bars on layers, and it only ever plays scenes, never the working setup. Layer 0 is the base: the scene its bar names plays the whole grid (its own grid, look and settings);
  * where no base bar plays the grid is empty (Scenes.gap). A bar on a higher layer only takes over the cells it
  * claims: a scene bar the whole picture (claim 'all': its grid, cells, look and settings) or only the cells of
  * its matrix groups ('groups'; those cells carry the scene's filter and on/off choices, see ownCell; a scene
@@ -67,29 +65,11 @@ const Scenes = {
     return (project.scenes || []).find((scene) => scene.id === id) || null;
   },
 
-  /* Save: the working setup becomes the open scene (a fresh copy). Returns the scene, or null. */
-  save(project) {
+  /* Copy the working setup into the open scene (after every edit, so the open scene is always what you see). */
+  syncOpen(project) {
     const scene = this.find(project, project.openScene);
-    if (!scene) return null;
-    scene.data = this.snapshot(project);
-    return scene;
-  },
-
-  /* a scene's data as the working setup would hold it (normalised: settings it lacks get their defaults) */
-  normalised(data) {
-    return this.snapshot(Project.normalise(JSON.parse(JSON.stringify(data))));
-  },
-
-  /* Has the working setup changed since the open scene was saved? (cached until the project changes) */
-  dirtyCache: { stamp: -1, value: false },
-  dirty(project) {
-    const scene = this.find(project, project.openScene);
-    if (!scene) return false;
-    const cache = this.dirtyCache;
-    if (cache.stamp === this.stamp && cache.project === project) return cache.value;
-    const value = JSON.stringify(this.snapshot(project)) !== JSON.stringify(this.normalised(scene.data));
-    Object.assign(cache, { stamp: this.stamp, project, value });
-    return value;
+    if (scene) scene.data = this.snapshot(project);
+    else project.openScene = null;
   },
 
   /* a new bar's rule for random takeovers */
