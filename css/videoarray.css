@@ -878,37 +878,6 @@ button.quiet {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.library-find {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 8px;
-}
-.library-find .prompt {
-  color: var(--faint);
-}
-.library-find input[type='search'] {
-  flex: 1;
-  min-width: 0;
-  padding: 3px 6px;
-  background: var(--ink);
-  border: 1px solid var(--line-strong);
-}
-.library-find input[type='search']::placeholder {
-  color: var(--faint);
-}
-/* Chrome's own clear button is a round icon: the ✕ beside the box does that instead */
-.library-find input[type='search']::-webkit-search-cancel-button {
-  -webkit-appearance: none;
-  appearance: none;
-}
-.library-find select {
-  width: auto;
-  flex: 0 0 auto;
-}
-.no-match {
-  padding: 4px;
-}
 .folder,
 .clip {
   display: flex;
@@ -926,18 +895,13 @@ button.quiet {
 .folder .name {
   font-weight: 700;
 }
-/* "Your folders" / "Made by the app · other" over the two parts of the list */
-.library-head {
-  margin: 8px 0 2px;
-  padding-bottom: 2px;
-  border-bottom: 1px dashed var(--line);
+.folder .tag {
+  flex: none;
+  padding: 0 3px;
+  border: 1px solid var(--line-strong);
   color: var(--faint);
-  font-size: 11px;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-}
-.library-head:first-child {
-  margin-top: 0;
+  font-size: 10px;
+  font-weight: 400;
 }
 .clip {
   padding-left: 22px;

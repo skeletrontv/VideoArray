@@ -1695,9 +1695,7 @@ const check = (ok, message) => {
     `a folder plays its sub folders' clips too, depth first (${tree.top}; ${tree.folders}; ${tree.seen}; per cell ${tree.perCell})`
   );
   check(
-    tree.list === '0Nested,1a,1b,2c' &&
-      tree.bin === tree.top &&
-      tree.listed === 'Your folders,Shoot,top.mp4,a,b',
+    tree.list === '0Nested,1a,1b,2c' && tree.bin === tree.top && tree.listed === 'Shoot,top.mp4,a,b',
     `an added folder becomes your own folders, nested as on disk, playing their insides, listed once (${tree.list}: ${tree.bin}; ${tree.listed})`
   );
   fs.copyFileSync(path.join(clips, 'Set A', 'clip5.mp4'), path.join(nested, 'a', 'w.mp4'));
@@ -2493,29 +2491,39 @@ const check = (ok, message) => {
       Project.data.cells.map((c) => (c.source ? c.source.id.split('/').pop() : '-')).join(' ')
     );
 
-  // Find narrows the library as you type; sort orders the clips
-  await qol.fill('.library-find input', 'clip 3');
-  const found = await qol.evaluate(() =>
-    [...document.querySelectorAll('#library-list .clip')].map((row) => row.dataset.clip)
-  );
-  await qol.fill('.library-find input', 'zzz');
-  const none = await qol.evaluate(() => !!document.querySelector('#library-list .no-match'));
-  await qol.fill('.library-find input', '');
-  await qol.selectOption('.library-find select', 'longest');
-  await qol.click('#library-list .folder');
-  const sorted = await qol.evaluate(() =>
-    [...document.querySelectorAll('#library-list .clip')].map(
-      (row) => Media.clips.get(row.dataset.clip).duration
-    )
-  );
-  await qol.selectOption('.library-find select', 'name');
+  // the Library list is one tree of folder names: no find box, no sort, no counts or times; an added folder is
+  // listed once (as your folder), a folder made in the Library view is tagged "made"; a click opens one
+  const treeList = await qol.evaluate(() => {
+    UI.newBin('');
+    const made = UI.browser.bin;
+    Media.bin(made).name = 'Picks';
+    Project.changed('bins');
+    const rows = () => [...document.querySelectorAll('#library-list > *')];
+    const closed = rows().map(
+      (row) =>
+        row.querySelector('.name').textContent +
+        (row.querySelector('.tag') ? '+' + row.querySelector('.tag').textContent : '')
+    );
+    rows()[0].click();
+    const open = rows();
+    const result = {
+      closed: closed.join(),
+      clips: open.filter((row) => row.matches('.clip')).length,
+      meta: open.filter((row) => row.querySelector('.meta')).length,
+      times: open.some((row) => /\d:\d\d/.test(row.textContent)),
+      find: !!document.querySelector('.library-find'),
+    };
+    rows()[0].click();
+    UI.deleteBin(made);
+    return result;
+  });
   check(
-    found.length === 1 &&
-      found[0] === 'Set A/clip3.mp4' &&
-      none &&
-      sorted.length === 9 &&
-      sorted.every((d, i) => !i || d <= sorted[i - 1]),
-    `Find narrows the library and sort orders it (${found.join(',')} · ${sorted.length} sorted)`
+    treeList.closed === 'Set A,Picks+made' &&
+      treeList.clips === 9 &&
+      !treeList.meta &&
+      !treeList.times &&
+      !treeList.find,
+    `the Library list is one tree of folder names, each once, no find, counts or times (${JSON.stringify(treeList)})`
   );
 
   // copy cell 1 (with a changed setting), paste onto 5 and 6: separate copies, one undo step; drag 1 onto 9 swaps

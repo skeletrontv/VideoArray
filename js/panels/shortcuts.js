@@ -125,17 +125,6 @@ Object.assign(UI, {
     },
     {
       group: 'View',
-      keys: '/',
-      does: 'find clips in the library',
-      match: (event) => event.key === '/',
-      run: () => {
-        if (UI.findUi.box.hidden) return false;
-        UI.findUi.input.focus();
-        UI.findUi.input.select();
-      },
-    },
-    {
-      group: 'View',
       keys: '?',
       does: 'this list',
       match: (event) => event.key === '?',

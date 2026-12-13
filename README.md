@@ -270,7 +270,7 @@ a strip above the ticks shows which scene plays when. **⛶ Full** shows the pre
 | `1`–`5`                                          | Library, Wall, Scenes, Sequencer, Render               |
 | `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                          |
 | `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells         |
-| `F` · `M` · `/`                                  | full screen · monitor view · find clips                |
+| `F` · `M`                                        | full screen · monitor view                             |
 | `Ctrl+Z` · `Ctrl+Shift+Z` or `Ctrl+Y` · `Ctrl+S` | undo · redo · save the project file                    |
 
 On a Mac, `Cmd` works for `Ctrl`. Quick edits of the same kind, like dragging a slider, make one undo step. Keys
@@ -318,9 +318,6 @@ be remembered.
 
 ### Handy extras
 
-- **Find and sort:** the box under the Library's buttons narrows the clips as you type (every word must match a
-  clip's name or folder; `/` jumps there, `Esc` clears); the menu beside it sorts A–Z, longest, shortest or
-  newest.
 - **Copy, paste, swap cells:** _Copy_ / _Paste_ under Cell (or `Ctrl+C` / `Ctrl+V`) copy a cell's clip and every
   setting onto the selected cells; drag one cell onto another to swap them.
 - **Monitor view** (**▭ 4:3** under the preview, or `M`): each cell shown as its 4:3 monitor will show it, the

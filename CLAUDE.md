@@ -92,8 +92,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   their own) and a `'bin'` plays `Media.binClipIds` (own files, then child bins in `binList` order, each file once).
   A folder the user adds (`Library.add(entries, { asFolders: true })`: picker, drop, Drive; not reconnects or
   generated clips) becomes bins too (`fileIntoBins`), marked with `bin.path`; adding it again fills those. The side
-  panel's list (`refreshLibrary`) shows your folders as a tree first (`binRows`), then only the disk folders no
-  `bin.path` names (Generated, Loops, Loose files…), so each folder is listed once. Only the browser's Remove takes a file out of bins; `Library.remove` itself still never edits
+  panel's list (`refreshLibrary`) is one tree of names (no find, sort, counts or times): your folders
+  (`binRows`), then only the disk folders no `bin.path` names (Generated, Loops, Loose files…), so each folder
+  is listed once. Only the browser's Remove takes a file out of bins; `Library.remove` itself still never edits
   the project. Edits end in `Project.changed('bins')`. The Library view pauses the clock and hides the preview
   (`Preview.resize` skips while it is hidden; the loop editor shows it again).
 - No scroll bars (CSS hides them): `ScrollHints` (`js/scrollhints.js`) draws animated noise bands on one canvas over

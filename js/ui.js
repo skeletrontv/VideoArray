@@ -89,7 +89,7 @@ const Tip = {
 
 /* ── Chrome: the colour theme and which sections are folded, kept in this browser (not in the project) ── */
 const Chrome = {
-  KEY: 'videoarray.ui', // localStorage: { theme, collapsed: [data-key…], open: [data-key…], librarySort }
+  KEY: 'videoarray.ui', // localStorage: { theme, collapsed: [data-key…], open: [data-key…] }
   THEMES: ['white', 'green', 'red'],
   state: {},
 
