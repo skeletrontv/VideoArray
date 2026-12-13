@@ -208,9 +208,10 @@ and write video, which other browsers don't fully support yet.
     when zoomed in, Alt + wheel zooms; _Snap_ pulls bars to the lines, the playhead and other bars' edges; _+ Layer_
     / _− Layer_, and double-click a layer's name to rename it. The colour says what a bar plays (gold: cells,
     violet: the wall's matrix groups, takeovers included); stripes mean random. Drag a scene onto a layer (or click it to add it at
-    the playhead). The bottom layer, _Base_, plays one scene at a time over the whole grid; a scene on a higher
-    layer covers all
-    the cells or only its matrix groups (_Covers_), and the layers below show through the rest. _+ Random
+    the playhead). The bottom layer, _Base_, plays one scene at a time over the whole grid (where it has no bar, the grid is
+    empty); a scene on a higher layer covers the whole picture with its own grid and look, or only its matrix
+    groups (_Covers_, the default for a scene that has groups; those cells keep its filter), and the layers below
+    show through the rest. Delete removes the selected bar. _+ Random
     takeover_ adds a striped bar that is a rule: every so often (_Every_), for a while (_Lasts_), it takes some
     cells (_Cells_, with a _Chance_) over with one source, as a matrix group when the wall has screens. The
     marks along its bottom show where this seed's takeovers land; _Reroll_ rolls that bar again. Drag bars to
@@ -219,7 +220,7 @@ and write video, which other browsers don't fully support yet.
     show the same one), so the same seed always renders the same file, and its number goes into the file name.
     _New roll each lap_ makes the preview roll afresh each time it loops, for a wall running live. The sequence
     repeats after its last bar; _Fit render length_ makes the render one pass. In _Render_, _Render_ picks the
-    sequence or the open scene: a project with no sequence just renders the scene. Projects saved with the old
+    sequence or what Scenes shows: a project with no sequence just renders that. Projects saved with the old
     timeline open with its scenes one after another on the base layer.
 15. **Batch render** (bottom of the Export panel): several renders in one go, into one folder you pick once (or
     through the ffmpeg helper), each with the format and length set above. Tick what to render: the working

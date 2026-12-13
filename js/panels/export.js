@@ -20,7 +20,7 @@ Object.assign(UI, {
       Project.changed('export');
     };
     const controls = (this.exportUi = {
-      // what to render: the sequence, or the open scene (the working setup)
+      // what to render: the sequence, or the working setup (what Scenes shows)
       what: this.select(
         [
           ['scene', 'This scene'],

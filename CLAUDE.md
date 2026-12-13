@@ -23,7 +23,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `el(tag, attrs, ...children)` flattens arrays of children, but the DOM's own `append()` doesn't: spread a
   list (`node.append(...items)`), or it's added as one text node (the cell source picker once lost its clips so).
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
-- **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg).
+- **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
+  `tools/scenes-test.js` (quick, no clips) then `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
   compositions. Refactor around them, and compare rendered frames before and after.
@@ -64,6 +65,12 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   scene playing then, with `sceneItem` set). The preview and the export call it every frame and draw with what
   it returns, recomputing the layout when it changes; `Project.data` stays the working setup the panels edit.
   Settings a scene keeps are `SCENE_KEYS`; anything new that belongs to the look of a grid goes there too.
+  A scene changes only through edits while it is open in Scenes (`Scenes.syncOpen`, from `Project.changed`) or
+  the sequencer's bar edits, and `Scenes.at` builds only from scenes (a gap in the base layer is `Scenes.gap`,
+  an empty grid, never the working setup). Never hand a scene's `data` (or anything
+  in it) to the working setup or another scene without a deep copy; `tools/scenes-test.js` checks all of this.
+  A whole-picture bar draws with its own scene's SCENE_KEYS; a 'groups' bar's cells carry their scene's 'auto'
+  choices (`Scenes.ownCell`).
 - Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
   `null` rects everywhere.
 - In/out points: `Media.playlistFor` and the swap pools hand the schedule `Media.trimmed(clip)` views whose
