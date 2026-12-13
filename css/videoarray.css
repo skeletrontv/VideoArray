@@ -926,6 +926,19 @@ button.quiet {
 .folder .name {
   font-weight: 700;
 }
+/* "Your folders" / "Made by the app · other" over the two parts of the list */
+.library-head {
+  margin: 8px 0 2px;
+  padding-bottom: 2px;
+  border-bottom: 1px dashed var(--line);
+  color: var(--faint);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.library-head:first-child {
+  margin-top: 0;
+}
 .clip {
   padding-left: 22px;
   font-size: 11.5px;
@@ -2332,11 +2345,6 @@ body[data-view='library']:not(.loop-editing) #transport {
 }
 .br-details .good {
   color: var(--fg);
-}
-
-/* the Library view's browser lists your folders itself */
-body[data-view='library'] #library-list .bin-row {
-  display: none;
 }
 
 /* the red ✕ at the end of each row in the Library view's browser */

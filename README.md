@@ -14,7 +14,8 @@ and write video, which other browsers don't fully support yet.
    becomes one folder in the library, so adding a parent folder with nine subfolders gives nine folders (for
    _A different folder per cell_); the parent is listed too, and a folder in a cell plays its own clips and then
    every subfolder's, all the way down. An added folder (picked, dropped or from Drive) also becomes one of
-   _Your folders_ in the Library view, subfolders nested inside it, to rename, colour and rearrange; adding it
+   _Your folders_ in the Library view, subfolders nested inside it, to rename, colour and rearrange (the
+   Library list shows it there, as a tree you open and close, with the app's own folders below); adding it
    again puts its new files into the same folders. Remembered folders that reconnect by themselves don't.
    MP4, MOV, M4V, WebM and MKV are read. Clips Chrome can't decode are shown in red with their codec (ProRes,
    DNxHR, DVCPRO HD, HAP, AVC-Intra, 10-bit or 4:2:2 H.264…) until they have a proxy (below). For full-size

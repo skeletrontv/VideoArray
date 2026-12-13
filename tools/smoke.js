@@ -1641,6 +1641,19 @@ const check = (ok, message) => {
         return [...new Set(ids)].sort().join();
       })(),
       option: UI.folderOption(Media.folder('Nested/b')).textContent,
+      // the side panel's list shows it once, as your folder, opening to its files and the folders inside it
+      listed: (() => {
+        UI.openFolders.add(`bin:${top.id}`);
+        UI.refreshLibrary();
+        const rows = [...document.querySelectorAll('#library-list > *')];
+        const names = rows.map((row) => (row.querySelector('.name') || row).textContent);
+        UI.openFolders.delete(`bin:${top.id}`);
+        UI.refreshLibrary();
+        // (the folder from disk it was made from isn't listed again under the app's)
+        return (
+          names.slice(0, names.indexOf('b') + 1).join(',') + (names.includes('Nested') ? ',Nested again' : '')
+        );
+      })(),
     };
   });
   check(
@@ -1654,8 +1667,10 @@ const check = (ok, message) => {
     `a folder plays its sub folders' clips too, depth first (${tree.top}; ${tree.folders}; ${tree.seen}; per cell ${tree.perCell})`
   );
   check(
-    tree.list === '0Nested,1a,1b,2c' && tree.bin === tree.top,
-    `an added folder becomes your own folders, nested as on disk, playing their insides (${tree.list}: ${tree.bin})`
+    tree.list === '0Nested,1a,1b,2c' &&
+      tree.bin === tree.top &&
+      tree.listed === 'Your folders,Shoot,top.mp4,a,b',
+    `an added folder becomes your own folders, nested as on disk, playing their insides, listed once (${tree.list}: ${tree.bin}; ${tree.listed})`
   );
   fs.copyFileSync(path.join(clips, 'Set A', 'clip5.mp4'), path.join(nested, 'a', 'w.mp4'));
   await folderInput.setInputFiles(nested);
@@ -1872,7 +1887,7 @@ const check = (ok, message) => {
   await showAll();
 
   // quality of life: in/out points, favourites, undo/redo, thumbnails, cell adjustments, image pan & zoom
-  await page.click('#library-list .folder:not(.bin-row):has-text("Set A")');
+  await page.click('#library-list .folder:has-text("Set A")');
   await page.waitForFunction(() => [...Media.clips.values()].filter((clip) => clip.thumb).length >= 9, null, {
     timeout: 30000,
   });
@@ -2403,11 +2418,11 @@ const check = (ok, message) => {
     await row.hover();
     await row.locator('button.remove').click();
   };
-  await removePage.click('#library-list .folder:not(.bin-row):has-text("Set A")');
+  await removePage.click('#library-list .folder:has-text("Set A")');
   await removeRow(removePage.locator('#library-list .clip[data-clip="Set A/clip5.mp4"]'));
   const askedForClip = asked.length;
-  await removeRow(removePage.locator('#library-list .folder:not(.bin-row):has-text("Set A")'));
-  await removeRow(removePage.locator('#library-list .folder:not(.bin-row):has-text("Proxied")'));
+  await removeRow(removePage.locator('#library-list .folder:has-text("Set A")'));
+  await removeRow(removePage.locator('#library-list .folder:has-text("Proxied")'));
   await removePage.click('#image-list .folder');
   await removeRow(removePage.locator('#image-list .clip').first());
   const removed = await removePage.evaluate(() => ({
@@ -2459,7 +2474,7 @@ const check = (ok, message) => {
   const none = await qol.evaluate(() => !!document.querySelector('#library-list .no-match'));
   await qol.fill('.library-find input', '');
   await qol.selectOption('.library-find select', 'longest');
-  await qol.click('#library-list .folder:not(.bin-row)');
+  await qol.click('#library-list .folder');
   const sorted = await qol.evaluate(() =>
     [...document.querySelectorAll('#library-list .clip')].map(
       (row) => Media.clips.get(row.dataset.clip).duration

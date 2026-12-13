@@ -3,7 +3,7 @@
  *
  * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, refreshProxies, refreshProxyProgress,
  *             proxyNotices, buildFind,
- *             findWords, clipMatches, sortClips, refreshLibrary, folderRow, clipRow, clipLength, dragSource,
+ *             findWords, clipMatches, sortClips, refreshLibrary, binRows, binRow, folderRow, clipRow, clipLength, dragSource,
  *             refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, inspectClip,
  *             closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
  *
@@ -13,7 +13,7 @@
 'use strict';
 
 UI.SECTION_INFO.library =
-  'Add folders or single files, or drop them anywhere on the page.\n\nFolders you add with Add folder or by dropping them are remembered in this browser: next time they come back by themselves, or with one click on Reconnect if Chrome asks first. Removing a folder forgets it.\n\nFind (or press /) shows only the clips whose name or folder has every word you type; the menu beside it sorts the list. Sorting only changes the list: a folder in a cell still plays in name order, then the clips in its sub folders.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
+  'Add folders or single files, or drop them anywhere on the page.\n\nThe list shows your folders first (folders you add, with their sub folders inside, and those you make in the Library view), then the folders the app makes (Generated, Loops) and loose files.\n\nFolders you add with Add folder or by dropping them are remembered in this browser: next time they come back by themselves, or with one click on Reconnect if Chrome asks first. Removing a folder forgets it.\n\nFind (or press /) shows only the clips whose name or folder has every word you type; the menu beside it sorts the list. Sorting only changes the list: a folder in a cell still plays in name order, then the clips in its sub folders.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
 
 Object.assign(UI, {
   openFolders: new Set(), // the folders shown open in the list (by id)
@@ -339,36 +339,98 @@ Object.assign(UI, {
     this.findUi.box.hidden = !folders.length;
     const words = this.findWords();
     let shown = 0;
-    // your own folders (made in the Library view's browser): drag one onto a cell like a folder
-    if (!words.length && Project.data.bins.length)
-      list.append(
-        ...this.binList().map(([bin, depth]) =>
-          el(
-            'div.folder.bin-row',
-            {
-              draggable: true,
-              title: 'Your folder: drag it onto a cell',
-              style: `padding-left: ${8 + depth * 14}px`,
-              ondragstart: this.dragSource({ kind: 'bin', id: bin.id }),
-            },
-            el('span.br-dot', { style: `background: ${BIN_COLOURS[bin.colour] || 'transparent'}` }),
-            el('span.name', {}, bin.name),
-            el('span.meta', {}, String(Media.binClipIds(bin.id).length))
-          )
-        )
-      );
+    // your own folders first (uploaded ones and those made in the Library view), as a tree; then the folders
+    // from disk no folder of yours stands for (Generated, Loops, Loose files, one whose folder you deleted)
+    const mine = Project.data.bins.length > 0;
+    const binRows = mine ? this.binRows('', 0, words) : [];
+    const covered = new Set(Project.data.bins.map((bin) => bin.path).filter(Boolean));
+    const otherRows = [];
     for (const folder of folders) {
+      if (covered.has(folder.id)) continue;
       let clips = folder.clipIds.map((id) => Media.clip(id));
       if (words.length) {
         clips = clips.filter((clip) => this.clipMatches(words, folder, clip));
         if (!clips.length) continue;
       }
-      shown++;
       const open = words.length ? !this.foldedFound.has(folder.id) : this.openFolders.has(folder.id);
-      list.append(this.folderRow(folder, open, words.length ? clips.length : null));
-      if (open) list.append(...this.sortClips(clips).map((clip) => this.clipRow(clip)));
+      otherRows.push(this.folderRow(folder, open, words.length ? clips.length : null));
+      if (open) otherRows.push(...this.sortClips(clips).map((clip) => this.clipRow(clip)));
     }
+    shown = binRows.length + otherRows.length;
+    const head = (text) => el('div.library-head', {}, text);
+    if (binRows.length) list.append(head('Your folders'), ...binRows);
+    if (otherRows.length) list.append(binRows.length ? head('Made by the app · other') : '', ...otherRows);
     if (words.length && !shown) list.append(el('div.note.no-match', {}, 'No clips match.'));
+  },
+
+  /* The rows of your folders under `parent` (a tree: each open folder shows its own files, then the folders
+     inside it). While finding, only folders with matching files in or under them show, open. */
+  binRows(parent, depth, words) {
+    const rows = [];
+    for (const bin of Project.data.bins.filter((other) => other.parent === parent)) {
+      const key = `bin:${bin.id}`;
+      const inside = depth < 20 ? this.binRows(bin.id, depth + 1, words) : [];
+      let clips = bin.clipIds.map((id) => Media.clip(id)).filter(Boolean);
+      if (words.length) {
+        clips = clips.filter((clip) => this.clipMatches(words, bin, clip));
+        if (!clips.length && !inside.length) continue;
+      }
+      const open = words.length ? !this.foldedFound.has(key) : this.openFolders.has(key);
+      rows.push(this.binRow(bin, depth, open, words.length ? clips.length : null));
+      if (!open) continue;
+      rows.push(
+        ...this.sortClips(clips).map((clip) => {
+          const row = this.clipRow(clip);
+          row.style.paddingLeft = `${22 + (depth + 1) * 14}px`;
+          return row;
+        }),
+        ...inside
+      );
+    }
+    return rows;
+  },
+
+  /* One of your folders: open or closed, its colour, how many files it plays (with the folders inside it). Its ✕
+     takes a folder you added out of the library (with the folders made from it); one made here is deleted (its
+     files stay). */
+  binRow(bin, depth, open, found = null) {
+    const key = `bin:${bin.id}`;
+    const clips = Media.binClipIds(bin.id)
+      .map((id) => Media.clip(id))
+      .filter(Boolean);
+    const length = clips.reduce((sum, clip) => sum + (clip.status === 'ready' ? clip.duration : 0), 0);
+    const finding = found !== null;
+    const disk = bin.path && Media.folder(bin.path);
+    return el(
+      'div.folder.bin-row',
+      {
+        draggable: true,
+        title: `${bin.path || bin.name}\nDrag onto a cell, or onto selected cells: it plays the folders inside it too`,
+        style: `padding-left: ${4 + depth * 14}px`,
+        ondragstart: this.dragSource({ kind: 'bin', id: bin.id }),
+        onclick: () => {
+          const set = finding ? this.foldedFound : this.openFolders;
+          if (set.has(key)) set.delete(key);
+          else set.add(key);
+          this.refreshLibrary();
+        },
+      },
+      el('span.twisty', {}, open ? '▾' : '▸'),
+      el('span.br-dot', { style: `background: ${BIN_COLOURS[bin.colour] || 'transparent'}` }),
+      el('span.name', {}, bin.name),
+      el(
+        'span.meta',
+        {},
+        finding ? `${found} of ${clips.length}` : `${clips.length} · ${fmtTime(length, 0)}`
+      ),
+      disk
+        ? this.removeButton('Remove this folder from the library (the files stay on your computer)', () =>
+            this.removeLibraryFolder(disk, bin)
+          )
+        : this.removeButton('Delete this folder (its files stay in the library)', () =>
+            this.deleteBin(bin.id)
+          )
+    );
   },
 
   /* A folder row: open or closed, how many clips and how long they play together. `found`: while finding, how
@@ -520,13 +582,18 @@ Object.assign(UI, {
     Library.remove(ids);
   },
 
-  /* a folder and its sub folders */
-  removeLibraryFolder(folder) {
+  /* a folder and its sub folders; `bin`: your folder made from it, which goes too, with the folders inside it */
+  removeLibraryFolder(folder, bin = null) {
     const gone = new Set(Media.folderClipIds(folder.id));
     const inside = (id) => id === folder.id || id.startsWith(`${folder.id}/`);
+    // your folders that go with it: the one made from it and the ones inside that
+    const bins = new Set(bin ? [bin.id] : []);
+    for (const [other] of this.binList()) if (bins.has(other.parent)) bins.add(other.id);
     const usage = Library.usage(
       (source) =>
-        (source.kind === 'folder' && inside(source.id)) || (source.kind === 'clip' && gone.has(source.id)),
+        (source.kind === 'folder' && inside(source.id)) ||
+        (source.kind === 'clip' && gone.has(source.id)) ||
+        (source.kind === 'bin' && bins.has(source.id)),
       [...Media.folders.keys()].filter(inside)
     );
     const what = `the folder "${folder.name}" (${plural(gone.size, 'clip')})`;
@@ -534,6 +601,11 @@ Object.assign(UI, {
     if (gone.has(this.inspecting)) this.closeInspector();
     this.openFolders.delete(folder.id);
     Library.removeFolder(folder.id);
+    if (bins.size) {
+      Project.data.bins = Project.data.bins.filter((other) => !bins.has(other.id));
+      if (bins.has(this.browser.bin)) this.browser.bin = '';
+      Project.changed('bins', { apart: true });
+    }
   },
 
   /* ── the clip inspector: in/out points and favourite for the clip clicked in the list ── */
