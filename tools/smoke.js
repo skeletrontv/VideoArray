@@ -1584,6 +1584,34 @@ const check = (ok, message) => {
     `a Drive folder link loads its videos, subfolders too, with the key, into your own folders (${JSON.stringify(drive.added)}, ${drive.refused}, ${drive.bins}, ${drive.plays})`
   );
 
+  // a clip added again (or given a new proxy) lets go of the old file's blob URL: the preview closes any deck
+  // still reading it at once, rather than leave a <video> fetching from a URL about to be revoked, then reopens
+  const reopened = await page.evaluate(async () => {
+    const id = 'Set A/clip3.mp4';
+    const cell = Project.data.cells[0];
+    const before = cell.source;
+    cell.source = { kind: 'clip', id };
+    Project.changed('cells');
+    const frames = async (test) => {
+      for (let i = 0; i < 100 && !test(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+      return test();
+    };
+    const decks = () => Preview.players[0].decks.filter((deck) => deck.fileId === id);
+    const opened = await frames(() => decks().some((deck) => deck.kind === 'gpu' && deck.clip));
+    const old = decks().find((deck) => deck.clip).clip;
+    Library.add([{ file: old.file, path: id }]);
+    const dropped = !Preview.players[0].decks.some((deck) => deck.released && deck.released());
+    await frames(() => Media.clip(id).status === 'ready');
+    const again = await frames(() => decks().some((deck) => deck.clip === Media.clip(id)));
+    cell.source = before;
+    Project.changed('cells');
+    return { opened, released: !!old.released, dropped, again };
+  });
+  check(
+    reopened.opened && reopened.released && reopened.dropped && reopened.again,
+    `a clip added again: the preview drops the old file at once and opens the new one (${JSON.stringify(reopened)})`
+  );
+
   // folders in folders: a folder plays its own clips, then its sub folders' (depth first); an added folder becomes
   // your own folders nested the same way, which play their insides too; adding it again fills the same ones
   const nested = path.join(out, 'Nested');

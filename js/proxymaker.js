@@ -198,7 +198,7 @@ const ProxyMaker = {
     const key = Media.proxyKey(clip.folderId, clip.name);
     const old = Media.proxies.get(key);
     if (old && !old.inApp) return;
-    if (old && old.url) URL.revokeObjectURL(old.url);
+    if (old) Library.release(old); // the preview closes decks still on it (Preview.dropReleased)
     const file = new File([record.blob], record.name || `${clip.name}.mp4`, { type: 'video/mp4' });
     const proxy = {
       id: `made:${record.key}`,
