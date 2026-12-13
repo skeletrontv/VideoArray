@@ -343,13 +343,15 @@ Object.assign(UI, {
           )
         : '',
       // spread: el() flattens lists of children, but the DOM's own append() doesn't
-      ...folders.map((folder) =>
-        el(
-          'optgroup',
-          { label: folder.id },
-          folder.clipIds.map((id) => option(`clip:${id}`, Media.clip(id).name))
-        )
-      ),
+      ...folders
+        .filter((folder) => folder.clipIds.length) // a folder of folders has no clips of its own
+        .map((folder) =>
+          el(
+            'optgroup',
+            { label: folder.id },
+            folder.clipIds.map((id) => option(`clip:${id}`, Media.clip(id).name))
+          )
+        ),
       ...Images.folderList().map((folder) =>
         el(
           'optgroup',

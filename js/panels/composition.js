@@ -12,10 +12,10 @@
 const Fill = {
   /* A folder of 9 clips on a 3×3 grid: each cell plays its own clip. */
   onePerCell(folderId) {
-    const folder = Media.folder(folderId);
-    if (!folder || !folder.clipIds.length) return;
+    const ids = Media.folderClipIds(folderId); // its sub folders' too
+    if (!ids.length) return;
     Project.data.cells.forEach((cell, index) => {
-      cell.source = { kind: 'clip', id: folder.clipIds[index % folder.clipIds.length] };
+      cell.source = { kind: 'clip', id: ids[index % ids.length] };
       cell.offset = 0;
     });
     Project.changed();
@@ -36,7 +36,8 @@ const Fill = {
     Project.changed();
   },
 
-  /* Cell 1 plays the first folder, cell 2 the second… (repeats if there are fewer folders than cells). */
+  /* Cell 1 plays the first folder, cell 2 the second… (repeats if there are fewer folders than cells). Only
+     folders that hold clips themselves: a folder of nine folders gives nine cells, not ten. */
   folderPerCell(order) {
     const folders = Media.folderList().filter((folder) => folder.clipIds.length);
     if (!folders.length) return;

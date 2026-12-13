@@ -157,7 +157,7 @@ const Drive = {
           bytes += n;
           report(file.name);
         });
-        Library.add([{ file: blob, path: file.path }]);
+        Library.add([{ file: blob, path: file.path }], { asFolders: true });
         count++;
         done++;
         report(file.name);

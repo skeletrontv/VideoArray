@@ -415,7 +415,7 @@ const UI = {
 
   /* An <option> for a loaded folder: its path and how many clips it has. */
   folderOption(folder) {
-    return el('option', { value: folder.id }, `${folder.id} (${folder.clipIds.length})`);
+    return el('option', { value: folder.id }, `${folder.id} (${Media.folderClipIds(folder.id).length})`);
   },
 
   /* The [i] text of each section, by its data-key in index.html: each panel file adds its own. */
@@ -455,7 +455,7 @@ const UI = {
       if (!external(event)) return;
       event.preventDefault();
       const { entries, handles } = await Library.fromDrop(event.dataTransfer);
-      Library.add(entries);
+      Library.add(entries, { asFolders: true });
       for (const handle of handles) Library.remember(handle, 'clips'); // next time they reconnect
     });
   },

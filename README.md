@@ -11,7 +11,11 @@ and write video, which other browsers don't fully support yet.
 ## Using it
 
 1. **Add clips.** _Add folder_ (or drop folders anywhere on the page). Every folder that directly holds videos
-   becomes one folder in the library, so adding a parent folder with nine subfolders gives nine folders.
+   becomes one folder in the library, so adding a parent folder with nine subfolders gives nine folders (for
+   _A different folder per cell_); the parent is listed too, and a folder in a cell plays its own clips and then
+   every subfolder's, all the way down. An added folder (picked, dropped or from Drive) also becomes one of
+   _Your folders_ in the Library view, subfolders nested inside it, to rename, colour and rearrange; adding it
+   again puts its new files into the same folders. Remembered folders that reconnect by themselves don't.
    MP4, MOV, M4V, WebM and MKV are read. Clips Chrome can't decode are shown in red with their codec (ProRes,
    DNxHR, DVCPRO HD, HAP, AVC-Intra, 10-bit or 4:2:2 H.264…) until they have a proxy (below). For full-size
    copies that play, drag the folder onto `make-playable-copies.bat` (needs ffmpeg): it writes high-quality H.264 MP4s into a `playable` folder beside
@@ -58,7 +62,7 @@ and write video, which other browsers don't fully support yet.
    filters (in no folder, unused). The red ✕ at the end of a row deletes a folder (its files stay), takes a
    file out of the open folder, or (in All files) removes the file from the project. Drag files (shift/ctrl-click for several) onto a folder, or
    use _← Add_. A file can be in any number of folders; a folder is a source for cells, matrix groups and
-   takeovers like a folder from disk (_Your folders_ in the pickers, or drag it onto a cell). _Remove_ in the
+   takeovers like a folder from disk, and plays the folders inside it too (after its own files) (_Your folders_ in the pickers, or drag it onto a cell). _Remove_ in the
    browser takes the file out of the library and out of every folder.
    **Loop finder** (Library view, right panel): click a clip, then _⟲ Find loops_. It reads every frame of the
    original file and lists the pairs of frames that

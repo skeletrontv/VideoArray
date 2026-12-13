@@ -162,7 +162,7 @@ const Project = {
       batch: { sources: ['working'], copies: 1, fourThree: 'as' }, // see Batch
       // see Media.forPreview / forRender (render: 'cells' | 'all' | 'never') and ProxyMaker (make, height)
       proxies: { preview: true, render: 'cells', make: true, height: 240 },
-      bins: [], //           your own folders (Library view): { id, name, colour, parent, clipIds }; a source kind 'bin'
+      bins: [], //           your own folders (Library view): { id, name, colour, parent, path, clipIds }; a source kind 'bin'
       tags: {}, //           clip id → a tag colour's name (BIN_COLOURS)
       clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
@@ -375,6 +375,8 @@ const Project = {
         name: String(bin.name || 'Folder').slice(0, 60),
         colour: BIN_COLOURS[bin.colour] ? bin.colour : 'none',
         parent: typeof bin.parent === 'string' ? bin.parent : '',
+        // the folder on disk it was made from (Library.fileIntoBins), '' for one made in the app
+        path: typeof bin.path === 'string' ? bin.path : '',
         clipIds: Array.isArray(bin.clipIds)
           ? [...new Set(bin.clipIds.filter((id) => typeof id === 'string'))]
           : [],
@@ -480,11 +482,13 @@ const Project = {
 /* ── Media: the clips you added ──
    A clip's id is its path ("Holiday/day 1/a.mp4"); a folder's id is its path too ("Holiday/day 1"). Every folder
    that directly holds video files becomes one folder in the library, so adding a parent folder with nine
-   subfolders gives nine folders, ready for "a folder per cell". Single files go into "Loose files". */
+   subfolders gives nine folders, ready for "a folder per cell"; the folders above them are listed too (with no
+   clips of their own), and a folder as a source plays its sub folders' clips after its own (folderClipIds).
+   Single files go into "Loose files". */
 const Media = {
   clips: new Map(), //   id → { id, name, folderId, file, url, duration, start, width, height, codec, status }
   proxies: new Map(), // proxyKey → a clip-like proxy: a small copy found in a "proxies" folder (see proxyFor)
-  folders: new Map(), // id → { id, name, clipIds: [] }
+  folders: new Map(), // id → { id, name, clipIds: [] }: the clips directly in it
 
   LOOSE: 'Loose files',
 
@@ -556,20 +560,52 @@ const Media = {
     }
     if (source.kind === 'favourites') return this.favourites();
     if (source.kind === 'bin') {
-      const bin = this.bin(source.id);
-      return bin
-        ? bin.clipIds
+      return this.bin(source.id)
+        ? this.binClipIds(source.id)
             .map((id) => this.clips.get(id))
             .filter((clip) => clip && clip.status === 'ready')
             .map((clip) => this.trimmed(clip))
         : [];
     }
-    const folder = this.folder(source.id);
-    if (!folder) return [];
-    return folder.clipIds
+    if (!this.folder(source.id)) return [];
+    return this.folderClipIds(source.id)
       .map((id) => this.clips.get(id))
       .filter((clip) => clip && clip.status === 'ready')
       .map((clip) => this.trimmed(clip));
+  },
+
+  /* A folder from disk as a source: its own clips, then each sub folder's the same way (and theirs…), sub
+     folders in name order. */
+  folderClipIds(id) {
+    const below = [...this.folders.values()]
+      .filter((folder) => folder.id.startsWith(`${id}/`))
+      .map((folder) => ({ folder, parts: folder.id.split('/') }))
+      .sort((a, b) => {
+        // depth first: compare the paths a folder name at a time
+        for (let i = 0; i < Math.min(a.parts.length, b.parts.length); i++) {
+          const order = a.parts[i].localeCompare(b.parts[i], undefined, { numeric: true });
+          if (order) return order;
+        }
+        return a.parts.length - b.parts.length;
+      });
+    const own = this.folder(id);
+    return [...(own ? own.clipIds : []), ...below.flatMap(({ folder }) => folder.clipIds)];
+  },
+
+  /* One of your own folders as a source: its own files in their order, then each folder inside it the same way
+     (and theirs…), in the order the Library lists them; a file in several of them plays once, the first time. */
+  binClipIds(id, project = Project.data) {
+    const out = new Set();
+    const seen = new Set();
+    const walk = (binId) => {
+      const bin = project.bins.find((b) => b.id === binId);
+      if (!bin || seen.has(binId)) return;
+      seen.add(binId);
+      for (const clipId of bin.clipIds) out.add(clipId);
+      for (const child of project.bins) if (child.parent === binId) walk(child.id);
+    };
+    walk(id);
+    return [...out];
   },
 
   /* every ready favourite clip, in library order */

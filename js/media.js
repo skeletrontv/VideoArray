@@ -8,7 +8,8 @@
  * frame rate and codec, and to check that Chrome can decode it. One it can't (ProRes, DVCPRO HD, HAP…) shows in
  * red with its codec; it can still play once it has a proxy (ProxyMaker). A "proxies" folder inside an added
  * folder pairs its files with the clips of the same name. remove() / removeFolder() take clips out of the library
- * (never off the disk). What's loaded is kept in Media (core.js).
+ * (never off the disk); a folder goes with the folders inside it. What's loaded is kept in Media (core.js).
+ * A folder the user adds (picked, dropped, from Drive) also becomes your own folders (fileIntoBins).
  *
  * Remembered folders: a folder picked with Chrome's folder picker (showDirectoryPicker) or dropped on the page
  * comes with a handle, which FolderStore keeps in IndexedDB. Next time, restoreFolders reads each one again by
@@ -76,11 +77,14 @@ const Library = {
     return VIDEO_EXTENSIONS.includes(extension) && !name.startsWith('._');
   },
 
-  /* entries: [{ file, path }] where path is "Folder/sub/clip.mp4", or just "clip.mp4" for a loose file */
-  add(entries) {
+  /* entries: [{ file, path }] where path is "Folder/sub/clip.mp4", or just "clip.mp4" for a loose file.
+     `asFolders`: a folder the user added (picked, dropped, from Drive) also becomes your own folders, its sub
+     folders inside it (fileIntoBins); not when remembered folders reconnect or the app adds what it made. */
+  add(entries, { asFolders = false } = {}) {
     Images.add(entries); // logos and stills go to the image library
     const videos = entries.filter((entry) => this.isVideo(entry.file.name));
     videos.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+    const filed = []; // clips in a folder: { id, folderPath }
     for (const { file, path } of videos) {
       const slash = path.lastIndexOf('/');
       const folderPath = slash > 0 ? path.slice(0, slash) : '';
@@ -88,25 +92,62 @@ const Library = {
       // a clip in a "proxies" folder is a small copy of the clip with the same name one folder up (Media.proxies)
       if (above > 0 && /^proxies?$/i.test(folderPath.slice(above + 1)))
         this.addProxy(file, path, folderPath.slice(0, above));
-      else if (slash > 0) this.addClip(file, path, folderPath);
-      else this.addClip(file, `${Media.LOOSE}/${path}`, Media.LOOSE);
+      else if (slash > 0) {
+        this.addClip(file, path, folderPath);
+        filed.push({ id: path, folderPath });
+      } else this.addClip(file, `${Media.LOOSE}/${path}`, Media.LOOSE);
     }
     for (const folder of Media.folders.values()) {
       folder.clipIds.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     }
+    if (asFolders && filed.length) this.fileIntoBins(filed);
     Schedule.mediaChanged();
     Bus.emit('media');
     this.pump();
     return videos.length;
   },
 
+  /* Added folders → your own folders (Project.data.bins), one per folder from disk, nested as on disk and
+     marked with its `path`. Adding the same folder again fills the folders made last time (their names, colours,
+     places and order kept), adding only the files they don't list yet. */
+  fileIntoBins(filed) {
+    const bins = Project.data.bins;
+    let edited = false;
+    const binFor = (path) => {
+      let bin = bins.find((other) => other.path === path);
+      if (bin) return bin;
+      const slash = path.lastIndexOf('/');
+      const parent = slash > 0 ? binFor(path.slice(0, slash)).id : '';
+      bin = {
+        id: uid('bin'),
+        name: path.slice(slash + 1).slice(0, 60),
+        colour: 'none',
+        parent,
+        path,
+        clipIds: [],
+      };
+      bins.push(bin);
+      edited = true;
+      return bin;
+    };
+    for (const { id, folderPath } of filed) {
+      const bin = binFor(folderPath);
+      if (bin.clipIds.includes(id)) continue;
+      bin.clipIds.push(id);
+      edited = true;
+    }
+    if (edited) Project.changed('bins');
+  },
+
   /* a video file → a clip in the library (replacing one with the same path), queued to be read */
   addClip(file, id, folderId) {
-    let folder = Media.folder(folderId);
-    if (!folder) {
-      folder = { id: folderId, name: folderId.split('/').pop(), clipIds: [] };
-      Media.folders.set(folderId, folder);
+    // the folder, and the ones above it (a folder holding only folders plays all of them: Media.folderClipIds)
+    const parts = folderId === Media.LOOSE ? [folderId] : folderId.split('/');
+    for (let i = 1; i <= parts.length; i++) {
+      const id = parts.slice(0, i).join('/');
+      if (!Media.folder(id)) Media.folders.set(id, { id, name: parts[i - 1], clipIds: [] });
     }
+    const folder = Media.folder(folderId);
     const existing = Media.clip(id);
     if (existing && existing.url) URL.revokeObjectURL(existing.url);
     if (!existing) folder.clipIds.push(id);
@@ -144,9 +185,9 @@ const Library = {
      Cells and settings that named them keep the name and show "not loaded", as after reopening the app, so adding
      the folder again brings them back. Their proxies from a "proxies" folder go too; proxies made in the app
      stay kept for next time (Clear unused forgets them). */
+  /* a folder and the ones inside it; each goes, with its proxies, once nothing is left in or under it */
   removeFolder(folderId) {
-    const folder = Media.folder(folderId);
-    return folder ? this.remove([...folder.clipIds]) : 0; // the folder and its proxies go with its last clip
+    return Media.folder(folderId) ? this.remove(Media.folderClipIds(folderId)) : 0;
   },
 
   /* Take clips out of the library → how many went. Not while a render is reading them. */
@@ -169,9 +210,14 @@ const Library = {
       const folder = Media.folder(folderId);
       if (!folder) continue;
       folder.clipIds = folder.clipIds.filter((id) => !gone.has(id));
-      if (!folder.clipIds.length) Media.folders.delete(folderId);
       this.dropProxies(folderId);
     }
+    // a folder goes once nothing is left in it or under it (the ones above only listed what's below)
+    for (const id of [...Media.folders.keys()])
+      if (!Media.folderClipIds(id).length) {
+        Media.folders.delete(id);
+        folders.add(id);
+      }
     // a remembered folder with nothing of it left in the library is forgotten
     this.forgetEmptied('clips', folders, Media.folders);
     this.queue = this.queue.filter((item) => !item.removed);
@@ -487,11 +533,12 @@ const Library = {
   },
 
   /* Read a folder handle into a library ('clips': the clips and images in it, as a drop does; 'images': its
-     images only, as the Logos & images section's Add folder does), and remember it. → how many files */
-  async addHandle(handle, kind) {
+     images only, as the Logos & images section's Add folder does), and remember it. `asFolders`: picked now
+     (not reconnected), so it also becomes your own folders (see add). → how many files */
+  async addHandle(handle, kind, asFolders = false) {
     const entries = await this.readHandle(handle);
     if (kind === 'images') Images.add(entries);
-    else this.add(entries);
+    else this.add(entries, { asFolders });
     this.remember(handle, kind);
     return entries.length;
   },
