@@ -147,7 +147,10 @@ const Scenes = {
      The order of the random() calls below decides what a saved sequence shows: keep it. */
   events(project, bar, pass, cellCount) {
     const rule = bar.rule;
-    const key = JSON.stringify([project.timeline.seed, bar.start, bar.length, rule, pass, cellCount]);
+    // a random bar cut or trimmed from the left keeps rolling from where it first started (`rollIn` seconds
+    // before its start), so its takeovers stay where they were
+    const from = bar.start - (bar.rollIn || 0);
+    const key = JSON.stringify([project.timeline.seed, from, bar.start, bar.length, rule, pass, cellCount]);
     const cache = this.cache.events;
     if (cache.has(key)) return cache.get(key);
     const random = seededRandom(
@@ -159,7 +162,7 @@ const Scenes = {
     const between = ([lo, hi]) => lo + random() * Math.max(0, hi - lo);
     const end = bar.start + bar.length;
     const out = [];
-    let t = bar.start + between(rule.every) / 2;
+    let t = from + between(rule.every) / 2;
     for (let index = 0; t < end && index < 10000; index++) {
       const length = Math.max(0.5, between(rule.last));
       const count = clamp(Math.round(between(rule.screens)), 1, cellCount);
@@ -328,8 +331,8 @@ const Scenes = {
     return made;
   },
 
-  /* The base scene change around `time` → { name, amount (0 → 1 across the change), length } or null. Changes
-     are the base layer's boundaries where what plays before differs from what plays after. */
+  /* The scene change around `time` → { name, amount (0 → 1 across the change), length } or null. Changes are
+     the edges of scene bars (any layer) where the scenes playing before differ from those playing after. */
   transitionAt(project, time) {
     const timeline = project.timeline;
     if (!timeline || timeline.transition === 'cut' || !(timeline.length > 0) || !this.on(project))
@@ -338,18 +341,26 @@ const Scenes = {
     const cycle = Math.floor(time / total + 1e-9);
     const t = time - cycle * total;
     const loop = project.loop && project.loop.on;
-    const base = this.baseBars(project);
+    // the edges of every scene bar, on any layer (random takeovers cut in and out)
     const edges = new Set([0, total]);
-    for (const bar of base) {
+    for (const bar of this.bars(project)) {
+      if (bar.kind !== 'scene') continue;
       edges.add(bar.start);
       edges.add(Math.min(total, bar.start + bar.length));
     }
+    // what the scene bars show at `at`: a change is where this differs on the two sides of an edge, so a bar cut
+    // in two (B in the Sequencer) or two bars of the same scene end to end play on without one
+    const look = (at) => {
+      const now = this.playing(project, at, 0);
+      return [
+        now.base ? now.base.scene : '',
+        ...now.over.filter((o) => !o.event).map((o) => `${o.bar.layer}:${o.bar.scene}:${o.bar.claim}`),
+      ].join('|');
+    };
     const half = timeline.length / 2;
     for (const edge of edges) {
       if (Math.abs(t - edge) >= half) continue;
-      const before = this.baseAt(project, edge === 0 ? total - 1e-6 : edge - 1e-6);
-      const after = this.baseAt(project, edge === total ? 0 : edge);
-      if (before === after) continue;
+      if (look(edge === 0 ? total - 1e-6 : edge - 1e-6) === look(edge === total ? 0 : edge)) continue;
       const at = cycle * total + edge;
       // the very start and end of the render only get a transition when it loops
       if (!loop && (at < 1e-6 || at > project.exportDuration - 1e-6)) continue;
