@@ -254,7 +254,7 @@ Object.assign(UI, {
         this.toggleRow('Each cell', each),
         this.toggleRow('Start', start),
         this.toggleRow('Order', order),
-        this.button('Clear', () => Fill.clear(), '.wide.quiet')
+        this.button('Clear', () => Fill.clear(), '.wide.quiet.reset')
       )
     );
   },

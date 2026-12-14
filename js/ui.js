@@ -319,9 +319,30 @@ const UI = {
     );
   },
 
-  /* A button; `classes` like '.primary' or '.small.quiet'. */
+  /* A button; `classes` like '.primary' or '.small.quiet'. '.reset' marks a clear or reset button: stripes on
+     hover, and a flash when it's pressed (UI.flash). */
   button(label, onClick, classes = '') {
-    return el(`button${classes}`, { type: 'button', onclick: onClick }, label);
+    const reset = /\.reset\b/.test(classes);
+    return el(
+      `button${classes}`,
+      {
+        type: 'button',
+        onclick: (event) => {
+          if (reset) this.flash(event.currentTarget);
+          return onClick(event);
+        },
+      },
+      label
+    );
+  },
+
+  /* Flash a '.reset' button in the theme colour, fading out over 2 s (again from the start if it's pressed
+     while it fades). */
+  flash(button) {
+    button.classList.remove('flash');
+    void button.offsetWidth; // a reflow, so the animation starts over
+    button.classList.add('flash');
+    button.addEventListener('animationend', () => button.classList.remove('flash'), { once: true });
   },
 
   /* An [i] button; Tip shows its text (button.tip, which can be changed later). */

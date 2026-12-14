@@ -38,7 +38,7 @@ Object.assign(UI, {
       screens: el('div.scene-list.wall-screens'),
       setups: el('div.scene-list'),
       number: this.button('Number', () => this.numberWallScreens(), '.small'),
-      clear: this.button('Clear', () => this.clearWall(), '.small.quiet'),
+      clear: this.button('Clear', () => this.clearWall(), '.small.quiet.reset'),
     });
     $('#wall').append(
       el(

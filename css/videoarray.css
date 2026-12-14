@@ -810,6 +810,69 @@ button.small {
   background: var(--fg);
   border-color: var(--fg);
 }
+/* Clear and reset buttons (UI.button with '.reset'): angled stripes fade in on hover and scroll sideways; a
+   click flashes the whole button in the theme colour, fading out over 2 s (UI.flash). */
+button.reset {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+button.reset::before,
+button.reset::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+}
+button.reset::before {
+  /* 8 px stripes at 45°: 11.314 px apart along a row, so a shift by that much loops without a jump */
+  top: 0;
+  bottom: 0;
+  left: -12px;
+  right: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--fg) 30%, transparent) 0 2px,
+    transparent 2px 8px
+  );
+  transition: opacity 0.3s;
+  animation: reset-stripes 0.9s linear infinite paused;
+}
+button.reset:hover::before {
+  opacity: 1;
+  animation-play-state: running;
+}
+button.reset::after {
+  inset: 0;
+  background: var(--fg);
+}
+button.reset.flash {
+  animation: reset-flash-text 2s ease-out;
+}
+button.reset.flash::after {
+  animation: reset-flash 2s ease-out;
+}
+@keyframes reset-stripes {
+  to {
+    transform: translateX(11.314px);
+  }
+}
+@keyframes reset-flash {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes reset-flash-text {
+  from {
+    color: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.reset:hover::before {
+    animation: none;
+  }
+}
 button.wide {
   display: block;
   width: 100%;
