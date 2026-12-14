@@ -40,7 +40,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font:
-    12px/1.5 ui-monospace,
+    11.5px/1.5 ui-monospace,
     'Cascadia Mono',
     'Cascadia Code',
     Consolas,
@@ -91,11 +91,11 @@ pre {
 /* ── layout: library | preview | settings ── */
 body {
   display: grid;
-  grid-template-columns: 270px 1fr 310px;
+  grid-template-columns: var(--side) 1fr var(--side);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 body.no-right {
-  grid-template-columns: 270px 1fr 0;
+  grid-template-columns: var(--side) 1fr 0;
 }
 body.no-right #right {
   display: none;
@@ -108,7 +108,7 @@ body.no-right #right {
   border-bottom: 1px solid var(--line-strong);
 }
 #views .brand {
-  width: 270px;
+  width: var(--side);
   box-sizing: border-box;
   border-bottom: 0;
   border-right: 1px solid var(--line);
@@ -208,7 +208,7 @@ body[data-view='sequencer'] #right {
   width: 30px;
   height: 26px;
   padding: 0;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1;
 }
 .seq-tools {
@@ -217,7 +217,7 @@ body[data-view='sequencer'] #right {
   gap: 6px;
   padding: 3px 8px;
   border-bottom: 1px solid var(--line);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 .seq-tools .gap {
@@ -227,7 +227,7 @@ body[data-view='sequencer'] #right {
   margin: 0;
 }
 .seq-zoom {
-  font-size: 9.5px;
+  font-size: 10px;
   text-align: center;
   color: var(--faint);
 }
@@ -318,7 +318,7 @@ body[data-view='sequencer'] #right {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10.5px;
+  font-size: 10px;
   flex: none;
   text-align: left;
   background: transparent;
@@ -350,7 +350,7 @@ body[data-view='sequencer'] #right {
   border: 1px solid var(--line-strong);
   background: color-mix(in srgb, var(--fg) 16%, var(--ink));
   color: var(--text);
-  font-size: 10.5px;
+  font-size: 10px;
   line-height: 26px;
   padding: 0 10px 0 11px;
   overflow: hidden;
@@ -567,6 +567,7 @@ input.seed {
    position grid, the theme chips, the big Use switches and the group heads' buttons are marks, not controls, and stay small. */
 :root {
   --control: 26px;
+  --side: 300px; /* both side panels */
 }
 :is(.panel, #sequencer)
   :is(button, select, input[type='number'], input[type='text'], input[type='color']):not(
@@ -604,7 +605,7 @@ input.seed {
 .toggles.switches button {
   flex: 1 1 auto;
   padding: 0 6px;
-  font-size: 11px;
+  font-size: 11.5px;
   text-align: center;
 }
 
@@ -675,7 +676,7 @@ button.icon.die svg {
 }
 .group-name::before {
   content: '▼ ';
-  font-size: 9px;
+  font-size: 10px;
 }
 .group.collapsed .group-name::before {
   content: '► ';
@@ -697,7 +698,7 @@ button.icon.die svg {
   font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
-  font-size: 11px;
+  font-size: 11.5px;
 }
 .group-meta button {
   padding: 0 6px;
@@ -715,7 +716,7 @@ button.icon.die svg {
   background: color-mix(in srgb, var(--fg) 3%, var(--panel));
 }
 section {
-  padding: 8px 14px 12px;
+  padding: 8px 12px 16px;
   border-bottom: 1px dashed var(--line);
 }
 section:last-child {
@@ -726,7 +727,7 @@ h2 {
   align-items: center;
   gap: 6px;
   margin: 0 0 6px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -736,13 +737,13 @@ h2 {
 }
 /* a section's title is a bar across the pane, so each section stands out from the one above */
 section > h2 {
-  margin: -8px -14px 8px;
-  padding: 5px 14px;
+  margin: -8px -12px 8px;
+  padding: 3px 12px;
   background: color-mix(in srgb, var(--fg) 13%, var(--panel));
   border-bottom: 1px solid var(--line);
 }
 section.collapsed > h2 {
-  margin-bottom: -12px;
+  margin-bottom: -16px;
   border-bottom: 0;
 }
 section > h2::after {
@@ -775,11 +776,11 @@ section.collapsed > :not(h2) {
 /* ── info icons and their popover ── */
 button.info {
   flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
+  width: var(--control);
+  height: var(--control);
   padding: 0;
-  line-height: 13px;
-  font-size: 10px;
+  line-height: calc(var(--control) - 2px);
+  font-size: 11.5px;
   text-align: center;
   color: var(--muted);
   background: none;
@@ -817,10 +818,10 @@ button.info.pinned {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 5px 0;
+  margin: 4px 0;
 }
 .row-label {
-  flex: 0 0 80px;
+  flex: 0 0 30%;
   color: var(--muted);
   font-size: 11.5px;
 }
@@ -828,7 +829,7 @@ button.info.pinned {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 .row.check {
@@ -934,7 +935,7 @@ button.primary:hover {
 }
 button.small {
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: 11.5px;
 }
 /* Composition: the grid's two fields share the row */
 .grid-row .row-controls input[type='number'] {
@@ -1070,7 +1071,7 @@ button.icon.reset.flash .reset-label {
   line-height: 32px;
   margin-bottom: 8px;
   text-align: center;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 0.08em;
 }
 :is(.panel, #sequencer) button.use-switch.on {
@@ -1099,7 +1100,7 @@ button.quiet {
 .note {
   margin: 6px 0 0;
   color: var(--faint);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 .note:empty {
   display: none;
@@ -1207,7 +1208,7 @@ button.quiet {
 .meta,
 .twisty {
   color: var(--faint);
-  font-size: 11px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 .twisty {
@@ -1240,7 +1241,7 @@ button.quiet {
   background: rgba(0, 0, 0, 0.75);
   border: 1px solid var(--line-strong);
   color: var(--fg);
-  font-size: 10.5px;
+  font-size: 10px;
   letter-spacing: 0.1em;
   pointer-events: none;
 }
@@ -1281,7 +1282,7 @@ button.quiet {
   background: var(--ink);
   border: 1px solid var(--fg);
   color: var(--fg);
-  font-size: 12px;
+  font-size: 11.5px;
   letter-spacing: 0.1em;
   white-space: nowrap;
 }
@@ -1299,7 +1300,7 @@ button.quiet {
   max-width: 100%;
   padding: 0 5px;
   background: rgba(0, 0, 0, 0.7);
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -1424,7 +1425,7 @@ body:not(.playing) .cell-label {
 }
 #rec::before {
   content: '●';
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 /* the ruler: a measuring tape over the render length (ticks drawn in panels/transport.js) */
@@ -1482,7 +1483,7 @@ body:not(.playing) .cell-label {
   padding: 0 4px;
   background: var(--raised);
   color: var(--text);
-  font-size: 10.5px;
+  font-size: 10px;
   white-space: nowrap;
 }
 #ruler.hovering #ruler-hover {
@@ -1618,7 +1619,7 @@ code.command {
   background: var(--ink);
   border: 1px solid var(--line);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--muted);
   word-break: break-all;
 }
@@ -1681,7 +1682,7 @@ body.dropping #drop-hint {
 .shortcut-head {
   margin-bottom: 4px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 10px;
   letter-spacing: 0.16em;
   border-bottom: 1px dotted var(--line-strong);
 }
@@ -1700,7 +1701,7 @@ body.dropping #drop-hint {
 .shortcut-foot {
   margin-top: 10px;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 10px;
   text-align: right;
 }
 #keys {
@@ -1763,7 +1764,7 @@ button.pos.on {
 .meter {
   margin: 6px 0;
   color: var(--fg);
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: pre;
   text-shadow: var(--glow);
 }
@@ -1808,7 +1809,7 @@ select.react-input {
   flex: 0 0 auto;
   min-width: 26px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 .preset-holds {
   letter-spacing: 0.1em;
@@ -1857,7 +1858,7 @@ button.star {
   background: none;
   padding: 0 2px;
   color: var(--faint);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1;
 }
 button.star.on,
@@ -1897,7 +1898,7 @@ button.star.on,
   align-items: center;
   gap: 6px;
   margin: 8px 0 4px;
-  font-size: 10.5px;
+  font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1946,7 +1947,7 @@ button.star.on,
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--fg);
@@ -1970,13 +1971,13 @@ button.star.on,
   gap: 8px;
   min-height: 20px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 .proxy-notes {
   margin: 4px 0;
   white-space: pre-line;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 /* one line that scrolls back and forth when it's too long (UI.marquee sets the distance and the time) */
@@ -2008,7 +2009,7 @@ button.remove {
   background: none;
   padding: 0 2px;
   color: var(--faint);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1;
   visibility: hidden;
 }
@@ -2029,7 +2030,7 @@ button.remove:hover {
 .subhead {
   margin: 8px 0 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 11.5px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -2122,7 +2123,7 @@ button.remove:hover {
   padding: 4px 8px;
   border-top: 1px solid var(--line);
   color: var(--faint);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 /* the Scenes view keeps the Library to the clips: proxy settings, test cards and Drive are in the Library view */
@@ -2202,7 +2203,7 @@ button.loop-row.on {
 }
 .loop-head {
   margin: 10px 0 4px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: normal;
   letter-spacing: 0.1em;
   color: var(--faint);
@@ -2303,7 +2304,7 @@ body.exporting #loop-editor {
 }
 .loop-info {
   color: var(--fg);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.5;
 }
 #loop input.loop-time {
@@ -2311,7 +2312,7 @@ body.exporting #loop-editor {
 }
 .loop-list.long button.loop-row {
   grid-template-columns: 16px 1fr 46px 34px;
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 /* ── the Library view's file browser (panels/browser.js), in the middle in place of the preview ── */
@@ -2372,7 +2373,7 @@ body[data-view='library']:not(.loop-editing) #transport {
   flex: 1;
 }
 .br-head .lab {
-  font-size: 11px;
+  font-size: 11.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -2650,4 +2651,45 @@ body[data-view='library']:not(.loop-editing) #transport {
 .seq-lane,
 .seq-bar {
   user-select: none;
+}
+
+/* ── the layout rules: one matrix for both side panels ──
+   1. Both side panels are --side wide, with 12px padding.
+   2. A row is a label (30%) and its controls (the other 70%).
+   3. The controls end in a square --control slot: the [i], a unit or an icon button. A row with none keeps the
+      slot empty, so every drop-down, field and toggle row ends on the same line. (A slider's readout is wider.)
+   4. A control fills its space; number fields side by side share it equally.
+   5. Three text sizes: 10px (small caps, units, hints), 11.5px (what you read and click), 14px (titles).
+   6. Everything clickable is --control tall, the [i] too; spacing goes in 4px steps (4 in a group, 8 between
+      rows, 16 between sections). */
+.row-controls > :is(.info, .unit:not(.readout), button.icon):last-child {
+  flex: 0 0 var(--control);
+  width: var(--control);
+  text-align: center;
+}
+.row-controls:not(:has(> :is(.info, .unit, button.icon):last-child)) {
+  padding-right: calc(var(--control) + 4px);
+}
+.row-controls > select,
+.row-controls > input[type='text'],
+.row-controls > .toggles {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+.row-controls > input[type='number'] {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+.row-controls > .unit:not(:last-child) {
+  flex: none;
+}
+/* 4, for buttons: a row of buttons fills the panel's width, each growing from its own text, wrapping when they
+   don't fit (so a lone button on a line spans it) */
+.panel .buttons {
+  gap: 4px;
+}
+.panel .buttons > button {
+  flex: 1 1 auto;
 }
