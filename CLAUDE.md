@@ -29,7 +29,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   compositions. Refactor around them, and compare rendered frames before and after.
 - **Version** (`.brand-version` in `index.html`, under the name): `vYYYY.MM.DD` of the latest change, with `.2`,
   `.3`… for later changes the same day. Bump it in every change, so the user can tell which build they run.
-- `vendor/mediabunny.js` is generated (`npm run vendor`); don't edit it by hand.
+- `vendor/mediabunny.js` and `vendor/libheif.js` are generated (`npm run vendor`); don't edit them by hand.
+  `libheif.js` (2 MB, LGPL) isn't in `index.html`: `Wall.heicToJpeg` adds it as a script the first time an
+  iPhone HEIC photo is opened, and the photo is kept as a JPEG.
 
 ## Keep preview and export identical
 

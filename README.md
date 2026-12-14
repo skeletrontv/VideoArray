@@ -156,7 +156,7 @@ and write video, which other browsers don't fully support yet.
     each with 16:9 → 4:3 mode off and on. Files are named after what they are
     (`videoarray-3x3-1920x1080-timeline-v2-43.mp4`).
 16. **Wall** (left pane): map your real monitor wall from a photo of it, taken with every screen lit (white or
-    any bright picture). _Photo…_ loads the picture and sets the wall up in one go: the photo is squared up
+    any bright picture). _Photo…_ loads the picture (JPEG, PNG, or an iPhone's HEIC) and sets the wall up in one go: the photo is squared up
     (turned and keystoned until the straight edges of the stack run level and plumb, so it works with the
     screens off too), every lit screen gets a box on its glass, numbered in
     reading order and given a cell (the grid grows to one cell per screen if it's smaller). _Detect_ does it
@@ -318,6 +318,7 @@ js/panels/*.js        one file per side-panel section: library, images, wall (+ 
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
+vendor/libheif.js     libheif-js (LGPL-3.0): opens iPhone HEIC photos for the Wall (loaded only when needed)
 start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)
 make-proxies.bat      drag a folder onto it: 240p proxies in a "proxies" folder (tools/make-proxies.ps1)
 make-playable-copies.bat  drag a folder onto it: H.264 copies of clips Chrome can't play (tools/make-playable.ps1)
@@ -350,8 +351,8 @@ values in them; called on every change, so it never rebuilds a control you're ty
 ## Development
 
 ```sh
-npm install          # Prettier, esbuild, Mediabunny (only needed to rebuild vendor/)
+npm install          # Prettier, esbuild, Mediabunny, libheif-js (only needed to rebuild vendor/)
 npm run format
 npm test             # needs Playwright, ffmpeg and python3: renders a test grid and checks it
-npm run vendor       # rebuild vendor/mediabunny.js after changing its version in package.json
+npm run vendor       # rebuild vendor/ after changing a version in package.json
 ```

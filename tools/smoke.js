@@ -1970,6 +1970,81 @@ const check = (ok, message) => {
     await wallContext.close();
   }
 
+  // an iPhone photo (HEIC, which Chrome can't open) is turned into a JPEG and kept; one kept before as HEIC is too
+  {
+    const heicPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+    heicPage.on('pageerror', (error) => errors.push('heic: ' + error.message));
+    const alerts = [];
+    heicPage.on('dialog', (dialog) => {
+      alerts.push(dialog.message());
+      dialog.dismiss();
+    });
+    await heicPage.addInitScript(() => localStorage.clear());
+    await heicPage.goto('file://' + path.join(root, 'index.html'));
+    const heicPath = path.join(root, 'tools/fixtures/wall-test.heic');
+    await heicPage.setInputFiles('#wall input[type=file]', heicPath);
+    await heicPage.waitForFunction(
+      () => Wall.photoState(Project.data.wall) !== 'loading' && Wall.photo(Project.data.wall),
+      null,
+      {
+        timeout: 30000,
+      }
+    );
+    const heic = await heicPage.evaluate(
+      async (bytes) => {
+        const colours = (bitmap) => {
+          const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+          g.drawImage(bitmap, 0, 0);
+          const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3));
+          return [at(20, 32), at(76, 32)];
+        };
+        const wall = Project.data.wall;
+        const photo = Wall.photo(wall);
+        const kept = await WallStore.get('photos', wall.photo);
+        // a HEIC kept as it was (before the app could read them) is read and kept again as a JPEG
+        await WallStore.put('photos', {
+          key: 'old-heic',
+          name: 'old.HEIC',
+          blob: new Blob([new Uint8Array(bytes)]),
+        });
+        const old = await Wall.loadPhoto('old-heic');
+        const oldKept = await WallStore.get('photos', 'old-heic');
+        // a file that isn't a picture at all says so
+        await WallStore.put('photos', { key: 'junk', name: 'notes.txt', blob: new Blob(['hello']) });
+        await Wall.loadPhoto('junk');
+        return {
+          size: [photo.width, photo.height],
+          colours: colours(photo),
+          type: kept.blob.type,
+          name: wall.photoName,
+          note: document.querySelector('#wall .note').textContent,
+          old: old && colours(old),
+          oldType: oldKept.blob.type,
+          junk: Wall.photos.get('junk'),
+        };
+      },
+      [...fs.readFileSync(heicPath)]
+    );
+    const red = ([r, g, b]) => r > 180 && g < 90 && b < 90;
+    const blue = ([r, g, b]) => b > 180 && r < 90 && g < 110;
+    check(
+      heic.size.join('x') === '96x64' &&
+        red(heic.colours[0]) &&
+        blue(heic.colours[1]) &&
+        heic.type === 'image/jpeg' &&
+        heic.name === 'wall-test.heic' &&
+        heic.note.startsWith('wall-test.heic') &&
+        heic.old &&
+        red(heic.old[0]) &&
+        blue(heic.old[1]) &&
+        heic.oldType === 'image/jpeg' &&
+        heic.junk === 'unreadable' &&
+        !alerts.length,
+      `an iPhone HEIC photo opens in the Wall and is kept as a JPEG, an old kept one too; a file that isn't a picture is "unreadable" (${JSON.stringify(heic)})`
+    );
+    await heicPage.close();
+  }
+
   // Detect: a photo of a wall of lit screens, taken at an angle, is squared up and every screen boxed in one go
   {
     const detectPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });

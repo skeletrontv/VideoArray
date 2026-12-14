@@ -81,7 +81,7 @@ const Wall = {
   PHOTO_MAX: 3000, //   longest side a photo is read at (pixels)
   PICTURE_MAX: 2400, // longest side of the straightened photo
   ROTATIONS: [0, 90, 180, 270],
-  photos: new Map(), // photo id → ImageBitmap, or 'loading' / 'missing'
+  photos: new Map(), // photo id → ImageBitmap, or 'loading' / 'missing' / 'unreadable'
   straightCache: { key: '', canvas: null },
   setups: [], //        saved walls (WallStore 'setups'), newest last
 
@@ -111,10 +111,13 @@ const Wall = {
 
   /* ── the photo ── */
 
-  /* A photo file → kept in this browser and put on the wall (its id and name). */
+  /* A photo file → kept in this browser and put on the wall (its id and name). An iPhone HEIC photo, which
+     Chrome can't open, is kept as a JPEG. → ImageBitmap, or null if it isn't a picture that can be read */
   async addPhoto(wall, file) {
     const key = uid('w');
-    await WallStore.put('photos', { key, name: file.name, blob: file });
+    let blob = file;
+    if (this.isHeic(file)) blob = await this.heicToJpeg(file);
+    await WallStore.put('photos', { key, name: file.name, blob });
     this.photos.delete(key);
     wall.photo = key;
     wall.photoName = file.name;
@@ -131,8 +134,21 @@ const Wall = {
     this.photos.set(key, 'loading');
     try {
       const record = await WallStore.get('photos', key);
-      if (!record) throw new Error('not kept here');
-      const probe = await createImageBitmap(record.blob);
+      if (!record) {
+        this.photos.set(key, 'missing');
+        Bus.emit('wall');
+        return null;
+      }
+      let probe;
+      try {
+        probe = await createImageBitmap(record.blob);
+      } catch (error) {
+        // a HEIC photo kept before the app could read them: turned into a JPEG and kept again
+        if (!this.isHeic(record.blob, record.name)) throw error;
+        record.blob = await this.heicToJpeg(record.blob);
+        await WallStore.put('photos', record);
+        probe = await createImageBitmap(record.blob);
+      }
       const shrink = Math.min(1, this.PHOTO_MAX / Math.max(probe.width, probe.height));
       let bitmap = probe;
       if (shrink < 1) {
@@ -147,10 +163,61 @@ const Wall = {
       Bus.emit('wall');
       return bitmap;
     } catch {
-      this.photos.set(key, 'missing');
+      this.photos.set(key, 'unreadable');
       Bus.emit('wall');
       return null;
     }
+  },
+
+  /* Is this file a HEIC/HEIF photo (an iPhone's usual format)? By its type or its name. */
+  isHeic(blob, name = blob.name || '') {
+    return /^image\/hei[cf]/i.test(blob.type || '') || /\.hei[cf]$/i.test(name);
+  },
+
+  heif: null, // the HEIC reader once asked for (a promise of the libheif module)
+
+  /* A HEIC/HEIF photo → a JPEG blob of its main picture (turned upright as the phone recorded). Loads
+     vendor/libheif.js the first time (2 MB; a plain script, so it works from file://). */
+  async heicToJpeg(blob) {
+    this.heif ||= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'vendor/libheif.js';
+      script.onerror = () => reject(new Error('the HEIC reader (vendor/libheif.js) is missing'));
+      // the script defines a factory; the module it makes is ready once its WebAssembly has started
+      script.onload = () => {
+        let module = null;
+        let started = false;
+        module = libheif({
+          onRuntimeInitialized: () => {
+            started = true; // (can come before libheif() returns)
+            if (module) resolve(module);
+          },
+        });
+        if (started) resolve(module);
+      };
+      document.head.append(script);
+    }).catch((error) => {
+      this.heif = null;
+      throw error;
+    });
+    const heif = await this.heif;
+    const decoder = new heif.HeifDecoder();
+    const images = decoder.decode(new Uint8Array(await blob.arrayBuffer()));
+    if (!images || !images.length) throw new Error('not a HEIC picture');
+    const image = images[0];
+    const width = image.get_width();
+    const height = image.get_height();
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+    const pixels = ctx.createImageData(width, height);
+    await new Promise((resolve, reject) =>
+      image.display(pixels, (shown) =>
+        shown ? resolve() : reject(new Error('the HEIC picture could not be read'))
+      )
+    );
+    for (const each of images) each.free?.();
+    ctx.putImageData(pixels, 0, 0);
+    return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
   },
 
   /* The wall's photo if it's ready (starts reading it otherwise). → ImageBitmap or null */
@@ -161,7 +228,7 @@ const Wall = {
     return known && typeof known !== 'string' ? known : null;
   },
 
-  /* 'none' | 'loading' | 'missing' (not kept in this browser) | 'ready' */
+  /* 'none' | 'loading' | 'missing' (not kept in this browser) | 'unreadable' (not a picture it can read) | 'ready' */
   photoState(wall) {
     if (!wall || !wall.photo) return 'none';
     const known = this.photos.get(wall.photo);

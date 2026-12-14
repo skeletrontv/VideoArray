@@ -18,7 +18,7 @@ Object.assign(UI, {
   buildWall() {
     const file = el('input', {
       type: 'file',
-      accept: 'image/*',
+      accept: 'image/*,.heic,.heif',
       hidden: true,
       onchange: (event) => {
         const picked = event.target.files[0];
@@ -114,6 +114,7 @@ Object.assign(UI, {
       none: 'No photo',
       loading: 'Reading the photo…',
       missing: `${wall.photoName || 'The photo'} isn't kept in this browser`,
+      unreadable: `Can't open ${wall.photoName || 'the photo'}: try a JPEG or PNG`,
       ready: wall.photoName,
     }[state];
     const cells = Project.data.cells.length;
@@ -229,13 +230,22 @@ Object.assign(UI, {
      walls). The corners start over; the screens stay. */
   async loadWallPhoto(file) {
     const wall = Project.data.wall;
+    this.wallUi.note.textContent = `Reading ${file.name}…`;
+    let read = null;
     try {
-      await Wall.addPhoto(wall, file);
+      read = await Wall.addPhoto(wall, file);
     } catch (error) {
-      alert(`Couldn't read the photo: ${errorText(error)}`);
+      alert(`Couldn't read ${file.name}: ${errorText(error)}. Save it as a JPEG or PNG and try again.`);
+      this.refreshWall();
       return;
     }
     Project.changed('wall', { apart: true });
+    if (!read) {
+      alert(
+        `Couldn't open ${file.name}: it isn't a picture this browser can read. Save it as a JPEG or PNG and try again.`
+      );
+      return;
+    }
     if (wall.screens.length) this.openWallEditor('screens');
     else this.detectWall(); // one go: squared up, screens boxed and numbered (Undo, or refine by hand)
   },
