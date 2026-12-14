@@ -189,7 +189,7 @@ Object.assign(UI, {
           {},
           controls.blendList,
           controls.clipBox,
-          // Mosh (panels/mosh.js builds its item here): an effect of its own with deep settings, on its own timer
+          // Mosh (panels/mosh.js builds its item here): an effect of its own with its own settings, on its own timer
           (controls.moshSlot = el('div', { id: 'swap-mosh' })),
           el('div.buttons', {}, controls.addBlend)
         )
@@ -242,12 +242,12 @@ Object.assign(UI, {
           )
         );
     }
-    // Mosh last, set apart by a line: an effect of its own, with deep settings
+    // Mosh last, set apart by a line: an effect of its own, with its own settings
     const mosh = Project.data.mosh.on;
     if (!mosh)
       add.append(
         el('option', { disabled: true, value: '-' }, '─'.repeat(40)),
-        el('option.mosh-option', { value: 'mosh' }, 'MOSH ▸ deep settings')
+        el('option.mosh-option', { value: 'mosh' }, 'MOSH')
       );
     add.value = '';
     add.hidden = swaps.blends.length === controls.choices.length && mosh;
