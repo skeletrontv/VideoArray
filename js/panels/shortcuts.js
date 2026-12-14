@@ -86,11 +86,29 @@ Object.assign(UI, {
     {
       group: 'Cells',
       keys: 'Ctrl+C  Ctrl+V',
-      does: 'copy / paste a cell',
+      does: 'copy / paste a cell (Sequencer: the selected bar, pasted at the playhead on the selected layer)',
       // with text selected on the page, Ctrl+C copies the text as usual
       match: (event, key, command) => command && (key === 'c' || key === 'v'),
-      run: (event) =>
-        event.key.toLowerCase() === 'c' ? !String(window.getSelection()) && UI.copyCell() : UI.pasteCell(),
+      run: (event) => {
+        const copy = event.key.toLowerCase() === 'c';
+        if (copy && String(window.getSelection())) return false;
+        if (UI.view === 'sequencer') return copy ? UI.copyBar() : UI.pasteBar();
+        return copy ? UI.copyCell() : UI.pasteCell();
+      },
+    },
+    {
+      group: 'Sequencer',
+      keys: 'B',
+      does: 'cut the selected bar at the playhead',
+      match: (event, key, command) => !command && !event.altKey && key === 'b' && UI.view === 'sequencer',
+      run: () => UI.bladeBar(),
+    },
+    {
+      group: 'Sequencer',
+      keys: 'Ctrl+D  Alt+drag',
+      does: 'duplicate the selected bar (right after it) · drag a copy of a bar',
+      match: (event, key, command) => command && key === 'd' && UI.view === 'sequencer',
+      run: () => UI.duplicateBar(),
     },
     {
       group: 'Cells',

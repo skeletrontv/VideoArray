@@ -4,17 +4,23 @@
  * Adds to UI: buildSequencer, sequenceLength, seqTimeAt, seqPct, setZoom, zoomBy, drawSequenceGrid, layerName,
  *             wallScene, addLayer, removeLayer, renameLayer, snapTime, addBar, addSceneBar, addRandomBar, fitSequence,
  *             selectedBar, refreshSequencer,
- *             laneRow, barNode, barPointer, refreshBar, randomRows, refreshSequenceSettings, refreshSequenceNow
+ *             laneRow, barNode, barPointer, refreshBar, randomRows, refreshSequenceSettings, refreshSequenceNow,
+ *             cloneBar, copyBar, pasteBar, duplicateBar, bladeBar
  *
  * The sequence is Project.data.timeline (see scenes.js): bars on layers, layer 0 the base. Drag a scene from the
  * left onto a layer (or click it: it lands on the selected layer at the playhead); drag a bar to move it, its
- * right edge to resize it (both snap to other bars' edges and the playhead); click one to edit it on the right.
+ * edges to trim it (both snap to other bars' edges and the playhead); click one to edit it on the right.
  * The lanes share one timeline with the transport: setView moves the transport's ruler (#ruler) over them, so
  * they span the render length like it. The sequence starts over after its last bar: its later passes show as
  * faint copies. A random bar shows its takeovers in each pass as marks along its bottom (how tall: how many
  * cells). Drag on an empty lane to move the playhead. The ruler's lines run down through the lanes; Snap
  * (Chrome.state.snap) pulls bars to them, the playhead and other bars' edges. Zoom (UI.seq.zoom, not saved) shows
  * part of the render: the wheel scrolls it, Alt + wheel zooms, and the ruler follows (UI.rulerWindow).
+ * Duplicating: Alt + drag a bar drags a copy (the bar stays); Ctrl+C / Ctrl+V copy the selected bar and paste it
+ * at the playhead on the selected layer; Ctrl+D puts a copy right after it. A copy is the same bar with a new id
+ * (a random bar keeps its rule and rolls, so it repeats the same takeovers). Either end of a bar drags to trim
+ * it; B cuts the selected bar in two at the playhead, and both halves play on as the whole did (a random bar's
+ * `rollIn` keeps its takeovers in place; Scenes.transitionAt plays through a cut between the same scene).
  */
 'use strict';
 
@@ -23,7 +29,7 @@ UI.SECTION_INFO.sequence =
 UI.SECTION_INFO.bar =
   "The bar selected on the timeline. Start and Length are in seconds.\n\nCovers (higher layers): All cells, or only the cells in the scene's matrix groups, so the layers below show in the others.\n\nA random takeover rolls, from the seed: a wait (Every), a length (Lasts), how many cells (Cells) and whether it happens (Chance), over and over until the bar ends. The die rolls this bar again without changing the seed.";
 UI.SECTION_INFO['sequence-settings'] =
-  'Play the sequence: the preview and the render play the sequence (the Scenes view always shows the open scene).\n\nChange: how the base layer goes from one scene to the next (a cut, a dip, or a TV transition), over this many seconds. Takeovers cut in and out.\n\nSeed: everything random on the sequence comes from it, so the same seed always gives the same render. Click it to copy one you liked; type it back to get that render again. The die picks a new one.\n\nNew roll each lap: in the preview, random bars roll afresh every time the preview loops (for a wall running live). The render always uses the seed as it is.\n\nThe sequence repeats after its last bar. Fit render length makes the render one pass of it.';
+  'Play the sequence: the preview and the render play the sequence (the Scenes view always shows the open scene).\n\nChange: what happens wherever a scene starts or ends, on any layer (a cut, a dip, or a TV transition), over this many seconds. A bar cut in two plays on without one. Random takeovers always cut in and out.\n\nSeed: everything random on the sequence comes from it, so the same seed always gives the same render. Click it to copy one you liked; type it back to get that render again. The die picks a new one.\n\nNew roll each lap: in the preview, random bars roll afresh every time the preview loops (for a wall running live). The render always uses the seed as it is.\n\nThe sequence repeats after its last bar. Fit render length makes the render one pass of it.';
 
 Object.assign(UI, {
   SEQ_LABEL: 96, // px: the layer names on the left of the lanes (.seq-name, .seq-corner)
@@ -567,13 +573,14 @@ Object.assign(UI, {
       `div.seq-bar.${bar.kind}${wall}${bar.id === this.seq.selected ? '.on' : ''}${repeat === null ? '' : '.repeat'}`,
       {
         // a bar that starts off to the left keeps its name in sight (padding in % is of the lane's width)
-        style: `left: ${this.seqPct(start, win)}%; width: ${(bar.length / win.length) * 100}%${start < win.start ? `; padding-left: calc(${((win.start - start) / win.length) * 100}% + 5px)` : ''}`,
+        style: `left: ${this.seqPct(start, win)}%; width: ${(bar.length / win.length) * 100}%${start < win.start ? `; padding-left: calc(${((win.start - start) / win.length) * 100}% + 11px)` : ''}`,
         title: `${name}: ${fmtTime(start)} to ${fmtTime(start + bar.length)}${repeat === null ? '' : ' (the sequence again)'}`,
       },
       el('b', {}, name),
       ' ',
       el('span', {}, meta),
-      repeat === null ? el('span.seq-grip') : null
+      repeat === null ? el('span.seq-grip.start', { title: 'Drag to trim the start' }) : null,
+      repeat === null ? el('span.seq-grip.end', { title: 'Drag to trim the end' }) : null
     );
     if (repeat !== null) return node;
     node.addEventListener('pointerdown', (event) => {
@@ -581,8 +588,25 @@ Object.assign(UI, {
       event.stopPropagation();
       this.seq.selected = bar.id;
       this.seq.layer = bar.layer || 0;
-      const resize = event.target.classList.contains('seq-grip');
-      this.seq.drag = { bar, resize, x: event.clientX, start: bar.start, length: bar.length, moved: false };
+      const grip = event.target.closest('.seq-grip');
+      const resize = grip ? (grip.classList.contains('start') ? 'start' : 'end') : null;
+      // Alt + drag: drag a copy, the bar stays where it is (no copy unless it moves)
+      const copy = event.altKey && !resize;
+      const dragged = copy ? this.cloneBar(bar) : bar;
+      if (copy) {
+        Project.data.timeline.bars.push(dragged);
+        this.seq.selected = dragged.id;
+      }
+      this.seq.drag = {
+        bar: dragged,
+        copy,
+        resize,
+        x: event.clientX,
+        start: bar.start,
+        length: bar.length,
+        rollIn: bar.rollIn || 0,
+        moved: false,
+      };
       this.refreshSequencer();
     });
     return node;
@@ -600,6 +624,14 @@ Object.assign(UI, {
     if (type === 'up') {
       this.seq.drag = null;
       if (drag.moved) Project.changed('scenes', { apart: true });
+      else if (drag.copy) {
+        // an Alt + click that didn't move: no copy, the original stays selected
+        const bars = Project.data.timeline.bars;
+        bars.splice(bars.indexOf(drag.bar), 1);
+        this.seq.selected =
+          bars.find((bar) => bar.start === drag.start && bar.layer === drag.bar.layer)?.id || null;
+        this.refreshSequencer();
+      }
       return;
     }
     const perPixel = this.rulerWindow().length / Math.max(1, this.seq.rulerSlot.clientWidth);
@@ -608,8 +640,15 @@ Object.assign(UI, {
     drag.moved = true;
     const snap = (t) => this.snapTime(t, drag.bar, perPixel);
     const bar = drag.bar;
-    if (drag.resize) bar.length = Math.max(0.5, snap(drag.start + drag.length + dt) - drag.start);
-    else {
+    if (drag.resize === 'end') bar.length = Math.max(0.5, snap(drag.start + drag.length + dt) - drag.start);
+    else if (drag.resize === 'start') {
+      // the end stays; what's left of the bar plays as before (a random bar's rolls don't move)
+      const end = drag.start + drag.length;
+      const start = clamp(snap(drag.start + dt), 0, end - 0.5);
+      bar.start = start;
+      bar.length = end - start;
+      if (bar.kind === 'random') bar.rollIn = Math.max(0, drag.rollIn + (start - drag.start));
+    } else {
       const start = Math.max(0, snap(drag.start + dt));
       const end = snap(drag.start + dt + drag.length);
       bar.start =
@@ -620,6 +659,51 @@ Object.assign(UI, {
     Scenes.stamp++;
     Preview.dirty = true;
     this.refreshSequencer();
+  },
+
+  /* a copy of `bar` with its own id */
+  cloneBar(bar) {
+    return Object.assign(JSON.parse(JSON.stringify(bar)), { id: uid('b') });
+  },
+
+  /* Ctrl+C in the Sequencer: the selected bar, kept in this window (false: nothing selected, the key stays) */
+  copyBar() {
+    const bar = this.selectedBar();
+    if (!bar) return false;
+    this.seq.clipboard = JSON.parse(JSON.stringify(bar));
+  },
+
+  /* Ctrl+V: the copied bar at the playhead, on the selected layer */
+  pasteBar() {
+    const copied = this.seq.clipboard;
+    if (!copied) return false;
+    this.addBar(
+      Object.assign(this.cloneBar(copied), { layer: this.seq.layer, start: this.snapTime(Clock.time) })
+    );
+  },
+
+  /* Ctrl+D: a copy of the selected bar starting where it ends, on its layer */
+  duplicateBar() {
+    const bar = this.selectedBar();
+    if (!bar) return false;
+    this.addBar(Object.assign(this.cloneBar(bar), { start: bar.start + bar.length }));
+  },
+
+  /* B: cut the selected bar in two at the playhead; the right half is selected */
+  bladeBar() {
+    const bar = this.selectedBar();
+    if (!bar) return false;
+    const total = Scenes.total(Project.data) || 1;
+    const fps = Project.data.fps;
+    const t = Math.round((Clock.time % total) * fps) / fps; // the playhead in the sequence's own pass
+    if (t <= bar.start + 1 / fps || t >= bar.start + bar.length - 1 / fps) return;
+    const right = Object.assign(this.cloneBar(bar), { start: t, length: bar.start + bar.length - t });
+    if (bar.kind === 'random') right.rollIn = (bar.rollIn || 0) + (t - bar.start);
+    bar.length = t - bar.start;
+    const bars = Project.data.timeline.bars;
+    bars.splice(bars.indexOf(bar) + 1, 0, right);
+    this.seq.selected = right.id;
+    Project.changed('scenes', { apart: true });
   },
 
   /* `time` snapped (with Snap on) to the nearest of: the ruler's lines, the playhead, the start, and the other

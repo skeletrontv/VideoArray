@@ -352,7 +352,7 @@ body[data-view='sequencer'] #right {
   color: var(--text);
   font-size: 10.5px;
   line-height: 26px;
-  padding: 0 10px 0 5px;
+  padding: 0 10px 0 11px;
   overflow: hidden;
   white-space: nowrap;
   cursor: grab;
@@ -440,12 +440,17 @@ body[data-view='sequencer'] #right {
 }
 .seq-grip {
   position: absolute;
-  right: 0;
   top: 0;
   bottom: 0;
   width: 8px;
   cursor: ew-resize;
   background: color-mix(in srgb, var(--fg) 30%, transparent);
+}
+.seq-grip.start {
+  left: 0;
+}
+.seq-grip.end {
+  right: 0;
 }
 .seq-roll {
   position: absolute;
@@ -2629,4 +2634,10 @@ body[data-view='library']:not(.loop-editing) #transport {
   .br-in-bin td:nth-child(3) {
     display: none;
   }
+}
+
+/* dragging bars never selects their text (a selection would also keep Ctrl+C from copying the bar) */
+.seq-lane,
+.seq-bar {
+  user-select: none;
 }

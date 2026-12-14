@@ -1431,6 +1431,179 @@ async function fillOnePerCell(page) {
     !bounds.length,
     `every view fits a 1280 × 720 window, long names included (${bounds.slice(0, 4).join(', ') || 'nothing outside'})`
   );
+  // duplicating sequencer bars: Ctrl+C / Ctrl+V at the playhead on the selected layer, Ctrl+D right after,
+  // Alt + drag a copy; and the noise band at the top of the timeline sits under its ruler
+  const dupView = await page.evaluate(() => {
+    const view = UI.view;
+    const saved = JSON.stringify(Project.data.timeline);
+    UI.setView('sequencer');
+    const duration = Project.data.exportDuration;
+    Project.data.exportDuration = 30;
+    UI.setZoom(null);
+    const timeline = Project.data.timeline;
+    timeline.bars = [];
+    timeline.layers = 3;
+    UI.addBar({ kind: 'random', layer: 1, start: 1, length: 4, rule: Scenes.ruleDefaults() });
+    Clock.seek(10);
+    UI.seq.layer = 2;
+    if (document.activeElement) document.activeElement.blur();
+    return { view, saved, duration };
+  });
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  await page.keyboard.press('Control+d');
+  const dupKeys = await page.evaluate(() =>
+    Project.data.timeline.bars.map((bar) => `${bar.layer}@${bar.start}+${bar.length}`).join(' ')
+  );
+  const barNode = page.locator('.seq-lane .seq-bar:not(.repeat)').first();
+  await barNode.scrollIntoViewIfNeeded();
+  const barBox = await barNode.boundingBox();
+  barBox.x = Math.max(barBox.x, 0);
+  await page.keyboard.down('Alt');
+  await page.mouse.move(barBox.x + 10, barBox.y + barBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(barBox.x + 90, barBox.y + barBox.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  const dup = await page.evaluate(({ view, saved, duration }) => {
+    const bars = Project.data.timeline.bars;
+    const out = {
+      count: bars.length,
+      ids: new Set(bars.map((bar) => bar.id)).size,
+      kept: bars.filter((bar) => bar.layer === 1 && bar.start === 1).length,
+    };
+    Project.data.timeline = JSON.parse(saved);
+    Project.data.exportDuration = duration;
+    Project.changed('scenes', { apart: true });
+    UI.setView(view);
+    return out;
+  }, dupView);
+  await showAll();
+  check(
+    dupKeys === '1@1+4 2@10+4 2@14+4' && dup.count === 4 && dup.ids === 4 && dup.kept === 1,
+    `sequencer bars copy, paste, duplicate and Alt + drag a copy (${dupKeys}, ${JSON.stringify(dup)})`
+  );
+
+  // trimming a bar's start (the end stays) and B cutting the selected bar at the playhead: both halves play on
+  // as the whole did (a random bar's takeovers stay put; no scene change at a cut between the same scene)
+  const bladeSetup = await page.evaluate(() => {
+    const view = UI.view;
+    const saved = JSON.stringify(Project.data.timeline);
+    const sceneSaved = JSON.stringify(Project.data.scenes);
+    UI.setView('sequencer');
+    const duration = Project.data.exportDuration;
+    Project.data.exportDuration = 30;
+    UI.setZoom(null);
+    if (!Project.data.scenes.length) UI.newScene();
+    const timeline = Project.data.timeline;
+    timeline.bars = [];
+    timeline.layers = 3;
+    timeline.transition = 'black';
+    timeline.length = 1;
+    const sceneId = Project.data.scenes[0].id;
+    UI.addBar({ kind: 'scene', scene: sceneId, layer: 0, start: 0, length: 12, claim: 'all' });
+    UI.addBar({
+      kind: 'random',
+      layer: 1,
+      start: 1,
+      length: 10,
+      rule: Object.assign(Scenes.ruleDefaults(), {
+        chance: 100,
+        every: [0.5, 1],
+        last: [0.5, 1],
+        source: { kind: 'folder', id: 'Set A' },
+      }),
+    });
+    const random = timeline.bars[1];
+    window.takeovers = () => {
+      const out = [];
+      for (let t = 0; t < 12; t += 0.1)
+        out.push(
+          Scenes.playing(Project.data, t, 0)
+            .over.map((o) => (o.event ? `${o.event.start.toFixed(2)}:${o.event.cells}` : ''))
+            .join()
+        );
+      return out.join('|');
+    };
+    window.takeoversBefore = takeovers();
+    window.takeoverCount = takeoversBefore.split('|').filter(Boolean).length;
+    UI.seq.selected = random.id;
+    Clock.seek(4.3);
+    if (document.activeElement) document.activeElement.blur();
+    return { view, saved, sceneSaved, duration };
+  });
+  await page.keyboard.press('b');
+  await page.evaluate(() => {
+    UI.seq.selected = Project.data.timeline.bars[0].id;
+    Clock.seek(6);
+  });
+  await page.keyboard.press('b');
+  // no dip at the cut; a scene on a higher layer starting gets one
+  const changes = await page.evaluate(() => {
+    const project = Object.assign({}, Project.data, { exportDuration: 30 });
+    const atCut = Scenes.transitionAt(project, 6);
+    const sceneId = Project.data.scenes[0].id;
+    project.timeline = JSON.parse(JSON.stringify(Project.data.timeline));
+    project.timeline.bars.push({
+      id: 'upper',
+      kind: 'scene',
+      scene: sceneId,
+      layer: 2,
+      start: 3,
+      length: 2,
+      claim: 'all',
+    });
+    Scenes.stamp++;
+    const upper = Scenes.transitionAt(project, 3) && Scenes.transitionAt(project, 5);
+    Scenes.stamp++;
+    return { noDip: !atCut, upper: !!upper };
+  });
+  await page.evaluate(() => UI.refreshSequencer());
+  // drag the left end of the last base piece 40 px to the right
+  const grip = page.locator('.seq-lane .seq-bar:not(.repeat) .seq-grip.start').last();
+  await grip.scrollIntoViewIfNeeded();
+  const gripBox = await grip.boundingBox();
+  const lastBase = await page.evaluate(() => {
+    const bar = Project.data.timeline.bars.filter((b) => b.layer === 0).sort((a, b) => b.start - a.start)[0];
+    return { id: bar.id, end: bar.start + bar.length };
+  });
+  await page.mouse.move(gripBox.x + 3, gripBox.y + gripBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(gripBox.x + 43, gripBox.y + gripBox.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const blade = await page.evaluate(
+    ({ view, saved, sceneSaved, duration, lastBase }) => {
+      const bars = Project.data.timeline.bars;
+      const trimmed = bars.find((bar) => bar.id === lastBase.id);
+      const out = {
+        pieces: bars
+          .map((bar) => `${bar.layer}@${+bar.start.toFixed(2)}+${+bar.length.toFixed(2)}`)
+          .join(' '),
+        same: takeovers() === takeoversBefore,
+        some: takeoverCount,
+        trimmed: trimmed.start > 6 && Math.abs(trimmed.start + trimmed.length - lastBase.end) < 1e-6,
+      };
+      Project.data.timeline = JSON.parse(saved);
+      Project.data.scenes = JSON.parse(sceneSaved);
+      Project.data.exportDuration = duration;
+      Project.changed('scenes', { apart: true });
+      UI.setView(view);
+      return out;
+    },
+    Object.assign(bladeSetup, { lastBase })
+  );
+  await showAll();
+  check(
+    blade.pieces.startsWith('0@0+6') &&
+      blade.pieces.includes('1@1+3.3 1@4.3+6.7') &&
+      blade.same &&
+      blade.some > 20 &&
+      changes.noDip &&
+      changes.upper &&
+      blade.trimmed,
+    `bars trim from the start and B cuts one in two that plays on unchanged; scenes on upper layers get the Change too (${JSON.stringify(blade)} ${JSON.stringify(changes)})`
+  );
+
   // keys 1–5 switch views; Space only plays / pauses, even on a focused button; the folder buttons; no scroll
   // bars, and noise bands where a pane has more to show (every scrolling box in the page is in SCROLLERS)
   const viewBefore = await page.evaluate(() => {
