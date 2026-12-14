@@ -40,7 +40,7 @@ Object.assign(UI, {
         ['sequence', 'In order'],
         ['shuffle', 'Shuffled'],
       ]),
-      reshuffle: this.button('Reshuffle', () => edit((cell) => (cell.seed = newSeed())), '.small'),
+      reshuffle: this.reroll(() => edit((cell) => (cell.seed = newSeed())), 'Reshuffle: a new order'),
       offset: this.number({ step: 0.1 }, (value) => edit((cell) => (cell.offset = value || 0))),
       fit: choice('fit', [
         ['cover', 'Fill (crop)'],
