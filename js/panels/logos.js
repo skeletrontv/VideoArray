@@ -137,7 +137,7 @@ Object.assign(UI, {
       el(
         'div.buttons',
         {},
-        this.button('Reroll', () => set((logos) => (logos.seed = newSeed())), '.small')
+        this.reroll(() => set((logos) => (logos.seed = newSeed())), 'Reroll the logos')
       ),
       (controls.note = el('div.note'))
     );

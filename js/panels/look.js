@@ -39,7 +39,7 @@ Object.assign(UI, {
       el(
         'div.buttons',
         {},
-        this.button('Reroll noise', () => set((look) => (look.seed = newSeed())), '.small')
+        this.reroll(() => set((look) => (look.seed = newSeed())), 'Reroll the noise')
       )
     );
   },

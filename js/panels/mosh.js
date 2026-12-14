@@ -99,7 +99,7 @@ Object.assign(UI, {
       el(
         'div.buttons',
         {},
-        this.button('Reroll', () => set((mosh) => (mosh.seed = newSeed())), '.small')
+        this.reroll(() => set((mosh) => (mosh.seed = newSeed())), 'Reroll the mosh')
       )
     );
     $('#mosh').append(this.check(controls.on, 'Use mosh'), controls.body);

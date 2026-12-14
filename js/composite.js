@@ -27,10 +27,10 @@ const Layout = {
     const freeH = height - gap * (rows - 1);
     let cellW = freeW / cols;
     let cellH = freeH / rows;
-    if (project.cellShape === '16:9') {
-      cellW = Math.min(cellW, (cellH * 16) / 9);
-      cellH = (cellW * 9) / 16;
-    }
+    // every cell has the cells' shape (cellAspect): the grid is centred, bars fill the rest
+    const aspect = this.cellAspect(project);
+    cellW = Math.min(cellW, cellH * aspect);
+    cellH = cellW / aspect;
     const gridW = cellW * cols + gap * (cols - 1);
     const gridH = cellH * rows + gap * (rows - 1);
     const left = (width - gridW) / 2;
@@ -97,11 +97,17 @@ const Layout = {
     return out;
   },
 
-  /* The output size that fits the grid exactly with 16:9 cells at the current width. */
+  /* The cells' shape: 16:9, or 4:3 when the output itself is 4:3. (project.cellShape, which once let cells
+     stretch to fill the frame, is no longer read.) */
+  cellAspect(project) {
+    return Math.abs(project.width / project.height - 4 / 3) < 0.01 ? 4 / 3 : 16 / 9;
+  },
+
+  /* The output size that fits the grid exactly with cells of their shape at the current width. */
   heightForWidth(project) {
     const gap = Math.max(0, project.gap || 0);
     const cellW = (project.width - gap * (project.cols - 1)) / project.cols;
-    const height = ((cellW * 9) / 16) * project.rows + gap * (project.rows - 1);
+    const height = (cellW / this.cellAspect(project)) * project.rows + gap * (project.rows - 1);
     return Math.round(height / 2) * 2; // video encoders want even sizes
   },
 };

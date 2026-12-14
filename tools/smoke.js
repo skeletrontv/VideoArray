@@ -315,6 +315,7 @@ async function fillOnePerCell(page) {
     delete window.showDirectoryPicker; // batch renders download too
   });
   await page.goto('file://' + path.join(root, 'index.html'));
+  await page.evaluate(() => UI.setGrid(3, 3)); // the tests count on a 3×3 grid (the app starts at 4×4)
   // the views (Library, Wall, Scenes, Sequencer, Render) each show some sections: the views are tested on their
   // own near the end; until then every section shows, so the tests can reach them all
   const showAll = (on = page) =>
@@ -1054,11 +1055,11 @@ async function fillOnePerCell(page) {
   });
 
   // scenes: a 3×3 scene and a green 2×2 scene, one second each on the base layer, with a dip to black between
-  await page.click('#composition button:text-is("3×3")');
+  await page.evaluate(() => UI.setGrid(3, 3));
   await fillOnePerCell(page);
   await page.click('text=+ New scene');
   await page.click('text=+ New scene'); // a copy of the first, open: the edits below go into it
-  await page.click('#composition button:text-is("2×2")');
+  await page.evaluate(() => UI.setGrid(2, 2));
   await page.evaluate(() => {
     Project.data.look.filter = 'green';
     Project.changed('look');
@@ -1217,7 +1218,7 @@ async function fillOnePerCell(page) {
     p.look.filter = 'none';
     Project.changed('scenes');
   });
-  await page.click('#composition button:text-is("3×3")');
+  await page.evaluate(() => UI.setGrid(3, 3));
   await fillOnePerCell(page);
 
   // batch: the working setup and the timeline, two copies each, four files with their own names and seeds
@@ -2213,6 +2214,7 @@ async function fillOnePerCell(page) {
     proxyPage.on('pageerror', (error) => errors.push(error.message));
     await proxyPage.addInitScript(() => localStorage.clear());
     await proxyPage.goto('file://' + path.join(root, 'index.html'));
+    await proxyPage.evaluate(() => UI.setGrid(3, 3)); // the tests count on a 3×3 grid (the app starts at 4×4)
     await showAll(proxyPage);
     const addProxyClips = async (withProres) => {
       await proxyPage
@@ -3091,7 +3093,8 @@ async function fillOnePerCell(page) {
   await showAll(folders);
   await folders.evaluate(() => {
     localStorage.clear();
-    const project = Object.assign(Project.defaults(), {});
+    const project = Object.assign(Project.defaults(), { cols: 3, rows: 3 }); // the test counts on 3×3
+    project.cells.length = 9;
     project.proxies.make = false;
     localStorage.setItem('videoarray.project', JSON.stringify(project));
   });

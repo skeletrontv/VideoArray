@@ -336,8 +336,38 @@ const UI = {
     );
   },
 
-  /* Flash a '.reset' button in the theme colour, fading out over 2 s (again from the start if it's pressed
-     while it fades). */
+  /* The reroll button: a square ⟳ (new random choices from a new seed); `title` says what it rolls. */
+  reroll(onClick, title = 'Reroll: new random choices') {
+    const button = this.button('⟳', onClick, '.icon');
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    return button;
+  },
+
+  /* A seed field: type a seed to get its render back; a click copies it and "Copied" flashes over it.
+     `onSeed(value)` gets a typed seed (a whole number), `current()` the seed to copy. */
+  seedField(onSeed, current) {
+    const input = el('input.seed', {
+      type: 'text',
+      spellcheck: false,
+      inputMode: 'numeric',
+      title: 'The seed: click to copy it, or type one to get its render back',
+      onchange: (event) => {
+        const value = parseInt(String(event.target.value).replace(/\D/g, ''), 10);
+        onSeed(Number.isFinite(value) ? value : null);
+      },
+    });
+    const box = el('span.seed-box', {}, input);
+    input.addEventListener('click', () => {
+      if (navigator.clipboard) navigator.clipboard.writeText(String(current())).catch(() => {});
+      this.flash(box);
+    });
+    input.box = box;
+    return input;
+  },
+
+  /* Flash a '.reset' button (or a seed field's box) in the theme colour, fading out over 2 s (again from the
+     start if it's pressed while it fades). */
   flash(button) {
     button.classList.remove('flash');
     void button.offsetWidth; // a reflow, so the animation starts over

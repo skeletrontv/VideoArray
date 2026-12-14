@@ -467,6 +467,35 @@ input.seed {
   width: 9em;
   color: var(--fg);
   letter-spacing: 0.08em;
+  cursor: copy;
+}
+/* UI.seedField: a click copies the seed; "Copied" flashes over it in the theme colour and fades out over 2 s */
+.seed-box {
+  position: relative;
+  display: inline-flex;
+}
+.seed-box::after {
+  content: 'Copied';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  background: var(--fg);
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  opacity: 0;
+}
+.seed-box.flash::after {
+  animation: seed-copied 2s ease-out;
+}
+@keyframes seed-copied {
+  0%,
+  35% {
+    opacity: 1;
+  }
 }
 .panel {
   background: var(--panel);
@@ -525,6 +554,35 @@ input.seed {
   color: var(--ink);
   background: var(--fg);
   border-color: var(--fg);
+}
+
+/* ── controls: one set of rules ──
+   Every button, toggle, drop-down and field in the panels is --control tall, with its text on one line;
+   small buttons only use a smaller font. Icon buttons (UI.reroll) are square. The [i] buttons, the logo
+   position grid, the theme chips and the group heads' buttons are marks, not controls, and stay small. */
+:root {
+  --control: 26px;
+}
+:is(.panel, #sequencer)
+  :is(button, select, input[type='number'], input[type='text'], input[type='color']):not(
+    .info,
+    .pos,
+    .group-meta button
+  ) {
+  box-sizing: border-box;
+  height: var(--control);
+  white-space: nowrap;
+}
+:is(.panel, #sequencer) button:not(.info, .pos) {
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: calc(var(--control) - 2px);
+}
+button.icon {
+  width: var(--control);
+  padding: 0;
+  text-align: center;
+  font-size: 14px;
 }
 
 /* ── groups and collapsible sections ── */
@@ -801,6 +859,12 @@ button.small {
   padding: 1px 7px;
   font-size: 11px;
 }
+/* Composition: the grid's two fields share the row */
+.grid-row .row-controls input[type='number'] {
+  flex: 1;
+  min-width: 0;
+}
+
 /* UI.toggles: choices side by side, the chosen one lit */
 .toggles {
   flex: 1;
@@ -927,11 +991,6 @@ button.quiet {
 .buttons:has(> .wide) {
   display: block;
 }
-.quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
 .note {
   margin: 6px 0 0;
   color: var(--faint);
@@ -1057,8 +1116,7 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background:
-    repeating-linear-gradient(
+  background: repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px

@@ -1,5 +1,7 @@
-/* panels/composition.js: the Composition and Fill sections (Global group): output size, grid, cell
- * shape, gap, frame rate and 16:9 → 4:3 mode for the whole composition, and quick ways to fill every cell.
+/* panels/composition.js: the Composition and Fill sections (Global group): output size (the width × height
+ * fields only for Custom), grid, the bars' colour (only when the grid leaves bars), frame rate and 4:3 mode for the whole
+ * composition, and quick ways to fill every cell. The gap and "gaps cut through spans" have no controls for now
+ * (project.gap, project.spanBezel still work when set).
  *
  * Defines: Fill
  * Adds to UI: buildComposition, setGrid, refreshComposition, buildFill, refreshFillFolders
@@ -70,7 +72,7 @@ const Fill = {
 };
 
 UI.SECTION_INFO.composition =
-  "Output size, grid and frame rate for the whole composition.\n\n16:9 cells keeps every cell 16:9 and adds bars if the grid doesn't fit the output; Fill the frame stretches the cells to fill it.";
+  "Output size, grid and frame rate for the whole composition.\n\nCells are always 16:9 (4:3 when the output is 4:3). If the grid's shape doesn't match the output, the grid is centred and bars fill the rest: Bars sets their colour, and Fit height to grid sizes the output to fit.";
 UI.SECTION_INFO.fill =
   'Fills every cell as soon as you pick (pick again to fill again).\n\nFolder: every cell plays the whole folder. Clip: each cell plays one of its clips (a folder of 9 on a 3×3 grid: a different clip in each cell).\n\nStaggered: each cell starts further through. Synced: all start together.\n\nFolder "each folder": cell 1 plays the first folder, cell 2 the second, and so on.';
 
@@ -97,7 +99,7 @@ Object.assign(UI, {
       });
     const controls = (this.compositionUi = {
       preset: this.select(this.OUTPUT_PRESETS, (value) => {
-        if (value === 'custom') return;
+        if (value === 'custom') return (controls.sizeRow.hidden = false); // type a size
         const [width, height] = value.split('x').map(Number);
         set('size', (p) => Object.assign(p, { width, height }));
       }),
@@ -110,56 +112,32 @@ Object.assign(UI, {
       ),
       cols: this.number({ min: 1, max: 16 }, (value) => this.setGrid(value, project().rows)),
       rows: this.number({ min: 1, max: 16 }, (value) => this.setGrid(project().cols, value)),
-      shape: this.select(
-        [
-          ['16:9', '16:9 + bars'],
-          ['fill', 'Fill frame'],
-        ],
-        (value) => set('size', (p) => (p.cellShape = value))
-      ),
-      gap: this.number({ min: 0, max: 200 }, (value) =>
-        set('size', (p) => (p.gap = clamp(Math.round(value) || 0, 0, 200)))
-      ),
       background: el('input', {
         type: 'color',
+        title: 'The colour of the bars',
         oninput: (event) => set('look', (p) => (p.background = event.target.value)),
       }),
-      fps: this.select(
-        [24, 25, 30, 50, 60].map((fps) => [fps, `${fps} fps`]),
+      fps: this.toggles(
+        [24, 25, 30, 50, 60].map((fps) => [String(fps), String(fps)]),
         (value) => set('look', (p) => (p.fps = Number(value)))
       ),
       fourThree: checkbox('look', 'fourThree'),
-      spanBezel: checkbox('size', 'spanBezel'),
       info: el('div.note'), // the cell size, and the height that would fit the grid without bars
       fitHeight: this.button('Fit height to grid', () =>
         set('size', (p) => (p.height = Layout.heightForWidth(p)))
       ),
     });
-    const quickGrids = el(
-      'span.quick',
-      {},
-      ['2x2', '3x2', '3x3', '3x4', '4x4'].map((grid) => {
-        const [cols, rows] = grid.split('x').map(Number);
-        return this.button(`${cols}×${rows}`, () => this.setGrid(cols, rows), '.small');
-      })
-    );
+    controls.sizeRow = this.row('', controls.width, el('span.times', {}, '×'), controls.height);
     $('#composition').append(
       this.row('Output', controls.preset),
-      this.row('', controls.width, el('span.times', {}, '×'), controls.height),
-      this.row('Grid', controls.cols, el('span.times', {}, '×'), controls.rows),
-      this.row('', quickGrids),
-      this.row('Cells', controls.shape),
-      this.row('Gap', controls.gap, el('span.unit', {}, 'px'), controls.background),
-      this.row('Frame rate', controls.fps),
+      controls.sizeRow,
+      el('div.grid-row', {}, this.row('Grid', controls.cols, el('span.times', {}, '×'), controls.rows)),
+      (controls.barsRow = this.row('Bars', controls.background)),
+      this.toggleRow('Frame rate', controls.fps),
       this.check(
         controls.fourThree,
-        '16:9 → 4:3 mode (all cells)',
+        '4:3 mode',
         'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
-      ),
-      this.check(
-        controls.spanBezel,
-        'Gaps cut through spans',
-        'For a video wall with a gap set to the monitor bezels: a clip spanning several cells is laid out behind the gaps, so it lines up across the monitors.'
       ),
       controls.info,
       controls.fitHeight
@@ -184,20 +162,19 @@ Object.assign(UI, {
     controls.height.value = project.height;
     controls.cols.value = project.cols;
     controls.rows.value = project.rows;
-    controls.shape.value = project.cellShape;
-    controls.gap.value = project.gap;
+    controls.sizeRow.hidden = controls.preset.value !== 'custom';
     controls.background.value = project.background;
-    controls.fps.value = String(project.fps);
+    controls.fps.show(String(project.fps));
     controls.fourThree.checked = project.fourThree;
-    controls.spanBezel.checked = project.spanBezel;
 
     const layout = Layout.compute(project);
     const fitted = Layout.heightForWidth(project); // the output height that fits the grid exactly
-    const bars = project.cellShape === '16:9' && Math.abs(fitted - project.height) > 2;
+    const bars = Math.abs(fitted - project.height) > 2;
     controls.info.textContent =
       `Cells ${Math.round(layout.cellW)} × ${Math.round(layout.cellH)}` +
       (bars ? ` · bars (${project.width} × ${fitted} fits)` : '');
     controls.fitHeight.hidden = !bars;
+    controls.barsRow.hidden = !bars;
     // the Global group's head shows the essentials even while it's folded
     $('#global-meta').textContent =
       `${project.cols}×${project.rows} · ${project.width}×${project.height} · ${project.fps}`;

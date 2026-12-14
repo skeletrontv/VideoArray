@@ -98,9 +98,10 @@ and write video, which other browsers don't fully support yet.
    points don't move the picture), so it's off for those. On a test clip that pans 17 px per lap it found the
    exact lap and travel at 100%; on real glitch clips it helps some loops (one of the test clips went from 33%
    to 53%) and not others. More room (_up to 10%_) zooms in more and didn't find better loops in those tests.
-2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
-   rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
-   _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).
+2. **Set up the composition.** Output size (Custom shows width × height), grid (starts at 4×4) and frame rate.
+   Cells are always 16:9 (4:3 when the output is 4:3): a grid that doesn't divide the output evenly gets bars
+   around it (_Bars_ sets their colour), and _Fit height to grid_ sizes the output to fit it exactly (a 3×2
+   grid at 1920 wide → 1920 × 720).
 3. **Fill** (spread clips over the grid). Pick a folder and three toggles; every pick fills the grid at once
    (pick a lit one again to fill again).
    - _Each cell_: **Folder** (every cell plays the whole folder) or **Clip** (each cell its own clip: a folder of

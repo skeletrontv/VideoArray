@@ -144,9 +144,9 @@ const Project = {
       width: 1920,
       height: 1080,
       fps: 30,
-      cols: 3,
-      rows: 3,
-      cellShape: '16:9', // '16:9' keeps every cell 16:9 (the grid is centred, bars fill the rest) | 'fill'
+      cols: 4,
+      rows: 4,
+      cellShape: '16:9', // no longer read: cells are 16:9, or 4:3 in a 4:3 output (Layout.cellAspect)
       gap: 0, //           pixels between cells
       background: '#000000',
       fourThree: false, // 16:9→4:3 mode for every cell left on 'auto'
@@ -175,7 +175,7 @@ const Project = {
       ffmpegTarget: 'prores_hq', // what the PNG frames' convert scripts make: see FFMPEG_TARGETS
       codec: 'avc',
       quality: 'very-high',
-      cells: Array.from({ length: 9 }, newCell),
+      cells: Array.from({ length: 16 }, newCell),
     };
   },
 
