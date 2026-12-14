@@ -42,7 +42,8 @@ Object.assign(UI, {
         ),
         controls.colourRow,
         controls.textRow,
-        this.row('Length', controls.seconds, el('span.unit', {}, 's'), controls.make, controls.status)
+        this.row('Length', controls.seconds, el('span.unit', {}, 's'), controls.make),
+        el('div.note', {}, controls.status)
       )
     );
     $('#generate').append(box);

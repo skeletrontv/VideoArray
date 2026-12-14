@@ -137,7 +137,7 @@ Object.assign(UI, {
     controls.trackBox = el(
       'div',
       {},
-      this.row('Offset', controls.offset, el('span.unit', {}, 's into the track')),
+      this.row('Offset', controls.offset, el('span.unit', {}, 's')),
       this.row('Volume', controls.volume, controls.volume.readout),
       el(
         'div.blend-grid',

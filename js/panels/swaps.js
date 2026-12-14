@@ -164,13 +164,7 @@ Object.assign(UI, {
       controls.beatsRow,
       this.row('From', controls.pool),
       this.row('In point', controls.inPoint),
-      this.row(
-        'Speed',
-        controls.speedMin,
-        el('span.times', {}, 'to'),
-        controls.speedMax,
-        el('span.unit', {}, '×')
-      ),
+      this.row('Speed', controls.speedMin, el('span.times', {}, 'to'), controls.speedMax),
       (controls.blendRow = this.row('Blend', controls.transition, el('span.unit', {}, 's'))),
       (controls.effects = el(
         'div.fold',

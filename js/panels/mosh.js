@@ -92,7 +92,7 @@ Object.assign(UI, {
       this.row('Slots', controls.trigger),
       (controls.everyRow = this.row('Every', controls.every, el('span.unit', {}, 's'))),
       (controls.everyBeatsRow = this.row('Every', controls.everyBeats, el('span.unit', {}, 'beats'))),
-      this.row('Length', controls.length, el('span.unit', {}, 's (about)')),
+      this.row('Length', controls.length, el('span.unit', {}, 's')),
       (controls.stutterRow = this.row('Stutter', controls.stutterFrames, el('span.unit', {}, 'frames'))),
       (controls.rewindRow = this.row('Rewind', controls.rewindSpeed)),
       (controls.blockRow = this.row('Blocks', controls.blockSize, controls.blockSize.readout)),
