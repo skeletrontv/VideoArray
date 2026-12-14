@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.swaps =
-  'Cells jump to a new clip from time to time and blend into it.\n\nThe random sequence is stored with the project, so the preview and every render match. Reroll for a different one.\n\nCells can opt in or out in the Cell group.';
+  'Randomize transitions: cells jump to a new clip from time to time and blend into it with one of the transition effects.\n\nFreeze last frame: the old clip stops on its last frame while the new one blends over it.\n\nThe random sequence is stored with the project, so the preview and every render match. ⟳ rolls a different one.\n\nCells can opt in or out in the Cell group.';
 
 Object.assign(UI, {
   buildSwaps() {
@@ -23,8 +23,15 @@ Object.assign(UI, {
         type: 'checkbox',
         onchange: (event) => set((swaps) => (swaps[key] = event.target.checked)),
       });
+    // a button that is on or off (lit when on), for a setting of the swaps
+    const switchButton = (label, key) => {
+      const button = this.button(label, () => set((swaps) => (swaps[key] = !swaps[key])));
+      button.dataset.key = key;
+      button.setAttribute('aria-pressed', 'false');
+      return button;
+    };
     const controls = (this.swapsUi = {
-      on: checkbox('on'),
+      on: switchButton('Randomize transitions', 'on'),
       when: this.select(
         [
           ['both', 'End or random'],
@@ -65,7 +72,7 @@ Object.assign(UI, {
       transition: this.number({ min: 0, max: 30, step: 0.1 }, (value) =>
         set((swaps) => (swaps.transition = clamp(value || 0, 0, 30)))
       ),
-      freeze: checkbox('freeze'),
+      freeze: switchButton('Freeze last frame', 'freeze'),
       together: checkbox('together'),
       clipFolder: el('select', {
         id: 'transition-folder',
@@ -161,22 +168,26 @@ Object.assign(UI, {
         el('span.unit', {}, '×')
       ),
       this.row('Blend', controls.transition, el('span.unit', {}, 's')),
-      el(
-        'div.blend-head',
-        {},
-        'Blends',
-        this.info(
-          'One of these is picked at random for each swap. + Add puts in another, ✕ takes one out.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
+      (controls.effects = el(
+        'div.fold',
+        { dataset: { key: 'swap-effects' } },
+        el(
+          'div.fold-head',
+          {},
+          el('span', {}, 'Transition effects'),
+          (controls.effectsMeta = el('span.fold-meta')),
+          this.info(
+            'One of these is picked at random for each swap. + Add puts in another, ✕ takes one out.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
+          )
+        ),
+        el(
+          'div.fold-body',
+          {},
+          controls.blendList,
+          el('div.buttons', {}, controls.addBlend),
+          controls.clipBox
         )
-      ),
-      controls.blendList,
-      el('div.buttons', {}, controls.addBlend),
-      controls.clipBox,
-      this.check(
-        controls.freeze,
-        'Freeze outgoing clip',
-        'The old clip stops on its last frame while the new one blends over it.'
-      ),
+      )),
       controls.togetherRow,
       el(
         'div.buttons',
@@ -185,14 +196,18 @@ Object.assign(UI, {
       ),
       controls.note
     );
-    $('#swaps').append(this.check(controls.on, 'Random swaps in every cell'), controls.body);
+    $('#swaps').append(el('div.toggles.switches', {}, controls.on, controls.freeze), controls.body);
   },
 
   /* The settings back into the controls, and which rows apply to the chosen timing. */
   refreshSwaps() {
     const swaps = Project.data.swaps;
     const controls = this.swapsUi;
-    controls.on.checked = swaps.on;
+    for (const button of [controls.on, controls.freeze]) {
+      const on = !!swaps[button.dataset.key];
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+    }
     controls.when.value = swaps.when;
     controls.every.value = swaps.every;
     if (document.activeElement !== controls.vary)
@@ -202,7 +217,6 @@ Object.assign(UI, {
     controls.speedMin.value = swaps.speedMin;
     controls.speedMax.value = swaps.speedMax;
     controls.transition.value = swaps.transition;
-    controls.freeze.checked = swaps.freeze;
     controls.together.checked = swaps.together;
     for (const [mode, row] of Object.entries(controls.blendRows)) {
       row.hidden = !swaps.blends.includes(mode);
@@ -225,6 +239,7 @@ Object.assign(UI, {
     }
     add.value = '';
     add.hidden = swaps.blends.length === controls.choices.length;
+    controls.effectsMeta.textContent = String(swaps.blends.length);
     controls.clipBox.hidden = !swaps.blends.includes('clip');
     controls.clipFolder.value = swaps.transitionFolder;
     controls.clipBlend.value = swaps.transitionBlend;

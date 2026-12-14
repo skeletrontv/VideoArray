@@ -578,6 +578,18 @@ input.seed {
   padding-bottom: 0;
   line-height: calc(var(--control) - 2px);
 }
+/* on/off buttons side by side across the row (Transitions: Randomize transitions, Freeze last frame) */
+.toggles.switches {
+  display: flex;
+  margin-bottom: 6px;
+}
+.toggles.switches button {
+  flex: 1 1 auto;
+  padding: 0 6px;
+  font-size: 11px;
+  text-align: center;
+}
+
 /* "+ Add" lists (reactions, blends): the picker spans the row; each item has a red ✕ at the right */
 select.add-pick {
   width: 100%;

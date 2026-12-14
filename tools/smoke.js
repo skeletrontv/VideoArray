@@ -581,7 +581,7 @@ async function fillOnePerCell(page) {
   );
 
   // random swaps: every blend mode, varied speed, clips from the whole library
-  await page.check('text=Random swaps in every cell');
+  await page.click('#swaps button:text-is("Randomize transitions")'); // on
   await page.evaluate(() => {
     Object.assign(Project.data.swaps, {
       pool: 'library',
@@ -658,7 +658,7 @@ async function fillOnePerCell(page) {
     !loopProblems.length,
     `loop point continues the swaps seamlessly ${loopProblems.slice(0, 2).join('; ')}`
   );
-  await page.uncheck('text=Random swaps in every cell');
+  await page.click('#swaps button:text-is("Randomize transitions")'); // off
   loopProblems = await loopCheck();
   check(
     !loopProblems.length,
