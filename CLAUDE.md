@@ -110,6 +110,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   and `npm test` fails if one is missing.
 - Keys 1–5 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
+- Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
+  (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its
+  start) keeps `Scenes.events` where they were, and `Scenes.transitionAt` plays a Change only where the scenes
+  playing (any layer, not takeovers) differ on the two sides of an edge.
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
   `Project.changed`, or the edit is folded into the next step. Edits of the same kind less than 0.8 s apart merge
   into one step; pass `{ apart: true }` for deliberate one-off edits (paste, assign, apply a preset, Delete).

@@ -221,8 +221,10 @@ and write video, which other browsers don't fully support yet.
     takeover_ adds a striped bar that is a rule: every so often (_Every_), for a while (_Lasts_), it takes some
     cells (_Cells_, with a _Chance_) over with one source, as a matrix group when the wall has screens. The
     marks along its bottom show where this seed's takeovers land; _Reroll_ rolls that bar again. Drag bars to
-    move them, their right edge to resize them. Base changes use _Change_ (cut, dip to black or white, or a TV
-    transition); takeovers cut. **Seed**: everything random on the sequence comes from it (Sequencer and Render
+    move them, either end to trim them. Alt + drag drags a copy; `Ctrl+C` / `Ctrl+V` paste the selected bar at
+    the playhead on the selected layer, `Ctrl+D` puts a copy right after it; `B` cuts the selected bar in two
+    at the playhead (both halves play on as before). Wherever a scene starts or ends, on any layer, _Change_
+    plays (cut, dip to black or white, or a TV transition); takeovers cut. **Seed**: everything random on the sequence comes from it (Sequencer and Render
     show the same one), so the same seed always renders the same file, and its number goes into the file name.
     _New roll each lap_ makes the preview roll afresh each time it loops, for a wall running live. The sequence
     repeats after its last bar; _Fit render length_ makes the render one pass. In _Render_, _Render_ picks the
@@ -268,17 +270,18 @@ a strip above the ticks shows which scene plays when. **⛶ Full** shows the pre
 
 **Keys** (`?` or the **?** button by REC lists them all):
 
-| Keys                                             | Does                                                   |
-| ------------------------------------------------ | ------------------------------------------------------ |
-| `Space`                                          | play / pause (never presses a button)                  |
-| `←` `→` (`Shift`: a second) · `Home` `End`       | one frame back / on · the first / last frame           |
-| `I` `O` · `Alt+X`                                | the render range starts / ends here · forget the range |
-| `S`                                              | save a still of this frame                             |
-| `1`–`5`                                          | Library, Wall, Scenes, Sequencer, Render               |
-| `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                          |
-| `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells         |
-| `F` · `M`                                        | full screen · monitor view                             |
-| `Ctrl+Z` · `Ctrl+Shift+Z` or `Ctrl+Y` · `Ctrl+S` | undo · redo · save the project file                    |
+| Keys                                             | Does                                                       |
+| ------------------------------------------------ | ---------------------------------------------------------- |
+| `Space`                                          | play / pause (never presses a button)                      |
+| `←` `→` (`Shift`: a second) · `Home` `End`       | one frame back / on · the first / last frame               |
+| `I` `O` · `Alt+X`                                | the render range starts / ends here · forget the range     |
+| `S`                                              | save a still of this frame                                 |
+| `1`–`5`                                          | Library, Wall, Scenes, Sequencer, Render                   |
+| `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                              |
+| `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells             |
+| Sequencer: `Ctrl+C` `Ctrl+V` · `Ctrl+D` · `B`    | copy / paste a bar · duplicate it · cut it at the playhead |
+| `F` · `M`                                        | full screen · monitor view                                 |
+| `Ctrl+Z` · `Ctrl+Shift+Z` or `Ctrl+Y` · `Ctrl+S` | undo · redo · save the project file                        |
 
 On a Mac, `Cmd` works for `Ctrl`. Quick edits of the same kind, like dragging a slider, make one undo step. Keys
 don't act while you type in a field (except `Ctrl+S`), and while a render runs only `F`, `M` and `?` do.

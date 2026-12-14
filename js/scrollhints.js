@@ -19,6 +19,8 @@ const ScrollHints = {
   SCAN_MS: 500,
   SCROLLERS:
     '#sequencer, #left, #right, .panel, .shortcut-box, .loop-list, .loop-side, .br-tree, .br-scroll, .br-details',
+  STICKY: 'thead th, .seq-ruler', // what sticks to the top of a pane while it scrolls
+  SIDE: '.seq-side', // a strip down the right of a pane (the Sequencer's zoom buttons): bands stop short of it
   canvas: null,
   panes: [],
   bands: [], // the bands drawn last: { pane, edge: 'top' | 'bottom' | 'left' | 'right' } (for the test)
@@ -82,9 +84,17 @@ const ScrollHints = {
         right: Math.min(innerWidth, rect.left + pane.clientLeft + pane.clientWidth),
         bottom: Math.min(innerHeight, rect.top + pane.clientTop + pane.clientHeight),
       };
-      // a table's sticky head stays in view: the top band goes under it
-      const head = pane.querySelector(':scope > table > thead th'); // the th cells are the sticky ones
-      if (head) box.top = Math.min(box.bottom, Math.max(box.top, head.getBoundingClientRect().bottom));
+      // headers that stick to the top of this pane (a table's head, the Sequencer's ruler): the top band goes
+      // under them
+      for (const head of pane.querySelectorAll(this.STICKY)) {
+        if (head.closest(this.SCROLLERS) !== pane) continue; // it sticks in a pane inside this one
+        const r = head.getBoundingClientRect();
+        if (r.height && r.top <= box.top + 2) box.top = Math.min(box.bottom, Math.max(box.top, r.bottom));
+      }
+      for (const side of pane.querySelectorAll(this.SIDE)) {
+        const r = side.getBoundingClientRect();
+        if (r.width && r.left > box.left) box.right = Math.min(box.right, r.left);
+      }
       if (box.right - box.left < 8 || box.bottom - box.top < 8) continue;
       for (const edge of this.edges(pane)) {
         const r =
