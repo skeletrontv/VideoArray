@@ -640,6 +640,12 @@ button.icon {
   font-size: 14px;
 }
 
+/* the reroll die (SVG) sits in the middle of its square */
+button.icon.die svg {
+  display: block;
+  margin: auto;
+}
+
 /* ── groups and collapsible sections ── */
 .group {
   border-bottom: 1px solid var(--line-strong);
@@ -1012,6 +1018,18 @@ button.reset.flash .reset-label {
     -1.1px 1.1px 0 var(--ink),
     1.1px -1.1px 0 var(--ink),
     -1.1px -1.1px 0 var(--ink);
+}
+/* a ⟳ reset icon is too small for the outline: it sits on a dark square over the stripes instead */
+button.icon.reset .reset-label {
+  display: inline-block;
+  width: 16px;
+  line-height: 16px;
+  transition: background-color 0.3s;
+}
+button.icon.reset:hover .reset-label,
+button.icon.reset.flash .reset-label {
+  text-shadow: none;
+  background-color: var(--ink);
 }
 @keyframes reset-stripes {
   to {

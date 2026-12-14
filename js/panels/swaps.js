@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.swaps =
-  'Random transition: cells jump to a new clip from time to time and blend into it with one of the transition effects.\n\nFreeze last frame: the old clip stops on its last frame while the new one blends over it.\n\nThe random sequence is stored with the project, so the preview and every render match. ⟳ rolls a different one.\n\nCells can opt in or out in the Cell group.';
+  'Random transition: cells jump to a new clip from time to time and blend into it with one of the transition effects.\n\nFreeze last frame: the old clip stops on its last frame while the new one blends over it.\n\nThe random sequence is stored with the project, so the preview and every render match. The die rolls a different one.\n\nCells can opt in or out in the Cell group.';
 
 Object.assign(UI, {
   buildSwaps() {

@@ -344,9 +344,32 @@ const UI = {
     return button;
   },
 
-  /* The reroll button: a square ⟳ (new random choices from a new seed); `title` says what it rolls. */
+  /* The reroll button: a square die (new random choices from a new seed); `title` says what it rolls. Drawn as
+     SVG, so it looks the same whatever fonts the computer has. */
   reroll(onClick, title = 'Reroll: new random choices') {
-    const button = this.button('⟳', onClick, '.icon');
+    const button = this.button('', onClick, '.icon.die');
+    button.innerHTML =
+      '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
+      '<rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>' +
+      [
+        [5, 5],
+        [11, 5],
+        [8, 8],
+        [5, 11],
+        [11, 11],
+      ]
+        .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.35" fill="currentColor"/>`)
+        .join('') +
+      '</svg>';
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    return button;
+  },
+
+  /* The reset button: a square ⟳ that puts settings back to how they started, with the reset stripes and
+     flash; `title` says what it resets. */
+  resetButton(onClick, title = 'Reset') {
+    const button = this.button('⟳', onClick, '.icon.reset');
     button.title = title;
     button.setAttribute('aria-label', title);
     return button;
