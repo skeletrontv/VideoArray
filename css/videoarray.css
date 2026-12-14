@@ -599,6 +599,20 @@ h2 {
   cursor: pointer;
   user-select: none;
 }
+/* a section's title is a bar across the pane, so each section stands out from the one above */
+section > h2 {
+  margin: -8px -14px 8px;
+  padding: 5px 14px;
+  background: color-mix(in srgb, var(--fg) 13%, var(--panel));
+  border-bottom: 1px solid var(--line);
+}
+section.collapsed > h2 {
+  margin-bottom: -12px;
+  border-bottom: 0;
+}
+section > h2::after {
+  border-bottom-color: var(--line-strong);
+}
 h2::before {
   content: '[-]';
   color: var(--faint);
@@ -810,8 +824,9 @@ button.small {
   background: var(--fg);
   border-color: var(--fg);
 }
-/* Clear and reset buttons (UI.button with '.reset'): angled stripes fade in on hover and scroll sideways; a
-   click flashes the whole button in the theme colour, fading out over 2 s (UI.flash). */
+/* Clear and reset buttons (UI.button with '.reset'): thick angled stripes (stripe = gap) fade in on hover and
+   scroll sideways, the label (span.reset-label) inverts over them and fades to bold; a click flashes the whole
+   button in the theme colour, fading out over 2 s (UI.flash). */
 button.reset {
   position: relative;
   overflow: hidden;
@@ -826,18 +841,14 @@ button.reset::after {
   opacity: 0;
 }
 button.reset::before {
-  /* 8 px stripes at 45°: 11.314 px apart along a row, so a shift by that much loops without a jump */
+  /* 7 px stripes and 7 px gaps at 45°: 19.799 px apart along a row, so a shift by that much loops */
   top: 0;
   bottom: 0;
-  left: -12px;
+  left: -20px;
   right: 0;
-  background: repeating-linear-gradient(
-    -45deg,
-    color-mix(in srgb, var(--fg) 30%, transparent) 0 2px,
-    transparent 2px 8px
-  );
+  background: repeating-linear-gradient(-45deg, var(--fg) 0 7px, transparent 7px 14px);
   transition: opacity 0.3s;
-  animation: reset-stripes 0.9s linear infinite paused;
+  animation: reset-stripes 1.2s linear infinite paused;
 }
 button.reset:hover::before {
   opacity: 1;
@@ -847,25 +858,34 @@ button.reset::after {
   inset: 0;
   background: var(--fg);
 }
-button.reset.flash {
-  animation: reset-flash-text 2s ease-out;
-}
 button.reset.flash::after {
   animation: reset-flash 2s ease-out;
 }
+/* the label: inverted where it sits on a stripe or the flash; bold by a sideways shadow, so no letter moves */
+.reset-label {
+  mix-blend-mode: difference;
+  text-shadow:
+    0.45px 0 0 transparent,
+    -0.45px 0 0 transparent;
+  transition:
+    color 0.3s,
+    text-shadow 0.3s;
+}
+button.reset:hover .reset-label,
+button.reset.flash .reset-label {
+  color: var(--fg);
+  text-shadow:
+    0.45px 0 0 currentColor,
+    -0.45px 0 0 currentColor;
+}
 @keyframes reset-stripes {
   to {
-    transform: translateX(11.314px);
+    transform: translateX(19.799px);
   }
 }
 @keyframes reset-flash {
   from {
     opacity: 1;
-  }
-}
-@keyframes reset-flash-text {
-  from {
-    color: var(--ink);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -332,7 +332,7 @@ const UI = {
           return onClick(event);
         },
       },
-      label
+      reset ? el('span.reset-label', {}, label) : label
     );
   },
 
