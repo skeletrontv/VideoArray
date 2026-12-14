@@ -299,7 +299,7 @@ const Project = {
       speedMin: 1, //        playback speed range for each new clip
       speedMax: 1,
       transition: 0.8, //    seconds each blend takes (0 = hard cut)
-      blends: ['crossfade', 'screen', 'difference'], // picked at random for each swap
+      blends: [], //         picked at random for each swap; none = a plain cut (Transition effects: + Add)
       freeze: false, //      the outgoing clip freezes on its last frame while the next blends over it
       together: false, //    every cell swaps at the same moments (random timing only)
       everyBeats: 4, //      when: 'beats': swap every this many beats (jitter halves or doubles it at random)

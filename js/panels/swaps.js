@@ -89,7 +89,7 @@ Object.assign(UI, {
       ),
       note: el('div.note'),
     });
-    // the blends and TV transitions picked from at random: a row each (✕ takes it out, the last one stays),
+    // the blends and TV transitions picked from at random: a row each (✕ takes it out; none = a plain cut),
     // + Add puts one back in; swaps.blends keeps this list's order, as it always has (the seeded picks read it)
     const choices = [
       ...Object.entries(BLEND_MODES).map(([mode, [label]]) => [mode, label, 'Blends']),
@@ -99,7 +99,7 @@ Object.assign(UI, {
     const setBlends = (names) =>
       set((swaps) => {
         const chosen = choices.map(([name]) => name).filter((name) => names.includes(name));
-        swaps.blends = chosen.length ? chosen : ['crossfade'];
+        swaps.blends = chosen; // none: a plain cut
       });
     controls.blendList = el('div.add-list');
     controls.blendRows = {};
@@ -168,7 +168,7 @@ Object.assign(UI, {
         controls.speedMax,
         el('span.unit', {}, '×')
       ),
-      this.row('Blend', controls.transition, el('span.unit', {}, 's')),
+      (controls.blendRow = this.row('Blend', controls.transition, el('span.unit', {}, 's'))),
       (controls.effects = el(
         'div.fold',
         { dataset: { key: 'swap-effects' } },
@@ -178,7 +178,7 @@ Object.assign(UI, {
           el('span', {}, 'Transition effects'),
           (controls.effectsMeta = el('span.fold-meta')),
           this.info(
-            'One of these is picked at random for each swap. + Add puts in another, ✕ takes one out.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
+            'One of these is picked at random for each swap; with none, cells cut straight to the new clip. + Add puts one in, ✕ takes it out.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
           )
         ),
         el(
@@ -221,7 +221,6 @@ Object.assign(UI, {
     controls.together.checked = swaps.together;
     for (const [mode, row] of Object.entries(controls.blendRows)) {
       row.hidden = !swaps.blends.includes(mode);
-      row.remove.hidden = swaps.blends.length < 2; // the last one stays
     }
     // + Add: the ones not in the list, grouped
     const add = controls.addBlend;
@@ -240,7 +239,8 @@ Object.assign(UI, {
     }
     add.value = '';
     add.hidden = swaps.blends.length === controls.choices.length;
-    controls.effectsMeta.textContent = String(swaps.blends.length);
+    controls.effectsMeta.textContent = swaps.blends.length ? String(swaps.blends.length) : 'cut';
+    controls.blendRow.hidden = !swaps.blends.length; // a cut has no length
     controls.clipBox.hidden = !swaps.blends.includes('clip');
     controls.clipFolder.value = swaps.transitionFolder;
     controls.clipBlend.value = swaps.transitionBlend;
