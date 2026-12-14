@@ -296,9 +296,73 @@ const UI = {
 
   /* ── the form controls every panel builds with ── */
 
-  /* A labelled row: the label on the left, the controls on the right. */
+  /* A labelled row: the label on the left, the controls on the right. A row with fields in it is laid out on
+     the grid every such row shares (UI.splitRow), so fields, joiners and [i] line up from row to row. */
   row(label, ...controls) {
-    return el('label.row', {}, el('span.row-label', {}, label), el('span.row-controls', {}, ...controls));
+    const items = this.withSuffixes(controls.flat(Infinity).filter((c) => c != null && c !== false));
+    const box = el('span.row-controls', {}, ...items);
+    if (items.some((c) => c instanceof Element && this.isField(c))) this.splitRow(box, items);
+    return el('label.row', {}, el('span.row-label', {}, label), box);
+  },
+
+  // a typed value: a number field, a loop time, or a field with its unit inside
+  isField(node) {
+    return node.matches("input[type='number'], input.loop-time, .field");
+  },
+
+  /* A number field followed by its unit (s, px, %, beats…) becomes one box with the unit inside, after the
+     value and faded: [ 4 s ]. "s ±" / "s to" keep their joiner outside the box. */
+  withSuffixes(controls) {
+    const out = [];
+    for (let i = 0; i < controls.length; i++) {
+      const input = controls[i];
+      const unit = controls[i + 1];
+      const match =
+        input instanceof Element &&
+        input.matches("input[type='number']") &&
+        unit instanceof Element &&
+        unit.matches('span.unit:not(.readout)') &&
+        /^(s|px|%|×|beats|frames|fps|W÷H|margin|of \d+)(?: (±|to))?$/.exec(unit.textContent.trim());
+      if (!match) {
+        out.push(input);
+        continue;
+      }
+      unit.textContent = match[1];
+      unit.className = 'suffix';
+      // clicking the unit types into the field
+      unit.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        input.focus();
+      });
+      out.push(el('span.field', {}, input, unit));
+      if (match[2]) out.push(el('span.times', {}, match[2]));
+      i++;
+    }
+    return out;
+  },
+
+  /* The shared grid of a row with fields:  field | joiner | field | end slot.
+     A field, drop-down or button takes the first field column, then the second; a joiner (to, ±, ×) the column
+     between; the [i] or an icon button the end slot; a longer note runs on from where it is to the end slot. */
+  splitRow(box, items) {
+    box.classList.add('split');
+    let column = 1;
+    items.forEach((item, index) => {
+      if (!(item instanceof Element)) return;
+      const rest = items.slice(index + 1);
+      const slotAfter = rest.some((c) => c instanceof Element && c.matches('.info, button.icon'));
+      const joiner =
+        item.matches('.times') || (item.matches('.unit') && /^(to|±|×)$/.test(item.textContent.trim()));
+      if (item.matches('.info, button.icon')) item.style.gridColumn = '4';
+      else if (joiner) (item.style.gridColumn = '2'), (column = 3);
+      else if (item.matches('.unit'))
+        (item.style.gridColumn = `${column} / ${slotAfter ? 4 : 5}`), (column = 4);
+      else {
+        const at = column === 1 ? 1 : 3;
+        item.style.gridColumn = String(at);
+        column = at === 1 ? 2 : 4;
+      }
+    });
   },
 
   /* A number field; onChange gets the number when the field is changed (not on each key). */

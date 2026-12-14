@@ -121,7 +121,7 @@ Object.assign(UI, {
       {},
       this.row('Logo', controls.source),
       this.row('On', controls.scope),
-      this.row('Position', controls.position, el('span.unit', {}, 'margin'), controls.margin),
+      this.row('Position', controls.position, controls.margin, el('span.unit', {}, 'margin')),
       this.row('Size', controls.size, controls.size.readout),
       this.row('Opacity', controls.opacity, controls.opacity.readout),
       this.row('Colour', controls.colour, controls.tint),

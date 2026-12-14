@@ -31,7 +31,7 @@ Object.assign(UI, {
             project.timeline.on = value === 'sequence';
           })
       ),
-      whatNote: el('span.unit'),
+      whatNote: el('div.note'),
       seed: this.seedField(
         (value) =>
           value === null ? this.refreshExport() : set((project) => (project.timeline.seed = value % 1e9)),
@@ -140,7 +140,7 @@ Object.assign(UI, {
         'Everything random on the sequence (its random takeovers) comes from the seed: the same seed renders the same file, and the seed goes into the file name. The same seed is in the Sequencer.'
       )
     );
-    controls.whatRow = this.row('Render', controls.what, controls.whatNote);
+    controls.whatRow = el('div', {}, this.row('Render', controls.what), controls.whatNote);
     $('#export').append(
       controls.whatRow,
       controls.seedRow,

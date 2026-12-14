@@ -26,7 +26,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   30% label and 70% controls ending in a square `--control` slot ([i], a unit, an icon button; empty otherwise, so
   right edges line up); controls fill, number fields share equally, button rows fill the width; three text sizes
   (10px small caps / units / hints, 11.5px text, 14px titles); everything clickable `--control` tall; spacing in
-  4px steps. New controls follow them rather than setting their own widths.
+  4px steps. A row with fields is one shared grid (`UI.splitRow`: field | joiner | field | end slot, a lone
+  field half wide), and a number field's unit (s, px, beats…) goes inside it, faded (`UI.withSuffixes`: pass
+  `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
   `tools/scenes-test.js` (quick, no clips) then `tools/smoke.js`.
