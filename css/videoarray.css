@@ -675,7 +675,17 @@ button.icon.die svg {
 .group.collapsed .group-name::before {
   content: '► ';
 }
+/* the head stays one line whatever it says ("Cell 4", "12 cells"), so its buttons never move */
+.group-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .group-meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
   display: flex;
   gap: 4px;
   align-items: center;

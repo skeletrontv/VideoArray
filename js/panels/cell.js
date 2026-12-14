@@ -78,7 +78,7 @@ Object.assign(UI, {
       saturation: adjust('saturation', 0, 3, 0.01),
       hue: adjust('hue', -180, 180, 1, (value) => `${value}°`),
       info: el('div.note'), // what the cell plays, or what's missing
-      title: $('#cell-title'), // the group's head: "Cell 4", "Span 1 (2×2)", "3 cells selected"
+      title: $('#cell-title'), // the group's head: "Cell 4", "Span 1 (2×2)", "3 cells"
       merge: this.button('Merge into a span', () => this.mergeSelection(), '.small'),
       split: this.button('Split span', () => this.splitSelection(), '.small'),
     });
@@ -277,9 +277,9 @@ Object.assign(UI, {
     controls.info.classList.toggle('error', info.error);
   },
 
-  /* "Cell 4", "Span 1 (2×2)" or "3 cells selected" */
+  /* "Cell 4", "Span 1 (2×2)" or "3 cells" */
   cellTitle(indices, spanAt) {
-    if (indices.length > 1) return `${indices.length} cells selected`;
+    if (indices.length > 1) return `${indices.length} cells`;
     const span = spanAt(indices[0]);
     return span ? `Span ${indices[0] + 1} (${span.cols}×${span.rows})` : `Cell ${indices[0] + 1}`;
   },

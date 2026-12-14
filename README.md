@@ -106,6 +106,8 @@ and write video, which other browsers don't fully support yet.
    (pick a lit one again to fill again).
    - _Each cell_: **Folder** (every cell plays the whole folder) or **Clip** (each cell its own clip: a folder of
      9 on a 3×3 grid gives each cell a different one; clips repeat if there are fewer than cells).
+   - _Clip_ (with Each cell on Clip; faded otherwise): **Each a different clip**, or one clip of the folder to play
+     it in every cell.
    - _Start_: **Staggered** (each cell further through what it plays) or **Synced** (all from the start).
    - _Order_: **In order** or **Shuffled**.
    - Folder _each folder_: cell 1 plays the first folder, cell 2 the second, and so on.
