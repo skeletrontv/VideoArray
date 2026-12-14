@@ -578,10 +578,22 @@ input.seed {
   padding-bottom: 0;
   line-height: calc(var(--control) - 2px);
 }
-/* on/off buttons side by side across the row (Transitions: Randomize transitions, Freeze last frame) */
+/* separate on/off buttons side by side across the row (Transitions: Random transition, Freeze last frame) */
 .toggles.switches {
   display: flex;
+  gap: 6px;
   margin-bottom: 6px;
+}
+.toggles.switches button + button {
+  border-left: 1px solid var(--line-strong);
+}
+/* Every [4] s ± [1] s on one row: the two fields share what the units leave */
+.every-row .row-controls input[type='number'] {
+  flex: 1 1 0;
+  width: auto;
+}
+.every-row .unit {
+  white-space: nowrap;
 }
 .toggles.switches button {
   flex: 1 1 auto;

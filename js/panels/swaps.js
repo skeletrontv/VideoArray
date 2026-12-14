@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.swaps =
-  'Randomize transitions: cells jump to a new clip from time to time and blend into it with one of the transition effects.\n\nFreeze last frame: the old clip stops on its last frame while the new one blends over it.\n\nThe random sequence is stored with the project, so the preview and every render match. ⟳ rolls a different one.\n\nCells can opt in or out in the Cell group.';
+  'Random transition: cells jump to a new clip from time to time and blend into it with one of the transition effects.\n\nFreeze last frame: the old clip stops on its last frame while the new one blends over it.\n\nThe random sequence is stored with the project, so the preview and every render match. ⟳ rolls a different one.\n\nCells can opt in or out in the Cell group.';
 
 Object.assign(UI, {
   buildSwaps() {
@@ -31,7 +31,7 @@ Object.assign(UI, {
       return button;
     };
     const controls = (this.swapsUi = {
-      on: switchButton('Randomize transitions', 'on'),
+      on: switchButton('Random transition', 'on'),
       when: this.select(
         [
           ['both', 'End or random'],
@@ -128,15 +128,16 @@ Object.assign(UI, {
     );
     // which rows show depends on when cells swap (refreshSwaps)
     controls.everyRow = el(
-      'div',
+      'div.every-row',
       {},
-      this.row('Every', controls.every, el('span.unit', {}, 's')),
       this.row(
-        'Vary by',
+        'Every',
+        controls.every,
+        el('span.unit', {}, 's ±'),
         controls.vary,
         el('span.unit', {}, 's'),
         this.info(
-          'Each gap between swaps is Every, give or take up to this many seconds (0 = always exactly Every).'
+          'Each gap between swaps is Every, give or take up to the second number of seconds (± 0 = always exactly Every).'
         )
       )
     );
