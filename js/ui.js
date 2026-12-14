@@ -9,7 +9,7 @@
  *   left panel:    library.js (and generate.js: test cards; drive.js: Google Drive; loops.js: the loop finder, in the Library view's right panel), images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js, project.js, preview.js
  *   Sequencer:     sequencer.js (scenes to place on the left, the lanes under the preview, the bar and settings on the right)
  *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
- *   Global group:  composition.js (with Distribution), swaps.js (Transitions), logos.js, audio.js, mosh.js,
+ *   Global group:  composition.js (with Fill), swaps.js (Transitions), logos.js, audio.js, mosh.js,
  *                  look.js (with Frame)
  *   Cell group:    cell.js
  *   Output group:  export.js (with batch renders)
@@ -286,7 +286,7 @@ const UI = {
     });
   },
 
-  /* The pickers that list the loaded folders and clips: Distribution's folder, the swaps' transition folder
+  /* The pickers that list the loaded folders and clips: Fill's folder, the swaps' transition folder
      and the cell's source. */
   refreshSourceLists() {
     this.refreshFillFolders();
@@ -397,6 +397,39 @@ const UI = {
       }
     };
     return node;
+  },
+
+  /* Choices side by side, one lit (a few short words: [[value, label], …]). onPick(value) runs on every click,
+     the lit one's too, so picking it again applies it again. node.show(value) lights one without calling
+     onPick; node.value is the lit one. Put it in toggleRow, not row: a <label> row would press the first button
+     when its label is clicked. */
+  toggles(options, onPick) {
+    const node = el('span.toggles', { role: 'group' });
+    const buttons = options.map(([value, label]) =>
+      el(
+        'button',
+        {
+          type: 'button',
+          dataset: { value },
+          onclick: () => {
+            node.show(value);
+            onPick(value);
+          },
+        },
+        label
+      )
+    );
+    node.append(...buttons);
+    node.show = (value) => {
+      node.value = value;
+      for (const button of buttons) button.classList.toggle('on', button.dataset.value === value);
+    };
+    return node;
+  },
+
+  /* A row for toggles: like row, but a <div>. */
+  toggleRow(label, toggles) {
+    return el('div.row', {}, el('span.row-label', {}, label), el('span.row-controls', {}, toggles));
   },
 
   /* A checkbox row: the box, its label and an optional [i] text. */

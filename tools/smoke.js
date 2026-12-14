@@ -292,6 +292,16 @@ const check = (ok, message) => {
   if (!ok) failures.push(message);
 };
 
+/* Distribution's one clip per cell: Each cell Clip, Start Synced (a pick fills the grid at once, so Synced is
+   set without a pick and Clip is the one pick: one fill, one undo step). */
+async function fillOnePerCell(page) {
+  await page.evaluate(() => {
+    Chrome.state.fill.start = 'synced';
+    $('#fill-start').show('synced');
+  });
+  await page.click('#fill-each [data-value=clip]');
+}
+
 (async () => {
   makeClips();
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -374,8 +384,8 @@ const check = (ok, message) => {
     return { fill: title('fill'), swaps: title('swaps'), long, short };
   });
   check(
-    names.fill.startsWith('Distribution') && names.swaps.startsWith('Transitions'),
-    `the Fill and Swaps sections are called Distribution and Transitions (${names.fill}, ${names.swaps})`
+    names.fill.startsWith('Fill') && names.swaps.startsWith('Transitions'),
+    `the Fill and Swaps sections are called Fill and Transitions (${names.fill}, ${names.swaps})`
   );
   check(
     names.long > 0 && !names.short,
@@ -383,7 +393,7 @@ const check = (ok, message) => {
   );
 
   // one clip per cell, with the last cell playing the MOV folder
-  await page.click('text=One clip per cell');
+  await fillOnePerCell(page);
   // the cell's source picker lists every clip, grouped by folder, and names the cell's own
   await page.locator('.cell-box').nth(0).click();
   const picker = await page.evaluate(() => ({
@@ -1045,7 +1055,7 @@ const check = (ok, message) => {
 
   // scenes: a 3×3 scene and a green 2×2 scene, one second each on the base layer, with a dip to black between
   await page.click('#composition button:text-is("3×3")');
-  await page.click('text=One clip per cell');
+  await fillOnePerCell(page);
   await page.click('text=+ New scene');
   await page.click('text=+ New scene'); // a copy of the first, open: the edits below go into it
   await page.click('#composition button:text-is("2×2")');
@@ -1208,7 +1218,7 @@ const check = (ok, message) => {
     Project.changed('scenes');
   });
   await page.click('#composition button:text-is("3×3")');
-  await page.click('text=One clip per cell');
+  await fillOnePerCell(page);
 
   // batch: the working setup and the timeline, two copies each, four files with their own names and seeds
   const batchCheck = await page.evaluate(() => {
@@ -2057,7 +2067,7 @@ const check = (ok, message) => {
   });
   await pngPage.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
   await pngPage.waitForFunction(() => Library.counts().ready === 9);
-  await pngPage.click('text=One clip per cell');
+  await fillOnePerCell(pngPage);
   await pngPage.locator('#audio input[type=file]').setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
   await pngPage.waitForFunction(() => Sound.buffer);
   await showAll(pngPage);
@@ -2140,7 +2150,7 @@ const check = (ok, message) => {
       .locator('#library-actions input[webkitdirectory]')
       .setInputFiles(path.join(clips, 'Set A'));
     await helperPage.waitForFunction(() => Library.counts().ready === 9);
-    await helperPage.click('text=One clip per cell');
+    await fillOnePerCell(helperPage);
     await helperPage
       .locator('#audio input[type=file]')
       .setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
@@ -2485,7 +2495,7 @@ const check = (ok, message) => {
   });
   await qol.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
   await qol.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 9);
-  await qol.click('text=One clip per cell');
+  await fillOnePerCell(qol);
   const cellNames = () =>
     qol.evaluate(() =>
       Project.data.cells.map((c) => (c.source ? c.source.id.split('/').pop() : '-')).join(' ')
@@ -2720,7 +2730,7 @@ const check = (ok, message) => {
       .locator('#library-actions input[webkitdirectory]')
       .setInputFiles(path.join(clips, 'Set A'));
     await wallPage.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 9);
-    await wallPage.click('text=One clip per cell');
+    await fillOnePerCell(wallPage);
     const straight = await wallPage.evaluate(async () => {
       // a grey room with the wall as a green quad, seen at an angle
       const canvas = new OffscreenCanvas(1200, 900);
@@ -3092,7 +3102,7 @@ const check = (ok, message) => {
     await cdp.send('Input.dispatchDragEvent', { type, x: 700, y: 300, data });
   await folders.waitForFunction(() => Library.counts().ready === 9 && Library.counts().waiting === 0);
   await folders.waitForTimeout(300);
-  await folders.click('text=One clip per cell');
+  await fillOnePerCell(folders);
   await folders.reload();
   await folders.waitForFunction(() => Library.counts().ready === 9 && Library.counts().waiting === 0, null, {
     timeout: 15000,

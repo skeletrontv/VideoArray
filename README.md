@@ -12,7 +12,7 @@ and write video, which other browsers don't fully support yet.
 
 1. **Add clips.** _Add folder_ (or drop folders anywhere on the page). Every folder that directly holds videos
    becomes one folder in the library, so adding a parent folder with nine subfolders gives nine folders (for
-   _A different folder per cell_); the parent is listed too, and a folder in a cell plays its own clips and then
+   _Fill_ with _each folder_); the parent is listed too, and a folder in a cell plays its own clips and then
    every subfolder's, all the way down. An added folder (picked, dropped or from Drive) also becomes one of
    _Your folders_ in the Library view, subfolders nested inside it, to rename, colour and rearrange (the
    Library list shows it there, as a tree you open and close, with the app's own folders below); adding it
@@ -101,12 +101,13 @@ and write video, which other browsers don't fully support yet.
 2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
    rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
    _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).
-3. **Distribution** (spread clips over the grid).
-   - _One clip per cell_: a folder of 9 clips on a 3×3 grid, each cell its own clip (clips repeat if there
-     are fewer clips than cells).
-   - _Whole folder in every cell, staggered_: every cell plays the whole folder, each starting a different
-     way through it.
-   - _A different folder per cell_: cell 1 plays the first folder, cell 2 the second, and so on.
+3. **Fill** (spread clips over the grid). Pick a folder and three toggles; every pick fills the grid at once
+   (pick a lit one again to fill again).
+   - _Each cell_: **Folder** (every cell plays the whole folder) or **Clip** (each cell its own clip: a folder of
+     9 on a 3×3 grid gives each cell a different one; clips repeat if there are fewer than cells).
+   - _Start_: **Staggered** (each cell further through what it plays) or **Synced** (all from the start).
+   - _Order_: **In order** or **Shuffled**.
+   - Folder _each folder_: cell 1 plays the first folder, cell 2 the second, and so on.
    - Or drag a folder or clip from the library onto a cell. Click a cell to select it, shift-click to select
      several; a drop or a change in the Cell panel applies to every selected cell.
 4. **Per cell** (the _Cell_ group): source (a folder plays every clip, in order or shuffled; a clip loops),
@@ -389,7 +390,7 @@ js/ui.js              start-up of the panels, the shared form helpers, [i] popov
                       (Chrome), drag and drop, keys
 js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequencer view); one file per side-panel
                       section: library (+ generate: test cards; browser.js: the Library view's file browser and your folders), images, wall (+ the wall editor), scenes, project, preview, composition
-                      (+ Distribution), swaps (Transitions), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
+                      (+ Fill), swaps (Transitions), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs

@@ -787,6 +787,29 @@ button.small {
   padding: 1px 7px;
   font-size: 11px;
 }
+/* UI.toggles: choices side by side, the chosen one lit */
+.toggles {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+.toggles button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 3px 9px;
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.toggles button + button {
+  border-left: 0;
+}
+.toggles button.on {
+  color: var(--ink);
+  background: var(--fg);
+  border-color: var(--fg);
+}
 button.wide {
   display: block;
   width: 100%;
@@ -935,7 +958,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
