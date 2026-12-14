@@ -610,6 +610,20 @@ select.add-pick {
   flex: 1 1 auto;
   color: var(--text);
 }
+/* Mosh in Transition effects: its own block with its settings under it; bold at the bottom of + Add */
+.mosh-item {
+  margin: 4px 0 6px;
+  padding: 0 0 6px 8px;
+  border-left: 2px solid var(--fg);
+}
+.mosh-name {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+option.mosh-option {
+  font-weight: 700;
+}
 button.take-out {
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 50%, var(--ink));

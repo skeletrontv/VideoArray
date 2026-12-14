@@ -191,7 +191,8 @@ and write video, which other browsers don't fully support yet.
     - The track goes into the render: in the MP4 (AAC, or Opus where Chrome has no AAC encoder), as
       `audio.wav` beside PNG frames (the convert scripts add it), and through the ffmpeg helper (PCM in MOV,
       FLAC in MKV, AAC in MP4). The track isn't saved in the project: load it again after reopening.
-13. **Mosh:** datamosh-style breakups. _Trails_ keep some of each frame in the next (feedback; _Lighten_ and
+13. **Mosh:** datamosh-style breakups, added from the bottom of Transitions → _Transition effects_ → _+ Add_
+    (its settings show under it; it runs on its own timer, whether cells swap or not). _Trails_ keep some of each frame in the next (feedback; _Lighten_ and
     _Screen_ leave bright streaks). _Events_ break a cell up for a moment: _Freeze_ (hold a frame), _Stutter_
     (repeat the last few frames), _Rewind_ (play the last moments backwards), _Smear_ (one row or column
     stretched across the rest) and _Block bleed_ (blocks of the last frame drift over the new one, like a broken

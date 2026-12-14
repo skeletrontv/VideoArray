@@ -116,7 +116,10 @@ Object.assign(UI, {
       onchange: (event) => {
         const name = event.target.value;
         event.target.value = '';
-        if (name) setBlends([...Project.data.swaps.blends, name]);
+        if (name === 'mosh') {
+          Project.data.mosh.on = true;
+          Project.changed('mosh', { apart: true });
+        } else if (name) setBlends([...Project.data.swaps.blends, name]);
       },
     });
     controls.choices = choices;
@@ -178,15 +181,17 @@ Object.assign(UI, {
           el('span', {}, 'Transition effects'),
           (controls.effectsMeta = el('span.fold-meta')),
           this.info(
-            'One of these is picked at random for each swap; with none, cells cut straight to the new clip. + Add puts one in, ✕ takes it out.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
+            'One of these is picked at random for each swap; with none, cells cut straight to the new clip. + Add puts one in, ✕ takes it out.\n\nMosh (at the bottom of + Add) is different: datamosh breakups (trails, freezes, stutters, rewinds, smears, block bleed) with settings of their own. It runs on its own timer, every N seconds or beats, whether cells swap or not.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
           )
         ),
         el(
           'div.fold-body',
           {},
           controls.blendList,
-          el('div.buttons', {}, controls.addBlend),
-          controls.clipBox
+          controls.clipBox,
+          // Mosh (panels/mosh.js builds its item here): an effect of its own with deep settings, on its own timer
+          (controls.moshSlot = el('div', { id: 'swap-mosh' })),
+          el('div.buttons', {}, controls.addBlend)
         )
       )),
       controls.togetherRow,
@@ -237,9 +242,17 @@ Object.assign(UI, {
           )
         );
     }
+    // Mosh last, set apart by a line: an effect of its own, with deep settings
+    const mosh = Project.data.mosh.on;
+    if (!mosh)
+      add.append(
+        el('option', { disabled: true, value: '-' }, '─'.repeat(40)),
+        el('option.mosh-option', { value: 'mosh' }, 'MOSH ▸ deep settings')
+      );
     add.value = '';
-    add.hidden = swaps.blends.length === controls.choices.length;
-    controls.effectsMeta.textContent = swaps.blends.length ? String(swaps.blends.length) : 'cut';
+    add.hidden = swaps.blends.length === controls.choices.length && mosh;
+    controls.effectsMeta.textContent =
+      (swaps.blends.length ? String(swaps.blends.length) : 'cut') + (mosh ? ' + mosh' : '');
     controls.blendRow.hidden = !swaps.blends.length; // a cut has no length
     controls.clipBox.hidden = !swaps.blends.includes('clip');
     controls.clipFolder.value = swaps.transitionFolder;
@@ -254,7 +267,10 @@ Object.assign(UI, {
     controls.togetherRow.hidden = swaps.when !== 'random';
     // cells can turn swaps on for themselves (Cell group) while they're off for the grid
     const forced = Project.data.cells.filter((cell) => cell.swaps === 'on').length;
-    controls.body.classList.toggle('dimmed', !swaps.on && !forced);
+    // off: the swap settings dim; Mosh (inside Transition effects) runs whether cells swap or not
+    const off = !swaps.on && !forced;
+    for (const node of [...controls.body.children, controls.blendList, controls.clipBox])
+      if (node !== controls.effects) node.classList.toggle('dimmed', off);
     controls.note.textContent =
       !swaps.on && forced ? `Off for the grid · on in ${plural(forced, 'cell')}` : '';
   },
