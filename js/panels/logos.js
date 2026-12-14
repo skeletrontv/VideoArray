@@ -19,10 +19,8 @@ Object.assign(UI, {
     };
 
     const controls = (this.logoUi = {
-      on: el('input', {
-        type: 'checkbox',
-        onchange: (event) => set((logos) => (logos.on = event.target.checked)),
-      }),
+      // the big "Use logos" switch: the settings show only while it's on
+      on: this.button('Use logos', () => set((logos) => (logos.on = !logos.on)), '.use-switch'),
       // the logo: "images:folder" (all of it) or "image:id" (filled by refreshLogoSources)
       source: el('select', {
         id: 'logo-source',
@@ -141,13 +139,14 @@ Object.assign(UI, {
       ),
       (controls.note = el('div.note'))
     );
-    $('#logos').append(this.check(controls.on, 'Show logos'), controls.body);
+    $('#logos').append(controls.on, controls.body);
   },
 
   refreshLogos() {
     const logos = Project.data.logos;
     const controls = this.logoUi;
-    controls.on.checked = logos.on;
+    controls.on.classList.toggle('on', !!logos.on);
+    controls.on.setAttribute('aria-pressed', String(!!logos.on));
     this.refreshLogoSources();
     controls.scope.value = logos.scope;
     for (const [position, button] of Object.entries(controls.positionButtons))
@@ -171,7 +170,7 @@ Object.assign(UI, {
     controls.everyRow.hidden = !(logos.timing === 'interval' || (logos.timing === 'always' && folder));
     controls.holdRow.hidden = logos.timing === 'always';
     controls.cycleRow.hidden = !folder;
-    controls.body.classList.toggle('dimmed', !logos.on);
+    controls.body.hidden = !logos.on;
     const note = this.logoNote(logos);
     controls.note.textContent = note.text;
     controls.note.classList.toggle('error', note.error);
