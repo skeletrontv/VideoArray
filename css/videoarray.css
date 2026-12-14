@@ -825,7 +825,7 @@ button.small {
   border-color: var(--fg);
 }
 /* Clear and reset buttons (UI.button with '.reset'): thick angled stripes (stripe = gap) fade in on hover and
-   scroll sideways, the label (span.reset-label) inverts over them and fades to bold; a click flashes the whole
+   scroll sideways, the label (span.reset-label) fades to bold with a dark outline; a click flashes the whole
    button in the theme colour, fading out over 2 s (UI.flash). */
 button.reset {
   position: relative;
@@ -861,12 +861,20 @@ button.reset::after {
 button.reset.flash::after {
   animation: reset-flash 2s ease-out;
 }
-/* the label: inverted where it sits on a stripe or the flash; bold by a sideways shadow, so no letter moves */
+/* the label: on the stripes or the flash, bold in the theme colour with a dark outline, both drawn by shadows
+   so no letter moves */
 .reset-label {
-  mix-blend-mode: difference;
   text-shadow:
-    0.45px 0 0 transparent,
-    -0.45px 0 0 transparent;
+    0.45px 0px 0 transparent,
+    -0.45px 0px 0 transparent,
+    1.5px 0px 0 transparent,
+    -1.5px 0px 0 transparent,
+    0px 1.5px 0 transparent,
+    0px -1.5px 0 transparent,
+    1.1px 1.1px 0 transparent,
+    -1.1px 1.1px 0 transparent,
+    1.1px -1.1px 0 transparent,
+    -1.1px -1.1px 0 transparent;
   transition:
     color 0.3s,
     text-shadow 0.3s;
@@ -875,8 +883,16 @@ button.reset:hover .reset-label,
 button.reset.flash .reset-label {
   color: var(--fg);
   text-shadow:
-    0.45px 0 0 currentColor,
-    -0.45px 0 0 currentColor;
+    0.45px 0px 0 var(--fg),
+    -0.45px 0px 0 var(--fg),
+    1.5px 0px 0 var(--ink),
+    -1.5px 0px 0 var(--ink),
+    0px 1.5px 0 var(--ink),
+    0px -1.5px 0 var(--ink),
+    1.1px 1.1px 0 var(--ink),
+    -1.1px 1.1px 0 var(--ink),
+    1.1px -1.1px 0 var(--ink),
+    -1.1px -1.1px 0 var(--ink);
 }
 @keyframes reset-stripes {
   to {
