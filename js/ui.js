@@ -336,6 +336,14 @@ const UI = {
     );
   },
 
+  /* A red ✕ that takes an item out of an "+ Add" list (reactions, blends); `title` says what it takes out. */
+  takeOutButton(title, onClick) {
+    const button = this.button('✕', onClick, '.icon.take-out');
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    return button;
+  },
+
   /* The reroll button: a square ⟳ (new random choices from a new seed); `title` says what it rolls. */
   reroll(onClick, title = 'Reroll: new random choices') {
     const button = this.button('⟳', onClick, '.icon');

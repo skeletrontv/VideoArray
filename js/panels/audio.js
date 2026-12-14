@@ -102,22 +102,17 @@ Object.assign(UI, {
         set((audio) => (audio.react[name].input = value))
       );
       const amount = this.amount((value) => set((audio) => (audio.react[name].amount = value)));
-      const remove = this.button(
-        '✕',
-        () => {
-          controls.added.delete(name);
-          set((audio) => (audio.react[name].amount = 0));
-        },
-        '.small.quiet'
-      );
-      remove.title = 'Take this reaction out';
+      const remove = this.takeOutButton(`Take ${label} out`, () => {
+        controls.added.delete(name);
+        set((audio) => (audio.react[name].amount = 0));
+      });
       input.classList.add('react-input');
       const row = this.row(label, input, amount, amount.readout, remove);
       controls.react[name] = { row, input, amount };
       return row;
     });
     // "+ Add": a picker of the reactions that aren't on yet
-    controls.add = el('select.react-add', {
+    controls.add = el('select.add-pick', {
       onchange: (event) => {
         const name = event.target.value;
         event.target.value = '';

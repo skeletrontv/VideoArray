@@ -1,6 +1,6 @@
 /* panels/swaps.js: the Transitions section (Global group): cells jump to a new clip now and then and blend
  * into it. When they swap, where the new clip comes from, its speed, the blend's length, and which blend modes
- * and TV transitions are picked from.
+ * and TV transitions are picked from (a list with + Add and ✕, like the Audio reactions).
  *
  * Adds to UI: buildSwaps, refreshSwaps, refreshTransitionFolders
  *
@@ -37,13 +37,10 @@ Object.assign(UI, {
       every: this.number({ min: 0.25, max: 600, step: 0.25 }, (value) =>
         set((swaps) => (swaps.every = clamp(value || 4, 0.25, 600)))
       ),
-      jitter: el('input', {
-        type: 'range',
-        min: 0,
-        max: 100,
-        title: 'How much the time between swaps varies',
-        oninput: (event) => set((swaps) => (swaps.jitter = Number(event.target.value) / 100)),
-      }),
+      // typed in seconds (up to Every): the gap between swaps is Every give or take this much
+      vary: this.number({ min: 0, max: 600, step: 0.25 }, (value) =>
+        set((swaps) => (swaps.jitter = swaps.every > 0 ? clamp((value || 0) / swaps.every, 0, 1) : 0))
+      ),
       pool: this.select(
         [
           ['cell', "Cell's folder"],
@@ -70,7 +67,6 @@ Object.assign(UI, {
       ),
       freeze: checkbox('freeze'),
       together: checkbox('together'),
-      blends: {}, // a checkbox per blend mode, TV transition and 'clip', by name
       clipFolder: el('select', {
         id: 'transition-folder',
         onchange: (event) => set((swaps) => (swaps.transitionFolder = event.target.value)),
@@ -86,26 +82,37 @@ Object.assign(UI, {
       ),
       note: el('div.note'),
     });
-    // the blend modes and TV transitions to pick from: at least one stays ticked (crossfade, if you untick all)
-    const blendBox = el('div.blend-grid');
-    const tvBox = el('div.blend-grid');
+    // the blends and TV transitions picked from at random: a row each (✕ takes it out, the last one stays),
+    // + Add puts one back in; swaps.blends keeps this list's order, as it always has (the seeded picks read it)
     const choices = [
-      ...Object.entries(BLEND_MODES).map(([mode, [label]]) => [mode, label, blendBox]),
-      ...Object.entries(TRANSITIONS).map(([mode, [label]]) => [mode, label, tvBox]),
-      ['clip', 'Transition clips', tvBox],
+      ...Object.entries(BLEND_MODES).map(([mode, [label]]) => [mode, label, 'Blends']),
+      ...Object.entries(TRANSITIONS).map(([mode, [label]]) => [mode, label, 'TV transitions']),
+      ['clip', 'Transition clips', 'TV transitions'],
     ];
-    for (const [mode, label, grid] of choices) {
-      const box = el('input', {
-        type: 'checkbox',
-        onchange: () =>
-          set((swaps) => {
-            const chosen = choices.map(([name]) => name).filter((name) => controls.blends[name].checked);
-            swaps.blends = chosen.length ? chosen : ['crossfade'];
-          }),
+    const setBlends = (names) =>
+      set((swaps) => {
+        const chosen = choices.map(([name]) => name).filter((name) => names.includes(name));
+        swaps.blends = chosen.length ? chosen : ['crossfade'];
       });
-      controls.blends[mode] = box;
-      grid.append(el('label.check', {}, box, el('span', {}, label)));
+    controls.blendList = el('div.add-list');
+    controls.blendRows = {};
+    for (const [mode, label] of choices) {
+      const remove = this.takeOutButton(`Take ${label} out`, () =>
+        setBlends(Project.data.swaps.blends.filter((name) => name !== mode))
+      );
+      const row = el('div.row.add-item', {}, el('span.row-label.wide', {}, label), remove);
+      row.remove = remove;
+      controls.blendRows[mode] = row;
+      controls.blendList.append(row);
     }
+    controls.addBlend = el('select.add-pick', {
+      onchange: (event) => {
+        const name = event.target.value;
+        event.target.value = '';
+        if (name) setBlends([...Project.data.swaps.blends, name]);
+      },
+    });
+    controls.choices = choices;
     controls.clipBox = el(
       'div',
       {},
@@ -113,7 +120,19 @@ Object.assign(UI, {
       this.row('Clips drawn', controls.clipBlend)
     );
     // which rows show depends on when cells swap (refreshSwaps)
-    controls.everyRow = this.row('Every', controls.every, el('span.unit', {}, 's ±'), controls.jitter);
+    controls.everyRow = el(
+      'div',
+      {},
+      this.row('Every', controls.every, el('span.unit', {}, 's')),
+      this.row(
+        'Vary by',
+        controls.vary,
+        el('span.unit', {}, 's'),
+        this.info(
+          'Each gap between swaps is Every, give or take up to this many seconds (0 = always exactly Every).'
+        )
+      )
+    );
     controls.everyBeats = this.number({ min: 1, max: 64, step: 1 }, (value) =>
       set((swaps) => (swaps.everyBeats = clamp(Math.round(value) || 4, 1, 64)))
     );
@@ -147,19 +166,11 @@ Object.assign(UI, {
         {},
         'Blends',
         this.info(
-          'One of the ticked blends is picked at random for each swap.\n\nEvery mode except crossfade mixes the two clips over the first half of the blend, then fades to the clean new clip.'
+          'One of these is picked at random for each swap. + Add puts in another, ✕ takes one out.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
         )
       ),
-      blendBox,
-      el(
-        'div.blend-head',
-        {},
-        'TV transitions',
-        this.info(
-          'Generated old-TV transitions, picked at random like the blends:\n\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
-        )
-      ),
-      tvBox,
+      controls.blendList,
+      el('div.buttons', {}, controls.addBlend),
       controls.clipBox,
       this.check(
         controls.freeze,
@@ -184,7 +195,8 @@ Object.assign(UI, {
     controls.on.checked = swaps.on;
     controls.when.value = swaps.when;
     controls.every.value = swaps.every;
-    controls.jitter.value = Math.round(swaps.jitter * 100);
+    if (document.activeElement !== controls.vary)
+      controls.vary.value = Math.round(swaps.every * swaps.jitter * 100) / 100;
     controls.pool.value = swaps.pool;
     controls.inPoint.value = swaps.inPoint;
     controls.speedMin.value = swaps.speedMin;
@@ -192,7 +204,27 @@ Object.assign(UI, {
     controls.transition.value = swaps.transition;
     controls.freeze.checked = swaps.freeze;
     controls.together.checked = swaps.together;
-    for (const [mode, box] of Object.entries(controls.blends)) box.checked = swaps.blends.includes(mode);
+    for (const [mode, row] of Object.entries(controls.blendRows)) {
+      row.hidden = !swaps.blends.includes(mode);
+      row.remove.hidden = swaps.blends.length < 2; // the last one stays
+    }
+    // + Add: the ones not in the list, grouped
+    const add = controls.addBlend;
+    add.textContent = '';
+    add.append(el('option', { value: '' }, '+ Add'));
+    for (const group of ['Blends', 'TV transitions']) {
+      const left = controls.choices.filter(([name, , g]) => g === group && !swaps.blends.includes(name));
+      if (left.length)
+        add.append(
+          el(
+            'optgroup',
+            { label: group },
+            ...left.map(([name, label]) => el('option', { value: name }, label))
+          )
+        );
+    }
+    add.value = '';
+    add.hidden = swaps.blends.length === controls.choices.length;
     controls.clipBox.hidden = !swaps.blends.includes('clip');
     controls.clipFolder.value = swaps.transitionFolder;
     controls.clipBlend.value = swaps.transitionBlend;

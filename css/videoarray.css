@@ -578,6 +578,23 @@ input.seed {
   padding-bottom: 0;
   line-height: calc(var(--control) - 2px);
 }
+/* "+ Add" lists (reactions, blends): the picker spans the row; each item has a red ✕ at the right */
+select.add-pick {
+  width: 100%;
+}
+.add-item .row-label.wide {
+  flex: 1 1 auto;
+  color: var(--text);
+}
+button.take-out {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--ink));
+}
+button.take-out:hover {
+  color: var(--ink);
+  background: var(--danger);
+  border-color: var(--danger);
+}
 button.icon {
   width: var(--control);
   padding: 0;
