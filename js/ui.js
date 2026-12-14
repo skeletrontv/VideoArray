@@ -301,7 +301,13 @@ const UI = {
   row(label, ...controls) {
     const items = this.withSuffixes(controls.flat(Infinity).filter((c) => c != null && c !== false));
     const box = el('span.row-controls', {}, ...items);
-    if (items.some((c) => c instanceof Element && this.isField(c))) this.splitRow(box, items);
+    const elements = items.filter((c) => c instanceof Element);
+    const inputs = elements.filter((c) => c.matches('select, button:not(.info, .icon)'));
+    if (
+      elements.some((c) => this.isField(c)) ||
+      (inputs.length >= 2 && !elements.some((c) => c.matches("input[type='range']")))
+    )
+      this.splitRow(box, items);
     return el('label.row', {}, el('span.row-label', {}, label), box);
   },
 
@@ -350,10 +356,12 @@ const UI = {
     items.forEach((item, index) => {
       if (!(item instanceof Element)) return;
       const rest = items.slice(index + 1);
-      const slotAfter = rest.some((c) => c instanceof Element && c.matches('.info, button.icon'));
+      const slotAfter = rest.some(
+        (c) => c instanceof Element && c.matches(".info, button.icon, input[type='color']")
+      );
       const joiner =
         item.matches('.times') || (item.matches('.unit') && /^(to|±|×)$/.test(item.textContent.trim()));
-      if (item.matches('.info, button.icon')) item.style.gridColumn = '4';
+      if (item.matches(".info, button.icon, input[type='color']")) item.style.gridColumn = '4';
       else if (joiner) (item.style.gridColumn = '2'), (column = 3);
       else if (item.matches('.unit'))
         (item.style.gridColumn = `${column} / ${slotAfter ? 4 : 5}`), (column = 4);
