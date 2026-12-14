@@ -4,7 +4,7 @@
  * (project.gap, project.spanBezel still work when set).
  *
  * Defines: Fill
- * Adds to UI: buildComposition, setGrid, refreshComposition, buildFill, refreshFillFolders
+ * Adds to UI: buildComposition, setGrid, refreshComposition, buildFill, refreshFillFolders, refreshFillClips
  *
  * The grid's geometry (cell sizes, bars, spans) is Layout's (composite.js); this only edits the settings.
  */
@@ -16,17 +16,19 @@ const Fill = {
 
   /* Every cell from `folder` (a folder id, or Fill.EACH: the folders that hold clips themselves, one per cell,
      repeating). `each`: 'folder' (the cell plays the folder, pass after pass) or 'clip' (one of its clips, on
-     repeat). `start`: 'staggered' (each cell further through what it plays, cell 1 from the start) or 'synced'
+     repeat; `clip`, a clip id, puts that one clip in every cell). `start`: 'staggered' (each cell further through what it plays, cell 1 from the start) or 'synced'
      (all from their start). `order`: 'sequence' | 'shuffle' (a shuffled folder plays in its cell's seeded order;
      shuffled clips are dealt out in a new random order, kept in the cells). */
-  apply({ folder, each = 'folder', start = 'staggered', order = 'sequence' }) {
+  apply({ folder, each = 'folder', clip = '', start = 'staggered', order = 'sequence' }) {
     const folders =
       folder === this.EACH
         ? Media.folderList().filter((one) => one.clipIds.length)
         : [Media.folder(folder)].filter(Boolean);
     if (!folders.length) return false;
     const cells = Project.data.cells;
-    if (each === 'clip') {
+    if (each === 'clip' && clip && Media.clip(clip)) {
+      for (const cell of cells) cell.source = { kind: 'clip', id: clip };
+    } else if (each === 'clip') {
       let lists = folders.map((one) =>
         folder === this.EACH ? one.clipIds.slice() : Media.folderClipIds(one.id)
       );
@@ -74,7 +76,7 @@ const Fill = {
 UI.SECTION_INFO.composition =
   "Output size, grid and frame rate for the whole composition.\n\nCells are always 16:9 (4:3 when the output is 4:3). If the grid's shape doesn't match the output, the grid is centred and bars fill the rest: Bars sets their colour, and Fit height to grid sizes the output to fit.";
 UI.SECTION_INFO.fill =
-  'Fills every cell as soon as you pick (pick again to fill again).\n\nFolder: every cell plays the whole folder. Clip: each cell plays one of its clips (a folder of 9 on a 3×3 grid: a different clip in each cell).\n\nStaggered: each cell starts further through. Synced: all start together.\n\nFolder "each folder": cell 1 plays the first folder, cell 2 the second, and so on.';
+  'Fills every cell as soon as you pick (pick again to fill again).\n\nFolder: every cell plays the whole folder. Clip: each cell plays one of its clips (a folder of 9 on a 3×3 grid: a different clip in each cell), or pick one clip under it to play that clip in every cell.\n\nStaggered: each cell starts further through. Synced: all start together.\n\nFolder "each folder": cell 1 plays the first folder, cell 2 the second, and so on.';
 
 Object.assign(UI, {
   OUTPUT_PRESETS: [
@@ -191,9 +193,22 @@ Object.assign(UI, {
       Chrome.save();
       if (folder.value) Fill.apply({ ...state, folder: folder.value });
     };
-    folder.onchange = apply;
+    // Each cell: Clip → which clip: '' gives each cell a different one, a clip id puts it in every cell
+    const clip = el('select', {
+      id: 'fill-clip',
+      onchange: () => {
+        state.clip = clip.value;
+        apply();
+      },
+    });
+    folder.onchange = () => {
+      state.clip = ''; // a clip of the last folder isn't in this one
+      this.refreshFillClips();
+      apply();
+    };
     const pick = (key) => (value) => {
       state[key] = value;
+      this.refreshFillClips();
       apply();
     };
     const each = this.toggles(
@@ -229,11 +244,37 @@ Object.assign(UI, {
         { id: 'fill-box' },
         this.row('Folder', folder),
         this.toggleRow('Each cell', each),
+        (this.fillClipRow = this.row('Clip', clip)),
         this.toggleRow('Start', start),
         this.toggleRow('Order', order),
         this.button('Clear', () => Fill.clear(), '.wide.quiet.reset')
       )
     );
+    this.refreshFillClips();
+  },
+
+  /* Fill's clip picker: the chosen folder's clips, after "each a different clip". Faded and off unless Each
+     cell is Clip; "each folder" has no one clip to pick. */
+  refreshFillClips() {
+    const state = Chrome.state.fill || {};
+    const select = $('#fill-clip');
+    if (!select) return;
+    const folderId = $('#fill-folder').value;
+    const ids =
+      folderId && folderId !== Fill.EACH && Media.folder(folderId) ? Media.folderClipIds(folderId) : [];
+    const version = `${folderId}|${ids.join(',')}`;
+    if (select.dataset.options !== version) {
+      select.dataset.options = version;
+      select.textContent = '';
+      select.append(
+        el('option', { value: '' }, 'Each a different clip'),
+        ...ids.map((id) => el('option', { value: id }, Media.clip(id).name))
+      );
+    }
+    select.value = state.clip && ids.includes(state.clip) ? state.clip : '';
+    const off = state.each !== 'clip';
+    select.disabled = off;
+    this.fillClipRow.classList.toggle('dimmed', off);
   },
 
   /* Fill's folder picker: the loaded folders (it keeps its choice while that folder is still there). */
@@ -252,5 +293,6 @@ Object.assign(UI, {
     )
       select.value = wanted;
     $('#fill-box').classList.toggle('disabled', !folders.length);
+    this.refreshFillClips();
   },
 });
