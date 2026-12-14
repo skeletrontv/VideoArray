@@ -1,5 +1,7 @@
-/* panels/composition.js: the Composition and Distribution sections (Global group): output size, grid, cell
- * shape, gap, frame rate and 16:9 → 4:3 mode for the whole composition, and quick ways to fill every cell.
+/* panels/composition.js: the Composition and Fill sections (Global group): output size (the width × height
+ * fields only for Custom), grid, the bars' colour (only when the grid leaves bars), frame rate and 4:3 mode for the whole
+ * composition, and quick ways to fill every cell. The gap and "gaps cut through spans" have no controls for now
+ * (project.gap, project.spanBezel still work when set).
  *
  * Defines: Fill
  * Adds to UI: buildComposition, setGrid, refreshComposition, buildFill, refreshFillFolders
@@ -8,57 +10,71 @@
  */
 'use strict';
 
-/* ── Fill: quick ways to assign a folder across the whole grid ── */
+/* ── Fill: the whole grid from one folder ── */
 const Fill = {
-  /* A folder of 9 clips on a 3×3 grid: each cell plays its own clip. */
-  onePerCell(folderId) {
-    const ids = Media.folderClipIds(folderId); // its sub folders' too
-    if (!ids.length) return;
-    Project.data.cells.forEach((cell, index) => {
-      cell.source = { kind: 'clip', id: ids[index % ids.length] };
-      cell.offset = 0;
-    });
-    Project.changed();
+  EACH: '*each', // the folder picker's "each folder": cell 1 from the first folder, cell 2 the second…
+
+  /* Every cell from `folder` (a folder id, or Fill.EACH: the folders that hold clips themselves, one per cell,
+     repeating). `each`: 'folder' (the cell plays the folder, pass after pass) or 'clip' (one of its clips, on
+     repeat). `start`: 'staggered' (each cell further through what it plays, cell 1 from the start) or 'synced'
+     (all from their start). `order`: 'sequence' | 'shuffle' (a shuffled folder plays in its cell's seeded order;
+     shuffled clips are dealt out in a new random order, kept in the cells). */
+  apply({ folder, each = 'folder', start = 'staggered', order = 'sequence' }) {
+    const folders =
+      folder === this.EACH
+        ? Media.folderList().filter((one) => one.clipIds.length)
+        : [Media.folder(folder)].filter(Boolean);
+    if (!folders.length) return false;
+    const cells = Project.data.cells;
+    if (each === 'clip') {
+      let lists = folders.map((one) =>
+        folder === this.EACH ? one.clipIds.slice() : Media.folderClipIds(one.id)
+      );
+      if (lists.some((ids) => !ids.length)) return false;
+      if (order === 'shuffle') lists = lists.map((ids) => shuffled(ids, newSeed()));
+      cells.forEach((cell, index) => {
+        const ids = lists[index % lists.length];
+        cell.source = { kind: 'clip', id: ids[Math.floor(index / lists.length) % ids.length] };
+      });
+    } else {
+      cells.forEach((cell, index) => {
+        cell.source = { kind: 'folder', id: folders[index % folders.length].id };
+        cell.order = order;
+      });
+    }
+    cells.forEach((cell) => (cell.offset = 0));
+    if (start === 'staggered') {
+      Schedule.mediaChanged();
+      cells.forEach((cell, index) => {
+        const cycle = Schedule.cycleLength(cell);
+        cell.offset = Math.round(((cycle * index) / cells.length) * 100) / 100;
+      });
+    }
+    Project.changed('cells', { apart: true });
+    return true;
   },
 
-  /* Every cell plays the whole folder, each starting a different way through it. */
-  staggered(folderId, order) {
-    const folder = Media.folder(folderId);
-    if (!folder) return;
-    const cells = Project.data.cells;
-    cells.forEach((cell) => {
-      cell.source = { kind: 'folder', id: folderId };
-      cell.order = order;
-    });
-    Schedule.mediaChanged();
-    const cycle = Schedule.cycleLength(cells[0]);
-    cells.forEach((cell, index) => (cell.offset = Math.round(((cycle * index) / cells.length) * 100) / 100));
-    Project.changed();
+  /* A folder of 9 clips on a 3×3 grid: each cell plays its own clip, all from their start. */
+  onePerCell(folderId) {
+    return this.apply({ folder: folderId, each: 'clip', start: 'synced' });
   },
 
   /* Cell 1 plays the first folder, cell 2 the second… (repeats if there are fewer folders than cells). Only
      folders that hold clips themselves: a folder of nine folders gives nine cells, not ten. */
   folderPerCell(order) {
-    const folders = Media.folderList().filter((folder) => folder.clipIds.length);
-    if (!folders.length) return;
-    Project.data.cells.forEach((cell, index) => {
-      cell.source = { kind: 'folder', id: folders[index % folders.length].id };
-      cell.order = order;
-      cell.offset = 0;
-    });
-    Project.changed();
+    return this.apply({ folder: this.EACH, each: 'folder', start: 'synced', order });
   },
 
   clear() {
     for (const cell of Project.data.cells) cell.source = null;
-    Project.changed();
+    Project.changed('cells', { apart: true });
   },
 };
 
 UI.SECTION_INFO.composition =
-  "Output size, grid and frame rate for the whole composition.\n\n16:9 cells keeps every cell 16:9 and adds bars if the grid doesn't fit the output; Fill the frame stretches the cells to fill it.";
+  "Output size, grid and frame rate for the whole composition.\n\nCells are always 16:9 (4:3 when the output is 4:3). If the grid's shape doesn't match the output, the grid is centred and bars fill the rest: Bars sets their colour, and Fit height to grid sizes the output to fit.";
 UI.SECTION_INFO.fill =
-  'Quick ways to fill the whole grid:\n\nOne clip per cell: a folder of 9 on a 3×3 grid puts a different clip in each cell.\n\nWhole folder in every cell: every cell plays the folder, each starting at a different point.\n\nA different folder per cell: cell 1 plays the first folder, cell 2 the second, and so on.';
+  'Fills every cell as soon as you pick (pick again to fill again).\n\nFolder: every cell plays the whole folder. Clip: each cell plays one of its clips (a folder of 9 on a 3×3 grid: a different clip in each cell).\n\nStaggered: each cell starts further through. Synced: all start together.\n\nFolder "each folder": cell 1 plays the first folder, cell 2 the second, and so on.';
 
 Object.assign(UI, {
   OUTPUT_PRESETS: [
@@ -83,7 +99,7 @@ Object.assign(UI, {
       });
     const controls = (this.compositionUi = {
       preset: this.select(this.OUTPUT_PRESETS, (value) => {
-        if (value === 'custom') return;
+        if (value === 'custom') return (controls.sizeRow.hidden = false); // type a size
         const [width, height] = value.split('x').map(Number);
         set('size', (p) => Object.assign(p, { width, height }));
       }),
@@ -96,56 +112,32 @@ Object.assign(UI, {
       ),
       cols: this.number({ min: 1, max: 16 }, (value) => this.setGrid(value, project().rows)),
       rows: this.number({ min: 1, max: 16 }, (value) => this.setGrid(project().cols, value)),
-      shape: this.select(
-        [
-          ['16:9', '16:9 + bars'],
-          ['fill', 'Fill frame'],
-        ],
-        (value) => set('size', (p) => (p.cellShape = value))
-      ),
-      gap: this.number({ min: 0, max: 200 }, (value) =>
-        set('size', (p) => (p.gap = clamp(Math.round(value) || 0, 0, 200)))
-      ),
       background: el('input', {
         type: 'color',
+        title: 'The colour of the bars',
         oninput: (event) => set('look', (p) => (p.background = event.target.value)),
       }),
-      fps: this.select(
-        [24, 25, 30, 50, 60].map((fps) => [fps, `${fps} fps`]),
+      fps: this.toggles(
+        [24, 25, 30, 50, 60].map((fps) => [String(fps), String(fps)]),
         (value) => set('look', (p) => (p.fps = Number(value)))
       ),
       fourThree: checkbox('look', 'fourThree'),
-      spanBezel: checkbox('size', 'spanBezel'),
       info: el('div.note'), // the cell size, and the height that would fit the grid without bars
       fitHeight: this.button('Fit height to grid', () =>
         set('size', (p) => (p.height = Layout.heightForWidth(p)))
       ),
     });
-    const quickGrids = el(
-      'span.quick',
-      {},
-      ['2x2', '3x2', '3x3', '3x4', '4x4'].map((grid) => {
-        const [cols, rows] = grid.split('x').map(Number);
-        return this.button(`${cols}×${rows}`, () => this.setGrid(cols, rows), '.small');
-      })
-    );
+    controls.sizeRow = this.row('', controls.width, el('span.times', {}, '×'), controls.height);
     $('#composition').append(
       this.row('Output', controls.preset),
-      this.row('', controls.width, el('span.times', {}, '×'), controls.height),
-      this.row('Grid', controls.cols, el('span.times', {}, '×'), controls.rows),
-      this.row('', quickGrids),
-      this.row('Cells', controls.shape),
-      this.row('Gap', controls.gap, el('span.unit', {}, 'px'), controls.background),
-      this.row('Frame rate', controls.fps),
+      controls.sizeRow,
+      el('div.grid-row', {}, this.row('Grid', controls.cols, el('span.times', {}, '×'), controls.rows)),
+      (controls.barsRow = this.row('Bars', controls.background)),
+      this.toggleRow('Frame rate', controls.fps),
       this.check(
         controls.fourThree,
-        '16:9 → 4:3 mode (all cells)',
+        '4:3 mode',
         'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
-      ),
-      this.check(
-        controls.spanBezel,
-        'Gaps cut through spans',
-        'For a video wall with a gap set to the monitor bezels: a clip spanning several cells is laid out behind the gaps, so it lines up across the monitors.'
       ),
       controls.info,
       controls.fitHeight
@@ -170,67 +162,95 @@ Object.assign(UI, {
     controls.height.value = project.height;
     controls.cols.value = project.cols;
     controls.rows.value = project.rows;
-    controls.shape.value = project.cellShape;
-    controls.gap.value = project.gap;
+    controls.sizeRow.hidden = controls.preset.value !== 'custom';
     controls.background.value = project.background;
-    controls.fps.value = String(project.fps);
+    controls.fps.show(String(project.fps));
     controls.fourThree.checked = project.fourThree;
-    controls.spanBezel.checked = project.spanBezel;
 
     const layout = Layout.compute(project);
     const fitted = Layout.heightForWidth(project); // the output height that fits the grid exactly
-    const bars = project.cellShape === '16:9' && Math.abs(fitted - project.height) > 2;
+    const bars = Math.abs(fitted - project.height) > 2;
     controls.info.textContent =
       `Cells ${Math.round(layout.cellW)} × ${Math.round(layout.cellH)}` +
       (bars ? ` · bars (${project.width} × ${fitted} fits)` : '');
     controls.fitHeight.hidden = !bars;
+    controls.barsRow.hidden = !bars;
     // the Global group's head shows the essentials even while it's folded
     $('#global-meta').textContent =
       `${project.cols}×${project.rows} · ${project.width}×${project.height} · ${project.fps}`;
   },
 
-  /* ── Distribution (Fill) ── */
+  /* ── Fill ── */
 
   buildFill() {
+    const state = (Chrome.state.fill ||= { each: 'folder', start: 'staggered', order: 'sequence' });
     const folder = el('select', { id: 'fill-folder' }); // filled by refreshFillFolders
-    const order = this.select(
+    // every pick fills the grid at once
+    const apply = () => {
+      state.folder = folder.value;
+      Chrome.save();
+      if (folder.value) Fill.apply({ ...state, folder: folder.value });
+    };
+    folder.onchange = apply;
+    const pick = (key) => (value) => {
+      state[key] = value;
+      apply();
+    };
+    const each = this.toggles(
       [
-        ['sequence', 'in order'],
-        ['shuffle', 'shuffled'],
+        ['folder', 'Folder'],
+        ['clip', 'Clip'],
       ],
-      () => {} // read when a button is pressed
+      pick('each')
     );
+    const start = this.toggles(
+      [
+        ['staggered', 'Staggered'],
+        ['synced', 'Synced'],
+      ],
+      pick('start')
+    );
+    const order = this.toggles(
+      [
+        ['sequence', 'In order'],
+        ['shuffle', 'Shuffled'],
+      ],
+      pick('order')
+    );
+    each.id = 'fill-each';
+    start.id = 'fill-start';
     order.id = 'fill-order';
+    each.show(state.each);
+    start.show(state.start);
+    order.show(state.order);
     $('#fill').append(
       el(
         'div',
         { id: 'fill-box' },
         this.row('Folder', folder),
-        this.row('Order', order),
-        el(
-          'div.buttons',
-          {},
-          this.button('One clip per cell', () => Fill.onePerCell(folder.value), '.wide'),
-          this.button(
-            'Whole folder in every cell, staggered',
-            () => Fill.staggered(folder.value, order.value),
-            '.wide'
-          ),
-          this.button('A different folder per cell', () => Fill.folderPerCell(order.value), '.wide'),
-          this.button('Clear all cells', () => Fill.clear(), '.wide.quiet')
-        )
+        this.toggleRow('Each cell', each),
+        this.toggleRow('Start', start),
+        this.toggleRow('Order', order),
+        this.button('Clear', () => Fill.clear(), '.wide.quiet.reset')
       )
     );
   },
 
-  /* Distribution's folder picker: the loaded folders (it keeps its choice while that folder is still there). */
+  /* Fill's folder picker: the loaded folders (it keeps its choice while that folder is still there). */
   refreshFillFolders() {
     const select = $('#fill-folder');
     const keep = select.value;
     const folders = Media.folderList();
     select.textContent = '';
     select.append(...folders.map((folder) => this.folderOption(folder)));
-    if (keep && Media.folder(keep)) select.value = keep;
+    if (folders.filter((folder) => folder.clipIds.length).length > 1)
+      select.append(el('option', { value: Fill.EACH }, 'each folder'));
+    const wanted = keep || (Chrome.state.fill && Chrome.state.fill.folder);
+    if (
+      wanted &&
+      (wanted === Fill.EACH ? select.querySelector(`option[value="${Fill.EACH}"]`) : Media.folder(wanted))
+    )
+      select.value = wanted;
     $('#fill-box').classList.toggle('disabled', !folders.length);
   },
 });

@@ -9,7 +9,7 @@
  *   left panel:    library.js (and generate.js: test cards; drive.js: Google Drive; loops.js: the loop finder, in the Library view's right panel), images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js, project.js, preview.js
  *   Sequencer:     sequencer.js (scenes to place on the left, the lanes under the preview, the bar and settings on the right)
  *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
- *   Global group:  composition.js (with Distribution), swaps.js (Transitions), logos.js, audio.js, mosh.js,
+ *   Global group:  composition.js (with Fill), swaps.js (Transitions), logos.js, audio.js, mosh.js,
  *                  look.js (with Frame)
  *   Cell group:    cell.js
  *   Output group:  export.js (with batch renders)
@@ -286,7 +286,7 @@ const UI = {
     });
   },
 
-  /* The pickers that list the loaded folders and clips: Distribution's folder, the swaps' transition folder
+  /* The pickers that list the loaded folders and clips: Fill's folder, the swaps' transition folder
      and the cell's source. */
   refreshSourceLists() {
     this.refreshFillFolders();
@@ -319,9 +319,91 @@ const UI = {
     );
   },
 
-  /* A button; `classes` like '.primary' or '.small.quiet'. */
+  /* A button; `classes` like '.primary' or '.small.quiet'. '.reset' marks a clear or reset button: stripes on
+     hover, and a flash when it's pressed (UI.flash). */
   button(label, onClick, classes = '') {
-    return el(`button${classes}`, { type: 'button', onclick: onClick }, label);
+    const reset = /\.reset\b/.test(classes);
+    return el(
+      `button${classes}`,
+      {
+        type: 'button',
+        onclick: (event) => {
+          if (reset) this.flash(event.currentTarget);
+          return onClick(event);
+        },
+      },
+      reset ? el('span.reset-label', {}, label) : label
+    );
+  },
+
+  /* A red ✕ that takes an item out of an "+ Add" list (reactions, blends); `title` says what it takes out. */
+  takeOutButton(title, onClick) {
+    const button = this.button('✕', onClick, '.icon.take-out');
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    return button;
+  },
+
+  /* The reroll button: a square die (new random choices from a new seed); `title` says what it rolls. Drawn as
+     SVG, so it looks the same whatever fonts the computer has. */
+  reroll(onClick, title = 'Reroll: new random choices') {
+    const button = this.button('', onClick, '.icon.die');
+    button.innerHTML =
+      '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
+      '<rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>' +
+      [
+        [5, 5],
+        [11, 5],
+        [8, 8],
+        [5, 11],
+        [11, 11],
+      ]
+        .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.35" fill="currentColor"/>`)
+        .join('') +
+      '</svg>';
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    return button;
+  },
+
+  /* The reset button: a square ⟳ that puts settings back to how they started, with the reset stripes and
+     flash; `title` says what it resets. */
+  resetButton(onClick, title = 'Reset') {
+    const button = this.button('⟳', onClick, '.icon.reset');
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    return button;
+  },
+
+  /* A seed field: type a seed to get its render back; a click copies it and "Copied" flashes over it.
+     `onSeed(value)` gets a typed seed (a whole number), `current()` the seed to copy. */
+  seedField(onSeed, current) {
+    const input = el('input.seed', {
+      type: 'text',
+      spellcheck: false,
+      inputMode: 'numeric',
+      title: 'The seed: click to copy it, or type one to get its render back',
+      onchange: (event) => {
+        const value = parseInt(String(event.target.value).replace(/\D/g, ''), 10);
+        onSeed(Number.isFinite(value) ? value : null);
+      },
+    });
+    const box = el('span.seed-box', {}, input);
+    input.addEventListener('click', () => {
+      if (navigator.clipboard) navigator.clipboard.writeText(String(current())).catch(() => {});
+      this.flash(box);
+    });
+    input.box = box;
+    return input;
+  },
+
+  /* Flash a '.reset' button (or a seed field's box) in the theme colour, fading out over 2 s (again from the
+     start if it's pressed while it fades). */
+  flash(button) {
+    button.classList.remove('flash');
+    void button.offsetWidth; // a reflow, so the animation starts over
+    button.classList.add('flash');
+    button.addEventListener('animationend', () => button.classList.remove('flash'), { once: true });
   },
 
   /* An [i] button; Tip shows its text (button.tip, which can be changed later). */
@@ -397,6 +479,39 @@ const UI = {
       }
     };
     return node;
+  },
+
+  /* Choices side by side, one lit (a few short words: [[value, label], …]). onPick(value) runs on every click,
+     the lit one's too, so picking it again applies it again. node.show(value) lights one without calling
+     onPick; node.value is the lit one. Put it in toggleRow, not row: a <label> row would press the first button
+     when its label is clicked. */
+  toggles(options, onPick) {
+    const node = el('span.toggles', { role: 'group' });
+    const buttons = options.map(([value, label]) =>
+      el(
+        'button',
+        {
+          type: 'button',
+          dataset: { value },
+          onclick: () => {
+            node.show(value);
+            onPick(value);
+          },
+        },
+        label
+      )
+    );
+    node.append(...buttons);
+    node.show = (value) => {
+      node.value = value;
+      for (const button of buttons) button.classList.toggle('on', button.dataset.value === value);
+    };
+    return node;
+  },
+
+  /* A row for toggles: like row, but a <div>. */
+  toggleRow(label, toggles) {
+    return el('div.row', {}, el('span.row-label', {}, label), el('span.row-controls', {}, toggles));
   },
 
   /* A checkbox row: the box, its label and an optional [i] text. */

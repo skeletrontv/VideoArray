@@ -32,16 +32,11 @@ Object.assign(UI, {
           })
       ),
       whatNote: el('span.unit'),
-      seed: el('input.seed', {
-        type: 'text',
-        spellcheck: false,
-        inputMode: 'numeric',
-        onchange: (event) => {
-          const value = parseInt(String(event.target.value).replace(/\D/g, ''), 10);
-          if (Number.isFinite(value)) set((project) => (project.timeline.seed = value % 1e9));
-          else this.refreshExport();
-        },
-      }),
+      seed: this.seedField(
+        (value) =>
+          value === null ? this.refreshExport() : set((project) => (project.timeline.seed = value % 1e9)),
+        () => Project.data.timeline.seed
+      ),
       duration: this.number({ min: 1, max: 36000, step: 1 }, (value) =>
         set((project) => (project.exportDuration = clamp(value || 30, 0.5, 36000)))
       ),
@@ -139,8 +134,8 @@ Object.assign(UI, {
     controls.ffmpegBox = el('div', {}, controls.targetRow, controls.helperBox, controls.commandBox);
     controls.seedRow = this.row(
       'Seed',
-      controls.seed,
-      this.button('⟳ New', () => set((project) => (project.timeline.seed = newSeed() % 100000)), '.small'),
+      controls.seed.box,
+      this.reroll(() => set((project) => (project.timeline.seed = newSeed() % 100000)), 'A new seed'),
       this.info(
         'Everything random on the sequence (its random takeovers) comes from the seed: the same seed renders the same file, and the seed goes into the file name. The same seed is in the Sequencer.'
       )

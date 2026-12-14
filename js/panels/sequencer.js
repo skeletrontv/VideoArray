@@ -21,9 +21,9 @@
 UI.SECTION_INFO.sequence =
   'Drag a scene onto a layer of the timeline under the preview (or click it: it goes on the selected layer at the playhead).\n\nThe sequence plays scenes, never the setup you are editing: what you change in the open scene in Scenes changes it here too.\n\nThe bottom layer (Base) plays one scene at a time over the whole grid; where it has no bar the grid is empty. A scene on a higher layer covers all of it (its own grid and look) or only its matrix groups, and the layers below show through the rest. The top layer wins.\n\n+ Random takeover adds a bar that is a rule, not a fixed clip: every so often, for a while, it takes over some cells with one source. The seed decides when, how long and which cells.';
 UI.SECTION_INFO.bar =
-  "The bar selected on the timeline. Start and Length are in seconds.\n\nCovers (higher layers): All cells, or only the cells in the scene's matrix groups, so the layers below show in the others.\n\nA random takeover rolls, from the seed: a wait (Every), a length (Lasts), how many cells (Cells) and whether it happens (Chance), over and over until the bar ends. Reroll rolls this bar again without changing the seed.";
+  "The bar selected on the timeline. Start and Length are in seconds.\n\nCovers (higher layers): All cells, or only the cells in the scene's matrix groups, so the layers below show in the others.\n\nA random takeover rolls, from the seed: a wait (Every), a length (Lasts), how many cells (Cells) and whether it happens (Chance), over and over until the bar ends. The die rolls this bar again without changing the seed.";
 UI.SECTION_INFO['sequence-settings'] =
-  'Play the sequence: the preview and the render play the sequence (the Scenes view always shows the open scene).\n\nChange: how the base layer goes from one scene to the next (a cut, a dip, or a TV transition), over this many seconds. Takeovers cut in and out.\n\nSeed: everything random on the sequence comes from it, so the same seed always gives the same render. Copy one you liked to keep it; type it back to get that render again.\n\nNew roll each lap: in the preview, random bars roll afresh every time the preview loops (for a wall running live). The render always uses the seed as it is.\n\nThe sequence repeats after its last bar. Fit render length makes the render one pass of it.';
+  'Play the sequence: the preview and the render play the sequence (the Scenes view always shows the open scene).\n\nChange: how the base layer goes from one scene to the next (a cut, a dip, or a TV transition), over this many seconds. Takeovers cut in and out.\n\nSeed: everything random on the sequence comes from it, so the same seed always gives the same render. Click it to copy one you liked; type it back to get that render again. The die picks a new one.\n\nNew roll each lap: in the preview, random bars roll afresh every time the preview loops (for a wall running live). The render always uses the seed as it is.\n\nThe sequence repeats after its last bar. Fit render length makes the render one pass of it.';
 
 Object.assign(UI, {
   SEQ_LABEL: 96, // px: the layer names on the left of the lanes (.seq-name, .seq-corner)
@@ -186,19 +186,14 @@ Object.assign(UI, {
         timeline().length = clamp(value || 0, 0, 10);
         Project.changed('scenes');
       }),
-      seed: el('input.seed', {
-        type: 'text',
-        spellcheck: false,
-        inputMode: 'numeric',
-        title: 'The seed: type one to get its render back',
-        onchange: (event) => {
-          const value = parseInt(String(event.target.value).replace(/\D/g, ''), 10);
-          if (Number.isFinite(value)) {
-            timeline().seed = value % 1e9;
-            Project.changed('scenes', { apart: true });
-          } else this.refreshSequenceSettings();
+      seed: this.seedField(
+        (value) => {
+          if (value === null) return this.refreshSequenceSettings();
+          timeline().seed = value % 1e9;
+          Project.changed('scenes', { apart: true });
         },
-      }),
+        () => timeline().seed
+      ),
       live: el('input', {
         type: 'checkbox',
         onchange: (event) => {
@@ -214,20 +209,11 @@ Object.assign(UI, {
       this.row('Over', settings.length, el('span.unit', {}, 's')),
       this.row(
         'Seed',
-        settings.seed,
-        this.button(
-          'Copy',
-          () => navigator.clipboard && navigator.clipboard.writeText(String(timeline().seed)).catch(() => {}),
-          '.small'
-        ),
-        this.button(
-          '⟳ New',
-          () => {
-            timeline().seed = newSeed() % 100000;
-            Project.changed('scenes', { apart: true });
-          },
-          '.small'
-        )
+        settings.seed.box,
+        this.reroll(() => {
+          timeline().seed = newSeed() % 100000;
+          Project.changed('scenes', { apart: true });
+        }, 'A new seed')
       ),
       this.check(settings.live, 'New roll each lap (preview)'),
       el(
@@ -819,14 +805,10 @@ Object.assign(UI, {
       el(
         'div.buttons',
         {},
-        this.button(
-          '⟳ Reroll',
-          () => {
-            rule.salt = (rule.salt || 0) + 1;
-            Project.changed('scenes', { apart: true });
-          },
-          '.small'
-        ),
+        this.reroll(() => {
+          rule.salt = (rule.salt || 0) + 1;
+          Project.changed('scenes', { apart: true });
+        }, 'Reroll this bar'),
         el('span.unit', {}, rule.source ? `${plural(rolls, 'takeover')} in the first pass` : '')
       ),
     ];

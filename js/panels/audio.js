@@ -1,8 +1,13 @@
 /* panels/audio.js: the Audio section (Global group): a soundtrack (loaded, or recorded from an input), live
  * input, how beats are found, and what the picture does with the sound (reactions).
  *
- * Adds to UI: buildAudio, loadTrack, stopRecording, refreshDevices, openInput, audioMessage, refreshAudio,
- *             trackText, refreshMeter
+ * Adds to UI: buildAudio, setAudioMode, audioModeNow, loadTrack, stopRecording, refreshDevices, openInput,
+ *             audioMessage, refreshAudio, trackText, refreshMeter
+ *
+ * The section starts with one choice, Off | File | Input, and shows only what that choice needs; the track's
+ * settings and the reactions appear once there's a track (or a live input). Reactions start empty: "+ Add" puts
+ * one in (a reaction is on while its amount is above 0), ✕ takes it out. Which of File / Input is picked belongs
+ * to the browser (Chrome.state.audioMode); Off is the project's audio.on.
  *
  * The settings are Project.data.audio (Project.audioDefaults in core.js); the track, its analysis and the live
  * input are Sound's (sound.js). The track itself isn't saved with the project, only its name.
@@ -36,7 +41,15 @@ Object.assign(UI, {
       },
     });
     const controls = (this.audioUi = {
-      on: checkbox('on'),
+      mode: this.toggles(
+        [
+          ['off', 'Off'],
+          ['file', 'File'],
+          ['input', 'Input'],
+        ],
+        (value) => this.setAudioMode(value)
+      ),
+      fileInput,
       track: el('div.note.track'),
       load: this.button('Load track', () => fileInput.click()),
       clear: this.button('Remove', () => Sound.clear(), '.small.quiet'),
@@ -80,31 +93,50 @@ Object.assign(UI, {
       }),
       meter: el('pre.meter'), // B ████···· M ██······ H █······· ●
       message: el('div.note'),
-      react: {}, // { [REACT_TARGETS name]: { input, amount } }
+      react: {}, // { [REACT_TARGETS name]: { row, input, amount } }
+      added: new Set(), // reactions put in with + Add, shown even at amount 0 until ✕ takes them out
     });
-    // a row per reaction: which input it follows (Beat, Bass, Mid, High, Level, off) and how much
+    // a row per reaction, shown while it's on: which input it follows (Beat, Bass, Mid, High, Level) and how much
     const reactRows = Object.entries(REACT_TARGETS).map(([name, label]) => {
       const input = this.select(Object.entries(AUDIO_INPUTS), (value) =>
         set((audio) => (audio.react[name].input = value))
       );
       const amount = this.amount((value) => set((audio) => (audio.react[name].amount = value)));
-      controls.react[name] = { input, amount };
+      const remove = this.takeOutButton(`Take ${label} out`, () => {
+        controls.added.delete(name);
+        set((audio) => (audio.react[name].amount = 0));
+      });
       input.classList.add('react-input');
-      return this.row(label, input, amount, amount.readout);
+      const row = this.row(label, input, amount, amount.readout, remove);
+      controls.react[name] = { row, input, amount };
+      return row;
     });
-    controls.body = el(
+    // "+ Add": a picker of the reactions that aren't on yet
+    controls.add = el('select.add-pick', {
+      onchange: (event) => {
+        const name = event.target.value;
+        event.target.value = '';
+        if (!name) return;
+        controls.added.add(name);
+        if (!(Project.data.audio.react[name].amount > 0)) set((audio) => (audio.react[name].amount = 0.5));
+        else this.refreshAudio();
+      },
+    });
+    controls.fileBox = el('div', {}, el('div.buttons', {}, fileInput, controls.load, controls.clear));
+    controls.inputBox = el(
       'div',
       {},
-      el('div.buttons', {}, fileInput, controls.load, controls.clear),
-      controls.track,
       this.row('Input', controls.device),
       el('div.buttons', {}, controls.open, controls.record, controls.stop, controls.close),
       this.check(
         controls.live,
         'React to live input',
         'The preview reacts to what the input hears right now. Renders use the loaded or recorded track: record first to render it.'
-      ),
-      controls.meter,
+      )
+    );
+    controls.trackBox = el(
+      'div',
+      {},
       this.row('Offset', controls.offset, el('span.unit', {}, 's into the track')),
       this.row('Volume', controls.volume, controls.volume.readout),
       el(
@@ -115,20 +147,35 @@ Object.assign(UI, {
       ),
       this.row('Beats', controls.beatSource),
       (controls.bpmRow = this.row('BPM', controls.bpm, (controls.bpmNote = el('span.unit')))),
-      (controls.sensitivityRow = this.row('Sensitivity', controls.sensitivity, controls.sensitivity.readout)),
+      (controls.sensitivityRow = this.row('Sensitivity', controls.sensitivity, controls.sensitivity.readout))
+    );
+    controls.reactBox = el(
+      'div',
+      {},
       el(
         'div.blend-head',
         {},
         'Reactions',
         this.info(
-          'What the picture does with the sound. Each reaction follows one input: Beat (a pulse on every beat), Bass, Mid, High or Level, scaled by its amount.\n\nSwaps can also land on the beat (Transitions → Swap: On the beat), and logos can flash on it (Logos → Timing).'
+          'What the picture does with the sound. + Add puts in a reaction; each follows one input: Beat (a pulse on every beat), Bass, Mid, High or Level, scaled by its amount. ✕ takes it out.\n\nSwaps can also land on the beat (Transitions → Swap: On the beat), and logos can flash on it (Logos → Timing).'
         )
       ),
       ...reactRows,
-      this.row('Cells', controls.spread, controls.flashColour),
+      el('div.buttons', {}, controls.add),
+      (controls.spreadRow = this.row('Cells', controls.spread, controls.flashColour))
+    );
+    controls.body = el(
+      'div',
+      {},
+      controls.fileBox,
+      controls.inputBox,
+      controls.track,
+      controls.meter,
+      controls.trackBox,
+      controls.reactBox,
       controls.message
     );
-    $('#audio').append(this.check(controls.on, 'Use sound'), controls.body);
+    $('#audio').append(this.toggleRow('Sound', controls.mode), controls.body);
     Bus.on('sound', () => this.refreshAudio());
     Bus.on('tick', () => this.refreshMeter());
     navigator.mediaDevices &&
@@ -137,9 +184,34 @@ Object.assign(UI, {
     this.refreshDevices();
   },
 
+  /* Off | File | Input. Off turns the sound off (and closes a live input); File opens the file picker when no
+     track is loaded yet. */
+  setAudioMode(mode) {
+    if (mode !== 'off') {
+      Chrome.state.audioMode = mode;
+      Chrome.save();
+    }
+    if (mode === 'off' && Sound.live) Sound.closeInput();
+    const on = mode !== 'off';
+    if (Project.data.audio.on !== on) {
+      Project.data.audio.on = on;
+      Project.changed('audio', { apart: true });
+    } else this.refreshAudio();
+    if (mode === 'file' && !Sound.buffer) this.audioUi.fileInput.click();
+  },
+
+  /* What the Off | File | Input choice shows now. */
+  audioModeNow() {
+    if (Sound.live) return 'input';
+    if (!Project.data.audio.on) return 'off';
+    return Chrome.state.audioMode === 'input' ? 'input' : 'file';
+  },
+
   async loadTrack(file) {
     this.audioMessage('Reading the track…');
     try {
+      Chrome.state.audioMode = 'file'; // before the track's 'sound' event refreshes the section
+      Chrome.save();
       await Sound.loadFile(file);
       this.audioMessage('');
     } catch (error) {
@@ -197,7 +269,15 @@ Object.assign(UI, {
   refreshAudio() {
     const audio = Project.data.audio;
     const controls = this.audioUi;
-    controls.on.checked = audio.on;
+    const mode = this.audioModeNow();
+    controls.mode.show(mode);
+    controls.fileBox.hidden = mode !== 'file';
+    controls.inputBox.hidden = mode !== 'input';
+    controls.track.hidden = mode === 'off' || (mode === 'input' && !Sound.buffer);
+    // the track's settings and the reactions only once there's something to react to
+    const sound = mode !== 'off' && !!(Sound.buffer || Sound.live);
+    controls.trackBox.hidden = !sound || !Sound.buffer;
+    controls.reactBox.hidden = !sound;
     controls.track.classList.toggle('error', !Sound.buffer && !!audio.name);
     controls.track.textContent = this.trackText(audio);
     controls.clear.hidden = !Sound.buffer;
@@ -220,13 +300,25 @@ Object.assign(UI, {
       audio.bpm > 0 ? '' : Sound.analysis ? `0 = detected (${Sound.analysis.bpm})` : '0 = detected';
     controls.bpmRow.hidden = audio.beatSource !== 'grid';
     controls.sensitivity.show(audio.sensitivity);
-    for (const [name, { input, amount }] of Object.entries(controls.react)) {
+    const shown = [];
+    for (const [name, { row, input, amount }] of Object.entries(controls.react)) {
       input.value = audio.react[name].input;
       amount.show(audio.react[name].amount);
+      row.hidden = !(audio.react[name].amount > 0 || controls.added.has(name));
+      if (!row.hidden) shown.push(name);
     }
+    const left = Object.entries(REACT_TARGETS).filter(([name]) => !shown.includes(name));
+    controls.add.textContent = '';
+    controls.add.append(
+      el('option', { value: '' }, '+ Add'),
+      ...left.map(([name, label]) => el('option', { value: name }, label))
+    );
+    controls.add.value = '';
+    controls.add.hidden = !left.length;
+    controls.spreadRow.hidden = !shown.length;
+    controls.flashColour.hidden = !shown.includes('flash');
     controls.spread.value = audio.spread;
     controls.flashColour.value = audio.flashColour;
-    controls.body.classList.toggle('dimmed', !audio.on);
     this.refreshMeter();
   },
 
@@ -235,14 +327,15 @@ Object.assign(UI, {
     if (Sound.buffer && Sound.analysis)
       return `${Sound.name} · ${fmtTime(Sound.buffer.duration, 0)} · ${Sound.analysis.bpm} BPM`;
     if (audio.name) return `${audio.name} isn't loaded: load it again`; // reopened project: load the track again
-    return 'No track. Load one, or record an input.';
+    return Chrome.state.audioMode === 'input' ? 'Listen, then record.' : 'No track yet.';
   },
 
   /* A small text level meter: what the reactions see right now (every tick). */
   refreshMeter() {
     const controls = this.audioUi;
     if (!controls) return;
-    const values = Project.data.audio.on || Sound.live ? Sound.values(Project.data, Clock.time) : null;
+    const values =
+      (Project.data.audio.on && Sound.buffer) || Sound.live ? Sound.values(Project.data, Clock.time) : null;
     controls.meter.hidden = !values;
     if (!values) return;
     const bar = (value) => '█'.repeat(Math.round(value * 8)).padEnd(8, '·');

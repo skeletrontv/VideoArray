@@ -12,7 +12,7 @@ and write video, which other browsers don't fully support yet.
 
 1. **Add clips.** _Add folder_ (or drop folders anywhere on the page). Every folder that directly holds videos
    becomes one folder in the library, so adding a parent folder with nine subfolders gives nine folders (for
-   _A different folder per cell_); the parent is listed too, and a folder in a cell plays its own clips and then
+   _Fill_ with _each folder_); the parent is listed too, and a folder in a cell plays its own clips and then
    every subfolder's, all the way down. An added folder (picked, dropped or from Drive) also becomes one of
    _Your folders_ in the Library view, subfolders nested inside it, to rename, colour and rearrange (the
    Library list shows it there, as a tree you open and close, with the app's own folders below); adding it
@@ -98,15 +98,17 @@ and write video, which other browsers don't fully support yet.
    points don't move the picture), so it's off for those. On a test clip that pans 17 px per lap it found the
    exact lap and travel at 100%; on real glitch clips it helps some loops (one of the test clips went from 33%
    to 53%) and not others. More room (_up to 10%_) zooms in more and didn't find better loops in those tests.
-2. **Set up the composition.** Output size, grid (quick 2×2 … 4×4 buttons), cell shape, gap, background, frame
-   rate. With _16:9 cells_, a grid that doesn't divide the output evenly gets bars around it, and
-   _Fit height to grid_ sizes the output to fit it exactly (a 3×2 grid at 1920 wide → 1920 × 720).
-3. **Distribution** (spread clips over the grid).
-   - _One clip per cell_: a folder of 9 clips on a 3×3 grid, each cell its own clip (clips repeat if there
-     are fewer clips than cells).
-   - _Whole folder in every cell, staggered_: every cell plays the whole folder, each starting a different
-     way through it.
-   - _A different folder per cell_: cell 1 plays the first folder, cell 2 the second, and so on.
+2. **Set up the composition.** Output size (Custom shows width × height), grid (starts at 4×4) and frame rate.
+   Cells are always 16:9 (4:3 when the output is 4:3): a grid that doesn't divide the output evenly gets bars
+   around it (_Bars_ sets their colour), and _Fit height to grid_ sizes the output to fit it exactly (a 3×2
+   grid at 1920 wide → 1920 × 720).
+3. **Fill** (spread clips over the grid). Pick a folder and three toggles; every pick fills the grid at once
+   (pick a lit one again to fill again).
+   - _Each cell_: **Folder** (every cell plays the whole folder) or **Clip** (each cell its own clip: a folder of
+     9 on a 3×3 grid gives each cell a different one; clips repeat if there are fewer than cells).
+   - _Start_: **Staggered** (each cell further through what it plays) or **Synced** (all from the start).
+   - _Order_: **In order** or **Shuffled**.
+   - Folder _each folder_: cell 1 plays the first folder, cell 2 the second, and so on.
    - Or drag a folder or clip from the library onto a cell. Click a cell to select it, shift-click to select
      several; a drop or a change in the Cell panel applies to every selected cell.
 4. **Per cell** (the _Cell_ group): source (a folder plays every clip, in order or shuffled; a clip loops),
@@ -174,21 +176,23 @@ and write video, which other browsers don't fully support yet.
 11. **Spans:** select a block of cells (shift-click) and _Merge into a span_: one clip plays across the whole
     block, like a video wall. _Gaps cut through spans_ (Composition) keeps the gaps between cells as bars over
     the span, as the bezels between real monitors would. _Split span_ undoes it.
-12. **Audio:** a soundtrack and what the picture does with it.
-    - _Load track_ (MP3, WAV, M4A, OGG, FLAC…), or record an input: _Listen_ to the default microphone, a
+12. **Audio:** a soundtrack and what the picture does with it. _Sound_ starts at **Off**; **File** or **Input**
+    shows only what that needs, and the track's settings and the reactions appear once there's a track.
+    - _File_: _Load track_ (MP3, WAV, M4A, OGG, FLAC…), or record an input: _Listen_ to the default microphone, a
       sound device (on Windows, a loopback input such as _Stereo Mix_ hears what the computer plays) or _Tab or
       screen sound_ (tick _Share audio_ in Chrome's dialog), then _● Record_. Recording starts the preview from
       the top, so what you record lines up with the picture.
     - _React to live input_: the preview reacts to what the input hears right now (renders use the track).
     - _Beats_: a steady grid at a BPM (0 = the detected tempo) or the hits detected in the track, with an
       _Offset_ to line the track up.
-    - _Reactions_: zoom pulse, flash, VHS glitch, grain and shake, each following the beat, bass, mid, high
+    - _Reactions_ start empty: _+ Add_ puts one in, ✕ takes it out. Zoom pulse, flash, VHS glitch, grain and shake, each following the beat, bass, mid, high
       or overall level, on all cells or one cell per beat. Swaps can land on the beat (_Swap: On the beat_,
       every N beats), and logos can flash on it.
     - The track goes into the render: in the MP4 (AAC, or Opus where Chrome has no AAC encoder), as
       `audio.wav` beside PNG frames (the convert scripts add it), and through the ffmpeg helper (PCM in MOV,
       FLAC in MKV, AAC in MP4). The track isn't saved in the project: load it again after reopening.
-13. **Mosh:** datamosh-style breakups. _Trails_ keep some of each frame in the next (feedback; _Lighten_ and
+13. **Mosh:** datamosh-style breakups, added from the bottom of Transitions → _Transition effects_ → _+ Add_
+    (its settings show under it; it runs on its own timer, whether cells swap or not). _Trails_ keep some of each frame in the next (feedback; _Lighten_ and
     _Screen_ leave bright streaks). _Events_ break a cell up for a moment: _Freeze_ (hold a frame), _Stutter_
     (repeat the last few frames), _Rewind_ (play the last moments backwards), _Smear_ (one row or column
     stretched across the rest) and _Block bleed_ (blocks of the last frame drift over the new one, like a broken
@@ -389,7 +393,7 @@ js/ui.js              start-up of the panels, the shared form helpers, [i] popov
                       (Chrome), drag and drop, keys
 js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequencer view); one file per side-panel
                       section: library (+ generate: test cards; browser.js: the Library view's file browser and your folders), images, wall (+ the wall editor), scenes, project, preview, composition
-                      (+ Distribution), swaps (Transitions), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
+                      (+ Fill), swaps (Transitions), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs

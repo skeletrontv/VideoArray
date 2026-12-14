@@ -467,6 +467,35 @@ input.seed {
   width: 9em;
   color: var(--fg);
   letter-spacing: 0.08em;
+  cursor: copy;
+}
+/* UI.seedField: a click copies the seed; "Copied" flashes over it in the theme colour and fades out over 2 s */
+.seed-box {
+  position: relative;
+  display: inline-flex;
+}
+.seed-box::after {
+  content: 'Copied';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  background: var(--fg);
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  opacity: 0;
+}
+.seed-box.flash::after {
+  animation: seed-copied 2s ease-out;
+}
+@keyframes seed-copied {
+  0%,
+  35% {
+    opacity: 1;
+  }
 }
 .panel {
   background: var(--panel);
@@ -525,6 +554,97 @@ input.seed {
   color: var(--ink);
   background: var(--fg);
   border-color: var(--fg);
+}
+
+/* ── controls: one set of rules ──
+   Every button, toggle, drop-down and field in the panels is --control tall, with its text on one line;
+   small buttons only use a smaller font. Icon buttons (UI.reroll) are square. The [i] buttons, the logo
+   position grid, the theme chips, the big Use switches and the group heads' buttons are marks, not controls, and stay small. */
+:root {
+  --control: 26px;
+}
+:is(.panel, #sequencer)
+  :is(button, select, input[type='number'], input[type='text'], input[type='color']):not(
+    .info,
+    .pos,
+    .use-switch,
+    .group-meta button
+  ) {
+  box-sizing: border-box;
+  height: var(--control);
+  white-space: nowrap;
+}
+:is(.panel, #sequencer) button:not(.info, .pos) {
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: calc(var(--control) - 2px);
+}
+/* separate on/off buttons side by side across the row (Transitions: Random transition, Freeze last frame) */
+.toggles.switches {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.toggles.switches button + button {
+  border-left: 1px solid var(--line-strong);
+}
+/* Every [4] s ± [1] s on one row: the two fields share what the units leave */
+.every-row .row-controls input[type='number'] {
+  flex: 1 1 0;
+  width: auto;
+}
+.every-row .unit {
+  white-space: nowrap;
+}
+.toggles.switches button {
+  flex: 1 1 auto;
+  padding: 0 6px;
+  font-size: 11px;
+  text-align: center;
+}
+
+/* "+ Add" lists (reactions, blends): the picker spans the row; each item has a red ✕ at the right */
+select.add-pick {
+  width: 100%;
+}
+.add-item .row-label.wide {
+  flex: 1 1 auto;
+  color: var(--text);
+}
+/* Mosh in Transition effects: its own block with its settings under it; bold at the bottom of + Add */
+.mosh-item {
+  margin: 4px 0 6px;
+  padding: 0 0 6px 8px;
+  border-left: 2px solid var(--fg);
+}
+.mosh-name {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+option.mosh-option {
+  font-weight: 700;
+}
+button.take-out {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--ink));
+}
+button.take-out:hover {
+  color: var(--ink);
+  background: var(--danger);
+  border-color: var(--danger);
+}
+button.icon {
+  width: var(--control);
+  padding: 0;
+  text-align: center;
+  font-size: 14px;
+}
+
+/* the reroll die (SVG) sits in the middle of its square */
+button.icon.die svg {
+  display: block;
+  margin: auto;
 }
 
 /* ── groups and collapsible sections ── */
@@ -598,6 +718,20 @@ h2 {
   color: var(--fg);
   cursor: pointer;
   user-select: none;
+}
+/* a section's title is a bar across the pane, so each section stands out from the one above */
+section > h2 {
+  margin: -8px -14px 8px;
+  padding: 5px 14px;
+  background: color-mix(in srgb, var(--fg) 13%, var(--panel));
+  border-bottom: 1px solid var(--line);
+}
+section.collapsed > h2 {
+  margin-bottom: -12px;
+  border-bottom: 0;
+}
+section > h2::after {
+  border-bottom-color: var(--line-strong);
 }
 h2::before {
   content: '[-]';
@@ -787,6 +921,148 @@ button.small {
   padding: 1px 7px;
   font-size: 11px;
 }
+/* Composition: the grid's two fields share the row */
+.grid-row .row-controls input[type='number'] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* UI.toggles: choices side by side, the chosen one lit */
+.toggles {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+.toggles button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 3px 9px;
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.toggles button + button {
+  border-left: 0;
+}
+.toggles button.on {
+  color: var(--ink);
+  background: var(--fg);
+  border-color: var(--fg);
+}
+/* Clear and reset buttons (UI.button with '.reset'): thick angled stripes (stripe = gap) fade in on hover and
+   scroll sideways, the label (span.reset-label) fades to bold with a dark outline; a click flashes the whole
+   button in the theme colour, fading out over 2 s (UI.flash). */
+button.reset {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+button.reset::before,
+button.reset::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+}
+button.reset::before {
+  /* 7 px stripes and 7 px gaps at 45°: 19.799 px apart along a row, so a shift by that much loops */
+  top: 0;
+  bottom: 0;
+  left: -20px;
+  right: 0;
+  background: repeating-linear-gradient(-45deg, var(--fg) 0 7px, transparent 7px 14px);
+  transition: opacity 0.3s;
+  animation: reset-stripes 1.2s linear infinite paused;
+}
+button.reset:hover::before {
+  opacity: 1;
+  animation-play-state: running;
+}
+button.reset::after {
+  inset: 0;
+  background: var(--fg);
+}
+button.reset.flash::after {
+  animation: reset-flash 2s ease-out;
+}
+/* the label: on the stripes or the flash, bold in the theme colour with a dark outline, both drawn by shadows
+   so no letter moves */
+.reset-label {
+  text-shadow:
+    0.45px 0px 0 transparent,
+    -0.45px 0px 0 transparent,
+    1.5px 0px 0 transparent,
+    -1.5px 0px 0 transparent,
+    0px 1.5px 0 transparent,
+    0px -1.5px 0 transparent,
+    1.1px 1.1px 0 transparent,
+    -1.1px 1.1px 0 transparent,
+    1.1px -1.1px 0 transparent,
+    -1.1px -1.1px 0 transparent;
+  transition:
+    color 0.3s,
+    text-shadow 0.3s;
+}
+button.reset:hover .reset-label,
+button.reset.flash .reset-label {
+  color: var(--fg);
+  text-shadow:
+    0.45px 0px 0 var(--fg),
+    -0.45px 0px 0 var(--fg),
+    1.5px 0px 0 var(--ink),
+    -1.5px 0px 0 var(--ink),
+    0px 1.5px 0 var(--ink),
+    0px -1.5px 0 var(--ink),
+    1.1px 1.1px 0 var(--ink),
+    -1.1px 1.1px 0 var(--ink),
+    1.1px -1.1px 0 var(--ink),
+    -1.1px -1.1px 0 var(--ink);
+}
+/* a ⟳ reset icon is too small for the outline: it sits on a dark square over the stripes instead */
+button.icon.reset .reset-label {
+  display: inline-block;
+  width: 16px;
+  line-height: 16px;
+  transition: background-color 0.3s;
+}
+button.icon.reset:hover .reset-label,
+button.icon.reset.flash .reset-label {
+  text-shadow: none;
+  background-color: var(--ink);
+}
+@keyframes reset-stripes {
+  to {
+    transform: translateX(19.799px);
+  }
+}
+@keyframes reset-flash {
+  from {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.reset:hover::before {
+    animation: none;
+  }
+}
+/* a section's big on/off switch (Logos: Use logos): the full width, lit while on; the settings show only then */
+:is(.panel, #sequencer) button.use-switch {
+  display: block;
+  width: 100%;
+  height: 34px;
+  line-height: 32px;
+  margin-bottom: 8px;
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+:is(.panel, #sequencer) button.use-switch.on {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--ink);
+}
 button.wide {
   display: block;
   width: 100%;
@@ -804,11 +1080,6 @@ button.quiet {
 }
 .buttons:has(> .wide) {
   display: block;
-}
-.quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
 }
 .note {
   margin: 6px 0 0;

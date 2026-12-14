@@ -334,7 +334,8 @@ const Schedule = {
       (mode) => BLEND_MODES[mode] || TRANSITIONS[mode] || (mode === 'clip' && line.transitionPool.length)
     );
     const blend = modes.length ? modes[Math.floor(random() * modes.length)] : 'crossfade';
-    let fade = Math.min(transition, length / 2);
+    // no transition effects at all: a plain cut (no random call, so the other rolls stay as they were)
+    let fade = settings.blends.length ? Math.min(transition, length / 2) : 0;
     let overlayClip = null;
     if (blend === 'clip') {
       // the transition lasts as long as its clip (up to 4 s, and half this segment)

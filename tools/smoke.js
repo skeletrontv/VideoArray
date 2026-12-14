@@ -292,6 +292,16 @@ const check = (ok, message) => {
   if (!ok) failures.push(message);
 };
 
+/* Distribution's one clip per cell: Each cell Clip, Start Synced (a pick fills the grid at once, so Synced is
+   set without a pick and Clip is the one pick: one fill, one undo step). */
+async function fillOnePerCell(page) {
+  await page.evaluate(() => {
+    Chrome.state.fill.start = 'synced';
+    $('#fill-start').show('synced');
+  });
+  await page.click('#fill-each [data-value=clip]');
+}
+
 (async () => {
   makeClips();
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -305,6 +315,7 @@ const check = (ok, message) => {
     delete window.showDirectoryPicker; // batch renders download too
   });
   await page.goto('file://' + path.join(root, 'index.html'));
+  await page.evaluate(() => UI.setGrid(3, 3)); // the tests count on a 3×3 grid (the app starts at 4×4)
   // the views (Library, Wall, Scenes, Sequencer, Render) each show some sections: the views are tested on their
   // own near the end; until then every section shows, so the tests can reach them all
   const showAll = (on = page) =>
@@ -374,8 +385,8 @@ const check = (ok, message) => {
     return { fill: title('fill'), swaps: title('swaps'), long, short };
   });
   check(
-    names.fill.startsWith('Distribution') && names.swaps.startsWith('Transitions'),
-    `the Fill and Swaps sections are called Distribution and Transitions (${names.fill}, ${names.swaps})`
+    names.fill.startsWith('Fill') && names.swaps.startsWith('Transitions'),
+    `the Fill and Swaps sections are called Fill and Transitions (${names.fill}, ${names.swaps})`
   );
   check(
     names.long > 0 && !names.short,
@@ -383,7 +394,7 @@ const check = (ok, message) => {
   );
 
   // one clip per cell, with the last cell playing the MOV folder
-  await page.click('text=One clip per cell');
+  await fillOnePerCell(page);
   // the cell's source picker lists every clip, grouped by folder, and names the cell's own
   await page.locator('.cell-box').nth(0).click();
   const picker = await page.evaluate(() => ({
@@ -570,7 +581,7 @@ const check = (ok, message) => {
   );
 
   // random swaps: every blend mode, varied speed, clips from the whole library
-  await page.check('text=Random swaps in every cell');
+  await page.click('#swaps button:text-is("Random transition")'); // on
   await page.evaluate(() => {
     Object.assign(Project.data.swaps, {
       pool: 'library',
@@ -647,7 +658,7 @@ const check = (ok, message) => {
     !loopProblems.length,
     `loop point continues the swaps seamlessly ${loopProblems.slice(0, 2).join('; ')}`
   );
-  await page.uncheck('text=Random swaps in every cell');
+  await page.click('#swaps button:text-is("Random transition")'); // off
   loopProblems = await loopCheck();
   check(
     !loopProblems.length,
@@ -1044,11 +1055,11 @@ const check = (ok, message) => {
   });
 
   // scenes: a 3×3 scene and a green 2×2 scene, one second each on the base layer, with a dip to black between
-  await page.click('#composition button:text-is("3×3")');
-  await page.click('text=One clip per cell');
+  await page.evaluate(() => UI.setGrid(3, 3));
+  await fillOnePerCell(page);
   await page.click('text=+ New scene');
   await page.click('text=+ New scene'); // a copy of the first, open: the edits below go into it
-  await page.click('#composition button:text-is("2×2")');
+  await page.evaluate(() => UI.setGrid(2, 2));
   await page.evaluate(() => {
     Project.data.look.filter = 'green';
     Project.changed('look');
@@ -1207,8 +1218,8 @@ const check = (ok, message) => {
     p.look.filter = 'none';
     Project.changed('scenes');
   });
-  await page.click('#composition button:text-is("3×3")');
-  await page.click('text=One clip per cell');
+  await page.evaluate(() => UI.setGrid(3, 3));
+  await fillOnePerCell(page);
 
   // batch: the working setup and the timeline, two copies each, four files with their own names and seeds
   const batchCheck = await page.evaluate(() => {
@@ -2057,7 +2068,7 @@ const check = (ok, message) => {
   });
   await pngPage.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
   await pngPage.waitForFunction(() => Library.counts().ready === 9);
-  await pngPage.click('text=One clip per cell');
+  await fillOnePerCell(pngPage);
   await pngPage.locator('#audio input[type=file]').setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
   await pngPage.waitForFunction(() => Sound.buffer);
   await showAll(pngPage);
@@ -2140,7 +2151,7 @@ const check = (ok, message) => {
       .locator('#library-actions input[webkitdirectory]')
       .setInputFiles(path.join(clips, 'Set A'));
     await helperPage.waitForFunction(() => Library.counts().ready === 9);
-    await helperPage.click('text=One clip per cell');
+    await fillOnePerCell(helperPage);
     await helperPage
       .locator('#audio input[type=file]')
       .setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
@@ -2203,6 +2214,7 @@ const check = (ok, message) => {
     proxyPage.on('pageerror', (error) => errors.push(error.message));
     await proxyPage.addInitScript(() => localStorage.clear());
     await proxyPage.goto('file://' + path.join(root, 'index.html'));
+    await proxyPage.evaluate(() => UI.setGrid(3, 3)); // the tests count on a 3×3 grid (the app starts at 4×4)
     await showAll(proxyPage);
     const addProxyClips = async (withProres) => {
       await proxyPage
@@ -2485,7 +2497,7 @@ const check = (ok, message) => {
   });
   await qol.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
   await qol.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 9);
-  await qol.click('text=One clip per cell');
+  await fillOnePerCell(qol);
   const cellNames = () =>
     qol.evaluate(() =>
       Project.data.cells.map((c) => (c.source ? c.source.id.split('/').pop() : '-')).join(' ')
@@ -2720,7 +2732,7 @@ const check = (ok, message) => {
       .locator('#library-actions input[webkitdirectory]')
       .setInputFiles(path.join(clips, 'Set A'));
     await wallPage.waitForFunction(() => Library.counts().waiting === 0 && Library.counts().ready === 9);
-    await wallPage.click('text=One clip per cell');
+    await fillOnePerCell(wallPage);
     const straight = await wallPage.evaluate(async () => {
       // a grey room with the wall as a green quad, seen at an angle
       const canvas = new OffscreenCanvas(1200, 900);
@@ -3081,7 +3093,8 @@ const check = (ok, message) => {
   await showAll(folders);
   await folders.evaluate(() => {
     localStorage.clear();
-    const project = Object.assign(Project.defaults(), {});
+    const project = Object.assign(Project.defaults(), { cols: 3, rows: 3 }); // the test counts on 3×3
+    project.cells.length = 9;
     project.proxies.make = false;
     localStorage.setItem('videoarray.project', JSON.stringify(project));
   });
@@ -3092,7 +3105,7 @@ const check = (ok, message) => {
     await cdp.send('Input.dispatchDragEvent', { type, x: 700, y: 300, data });
   await folders.waitForFunction(() => Library.counts().ready === 9 && Library.counts().waiting === 0);
   await folders.waitForTimeout(300);
-  await folders.click('text=One clip per cell');
+  await fillOnePerCell(folders);
   await folders.reload();
   await folders.waitForFunction(() => Library.counts().ready === 9 && Library.counts().waiting === 0, null, {
     timeout: 15000,

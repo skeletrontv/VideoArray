@@ -123,7 +123,7 @@ Object.assign(UI, {
       (controls.imageRow = this.row('Image', controls.imageFit, controls.imageBackground)),
       (controls.imageSizeRow = this.row('Size', controls.imageSize, controls.imageSize.readout)),
       (controls.imageMotionRow = this.row('Pan & zoom', controls.imageMotion, controls.imageMotion.readout)),
-      el('div.blend-head', {}, 'Adjust', this.button('Reset', resetAdjustments, '.small.quiet')),
+      el('div.blend-head', {}, 'Adjust', this.resetButton(resetAdjustments, 'Reset the adjustments')),
       this.row('Brightness', controls.brightness, controls.brightness.readout),
       this.row('Contrast', controls.contrast, controls.contrast.readout),
       this.row('Saturation', controls.saturation, controls.saturation.readout),

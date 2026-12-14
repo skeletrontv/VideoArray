@@ -107,11 +107,15 @@ Object.assign(UI, {
         ],
         (value) => set((proxies) => (proxies.render = value))
       ),
-      clear: this.button('Clear unused', async () => {
-        const removed = await ProxyMaker.clearUnused();
-        controls.note = removed ? `cleared ${removed}` : 'nothing unused';
-        this.refreshProxies();
-      }),
+      clear: this.button(
+        'Clear unused',
+        async () => {
+          const removed = await ProxyMaker.clearUnused();
+          controls.note = removed ? `cleared ${removed}` : 'nothing unused';
+          this.refreshProxies();
+        },
+        '.reset'
+      ),
       kept: el('span.unit'), // how many proxies are stored, and the space they take
       note: '', //             shown once before that (what Clear unused did)
       summary: el('span.fold-meta'), // on the folded head: "240p" or "off"
@@ -582,7 +586,7 @@ Object.assign(UI, {
         this.button(
           'Clear in/out',
           () => set((mark) => Object.assign(mark, { in: 0, out: 0 })),
-          '.small.quiet'
+          '.small.quiet.reset'
         )
       )
     );

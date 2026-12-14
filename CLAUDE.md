@@ -14,7 +14,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - **The side panels are one file per section** (`js/panels/*.js`, loaded after `ui.js`). Each sets
   `UI.SECTION_INFO.<key>` and adds its functions to `UI` with `Object.assign(UI, { … })`, listed under
   `Adds to UI:` in its header: `build…` makes the controls once (from the helpers in `ui.js`: `row`, `select`,
-  `number`, `range`, `amount`, `check`, `button`, `info`, `folderOption`), `refresh…` shows the project's values
+  `number`, `range`, `amount`, `check`, `button`, `info`, `folderOption`; `toggles` in a `toggleRow`: a few one-word choices side by side, equal widths, filling the row like a select), `refresh…` shows the project's values
   in them and is called from `UI.refreshSettings` / the Bus wiring in `UI.init`. Shared helpers: `plural`,
   `errorText`, `newSeed` (core.js), `UI.sourceValue` / `UI.sourceFromValue` (a cell source ↔ a select value).
   `UI.asciiBar(fraction, width)` is the text progress bar (render, proxies); `UI.marquee()` a line that scrolls

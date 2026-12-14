@@ -1,5 +1,6 @@
-/* panels/mosh.js: the Mosh section (Global group): trails (each frame keeps some of the last) and datamosh-style
- * events (freeze, stutter, rewind, smear, block bleed) now and then.
+/* panels/mosh.js: Mosh, an item of the Transitions section's Transition effects (added from its + Add, taken out
+ * with ✕, which turn mosh.on on and off): trails (each frame keeps some of the last) and datamosh-style events
+ * (freeze, stutter, rewind, smear, block bleed) now and then, with their settings under it.
  *
  * Adds to UI: buildMosh, refreshMosh
  *
@@ -22,7 +23,7 @@ Object.assign(UI, {
         onchange: (event) => set((mosh) => (mosh[key] = event.target.checked)),
       });
     const controls = (this.moshUi = {
-      on: checkbox('on'),
+      remove: this.takeOutButton('Take Mosh out', () => set((mosh) => (mosh.on = false))),
       trails: this.amount((value) => set((mosh) => (mosh.trails = Math.min(0.97, value)))), // 1 would never fade
       trailBlend: this.select(
         Object.entries(TRAIL_BLENDS).map(([value, [label]]) => [value, label]),
@@ -99,17 +100,29 @@ Object.assign(UI, {
       el(
         'div.buttons',
         {},
-        this.button('Reroll', () => set((mosh) => (mosh.seed = newSeed())), '.small')
+        this.reroll(() => set((mosh) => (mosh.seed = newSeed())), 'Reroll the mosh')
       )
     );
-    $('#mosh').append(this.check(controls.on, 'Use mosh'), controls.body);
+    controls.item = el(
+      'div.mosh-item',
+      {},
+      el(
+        'div.row.add-item',
+        {},
+        el('span.row-label.wide.mosh-name', {}, 'Mosh'),
+        this.info(UI.SECTION_INFO.mosh),
+        controls.remove
+      ),
+      controls.body
+    );
+    $('#swap-mosh').append(controls.item);
   },
 
   /* The settings back into the controls; rows for events that aren't ticked are hidden. */
   refreshMosh() {
     const mosh = Project.data.mosh;
     const controls = this.moshUi;
-    controls.on.checked = mosh.on;
+    controls.item.hidden = !mosh.on;
     controls.trails.show(mosh.trails);
     controls.trailBlend.value = mosh.trailBlend;
     controls.trailBlendRow.hidden = !(mosh.trails > 0);
@@ -128,6 +141,5 @@ Object.assign(UI, {
     controls.blockSize.show((mosh.blockSize - 0.02) / 0.18);
     controls.blockRow.hidden = !mosh.events.includes('bleed');
     controls.together.checked = mosh.together;
-    controls.body.classList.toggle('dimmed', !mosh.on);
   },
 });
