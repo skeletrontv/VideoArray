@@ -2749,8 +2749,8 @@ body[data-view='library']:not(.loop-editing) #transport {
 }
 
 /* ── the phone app (html.phone: a narrow screen, see panels/phone.js) ──
-   A slim bar, the picture in the top third with its transport, then one pane: three big folder tabs (Library,
-   Scene, Output) over the sections of the tab open, scrolling. Everything clickable is 36px (--control); rows
+   A slim bar, the picture in the top third with its transport, then one pane: big folder tabs (Library, Scene,
+   Logos, Output) over the sections of the tab open, scrolling. Everything clickable is 36px (--control); rows
    keep the computer's grid, only wider. Rows marked .desk (wall, grid, sequence, ffmpeg, batch) are hidden. */
 html.phone {
   --control: 36px;
@@ -2766,6 +2766,9 @@ html.phone {
     -webkit-tap-highlight-color: transparent;
   }
   & .desk,
+  & #proxy-box,
+  & #library-list .br-dot,
+  & #library-list .tag,
   & #sequencer,
   & #drop-hint,
   & #monitor-view,
@@ -2871,7 +2874,8 @@ html.phone {
   & #left {
     order: 2;
   }
-  & body[data-view='library'] #left {
+  & body[data-view='library'] #left,
+  & body[data-view='logos'] #left {
     order: 0;
   }
   & #view-tabs {
@@ -2890,8 +2894,8 @@ html.phone {
     height: var(--tab);
     margin-bottom: -1px;
     padding: 0;
-    font-size: 14px;
-    letter-spacing: 0.14em;
+    font-size: 13px;
+    letter-spacing: 0.06em;
     border: 1px solid var(--line);
     border-bottom: 1px solid var(--line-strong);
     background: var(--ink);
@@ -2913,8 +2917,34 @@ html.phone {
   & .group.collapsed .group-body {
     display: block;
   }
-  /* no hover on a phone: a row's ✕ is always there */
+  & .cell-box.selected {
+    border-color: transparent;
+  }
+  /* no hover on a phone: a row's ✕ is always there, a square big enough for a finger */
   & button.remove {
     visibility: visible;
+    flex: 0 0 var(--control);
+    width: var(--control);
+    height: var(--control);
+    font-size: 18px;
+    color: var(--muted);
+  }
+
+  /* full screen (a tap on the picture): the picture alone, on black, until the next tap */
+  &.phone-full #center {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: #000;
+  }
+  &.phone-full #preview-area {
+    flex: 1;
+    max-height: none;
+    background: #000;
+  }
+  &.phone-full #transport,
+  &.phone-full #preview-overlay,
+  &.phone-full #scroll-hints {
+    display: none !important;
   }
 }

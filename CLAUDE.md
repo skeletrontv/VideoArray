@@ -173,8 +173,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - `PHONE` (core.js: a screen ≤ 700px wide, or `?phone` in the address) turns the same app into a phone app for
   vertical clips (Shorts, Reels): new projects are 1080 × 1920, one cell, a 15 s seamless loop; `normalise` sets
   `cellsFill` (cells take the output's shape, `Layout.cellAspect`), MP4 only and the sequence off.
-  `js/panels/phone.js`: `UI.PHONE_VIEWS` (Library, Scene, Output) replace `VIEWS`; `buildPhone` moves the tabs and
-  both panels into one pane (`#pane`) under the picture. Computer-only rows (grid, wall, sequence, ffmpeg, batch)
+  `js/panels/phone.js`: `UI.PHONE_VIEWS` (Library, Scene, Logos, Output) replace `VIEWS`; `buildPhone` moves the tabs and
+  both panels into one pane (`#pane`) under the picture (and Logos out of the Global group). A tap on the picture is
+  full screen (`UI.togglePhoneFull`: `html.phone-full`, as an iPhone has no element full screen). No proxies:
+  `normalise` turns them off, so clips play and render at full size. Computer-only rows (grid, wall, sequence, ffmpeg, batch)
   are wrapped in `UI.desk(node)` and hidden by the `html.phone` block at the end of the CSS. After a render, Share
   hands `Exporter.lastFile` to `navigator.share`. Desktop layout and behaviour are unchanged.
 

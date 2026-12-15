@@ -132,6 +132,10 @@ const ScrollHints = {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
+      // the window's own size, not 100vh: on a phone 100vh is taller than the window (the address bar's room),
+      // and the bands would be stretched down out of place
+      canvas.style.width = `${innerWidth}px`;
+      canvas.style.height = `${innerHeight}px`;
     }
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);

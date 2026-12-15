@@ -403,8 +403,10 @@ const Project = {
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
     if (PHONE) {
-      // the phone app has no wall, grid shapes, sequence or ffmpeg: its cells fill the frame, it renders MP4
+      // the phone app has no wall, grid shapes, sequence or ffmpeg: its cells fill the frame, it renders MP4,
+      // and it plays and renders the clips themselves at full resolution (no 240p proxies)
       project.cellsFill = true;
+      Object.assign(project.proxies, { preview: false, render: 'never', make: false });
       project.format = 'mp4';
       project.timeline.on = false;
     }

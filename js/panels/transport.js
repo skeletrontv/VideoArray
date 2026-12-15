@@ -5,7 +5,7 @@
  *
  * Adds to UI: buildTransport, refreshTransport, placePlayhead, rulerWindow, followTransport, bindRuler, timeAtRuler, frameTime,
  *             drawRuler, drawRange, drawSceneStrip, rulerScale, rulerColours, markRange, clearRange, refreshFps,
- *             fpsTooltip, showRendering, toggleFullscreen, bindFullscreen
+ *             fpsTooltip, showRendering, toggleFullscreen, togglePhoneFull, bindFullscreen
  *
  * While a render runs (body.exporting) the transport follows the render instead of the preview: the playhead and
  * the ruler's fill show the frame being rendered (Exporter.view), the time and the frame rate are the render's,
@@ -446,11 +446,22 @@ Object.assign(UI, {
   /* ── full screen: the preview alone, the pointer hidden while it rests ── */
 
   toggleFullscreen() {
+    if (PHONE) return this.togglePhoneFull();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else
       $('#preview-area')
         .requestFullscreen()
         .catch(() => {});
+  },
+
+  /* The phone app: the picture fills the screen (html.phone-full; an iPhone can't make an element full screen),
+     and where the browser can, the page goes full screen too so its bars hide. A tap goes back. */
+  togglePhoneFull(on = !document.documentElement.classList.contains('phone-full')) {
+    document.documentElement.classList.toggle('phone-full', on);
+    $('#fullscreen').classList.toggle('on', on);
+    const root = document.documentElement;
+    if (on && root.requestFullscreen && !document.fullscreenElement) root.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   },
 
   bindFullscreen() {
@@ -464,7 +475,14 @@ Object.assign(UI, {
       resting = setTimeout(() => area.classList.add('resting'), 2000);
     };
     area.addEventListener('pointermove', wake);
+    // the phone app: a tap on the picture goes full screen and back
+    if (PHONE) area.addEventListener('click', () => !Exporter.running && this.togglePhoneFull());
     document.addEventListener('fullscreenchange', () => {
+      if (PHONE) {
+        // left full screen with the phone's own back gesture
+        if (!document.fullscreenElement) this.togglePhoneFull(false);
+        return;
+      }
       const full = document.fullscreenElement === area;
       button.classList.toggle('on', full);
       if (full) wake();
