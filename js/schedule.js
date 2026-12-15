@@ -293,23 +293,28 @@ const Schedule = {
       if (clip === previous && pool.length > 1) clip = pool[(pool.indexOf(clip) + 1) % pool.length];
     }
     const duration = Math.max(this.MIN_CLIP, clip.duration);
-    const inPoint = settings.inPoint === 'random' ? random() * duration * 0.85 : 0;
+    const pick = settings.inPoint === 'random' ? random() : 0; // drawn here, as it always was
     const low = Math.max(0.05, Math.min(settings.speedMin, settings.speedMax));
     const high = Math.max(0.05, settings.speedMin, settings.speedMax);
     const speed = low === high ? low : low + random() * (high - low);
+    // a random in point leaves at least Every (and the blend out) of the clip to play at this speed; a clip
+    // shorter than that starts at its beginning
+    const needed = (Math.max(0, settings.every) + Math.max(0, settings.transition)) * speed;
+    const inPoint = pick * Math.max(0, duration - needed);
 
     const untilEnd = (duration - inPoint) / speed;
     const randomLength = Math.max(
       this.MIN_SEGMENT,
       settings.every * (1 + settings.jitter * (2 * timing() - 1))
     );
+    // whatever the timing, a clip that reaches its end moves on to the next one there
     let length =
       settings.when === 'end'
         ? untilEnd
         : settings.when === 'random'
-          ? randomLength
+          ? Math.min(untilEnd, randomLength)
           : settings.when === 'beats'
-            ? this.beatLength(line, start, timing)
+            ? Math.min(untilEnd, this.beatLength(line, start, timing))
             : Math.min(untilEnd, randomLength);
     const transition = Math.max(0, settings.transition);
     // long enough for the transition coming in (a transition clip can be longer) and the one going out
