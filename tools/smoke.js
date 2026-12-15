@@ -986,6 +986,41 @@ async function fillOnePerCell(page) {
     'removing the track takes sound out of renders'
   );
 
+  // a vertical output (Reels): the preset turns Cells: Fill on, the 3×3 grid fills 1080 × 1920 with 9:16 cells
+  // and no bars, a render comes out 1080 × 1920; Cells: 16:9 puts the bars back; a landscape preset goes 16:9
+  await page.selectOption('#composition select', '1080x1920');
+  const reel = await page.evaluate(() => {
+    const layout = Layout.compute(Project.data);
+    const last = layout.rects[layout.rects.length - 1];
+    return {
+      fill: Project.data.cellsFill,
+      cell: `${Math.round(layout.cellW)}x${Math.round(layout.cellH)}`,
+      edges: `${layout.rects[0].x},${layout.rects[0].y},${last.x + last.w},${last.y + last.h}`,
+      shown: $('#composition .toggles .on')?.textContent,
+    };
+  });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(out, 'reel.png') });
+  const reelProbe = (await render(1, 'reel.mp4')).split('\n')[0];
+  await page.click('#composition .toggles button[data-value="16:9"]');
+  const reelBars = await page.evaluate(() => [
+    Project.data.cellsFill,
+    Math.round(Layout.compute(Project.data).cellH),
+  ]);
+  await page.click('#composition .toggles button[data-value="fill"]');
+  await page.selectOption('#composition select', '1920x1080');
+  const reelBack = await page.evaluate(() => Project.data.cellsFill);
+  check(
+    reel.fill &&
+      reel.cell === '360x640' &&
+      reel.edges === '0,0,1080,1920' &&
+      reel.shown === 'Fill' &&
+      reelProbe.startsWith('1080,1920,30') &&
+      reelBars.join() === 'false,203' &&
+      reelBack === false,
+    `1080 × 1920 fills the frame with 9:16 cells and renders vertical; Cells 16:9 brings bars back (${reel.cell} ${reel.edges} ${reelProbe} ${reelBars})`
+  );
+
   // mosh: freeze holds a frame, trails mix in the last frame, and the same settings give the same pictures
   const moshCheck = await page.evaluate(() => {
     const project = JSON.parse(JSON.stringify(Project.data));

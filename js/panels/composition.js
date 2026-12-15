@@ -74,7 +74,7 @@ const Fill = {
 };
 
 UI.SECTION_INFO.composition =
-  "Output size, grid and frame rate for the whole composition.\n\nCells are always 16:9 (4:3 when the output is 4:3). If the grid's shape doesn't match the output, the grid is centred and bars fill the rest: Bars sets their colour, and Fit height to grid sizes the output to fit.";
+  "Output size, grid and frame rate for the whole composition.\n\nCells are 16:9 (4:3 when the output is 4:3), or with Cells: Fill the output split evenly (1080 × 1920 for Reels, Shorts and TikTok picks Fill: a 1 × 1 grid is one picture filling the frame, 1 × 3 three stacked, 3 × 3 nine 9:16 cells, each clip cropped to fill its cell). With 16:9 cells, if the grid's shape doesn't match the output, the grid is centred and bars fill the rest: Bars sets their colour, and Fit height to grid sizes the output to fit.";
 UI.SECTION_INFO.fill =
   'Fills every cell as soon as you pick (pick again to fill again).\n\nFolder: every cell plays the whole folder. Clip: each cell plays one of its clips (a folder of 9 on a 3×3 grid: a different clip in each cell), or pick one clip under it to play that clip in every cell.\n\nStaggered: each cell starts further through. Synced: all start together.\n\nFolder "each folder": cell 1 plays the first folder, cell 2 the second, and so on.';
 
@@ -84,6 +84,7 @@ Object.assign(UI, {
     ['3840x2160', '3840 × 2160 (4K)'],
     ['2560x1440', '2560 × 1440'],
     ['1280x720', '1280 × 720'],
+    ['1080x1920', '1080 × 1920 (Reels)'],
     ['custom', 'Custom'],
   ],
 
@@ -103,7 +104,8 @@ Object.assign(UI, {
       preset: this.select(this.OUTPUT_PRESETS, (value) => {
         if (value === 'custom') return (controls.sizeRow.hidden = false); // type a size
         const [width, height] = value.split('x').map(Number);
-        set('size', (p) => Object.assign(p, { width, height }));
+        // a vertical output fills with its cells (9:16 ones on a square grid); a landscape one goes back to 16:9
+        set('size', (p) => Object.assign(p, { width, height, cellsFill: height > width }));
       }),
       // even sizes only: video encoders need them
       width: this.number({ min: 64, max: 7680, step: 2 }, (value) =>
@@ -123,6 +125,13 @@ Object.assign(UI, {
         [24, 25, 30, 50, 60].map((fps) => [String(fps), String(fps)]),
         (value) => set('look', (p) => (p.fps = Number(value)))
       ),
+      cells: this.toggles(
+        [
+          ['16:9', '16:9'],
+          ['fill', 'Fill'],
+        ],
+        (value) => set('size', (p) => (p.cellsFill = value === 'fill'))
+      ),
       fourThree: checkbox('look', 'fourThree'),
       info: el('div.note'), // the cell size, and the height that would fit the grid without bars
       fitHeight: this.button('Fit height to grid', () =>
@@ -134,6 +143,7 @@ Object.assign(UI, {
       this.row('Output', controls.preset),
       controls.sizeRow,
       el('div.grid-row', {}, this.row('Grid', controls.cols, el('span.times', {}, '×'), controls.rows)),
+      this.toggleRow('Cells', controls.cells),
       (controls.barsRow = this.row('Bars', controls.background)),
       this.toggleRow('Frame rate', controls.fps),
       this.check(
@@ -168,6 +178,7 @@ Object.assign(UI, {
     controls.background.value = project.background;
     controls.fps.show(String(project.fps));
     controls.fourThree.checked = project.fourThree;
+    controls.cells.show(project.cellsFill ? 'fill' : '16:9');
 
     const layout = Layout.compute(project);
     const fitted = Layout.heightForWidth(project); // the output height that fits the grid exactly
