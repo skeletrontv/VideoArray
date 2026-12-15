@@ -2748,6 +2748,30 @@ body[data-view='library']:not(.loop-editing) #transport {
   user-select: none;
 }
 
+/* ── the Reel section (panels/reel.js): kept takes, one row each (the take | ✕) ── */
+#reroll {
+  display: none;
+}
+.take-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.take-row {
+  display: flex;
+  gap: 4px;
+}
+.take-row > button:first-child {
+  flex: 1;
+  text-align: left;
+}
+.take-row > button.on {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--ink);
+}
+
 /* ── the phone app (html.phone: a narrow screen, see panels/phone.js) ──
    A slim bar, the picture in the top third with its transport, then one pane: big folder tabs (Library, Scene,
    Logos, Output) over the sections of the tab open, scrolling. Everything clickable is 36px (--control); rows
@@ -2919,6 +2943,14 @@ html.phone {
   }
   & .cell-box.selected {
     border-color: transparent;
+  }
+  /* the transport's die (Reroll the reel): the phone app only */
+  & #reroll {
+    display: inline-flex;
+    width: var(--control);
+    padding: 0;
+    align-items: center;
+    justify-content: center;
   }
   /* no hover on a phone: a row's ✕ is always there, a square big enough for a finger */
   & button.remove {

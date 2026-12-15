@@ -175,6 +175,7 @@ const Project = {
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
       wall: Wall.defaults(), // the monitors' screens on a photo of the wall (see Wall, wall.js)
       loop: { on: PHONE, blend: 1 }, // seamless loop: see Schedule.loopBlend
+      takes: [], //          kept deals of the clips: { id, name, swaps, cells } seeds (panels/reel.js)
       exportDuration: PHONE ? 15 : 30,
       range: { on: false, start: 0, end: 0 }, // render only part, in seconds (I / O): see Exporter.frameRange
       format: 'mp4', //      'mp4' (encoded in the browser) | 'png' (lossless frames + ffmpeg scripts)

@@ -17,7 +17,7 @@ Object.assign(UI, {
   /* Section and group data-keys per tab, as in VIEWS. Scene's preset list comes after its settings. */
   PHONE_VIEWS: {
     library: { label: 'Library', left: ['library'], right: ['generate'] },
-    scenes: { label: 'Scene', left: ['presets'], right: ['g-global'] },
+    scenes: { label: 'Scene', left: ['presets'], right: ['reel', 'g-global'] },
     logos: { label: 'Logos', left: ['images'], right: ['logos'] },
     render: { label: 'Output', left: ['project', 'preview'], right: ['g-output'] },
   },

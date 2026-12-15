@@ -178,7 +178,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   full screen (`UI.togglePhoneFull`: `html.phone-full`, as an iPhone has no element full screen). No proxies:
   `normalise` turns them off, so clips play and render at full size. Computer-only rows (grid, wall, sequence, ffmpeg, batch)
   are wrapped in `UI.desk(node)` and hidden by the `html.phone` block at the end of the CSS. After a render, Share
-  hands `Exporter.lastFile` to `navigator.share`. Desktop layout and behaviour are unchanged.
+  hands `Exporter.lastFile` to `navigator.share`. The Reel section (`js/panels/reel.js`, Scene tab, and the die
+  in the transport) rerolls `swaps.seed` and every `cell.seed` (the deal of clips) and keeps takes as seeds in
+  `project.takes`. Desktop layout and behaviour are unchanged.
 
 ## Transport and render screen
 
