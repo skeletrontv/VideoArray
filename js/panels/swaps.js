@@ -93,7 +93,7 @@ Object.assign(UI, {
     // + Add puts one back in; swaps.blends keeps this list's order, as it always has (the seeded picks read it)
     const choices = [
       ...Object.entries(BLEND_MODES).map(([mode, [label]]) => [mode, label, 'Blends']),
-      ...Object.entries(TRANSITIONS).map(([mode, [label]]) => [mode, label, 'TV transitions']),
+      ...Object.entries(TRANSITIONS).map(([mode, [label, group]]) => [mode, label, group]),
       ['clip', 'Transition clips', 'TV transitions'],
     ];
     const setBlends = (names) =>
@@ -119,6 +119,10 @@ Object.assign(UI, {
         if (name === 'mosh') {
           Project.data.mosh.on = true;
           Project.changed('mosh', { apart: true });
+        } else if (name.startsWith('group:')) {
+          const group = name.slice(6);
+          const names = controls.choices.filter(([, , g]) => g === group).map(([mode]) => mode);
+          setBlends([...Project.data.swaps.blends, ...names]);
         } else if (name) setBlends([...Project.data.swaps.blends, name]);
       },
     });
@@ -225,14 +229,16 @@ Object.assign(UI, {
     const add = controls.addBlend;
     add.textContent = '';
     add.append(el('option', { value: '' }, '+ Add'));
-    for (const group of ['Blends', 'TV transitions']) {
+    for (const group of ['Blends', 'TV transitions', 'Glitch']) {
       const left = controls.choices.filter(([name, , g]) => g === group && !swaps.blends.includes(name));
       if (left.length)
         add.append(
           el(
             'optgroup',
             { label: group },
-            ...left.map(([name, label]) => el('option', { value: name }, label))
+            ...left.map(([name, label]) => el('option', { value: name }, label)),
+            // the whole group in one go
+            left.length > 1 ? el('option', { value: `group:${group}` }, `All ${group.toLowerCase()}`) : ''
           )
         );
     }

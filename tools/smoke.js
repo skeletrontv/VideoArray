@@ -859,10 +859,11 @@ async function fillOnePerCell(page) {
           transitionClipsInPool++;
       }
     }
-    return { seen: [...seen].sort().join(','), overlays, transitionClipsInPool };
+    const expected = [...Object.keys(TRANSITIONS), 'clip'].sort().join(',');
+    return { seen: [...seen].sort().join(','), expected, overlays, transitionClipsInPool };
   });
   check(
-    transitionCheck.seen === [...['channel', 'clip', 'power', 'roll', 'static', 'vhs']].join(','),
+    transitionCheck.seen === transitionCheck.expected,
     `every TV transition and transition clips get used (${transitionCheck.seen})`
   );
   check(
