@@ -31,6 +31,7 @@ const SCENE_KEYS = [
   'cols',
   'rows',
   'cellShape',
+  'cellsFill',
   'gap',
   'background',
   'fourThree',
@@ -247,7 +248,7 @@ const Scenes = {
     const defaults = Project.defaults();
     const data = {};
     for (const key of SCENE_KEYS) data[key] = defaults[key];
-    for (const key of ['cols', 'rows', 'cellShape', 'gap', 'background', 'fourThree'])
+    for (const key of ['cols', 'rows', 'cellShape', 'cellsFill', 'gap', 'background', 'fourThree'])
       if (shape[key] !== undefined) data[key] = shape[key];
     data.cells = [];
     data.spans = [];

@@ -97,9 +97,18 @@ const Layout = {
     return out;
   },
 
-  /* The cells' shape: 16:9, or 4:3 when the output itself is 4:3. (project.cellShape, which once let cells
-     stretch to fill the frame, is no longer read.) */
+  /* The cells' shape: 16:9, or 4:3 when the output itself is 4:3; with project.cellsFill (Cells: Fill, picked
+     with a vertical output) the output's own shape split evenly, so the grid fills the frame without bars.
+     (project.cellShape, which once let cells stretch to fill the frame, is no longer read.) */
   cellAspect(project) {
+    if (project.cellsFill) {
+      const gap = Math.max(0, project.gap || 0);
+      return (
+        (project.width - gap * (project.cols - 1)) /
+        project.cols /
+        ((project.height - gap * (project.rows - 1)) / project.rows)
+      );
+    }
     return Math.abs(project.width / project.height - 4 / 3) < 0.01 ? 4 / 3 : 16 / 9;
   },
 

@@ -48,7 +48,8 @@ Object.assign(UI, {
   openScene(scene) {
     const project = Project.data;
     if (project.openScene === scene.id) return;
-    Object.assign(project, JSON.parse(JSON.stringify(scene.data)));
+    // a scene saved before Cells: Fill has 16:9 cells, whatever the working setup had
+    Object.assign(project, { cellsFill: false }, JSON.parse(JSON.stringify(scene.data)));
     project.openScene = scene.id;
     project.timeline.on = false;
     Project.resizeCells(project);

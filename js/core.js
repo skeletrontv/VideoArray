@@ -148,6 +148,7 @@ const Project = {
       rows: 4,
       cellShape: '16:9', // no longer read: cells are 16:9, or 4:3 in a 4:3 output (Layout.cellAspect)
       gap: 0, //           pixels between cells
+      cellsFill: false, // cells take the output's shape (split evenly) instead of 16:9 (Layout.cellAspect)
       background: '#000000',
       fourThree: false, // 16:9→4:3 mode for every cell left on 'auto'
       swaps: Project.swapDefaults(),
