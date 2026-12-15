@@ -30,6 +30,7 @@ Object.assign(UI, {
 
   buildViews() {
     const nav = $('#view-tabs');
+    if (PHONE) this.VIEWS = this.PHONE_VIEWS; // Library, Scene, Output (panels/phone.js)
     this.viewTabs = Object.entries(this.VIEWS).map(([key, view], index) =>
       el(
         'button',
@@ -83,7 +84,8 @@ Object.assign(UI, {
         Project.changed('scenes');
       }
     }
-    if (key === 'library') {
+    if (key === 'library' && !PHONE) {
+      // (the phone app keeps the preview in the Library tab)
       if (Clock.playing) Clock.pause();
       this.refreshBrowser();
     }

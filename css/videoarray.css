@@ -2748,184 +2748,173 @@ body[data-view='library']:not(.loop-editing) #transport {
   user-select: none;
 }
 
-/* ── phone: one column ──
-   Under 700px wide the three columns stack and the page itself scrolls: a slim top bar (name, version, theme),
-   the preview and the transport stuck under it, then the view's sections (left panel's, then the right's), and
-   the five views as a tab bar along the bottom, where a thumb reaches them. Everything clickable is 36px tall
-   (--control), the same rows and grid as on a computer, only wider. */
-@media (max-width: 700px) {
-  :root {
-    --control: 36px;
-    --side: 100%;
-    --tabbar: 56px;
-  }
-  html,
-  body {
-    height: auto;
-    min-height: 100%;
-  }
-  body,
-  body.no-right,
-  body[data-view='sequencer'] {
-    display: flex;
-    flex-direction: column;
-    overflow-x: hidden;
-    overflow-y: auto;
-    padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom));
+/* ── the phone app (html.phone: a narrow screen, see panels/phone.js) ──
+   A slim bar, the picture in the top third with its transport, then one pane: three big folder tabs (Library,
+   Scene, Output) over the sections of the tab open, scrolling. Everything clickable is 36px (--control); rows
+   keep the computer's grid, only wider. Rows marked .desk (wall, grid, sequence, ffmpeg, batch) are hidden. */
+html.phone {
+  --control: 36px;
+  --side: 100%;
+  --tab: 48px;
+
+  & body {
+    display: grid;
+    grid-template-columns: 100%;
+    grid-template-rows: auto 34svh minmax(0, 1fr);
+    height: 100svh;
+    padding-bottom: env(safe-area-inset-bottom);
     -webkit-tap-highlight-color: transparent;
   }
-  /* the order down the page: bar, preview and transport, the Sequencer's lanes, the left panel, the right */
-  #views {
-    order: 0;
+  & .desk,
+  & #sequencer,
+  & #drop-hint,
+  & #monitor-view,
+  & #wall-view,
+  & #fps,
+  & #rec,
+  & #keys,
+  & #transport-status,
+  & #length,
+  & #view-badge {
+    display: none !important;
   }
-  #center {
-    order: 1;
+
+  /* the bar: name, version and the theme chips on one line */
+  & #views {
+    grid-column: 1;
+    border-bottom: 1px solid var(--line);
   }
-  #sequencer {
-    order: 2;
-  }
-  #left {
-    order: 3;
-  }
-  #right {
-    order: 4;
-  }
-  /* the top bar: the name and the theme chips on one line */
-  #views {
-    position: relative;
-    z-index: 30;
-  }
-  #views .brand {
+  & #views .brand {
     width: 100%;
     border-right: 0;
-    padding: 6px 12px;
+    padding: 4px 12px;
     gap: 10px;
   }
-  #views .logo {
-    font-size: 8px;
+  & #views .logo {
+    font-size: 6px;
   }
-  /* name over version on the left, the theme chips on the right */
-  .brand-text {
+  & .brand-text {
     flex: 1;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    column-gap: 8px;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
   }
-  .brand-text .themes {
-    grid-column: 2;
-    grid-row: 1 / 3;
+  & .brand-text .brand-version {
+    flex: 1;
+  }
+  & .brand-text .themes {
     margin: 0;
   }
-  /* the views along the bottom */
-  #view-tabs {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
-    height: calc(var(--tabbar) + env(safe-area-inset-bottom));
-    padding-bottom: env(safe-area-inset-bottom);
-    background: var(--panel);
-    border-top: 1px solid var(--line-strong);
+
+  /* the picture and its transport: one row of buttons and the time, the ruler under it */
+  & #center {
+    grid-column: 1;
+    min-height: 0;
   }
-  #view-tabs button {
-    flex: 1 1 0;
-    min-width: 0;
-    padding: 0;
-    border-right: 0;
-    border-bottom: 0;
-    border-top: 3px solid transparent;
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-  }
-  #view-tabs button.on {
-    border-top-color: var(--fg);
-  }
-  #view-tabs .view-num {
-    font-size: 14px;
-  }
-  /* the preview and the transport stay in sight while the settings scroll under them */
-  #center {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    background: var(--bg);
-    border-bottom: 1px solid var(--line-strong);
-  }
-  #preview-area,
-  body[data-view='sequencer'] #preview-area {
-    flex: none;
-    width: 100%;
-    aspect-ratio: var(--out-aspect, 16 / 9);
-    max-height: 40vh;
-  }
-  #transport {
+  & #transport {
     padding: 4px 8px 6px;
+    border-top: 1px solid var(--line);
   }
-  .transport-row {
+  & .transport-row {
     flex-wrap: nowrap;
     gap: 4px;
     min-height: 0;
   }
-  .transport-row > button {
+  & .transport-row > button {
     height: var(--control);
     flex: none;
   }
-  #play {
+  & #play {
     min-width: 72px;
   }
-  #monitor-view,
-  #wall-view,
-  #fps,
-  #rec,
-  #keys,
-  #transport-status,
-  #length {
-    display: none;
-  }
-  #readout {
+  & #readout {
     margin-left: auto;
   }
-  #transport > #ruler {
-    height: 44px;
-    margin-top: 4px;
-  }
-  #time {
+  & #time {
     font-size: 14px;
   }
-  /* the sections: full width, one after the other, scrolling with the page */
-  .panel,
-  body[data-view='sequencer'] .panel {
-    overflow: visible;
-    border: 0;
+  & #ruler {
+    height: 30px;
+    margin-top: 4px;
   }
-  #right {
+  /* the Library tab keeps the picture: no file browser in its place */
+  & body[data-view='library'] #preview-area,
+  & body[data-view='library'] #transport {
+    display: grid;
+  }
+  & body[data-view='library'] #transport {
+    display: block;
+  }
+  & #browser {
+    display: none !important;
+  }
+
+  /* the pane: the folder tabs, then the open tab's sections */
+  & #pane {
+    grid-column: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
     border-top: 1px solid var(--line-strong);
   }
-  #sequencer {
-    overflow-x: auto;
-    overflow-y: visible;
+  & .panel {
+    overflow: visible;
+    border: 0;
+    flex: none;
   }
-  /* the Library view's file browser: its halves one under the other */
-  body[data-view='library']:not(.loop-editing) #browser {
+  & #right {
+    order: 1;
+  }
+  & #left {
+    order: 2;
+  }
+  & body[data-view='library'] #left {
+    order: 0;
+  }
+  & #view-tabs {
+    order: -1;
+    position: sticky;
+    top: 0;
+    z-index: 5;
     display: flex;
-    flex-direction: column;
+    gap: 4px;
+    padding: 8px 8px 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line-strong);
   }
-  .br-col {
-    display: flex;
-    flex-direction: column;
+  & #view-tabs button {
+    flex: 1 1 0;
+    height: var(--tab);
+    margin-bottom: -1px;
+    padding: 0;
+    font-size: 14px;
+    letter-spacing: 0.14em;
+    border: 1px solid var(--line);
+    border-bottom: 1px solid var(--line-strong);
+    background: var(--ink);
   }
-  .br-half {
-    min-height: 240px;
+  & #view-tabs button.on {
+    background: var(--panel);
+    border-color: var(--line-strong);
+    border-top: 3px solid var(--fg);
+    border-bottom-color: var(--panel);
   }
-  #drop-hint {
+  & #view-tabs .view-num {
     display: none;
+  }
+  /* one picture: no cell number over it (a missing clip still says so), no group heads (the tab names it) */
+  & .cell-box:not(.missing) .cell-label,
+  & .group-head {
+    display: none;
+  }
+  & .group.collapsed .group-body {
+    display: block;
+  }
+  /* no hover on a phone: a row's ✕ is always there */
+  & button.remove {
+    visibility: visible;
   }
 }

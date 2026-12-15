@@ -80,6 +80,9 @@ UI.SECTION_INFO.fill =
 
 Object.assign(UI, {
   OUTPUT_PRESETS: [
+    ['1080x1920', '1080 × 1920 (9:16, Shorts, Reels)'],
+    ['1080x1350', '1080 × 1350 (4:5)'],
+    ['1080x1080', '1080 × 1080 (square)'],
     ['1920x1080', '1920 × 1080 (HD)'],
     ['3840x2160', '3840 × 2160 (4K)'],
     ['2560x1440', '2560 × 1440'],
@@ -133,16 +136,18 @@ Object.assign(UI, {
     $('#composition').append(
       this.row('Output', controls.preset),
       controls.sizeRow,
-      el('div.grid-row', {}, this.row('Grid', controls.cols, el('span.times', {}, '×'), controls.rows)),
+      el('div.grid-row.desk', {}, this.row('Grid', controls.cols, el('span.times', {}, '×'), controls.rows)),
       (controls.barsRow = this.row('Bars', controls.background)),
       this.toggleRow('Frame rate', controls.fps),
-      this.check(
-        controls.fourThree,
-        '4:3 mode',
-        'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
+      UI.desk(
+        this.check(
+          controls.fourThree,
+          '4:3 mode',
+          'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
+        )
       ),
-      controls.info,
-      controls.fitHeight
+      UI.desk(controls.info),
+      UI.desk(controls.fitHeight)
     );
   },
 
@@ -243,9 +248,9 @@ Object.assign(UI, {
         'div',
         { id: 'fill-box' },
         this.row('Folder', folder),
-        this.toggleRow('Each cell', each),
-        (this.fillClipRow = this.row('Clip', clip)),
-        this.toggleRow('Start', start),
+        UI.desk(this.toggleRow('Each cell', each)),
+        (this.fillClipRow = UI.desk(this.row('Clip', clip))),
+        UI.desk(this.toggleRow('Start', start)),
         this.toggleRow('Order', order),
         this.button('Clear', () => Fill.clear(), '.wide.quiet.reset')
       )

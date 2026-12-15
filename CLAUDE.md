@@ -168,6 +168,16 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 
+## The phone app
+
+- `PHONE` (core.js: a screen ≤ 700px wide, or `?phone` in the address) turns the same app into a phone app for
+  vertical clips (Shorts, Reels): new projects are 1080 × 1920, one cell, a 15 s seamless loop; `normalise` sets
+  `cellsFill` (cells take the output's shape, `Layout.cellAspect`), MP4 only and the sequence off.
+  `js/panels/phone.js`: `UI.PHONE_VIEWS` (Library, Scene, Output) replace `VIEWS`; `buildPhone` moves the tabs and
+  both panels into one pane (`#pane`) under the picture. Computer-only rows (grid, wall, sequence, ffmpeg, batch)
+  are wrapped in `UI.desk(node)` and hidden by the `html.phone` block at the end of the CSS. After a render, Share
+  hands `Exporter.lastFile` to `navigator.share`. Desktop layout and behaviour are unchanged.
+
 ## Transport and render screen
 
 - The transport bar (`js/panels/transport.js`) follows `Clock.time`, or `Exporter.view` while a render runs, from

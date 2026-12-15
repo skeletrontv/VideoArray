@@ -203,6 +203,7 @@ const UI = {
     this.buildShortcutSheet();
     this.sectionInfo();
     Chrome.init(); // after the panels exist, so it can fold the sections that were folded last time
+    this.buildPhone(); // the phone app: one pane under the preview (panels/phone.js)
     this.buildViews(); // the bar along the top: shows the sections of the view used last
     ScrollHints.init(); // noise bands where a pane has more to show, in place of scroll bars
 

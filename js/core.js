@@ -1,12 +1,16 @@
 /* core.js: shared helpers, the project (what the composition is) and the media library (the clips loaded).
  *
- * Defines: $, el, clamp, plural, errorText, BIN_COLOURS, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
+ * Defines: PHONE, $, el, clamp, plural, errorText, BIN_COLOURS, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
  *          VIDEO_EXTENSIONS, Project, newCell, Media
  *
  * Nothing here draws or plays video: the schedule (schedule.js) and the compositor (composite.js) read these
  * objects, and the preview (preview.js) and the export (export.js) both drive the compositor.
  */
 'use strict';
+
+/* The phone app: a narrow screen (or ?phone in the address, to try it on a computer). It shows one vertical
+   picture and three tabs (Library, Scene, Output): see panels/phone.js. Read once, at start-up. */
+const PHONE = /[?&]phone\b/.test(location.search) || window.matchMedia('(max-width: 700px)').matches;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -141,13 +145,15 @@ const Project = {
   defaults() {
     return {
       version: 1,
-      width: 1920,
-      height: 1080,
+      // the phone app starts vertical (9:16, for Shorts and Reels) with one picture filling it
+      width: PHONE ? 1080 : 1920,
+      height: PHONE ? 1920 : 1080,
       fps: 30,
-      cols: 4,
-      rows: 4,
+      cols: PHONE ? 1 : 4,
+      rows: PHONE ? 1 : 4,
       cellShape: '16:9', // no longer read: cells are 16:9, or 4:3 in a 4:3 output (Layout.cellAspect)
       gap: 0, //           pixels between cells
+      cellsFill: PHONE, // cells take the output's shape (split evenly) instead of 16:9 (Layout.cellAspect)
       background: '#000000',
       fourThree: false, // 16:9→4:3 mode for every cell left on 'auto'
       swaps: Project.swapDefaults(),
@@ -168,8 +174,8 @@ const Project = {
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
       wall: Wall.defaults(), // the monitors' screens on a photo of the wall (see Wall, wall.js)
-      loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
-      exportDuration: 30,
+      loop: { on: PHONE, blend: 1 }, // seamless loop: see Schedule.loopBlend
+      exportDuration: PHONE ? 15 : 30,
       range: { on: false, start: 0, end: 0 }, // render only part, in seconds (I / O): see Exporter.frameRange
       format: 'mp4', //      'mp4' (encoded in the browser) | 'png' (lossless frames + ffmpeg scripts)
       ffmpegTarget: 'prores_hq', // what the PNG frames' convert scripts make: see FFMPEG_TARGETS
@@ -396,6 +402,12 @@ const Project = {
     project.wall = Wall.normalise(data && data.wall);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
+    if (PHONE) {
+      // the phone app has no wall, grid shapes, sequence or ffmpeg: its cells fill the frame, it renders MP4
+      project.cellsFill = true;
+      project.format = 'mp4';
+      project.timeline.on = false;
+    }
     return project;
   },
 

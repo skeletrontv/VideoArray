@@ -52,7 +52,7 @@ Object.assign(UI, {
       this.row('Decode', decode),
       this.row('Frame rate', rate),
       this.row('Size', size),
-      this.row('View', view),
+      UI.desk(this.row('View', view)),
       this.previewNote
     );
     Bus.on('stats', () => this.refreshPreviewNote());

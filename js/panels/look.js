@@ -88,7 +88,7 @@ Object.assign(UI, {
       }),
     });
     $('#frame').append(
-      this.row('On', controls.scope),
+      UI.desk(this.row('On', controls.scope)),
       this.row('Vignette', controls.vignette, controls.vignette.readout),
       this.row('Border', controls.border, controls.colour),
       el(

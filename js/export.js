@@ -397,6 +397,7 @@ class StillOutput {
 /* ── Exporter: the render loop ── */
 const Exporter = {
   running: false,
+  lastFile: null, // the phone app: the last MP4 rendered, for Share (UI.refreshShare)
   cancelled: false,
   // while rendering: the frame drawn last → { canvas, frame, frames, time, length, from, count, layout }, for
   // the preview and the transport to show (the canvas always holds a whole frame between the render's steps).
@@ -773,7 +774,10 @@ const Exporter = {
 
   /* Save `data` (bytes or a Blob) through the browser's downloads. */
   download(data, name, type = 'video/mp4') {
-    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+    const blob = data instanceof Blob ? data : new Blob([data], { type });
+    // the phone app offers the last one to its share sheet (UI.refreshShare)
+    if (PHONE && type === 'video/mp4') this.lastFile = new File([blob], name, { type });
+    const url = URL.createObjectURL(blob);
     const link = el('a', { href: url, download: name });
     document.body.append(link);
     link.click();

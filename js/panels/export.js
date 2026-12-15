@@ -142,16 +142,18 @@ Object.assign(UI, {
     );
     controls.whatRow = el('div', {}, this.row('Render', controls.what), controls.whatNote);
     $('#export').append(
-      controls.whatRow,
-      controls.seedRow,
+      UI.desk(controls.whatRow),
+      UI.desk(controls.seedRow),
       this.row('Duration', controls.duration, el('span.unit', {}, 's')),
-      this.row(
-        'Range',
-        controls.rangeOn,
-        controls.rangeText,
-        controls.rangeClear,
-        this.info(
-          'Render only part: with the playhead where it should start press I, where it should end press O (that frame is included). The ruler shades it. Untick to render the whole length again; ✕ forgets it.\n\nFrames keep their times, so a range looks just as it does in the whole render. Batch renders always cover the whole length.'
+      UI.desk(
+        this.row(
+          'Range',
+          controls.rangeOn,
+          controls.rangeText,
+          controls.rangeClear,
+          this.info(
+            'Render only part: with the playhead where it should start press I, where it should end press O (that frame is included). The ruler shades it. Untick to render the whole length again; ✕ forgets it.\n\nFrames keep their times, so a range looks just as it does in the whole render. Batch renders always cover the whole length.'
+          )
         )
       ),
       this.check(
@@ -160,7 +162,7 @@ Object.assign(UI, {
         'The end of the render flows into its start, so it can play on repeat with no jump.'
       ),
       controls.loopRow,
-      this.row('Format', controls.format),
+      UI.desk(this.row('Format', controls.format)),
       controls.codecRow,
       controls.qualityRow,
       controls.ffmpegBox,
@@ -168,7 +170,8 @@ Object.assign(UI, {
       controls.still,
       controls.cancel,
       controls.bar,
-      controls.message
+      controls.message,
+      (controls.share = UI.shareButton())
     );
     this.buildBatch();
   },
@@ -326,6 +329,7 @@ Object.assign(UI, {
     controls.message.classList.toggle('error', state === 'error');
     // dims the side panels, and the preview and the transport follow the render (panels/transport.js)
     document.body.classList.toggle('exporting', running);
+    this.refreshShare();
   },
 
   /* ── batch renders ── */
@@ -352,18 +356,20 @@ Object.assign(UI, {
     });
     $('#export').append(
       el(
-        'div.blend-head',
+        'div.blend-head.desk',
         {},
         'Batch',
         this.info(
           'Several renders in one go, into one folder, with the format and length above.\n\nTick what to render: the working setup, the timeline, or saved scenes. Copies: copy 1 keeps the seeds you have; each further copy gets new random swaps, shuffles, noise and mosh (the same each time you render the batch). 4:3 mode: render each one with 16:9 → 4:3 mode off and on.\n\nFiles are named after what they are, for example videoarray-3x3-1920x1080-timeline-v2-43.mp4.'
         )
       ),
-      controls.list,
-      this.row('Copies', controls.copies, el('span.unit', {}, 'new seeds each')),
-      this.row('4:3 mode', controls.fourThree),
-      controls.summary,
-      controls.render
+      ...[
+        controls.list,
+        this.row('Copies', controls.copies, el('span.unit', {}, 'new seeds each')),
+        this.row('4:3 mode', controls.fourThree),
+        controls.summary,
+        controls.render,
+      ].map(UI.desk)
     );
   },
 
