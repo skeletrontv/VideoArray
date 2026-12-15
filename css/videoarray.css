@@ -2797,7 +2797,6 @@ html.phone {
   & #drop-hint,
   & #monitor-view,
   & #wall-view,
-  & #fps,
   & #rec,
   & #keys,
   & #transport-status,
@@ -2858,7 +2857,13 @@ html.phone {
     margin-left: auto;
   }
   & #time {
-    font-size: 14px;
+    font-size: 12px;
+  }
+  /* the preview's frame rate, small, after the time (a stutter shows here) */
+  & #fps {
+    font-size: 10px;
+    flex: none;
+    white-space: nowrap;
   }
   & #ruler {
     height: 30px;

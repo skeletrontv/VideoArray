@@ -343,20 +343,26 @@ const Transitions = {
       const buffer = this.small('sort', from, rect, cols, rows, to, mix);
       const image = buffer.ctx.getImageData(0, 0, cols, rows);
       const px = new Uint32Array(image.data.buffer);
-      const bright = new Float32Array(cols * rows);
-      for (let i = 0; i < px.length; i++) {
-        const d = image.data;
-        bright[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255;
-      }
+      const d = image.data;
+      const bright = new Uint8Array(cols * rows); // 0–255
+      for (let i = 0; i < px.length; i++)
+        bright[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
       // the lower the threshold, the more of each column joins a run
-      const threshold = 1 - peak * 0.9;
-      const run = [];
+      const threshold = Math.round((1 - peak * 0.9) * 255);
+      // a run sorted without making garbage: each entry packs its brightness over its place in the run, so a
+      // plain numeric sort of the typed array orders them (ties keep their order)
+      const keys = new Uint32Array(rows);
+      const copy = new Uint32Array(rows);
       const sortRun = (col, start, end) => {
-        if (end - start < 2) return;
-        run.length = 0;
-        for (let r = start; r < end; r++) run.push(r * cols + col);
-        const values = run.map((i) => [bright[i], px[i]]).sort((a, b) => a[0] - b[0]);
-        run.forEach((i, k) => (px[i] = values[k][1]));
+        const n = end - start;
+        if (n < 2) return;
+        for (let k = 0; k < n; k++) {
+          const i = (start + k) * cols + col;
+          keys[k] = (bright[i] << 20) | k;
+          copy[k] = px[i];
+        }
+        const sorted = keys.subarray(0, n).sort();
+        for (let k = 0; k < n; k++) px[(start + k) * cols + col] = copy[sorted[k] & 0xfffff];
       };
       for (let col = 0; col < cols; col++) {
         if (random() > 0.35 + peak) continue; // some columns stay as they are

@@ -107,6 +107,12 @@ const ProxyMaker = {
     return `${Math.round(rate * 1000)}/1000`;
   },
 
+  /* the size a proxy is measured by: the height, or in the phone app the shorter side (a vertical clip's
+     "720p" proxy is 720 wide, not 720 tall) */
+  side(clip) {
+    return PHONE && clip.width ? Math.min(clip.width, clip.height) : clip.height;
+  },
+
   /* 'browser', 'helper', or null when the clip needs no proxy (or has the right one already) */
   wanted(clip, project = Project.data) {
     const settings = project.proxies;
@@ -116,7 +122,7 @@ const ProxyMaker = {
     if (existing && !existing.inApp) return null; // one from a "proxies" folder
     if (existing && existing.key === this.key(clip, settings.height)) return null;
     const undecodable = clip.status === 'unsupported' || clip.proxyOnly;
-    if (!undecodable && clip.height && clip.height <= settings.height * 1.5) return null;
+    if (!undecodable && clip.height && this.side(clip) <= settings.height * 1.5) return null;
     return undecodable ? 'helper' : 'browser';
   },
 
@@ -401,7 +407,14 @@ const ProxyMaker = {
   /* Chrome's own decoder and encoder: frames drawn smaller onto a canvas, then encoded as H.264 */
   async inBrowser(job, height, rate) {
     const clip = job.clip;
-    const width = Math.max(2, Math.round((height * (clip.width || 16)) / (clip.height || 9) / 2) * 2);
+    // `height` is the shorter side in the phone app (ProxyMaker.side): a vertical clip keeps it as its width
+    const portrait = PHONE && clip.width && clip.height > clip.width;
+    const even = (value) => Math.max(2, Math.round(value / 2) * 2);
+    const long = even(
+      (height * Math.max(clip.width || 16, clip.height || 9)) / Math.min(clip.width || 16, clip.height || 9)
+    );
+    const width = portrait ? height : PHONE ? long : even((height * (clip.width || 16)) / (clip.height || 9));
+    height = portrait ? long : height;
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = true;

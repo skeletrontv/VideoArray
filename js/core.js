@@ -405,9 +405,10 @@ const Project = {
     this.resizeCells(project);
     if (PHONE) {
       // the phone app has no wall, grid shapes, sequence or ffmpeg: its cells fill the frame, it renders MP4,
-      // and it plays and renders the clips themselves at full resolution (no 240p proxies)
+      // and it renders the clips themselves at full size; the preview plays 720p copies of anything bigger
+      // (4K, 1440p: shorter side over 1080, ProxyMaker.side), which a phone decodes smoothly
       project.cellsFill = true;
-      Object.assign(project.proxies, { preview: false, render: 'never', make: false });
+      Object.assign(project.proxies, { preview: true, render: 'never', make: true, height: 720 });
       project.format = 'mp4';
       project.timeline.on = false;
     }
