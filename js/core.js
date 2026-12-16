@@ -306,6 +306,7 @@ const Project = {
       everyBeats: 4, //      when: 'beats': swap every this many beats (jitter halves or doubles it at random)
       transitionFolder: '', // library folder of transition clips, for the blend 'clip'
       transitionBlend: 'screen', // how a transition clip is drawn over the cut: a BLEND_MODES name
+      pixelsort: PIXEL_SORT.defaults(), // how the Pixel sort transition draws (transitions.js)
       seed: newSeed(),
     };
   },
@@ -326,6 +327,10 @@ const Project = {
   normalise(data) {
     const project = Object.assign(this.defaults(), data);
     project.swaps = Object.assign(this.swapDefaults(), data && data.swaps);
+    project.swaps.pixelsort = Object.assign(
+      PIXEL_SORT.defaults(),
+      data && data.swaps && data.swaps.pixelsort
+    );
     project.loop = Object.assign({ on: false, blend: 1 }, data && data.loop);
     project.range = Object.assign({ on: false, start: 0, end: 0 }, data && data.range);
     project.look = Object.assign(this.lookDefaults(), data && data.look);

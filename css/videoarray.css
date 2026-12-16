@@ -617,8 +617,10 @@ select.add-pick {
   flex: 1 1 auto;
   color: var(--text);
 }
-/* Mosh in Transition effects: its own block with its settings under it; bold at the bottom of + Add */
-.mosh-item {
+/* Mosh and Pixel sort in Transition effects: a block of their own with their settings under them; Mosh bold at
+   the bottom of + Add */
+.mosh-item,
+.effect-item {
   margin: 4px 0 6px;
   padding: 0 0 6px 8px;
   border-left: 2px solid var(--fg);
