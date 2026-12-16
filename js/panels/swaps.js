@@ -2,10 +2,10 @@
  * into it. When they swap, where the new clip comes from, its speed, the blend's length, and which blend modes
  * and TV transitions are picked from (a list with + Add and ✕, like the Audio reactions).
  *
- * Adds to UI: buildSwaps, refreshSwaps, refreshTransitionFolders
+ * Adds to UI: buildSwaps, refreshSwaps, refreshMoments, refreshTransitionFolders
  *
  * The settings are Project.data.swaps (Project.swapDefaults in core.js); the swap timelines are Schedule's
- * (schedule.js), the blend modes BLEND_MODES (schedule.js) and the TV transitions TRANSITIONS (transitions.js).
+ * (schedule.js), Lively moment's scores Moments' (moments.js), the blend modes BLEND_MODES (schedule.js) and the TV transitions TRANSITIONS (transitions.js).
  */
 'use strict';
 
@@ -59,6 +59,7 @@ Object.assign(UI, {
       inPoint: this.select(
         [
           ['random', 'Random point'],
+          ['lively', 'Lively moment'],
           ['start', 'Clip start'],
         ],
         (value) => set((swaps) => (swaps.inPoint = value))
@@ -163,7 +164,14 @@ Object.assign(UI, {
       controls.everyRow,
       controls.beatsRow,
       this.row('From', controls.pool),
-      this.row('In point', controls.inPoint),
+      this.row(
+        'In point',
+        controls.inPoint,
+        this.info(
+          'Random point: anywhere in the clip, leaving room for the swap.\n\nLively moment: a random point too, but mostly where something happens. Each clip is read once in the background (it stays remembered) and scored every quarter second by motion, cuts to a new shot and loud or sudden sound; dark and flat pictures count for less. Quiet stretches still come up now and then. A render waits until every clip has been read, so it matches the preview.\n\nClip start: from the beginning.'
+        )
+      ),
+      (controls.moments = el('div.note')),
       this.row('Speed', controls.speedMin, el('span.times', {}, 'to'), controls.speedMax),
       (controls.blendRow = this.row('Blend', controls.transition, el('span.unit', {}, 's'))),
       (controls.effects = el(
@@ -197,6 +205,7 @@ Object.assign(UI, {
       controls.note
     );
     $('#swaps').append(el('div.toggles.switches', {}, controls.on, controls.freeze), controls.body);
+    Bus.on('moments', () => this.refreshMoments());
   },
 
   /* The settings back into the controls, and which rows apply to the chosen timing. */
@@ -265,8 +274,17 @@ Object.assign(UI, {
     const off = !swaps.on && !forced;
     for (const node of [...controls.body.children, controls.blendList, controls.clipBox])
       if (node !== controls.effects) node.classList.toggle('dimmed', off);
+    this.refreshMoments();
     controls.note.textContent =
       !swaps.on && forced ? `Off for the grid · on in ${plural(forced, 'cell')}` : '';
+  },
+
+  /* Lively moment: how far reading the clips has got (Moments.progress) */
+  refreshMoments() {
+    const node = this.swapsUi.moments;
+    const progress = Project.data.swaps.inPoint === 'lively' ? Moments.progress() : null;
+    node.hidden = !progress;
+    if (progress) node.textContent = `Reading clips: ${progress.done} of ${progress.total}`;
   },
 
   /* The transition folder picker: the loaded folders, and the chosen one even while it isn't loaded. */
