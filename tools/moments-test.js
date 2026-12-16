@@ -189,8 +189,8 @@ function makeClip() {
     'Random point and Clip start are unchanged'
   );
   check(
-    randomBefore.every((s) => s.in <= duration * 0.85 + 1e-9),
-    'Random point still picks from the first 85% of the clip'
+    randomBefore.every((s) => s.in <= duration - (2 + 0.5) * s.speed + 1e-6),
+    'Random point still leaves Every + the blend of the clip'
   );
 
   // a render waits for scores: settle resolves at once when everything is read
