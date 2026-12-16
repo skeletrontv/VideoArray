@@ -332,7 +332,8 @@ const Compositor = {
       rect,
       incoming.alpha,
       Effects.random(project, index, frameNo, 11),
-      String(incoming.id || '')
+      String(incoming.id || ''),
+      project
     );
   },
 
