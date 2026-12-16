@@ -120,7 +120,13 @@ and write video, which other browsers don't fully support yet.
    off on its own, in its _Transitions_ row). Each cell keeps switching to a new clip and blends it in:
    - _Swap_: when the clip ends, at random times (_Every_ N seconds ± a random amount), or whichever comes first.
    - _New clip from_: the cell's own folder, or any clip in the library. A cell given a single clip starts on it.
-   - _Starting_: the new clip starts from its beginning or at a random point.
+   - _In point_: the new clip starts from its beginning, at a random point, or at a **lively moment**: a
+     random point that lands mostly where something happens. With _Lively moment_ each clip is read once in
+     the background (its proxy when it has one, and its sound) and scored every quarter second by motion,
+     cuts to a new shot and loud or sudden sound, with dark and flat pictures counting for less; the scores are
+     kept in the browser, so a clip is read only once. Quiet stretches still come up now and then, and a
+     random start always leaves _Every_ plus the blend before the clip's end. A render waits until every clip
+     has been read, so it matches the preview.
    - _Speed_: each new clip plays at a random speed in this range (1 to 1 = normal speed).
    - _Blend_: how long each blend takes (0 = hard cuts). _Blends_: one of the ticked modes is picked at
      random for each swap. A blend mode (screen, difference…) mixes the new clip in over the first half of the
