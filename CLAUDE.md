@@ -60,7 +60,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   ('keep'); never draw overlays into that base or they stack up frame after frame.
 - A swap's `blend` is a `BLEND_MODES` name, a `TRANSITIONS` name or `'clip'` (a transition clip: a third layer
   with `overlay: true`). Layer `paint` functions take the target context first, because transitions paint the
-  two sides into scratch canvases.
+  two sides into scratch canvases. A transition with settings reads them from the project `Transitions.draw`
+  is handed (Pixel sort: `swaps.pixelsort`, `PIXEL_SORT`, panel `js/panels/pixelsort.js`); they stay out of the
+  swap cache key, and their defaults must draw what the transition drew before it had them.
 - Sound is analysed once into bands and beats at 100 values a second (`Sound.analysis`); reactions and beat
   timing read that, never the live analyser, so renders match the preview. Live input only drives the preview.
   Anything that depends on beats goes into the swap cache key (`Sound.version` + `project.audio`).
