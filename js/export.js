@@ -629,6 +629,9 @@ const Exporter = {
     const { first, last, total } = span;
     const frames = last - first;
     // the cells are drawn into `base`, then copied onto `out` with the Look and the Frame (Compositor.finish)
+    // Lively moment: every clip's scores first, so swaps start where the preview starts them
+    await Moments.settle(project, report, () => this.cancelled);
+    if (this.cancelled) return null;
     const out = this.drawingCanvas(project);
     const base = this.drawingCanvas(project);
     await output.start(this.outputProject(project, span), out.canvas);

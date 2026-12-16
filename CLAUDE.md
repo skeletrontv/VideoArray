@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips) then `tools/smoke.js`.
+  `tools/scenes-test.js` (quick, no clips), `tools/moments-test.js` (one generated clip), then `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
   compositions. Refactor around them, and compare rendered frames before and after.
@@ -165,6 +165,14 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `plan`'s 4th value is the partner's loop time, so blends crop it as the next lap. The search compares 32 × 18
   draws (`DRIFT_SEAM` frames), the result is judged by `fullCost` on cropped views against the same loop
   cropped still (`DRIFT_GAIN`). `npm test` checks it on a panning clip.
+- Lively moments (`js/moments.js`, Transitions → In point: Lively moment, `swaps.inPoint === 'lively'`): each clip
+  is read once in the background while any setting (the working setup or a scene) asks for it, scored every
+  `STEP` s (motion, cuts, sound; flat/dark pictures less) and kept in IndexedDB (`MomentStore`, keyed by path,
+  size, date and `ALGORITHM`). `Schedule.addSegment` draws the same `random()` as Random point and
+  `Moments.inPoint` maps it through the score-weighted distribution (monotonic, in [0, clip − (Every + blend) ×
+  speed]). Scores come into use in batches (`commit`, bumping `Moments.version`, which is in the swap cache key),
+  never while a render runs; `Exporter.render` first `Moments.settle`s so every clip is scored. `npm test` checks
+  it on a clip that is lively only from 6 to 9 s.
 - Clip times: the schedule counts from a clip's first frame. The export adds `clip.start` (the file's first
   timestamp) before decoding; `<video>.currentTime` already counts from the first frame.
 
