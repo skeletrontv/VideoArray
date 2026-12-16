@@ -134,6 +134,13 @@ and write video, which other browsers don't fully support yet.
    - _TV transitions_, picked the same way: static burst, channel change (snow, then the new channel rolls in
      with a green CH number), CRT off / on (the picture collapses to a line and a dot and opens up again), VHS
      glitch, vertical roll. They're generated, so they need no files.
+   - _Glitch_ transitions, the same way: heavy glitch, static storm, noise dissolve, waves, pixelate and
+     _Pixel sort_ (runs of pixels sorted into streaks that pour over the cut). Pixel sort has its own settings
+     under its row once it's in the list: _Direction_ (down, up, right, left, or mixed: one per swap), _Sort
+     by_ (brightness, hue, saturation), _Runs_ (bright parts, dark parts, between edges, random lengths, whole
+     lines), _Reach_, _Lines_ (and _Same lines for the whole swap_ instead of flickering), _Longest_ streak,
+     _Detail_ (chunky to finest), _Shape_ (peak at the cut, build up and snap, snap and melt away, hold) and
+     _Change_ (dissolve or cut). They apply to sequence changes with Pixel sort too.
    - _Transition clips_: your own transition footage (static, glitches, light leaks…). Add a folder of it to
      the library and pick it as the _Clip folder_: the swap cuts under one of its clips, drawn with _Screen_
      (best for clips on black), _Add_, _Overlay_ or _Normal_. The transition lasts as long as the clip (up to
@@ -380,7 +387,7 @@ js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two whi
                       the seeded random swap timelines; BLEND_MODES
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
-js/transitions.js     TRANSITIONS, Transitions: the generated TV transitions
+js/transitions.js     TRANSITIONS, PIXEL_SORT, Transitions: the generated TV and glitch transitions
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
 js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the sequence (layers, random takeovers),
                       scene changes
@@ -404,7 +411,7 @@ js/ui.js              start-up of the panels, the shared form helpers, [i] popov
                       (Chrome), drag and drop, keys
 js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequencer view); one file per side-panel
                       section: library (+ generate: test cards; browser.js: the Library view's file browser and your folders), images, wall (+ the wall editor), scenes, project, preview, composition
-                      (+ Fill), swaps (Transitions), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
+                      (+ Fill), swaps (Transitions; + pixelsort: its settings), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs

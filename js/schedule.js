@@ -246,7 +246,8 @@ const Schedule = {
     const loop = project.loop && project.loop.on ? project.exportDuration : 0;
     const beats = settings.when === 'beats';
     const key = `${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
-      settings
+      settings,
+      (name, value) => (name === 'pixelsort' ? undefined : value) // how it draws, not when cells swap
     )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
       settings.inPoint === 'lively' ? `m${Moments.version}` : ''
     }`;
