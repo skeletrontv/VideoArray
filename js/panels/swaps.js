@@ -290,8 +290,7 @@ Object.assign(UI, {
     const node = this.swapsUi.moments;
     const progress = Project.data.swaps.inPoint === 'lively' ? Moments.progress() : null;
     node.hidden = !progress;
-    if (progress)
-      node.textContent = `Reading clips: ${progress.done} of ${progress.total}`;
+    if (progress) node.textContent = `Reading clips: ${progress.done} of ${progress.total}`;
   },
 
   /* The transition folder picker: the loaded folders, and the chosen one even while it isn't loaded. */
