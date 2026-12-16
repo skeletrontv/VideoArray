@@ -296,7 +296,7 @@ const Project = {
       every: 4, //           seconds between random swaps, on average
       jitter: 0.6, //        0–1: how much that varies (0.6 → anywhere from 40% to 160% of `every`)
       pool: 'cell', //       swap in clips from 'cell' (the cell's own folder) | 'library' (every clip)
-      inPoint: 'random', //  a new clip starts at its 'start' | a 'random' point
+      inPoint: 'random', //  a new clip starts at its 'start' | a 'random' point | a 'lively' one (moments.js)
       speedMin: 1, //        playback speed range for each new clip
       speedMax: 1,
       transition: 0.8, //    seconds each blend takes (0 = hard cut)
