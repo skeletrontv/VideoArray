@@ -15,8 +15,8 @@
  *   Playlist: one clip on repeat, or a folder in order / shuffled (seeded, reshuffled on each pass), starting
  *   `offset` seconds in. Straight cuts.
  *   Swaps (project.swaps.on, or the cell's own setting): a random sequence of segments, each a clip from a pool
- *   (the cell's folder, or the whole library) entered at its start or a random point, at a random speed, held
- *   until it ends and/or for a random time, and blended into the next with a random blend mode or TV transition
+ *   (the cell's folder, or the whole library) entered at its start, a random point or a lively one (moments.js),
+ *   at a random speed, held until it ends and/or for a random time, and blended into the next with a random blend mode or TV transition
  *   (TRANSITIONS, drawn by transitions.js). The blend 'clip' cuts at the middle of the transition under a clip
  *   from the transition folder; that clip is a third layer with `overlay: true`, drawn with
  *   swaps.transitionBlend.
@@ -247,7 +247,9 @@ const Schedule = {
     const beats = settings.when === 'beats';
     const key = `${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
       settings
-    )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}`;
+    )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
+      settings.inPoint === 'lively' ? `m${Moments.version}` : ''
+    }`;
     let line = this.swapCache.get(key);
     if (!line) {
       const pool = this.swapPool(cell, settings);
@@ -293,14 +295,20 @@ const Schedule = {
       if (clip === previous && pool.length > 1) clip = pool[(pool.indexOf(clip) + 1) % pool.length];
     }
     const duration = Math.max(this.MIN_CLIP, clip.duration);
-    const pick = settings.inPoint === 'random' ? random() : 0; // drawn here, as it always was
+    const lively = settings.inPoint === 'lively';
+    // drawn here, as it always was (Lively moment draws the same number, then weights it: moments.js)
+    const pick = settings.inPoint === 'random' || lively ? random() : 0;
     const low = Math.max(0.05, Math.min(settings.speedMin, settings.speedMax));
     const high = Math.max(0.05, settings.speedMin, settings.speedMax);
     const speed = low === high ? low : low + random() * (high - low);
     // a random in point leaves at least Every (and the blend out) of the clip to play at this speed; a clip
     // shorter than that starts at its beginning
-    const needed = (Math.max(0, settings.every) + Math.max(0, settings.transition)) * speed;
-    const inPoint = pick * Math.max(0, duration - needed);
+    const every = Math.max(0, settings.every);
+    const maxIn = Math.max(0, duration - (every + Math.max(0, settings.transition)) * speed);
+    // Lively moment: the same number, weighted toward starts whose next segment's worth of clip scores high
+    const inPoint = lively
+      ? Moments.inPoint(clip, pick, maxIn, clamp((every || 2) * speed, 0.5, 6))
+      : pick * maxIn;
 
     const untilEnd = (duration - inPoint) / speed;
     const randomLength = Math.max(

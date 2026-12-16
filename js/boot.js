@@ -14,6 +14,7 @@
   Preview.init();
   UI.init();
   ProxyMaker.init();
+  Moments.init();
   Library.restoreFolders(); // the folders added last time, where Chrome still allows reading them
   Generator.restore(); // the test cards made last time
 })();
