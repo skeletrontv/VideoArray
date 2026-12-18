@@ -15,7 +15,7 @@
 'use strict';
 
 UI.SECTION_INFO.audio =
-  "A soundtrack for the render, and what the picture does with it.\n\nLoad an audio file, or record an input: a microphone, a sound device (on Windows, a loopback input such as Stereo Mix records what the computer plays), or the sound of a browser tab or the whole screen (tick Share audio in the dialog).\n\nThe track is analysed for bass, mid, high and beats. The preview and the render read the same analysis, so they match. The track isn't saved with the project: load it again after reopening.";
+  "A soundtrack for the render, and what the picture does with it.\n\nLoad an audio file, or record an input: a microphone, a sound device (on Windows, a loopback input such as Stereo Mix records what the computer plays), or the computer's own sound: pick Computer sound, then in Chrome's dialog choose the tab that plays (a YouTube tab) or Entire screen, and tick Share audio. Headphones are fine: the app hears the sound before it reaches them.\n\nOnce an input is open the preview reacts to it right away (add a reaction or set swaps to the beat).\n\nThe track is analysed for bass, mid, high and beats. The preview and the render read the same analysis, so they match. The track isn't saved with the project: load it again after reopening.";
 
 Object.assign(UI, {
   buildAudio() {
@@ -240,7 +240,7 @@ Object.assign(UI, {
       if (!device.deviceId || device.deviceId === 'default') continue;
       select.append(el('option', { value: device.deviceId }, device.label || 'Input'));
     }
-    select.append(el('option', { value: 'screen' }, 'Tab or screen sound…'));
+    select.append(el('option', { value: 'screen' }, 'Computer sound (tab or screen)…'));
     if ([...select.options].some((option) => option.value === keep)) select.value = keep;
   },
 
