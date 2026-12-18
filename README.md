@@ -188,10 +188,12 @@ and write video, which other browsers don't fully support yet.
     or **BPM** (beats alone, no sound) shows only what that needs, and the reactions appear once there's
     something to react to.
     - _File_: _Load track_ (MP3, WAV, M4A, OGG, FLAC…), or record an input: _Listen_ to the default microphone, a
-      sound device (on Windows, a loopback input such as _Stereo Mix_ hears what the computer plays) or _Tab or
-      screen sound_ (tick _Share audio_ in Chrome's dialog), then _● Record_. Recording starts the preview from
+      sound device (on Windows, a loopback input such as _Stereo Mix_ hears what the computer plays) or _Computer
+      sound_ (choose the tab that plays, or _Entire screen_, and tick _Share audio_ in Chrome's dialog; with
+      headphones too), then _● Record_. Recording starts the preview from
       the top, so what you record lines up with the picture.
-    - _React to live input_: the preview reacts to what the input hears right now (renders use the track).
+    - _React to live input_ (on once an input opens): the preview reacts to what the input hears right now
+      (renders use the track).
     - _Beats_: a steady grid at a BPM (0 = the detected tempo) or the hits detected in the track, with an
       _Offset_ to line the track up.
     - _BPM_ and _Tap_: type a tempo, or tap along (_Tap_, the beat readout in the transport, or **T**): from the
