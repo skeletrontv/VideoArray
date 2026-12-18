@@ -966,6 +966,80 @@ button.small {
   background: var(--fg);
   border-color: var(--fg);
 }
+/* four short toggles (Audio: Off File Input BPM): less padding so the words fit */
+.toggles.tight button {
+  padding: 3px 2px;
+  text-align: center;
+}
+/* UI.stepRow: a box per beat of the count, lit where the effect fires; the beat playing now outlined */
+.steps {
+  flex: 1 1 0;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+}
+.steps button.step {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: center;
+  overflow: hidden;
+}
+.steps[data-count='16'] button.step {
+  font-size: 0; /* no room for the numbers: the boxes alone */
+}
+.steps[data-count='16'] button.step:nth-child(4n + 1) {
+  border-color: var(--line-strong);
+}
+.steps button.step.on {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--fg) 70%, transparent);
+  border-color: var(--fg);
+}
+.steps button.step.now {
+  outline: 1px solid var(--fg);
+  outline-offset: 1px;
+  box-shadow: var(--glow);
+}
+.steps button.step.on.now {
+  background: var(--fg);
+}
+/* the beat readout in the transport: the BPM over the count; a button (click = tap the tempo) */
+#beat {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 4px;
+  min-width: 50px;
+  white-space: nowrap;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+#bpm {
+  text-align: center;
+  color: var(--text);
+}
+#count {
+  display: flex;
+  gap: 2px;
+}
+#count i {
+  flex: 1 1 0;
+  height: 5px;
+  background: var(--line);
+}
+#count i:nth-child(4n + 1) {
+  background: var(--line-strong);
+}
+#count i.now {
+  background: var(--fg);
+  box-shadow: var(--glow);
+}
+
 /* Clear and reset buttons (UI.button with '.reset'): thick angled stripes (stripe = gap) fade in on hover and
    scroll sideways, the label (span.reset-label) fades to bold with a dark outline; a click flashes the whole
    button in the theme colour, fading out over 2 s (UI.flash). */

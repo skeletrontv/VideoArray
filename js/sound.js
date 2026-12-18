@@ -12,22 +12,52 @@
  * Live mode: while recording, or with "React to live input" on (it is, once an input opens), the preview reacts
  * to what the input hears right now. A render always uses the analysed track (record first).
  *
+ * Tempo and count: a typed or tapped BPM (`Sound.tap`) is a steady grid of beats, with a track or without one
+ * (the BPM mode: no sound at all, just beats), anchored on `audio.downbeat` (a beat counted as 1). Beats are
+ * counted 1 to `audio.count` (`Sound.countAt`); a reaction's `steps` and the swaps' `syncSteps` are a bit per
+ * count position, and an effect fires only on the beats whose bit is set (`Sound.stepOn`). Bass, mid and high
+ * hits (`Sound.hitTimes`) are peaks in each band's own onsets; swaps can be made to land only on them
+ * (`swaps.sync`, `Sound.syncTimes`). With live input and a typed or tapped BPM, the grid gives the beats (steady
+ * count); with BPM 0 the live input's detected beats do.
+ *
+ * Glitch reactions (pixel sort, heavy glitch, waves, pixelate, static) borrow the transition painters
+ * (transitions.js) with the cell's own picture on both sides, at the reaction's strength.
+ *
  * The track isn't saved with the project (only its name and settings); load it again after reopening.
  */
 'use strict';
 
-/* what reacts, and to what: name → label */
+/* what reacts, and to what: name → label (new ones at the end) */
 const REACT_TARGETS = {
   pulse: 'Zoom pulse',
   flash: 'Flash',
   glitch: 'VHS glitch',
   grain: 'Grain',
   shake: 'Shake',
+  sort: 'Pixel sort',
+  heavy: 'Heavy glitch',
+  rgb: 'RGB split',
+  waves: 'Waves',
+  pixelate: 'Pixelate',
+  static: 'Static',
+  invert: 'Invert',
+};
+/* reactions drawn by a transition painter (transitions.js) over the cell's own picture: name → painter */
+const REACT_PAINTERS = {
+  sort: 'pixelsort',
+  heavy: 'glitch',
+  waves: 'waves',
+  pixelate: 'pixelate',
+  static: 'storm',
 };
 const AUDIO_INPUTS = { beat: 'Beat', bass: 'Bass', mid: 'Mid', high: 'High', level: 'Level' };
 
 const Sound = {
   RATE: 100, // analysis values per second
+  STEPS_ALL: 0xffff, // every count position on
+  COUNTS: [4, 8, 16],
+  TAP_RESET: 2, // seconds without a tap start a new tempo
+  taps: [], //     { wall, clock } of the taps so far
   ctx: null,
   buffer: null, //   the track (AudioBuffer)
   name: '',
@@ -109,12 +139,20 @@ const Sound = {
     };
     const onset = this.onsets(raw, frames);
     const tempo = this.tempo(onset, frames);
+    // each band's own onsets (how much it jumps), for bass / mid / high hits
+    const bandOnset = {};
+    for (const key of ['bass', 'mid', 'high']) {
+      const values = raw[key];
+      const out = (bandOnset[key] = new Float32Array(frames));
+      for (let i = 1; i < frames; i++) out[i] = Math.max(0, Math.sqrt(values[i]) - Math.sqrt(values[i - 1]));
+    }
     return {
       level: this.levels(raw.level),
       bass: this.levels(raw.bass),
       mid: this.levels(raw.mid),
       high: this.levels(raw.high),
       onset,
+      bandOnset,
       bpm: Math.round(((60 * this.RATE) / tempo.lag) * 10) / 10,
       phase: tempo.phase / this.RATE,
       duration: buffer.duration,
@@ -212,89 +250,293 @@ const Sound = {
 
   /* ── reading: beats and levels at composition time ── */
 
+  /* there are beats: a loaded track, or a typed / tapped BPM (the BPM mode, or a track not loaded yet) */
+  tempoOn(project = Project.data) {
+    return !!(project.audio.on && (this.active(project) || project.audio.bpm > 0));
+  },
+
+  /* the steady grid's beat length in seconds and the time of one of its beats, or null (detected hits, or no
+     tempo at all) */
+  grid(project) {
+    const audio = project.audio;
+    const track = this.active(project);
+    if (track && audio.beatSource === 'hits') return null;
+    const bpm = audio.bpm > 0 ? audio.bpm : track ? this.analysis.bpm : 0;
+    if (!(bpm > 0)) return null;
+    const period = 60 / bpm;
+    if (audio.bpm > 0 && audio.downbeat !== null && audio.downbeat !== undefined)
+      return { period, anchor: audio.downbeat };
+    const a = this.analysis;
+    if (!track) return { period, anchor: 0 };
+    return { period, anchor: (audio.bpm > 0 ? a.phase % period : a.phase) - audio.offset };
+  },
+
   /* beat times in composition seconds (the track's offset applied), sorted */
   beats(project = Project.data) {
-    if (!this.active(project)) return [];
+    if (!this.tempoOn(project)) return [];
     const audio = project.audio;
-    const key = `${this.version}|${audio.offset}|${audio.beatSource}|${audio.bpm}|${audio.sensitivity}`;
+    const track = this.active(project);
+    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${audio.bpm}|${audio.sensitivity}|${audio.downbeat}|${project.exportDuration}`;
     if (this.beatCache && this.beatCache.key === key) return this.beatCache.times;
     const a = this.analysis;
-    const times = [];
-    if (audio.beatSource === 'hits') {
-      // peaks in the onset strength that stand out from the second around them
-      const onset = a.onset;
-      const window = this.RATE;
-      const strictness = 3 - 1.8 * clamp(audio.sensitivity, 0, 1);
-      let sum = 0;
-      let sumSq = 0;
-      const n = onset.length;
-      const prefix = new Float64Array(n + 1);
-      const prefixSq = new Float64Array(n + 1);
-      for (let i = 0; i < n; i++) {
-        sum += onset[i];
-        sumSq += onset[i] * onset[i];
-        prefix[i + 1] = sum;
-        prefixSq[i + 1] = sumSq;
-      }
-      let last = -Infinity;
-      for (let i = 1; i < n - 1; i++) {
-        const value = onset[i];
-        if (value <= onset[i - 1] || value < onset[i + 1]) continue;
-        const from = Math.max(0, i - window);
-        const to = Math.min(n, i + window);
-        const count = to - from;
-        const mean = (prefix[to] - prefix[from]) / count;
-        const variance = Math.max(0, (prefixSq[to] - prefixSq[from]) / count - mean * mean);
-        if (value < mean + strictness * Math.sqrt(variance) || value < 1e-4) continue;
-        const time = i / this.RATE;
-        if (time - last < 0.11) continue;
-        last = time;
-        times.push(time - audio.offset);
-      }
-    } else {
+    let times = [];
+    if (track && audio.beatSource === 'hits') {
+      times = this.peaks(a.onset, audio.sensitivity, audio.offset);
+    } else if (track && !(audio.bpm > 0 && audio.downbeat !== null && audio.downbeat !== undefined)) {
+      // (as it always was: the swaps of saved projects time themselves on these)
       const bpm = audio.bpm > 0 ? audio.bpm : a.bpm;
       const period = 60 / bpm;
       const phase = audio.bpm > 0 ? a.phase % period : a.phase;
       for (let time = phase; time < a.duration; time += period) times.push(time - audio.offset);
+    } else {
+      // a tapped or typed grid: over the track, or without one from 0 to well past the render's end
+      const { period, anchor } = this.grid(project);
+      const from = track ? -audio.offset : 0;
+      const to = track ? a.duration - audio.offset : Math.max(600, (project.exportDuration || 0) + 60);
+      for (let k = Math.ceil((from - anchor) / period - 1e-9); anchor + k * period < to; k++)
+        times.push(anchor + k * period);
     }
     this.beatCache = { key, times };
     return times;
   },
 
-  /* the latest beat at or before `time` → { index, time }, or null */
-  lastBeat(project, time) {
-    if (this.liveOn() && this.live.beats.length) {
-      const last = this.live.beats[this.live.beats.length - 1];
-      return { index: this.live.beats.length, time: Math.min(time, last.clock) };
+  /* peaks in an onset strength that stand out from the second around them → composition times */
+  peaks(onset, sensitivity, offset, floor = 1e-4) {
+    const times = [];
+    const window = this.RATE;
+    const strictness = 3 - 1.8 * clamp(sensitivity, 0, 1);
+    let sum = 0;
+    let sumSq = 0;
+    const n = onset.length;
+    const prefix = new Float64Array(n + 1);
+    const prefixSq = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      sum += onset[i];
+      sumSq += onset[i] * onset[i];
+      prefix[i + 1] = sum;
+      prefixSq[i + 1] = sumSq;
     }
-    const times = this.beats(project);
+    let last = -Infinity;
+    for (let i = 1; i < n - 1; i++) {
+      const value = onset[i];
+      if (value <= onset[i - 1] || value < onset[i + 1]) continue;
+      const from = Math.max(0, i - window);
+      const to = Math.min(n, i + window);
+      const count = to - from;
+      const mean = (prefix[to] - prefix[from]) / count;
+      const variance = Math.max(0, (prefixSq[to] - prefixSq[from]) / count - mean * mean);
+      if (value < mean + strictness * Math.sqrt(variance) || value < floor) continue;
+      const time = i / this.RATE;
+      if (time - last < 0.11) continue;
+      last = time;
+      times.push(time - offset);
+    }
+    return times;
+  },
+
+  /* bass, mid or high hits: peaks in that band's onsets, in composition seconds (a loaded track only) */
+  hitTimes(project, band) {
+    if (!this.active(project) || !this.analysis.bandOnset) return [];
+    const audio = project.audio;
+    const key = `${this.version}|${band}|${audio.offset}|${audio.sensitivity}`;
+    this.hitCache ||= new Map();
+    let times = this.hitCache.get(key);
+    if (!times) {
+      if (this.hitCache.size > 12) this.hitCache.clear();
+      // a hit must also be loud for the track: a quiet stretch's small bumps don't count
+      const onset = this.analysis.bandOnset[band];
+      const sorted = Float32Array.from(onset).sort();
+      const top = sorted[Math.floor(sorted.length * 0.995)] || 0;
+      const floor = Math.max(1e-4, top * (0.35 - 0.3 * clamp(audio.sensitivity, 0, 1)));
+      times = this.peaks(onset, audio.sensitivity, audio.offset, floor);
+      this.hitCache.set(key, times);
+    }
+    return times;
+  },
+
+  /* the times swaps may land on: beats, or bass / mid / high hits, kept only where the count position (of the
+     beat, or of the beat the hit falls in) has its bit in `steps` */
+  syncTimes(project, source, steps = this.STEPS_ALL) {
+    const beats = this.beats(project);
+    const times = source === 'beat' || !source ? beats : this.hitTimes(project, source);
+    const mask = this.mask(project, steps);
+    if (mask === this.mask(project, this.STEPS_ALL) || !beats.length) return times;
+    return times.filter((time) => {
+      const beat = this.beatBefore(beats, time + 0.02); // a hit a hair early still counts as on its beat
+      return beat >= 0 && (mask >> this.position(project, beats, beat)) & 1;
+    });
+  },
+
+  /* the index of the latest of `times` at or before `time`, or -1 */
+  beatBefore(times, time) {
     let low = 0;
     let high = times.length - 1;
-    if (high < 0 || times[0] > time) return null;
+    if (high < 0 || times[0] > time) return -1;
     while (low < high) {
       const mid = (low + high + 1) >> 1;
       if (times[mid] <= time) low = mid;
       else high = mid - 1;
     }
-    return { index: low, time: times[low] };
+    return low;
+  },
+
+  /* steps cut to the count: bits past the count are dropped */
+  mask(project, steps) {
+    const count = this.count(project);
+    return (steps === undefined || steps === null ? this.STEPS_ALL : steps) & ((1 << count) - 1);
+  },
+
+  count(project) {
+    return this.COUNTS.includes(project.audio.count) ? project.audio.count : 8;
+  },
+
+  /* beat `index` of `times` → its place in the count, 0 (the 1) to count − 1. On a steady grid it's measured
+     from the downbeat; otherwise beats are counted from the downbeat's (or the first) beat. */
+  position(project, times, index) {
+    const count = this.count(project);
+    const audio = project.audio;
+    const hasDown = audio.downbeat !== null && audio.downbeat !== undefined;
+    const grid = this.grid(project);
+    if (grid && hasDown) {
+      const k = Math.round((times[index] - audio.downbeat) / grid.period);
+      return ((k % count) + count) % count;
+    }
+    const one = hasDown ? Math.max(0, this.beatBefore(times, audio.downbeat + 0.05)) : 0;
+    return (((index - one) % count) + count) % count;
+  },
+
+  /* the live input's own beats count (BPM 0 or Detected hits); otherwise the grid does, live or not */
+  liveBeats(project) {
+    const audio = project.audio;
+    return (
+      this.liveOn() && !!this.live.beats.length && !(audio.beatSource === 'grid' && audio.bpm > 0 && audio.on)
+    );
+  },
+
+  /* the latest beat at or before `time` → { index, time }, or null */
+  lastBeat(project, time) {
+    if (this.liveBeats(project)) {
+      const last = this.live.beats[this.live.beats.length - 1];
+      return { index: this.live.count, time: Math.min(time, last.clock) };
+    }
+    const times = this.beats(project);
+    const index = this.beatBefore(times, time);
+    return index < 0 ? null : { index, time: times[index] };
+  },
+
+  /* where the count is at `time` → { position (0 = the 1), count, index } or null (no beat yet, or no tempo) */
+  countAt(project, time) {
+    const count = this.count(project);
+    if (this.liveBeats(project)) {
+      const index = this.live.count;
+      return { position: (((index - this.live.one) % count) + count) % count, count, index };
+    }
+    const times = this.beats(project);
+    const index = this.beatBefore(times, time);
+    if (index < 0) return null;
+    return { position: this.position(project, times, index), count, index };
+  },
+
+  /* does an effect with these steps fire at `time`? (always, with every step on or no tempo) */
+  stepOn(project, steps, time, count = undefined) {
+    const mask = this.mask(project, steps);
+    if (mask === this.mask(project, this.STEPS_ALL)) return true;
+    if (count === undefined) count = this.countAt(project, time);
+    if (!count) return !this.tempoOn(project) && !this.liveOn();
+    return !!((mask >> count.position) & 1);
+  },
+
+  /* the tempo shown: the typed or tapped BPM, the live input's (from its last beats), or the track's */
+  bpmNow(project) {
+    const audio = project.audio;
+    if (this.liveBeats(project) || (this.liveOn() && !(audio.bpm > 0))) return this.liveBpm();
+    if (!audio.on) return 0;
+    if (audio.bpm > 0) return audio.bpm;
+    return this.active(project) ? this.analysis.bpm : 0;
+  },
+
+  /* the live input's tempo: the middle of the gaps between its last beats, folded into 70–180 BPM */
+  liveBpm() {
+    const beats = this.live ? this.live.beats.slice(-9) : [];
+    if (beats.length < 4) return 0;
+    const gaps = [];
+    for (let i = 1; i < beats.length; i++) gaps.push(beats[i].at - beats[i - 1].at);
+    gaps.sort((a, b) => a - b);
+    let bpm = 60 / gaps[gaps.length >> 1];
+    while (bpm > 180) bpm /= 2;
+    while (bpm < 70 && bpm > 0) bpm *= 2;
+    return Math.round(bpm * 10) / 10;
+  },
+
+  /* Tap tempo: each tap is a beat; from the second one on, the BPM is the taps' average and the first tap of the
+     run is the 1. A pause of TAP_RESET seconds starts a new run. With the sound off, it turns the BPM mode on. */
+  tap() {
+    const wall = performance.now() / 1000;
+    const last = this.taps[this.taps.length - 1];
+    if (!last || wall - last.wall > this.TAP_RESET) this.taps = [];
+    this.taps.push({ wall, clock: Clock.time });
+    if (this.taps.length > 16) this.taps.shift();
+    const n = this.taps.length;
+    if (n < 2) return 0;
+    const first = this.taps[0];
+    const period = (wall - first.wall) / (n - 1);
+    const bpm = Math.round(clamp(60 / period, 30, 300) * 10) / 10;
+    const audio = Project.data.audio;
+    if (!audio.on && !this.buffer && !this.live && typeof Chrome !== 'undefined') {
+      Chrome.state.audioMode = 'tempo'; // the sound was off: beats alone
+      Chrome.save();
+    }
+    audio.on = true;
+    audio.bpm = bpm;
+    audio.beatSource = 'grid';
+    // the last tap is a beat, n − 1 beats after the 1
+    audio.downbeat = Math.round((this.taps[n - 1].clock - (n - 1) * (60 / bpm)) * 1000) / 1000;
+    this.beatCache = null;
+    Schedule.mediaChanged();
+    Project.changed('audio');
+    Bus.emit('sound');
+    return bpm;
+  },
+
+  /* Count the latest beat as the 1 (the live input's, or the grid's / track's). */
+  setOne(project = Project.data) {
+    if (this.liveBeats(project)) {
+      this.live.one = this.live.count;
+      return;
+    }
+    const beat = this.lastBeat(project, Clock.time);
+    if (!beat) return;
+    project.audio.downbeat = Math.round(beat.time * 1000) / 1000;
+    this.beatCache = null;
+    Schedule.mediaChanged();
+    Project.changed('audio', { apart: true });
   },
 
   /* → { level, bass, mid, high, beat } (each 0–1; beat is a pulse that dies away after each beat) */
   values(project, time) {
-    if (this.liveOn()) return this.live.values;
-    if (!this.active(project)) return null;
-    const a = this.analysis;
-    const index = clamp(Math.floor((time + project.audio.offset) * this.RATE), 0, a.level.length - 1);
-    const inside = time + project.audio.offset >= 0 && time + project.audio.offset < a.duration;
-    const beat = this.lastBeat(project, time);
-    return {
-      level: inside ? a.level[index] : 0,
-      bass: inside ? a.bass[index] : 0,
-      mid: inside ? a.mid[index] : 0,
-      high: inside ? a.high[index] : 0,
-      beat: beat ? Math.exp(-(time - beat.time) / 0.12) : 0,
-      beatIndex: beat ? beat.index : -1,
-    };
+    let values;
+    if (this.liveOn()) {
+      values = { ...this.live.values };
+    } else if (this.active(project)) {
+      const a = this.analysis;
+      const index = clamp(Math.floor((time + project.audio.offset) * this.RATE), 0, a.level.length - 1);
+      const inside = time + project.audio.offset >= 0 && time + project.audio.offset < a.duration;
+      values = {
+        level: inside ? a.level[index] : 0,
+        bass: inside ? a.bass[index] : 0,
+        mid: inside ? a.mid[index] : 0,
+        high: inside ? a.high[index] : 0,
+      };
+    } else if (this.tempoOn(project)) {
+      values = { level: 0, bass: 0, mid: 0, high: 0 }; // the BPM mode: beats alone
+    } else return null;
+    if (!this.liveBeats(project)) {
+      const beat = this.lastBeat(project, time);
+      values.beat = beat ? Math.exp(-(time - beat.time) / 0.12) : 0;
+      values.beatIndex = beat ? beat.index : -1;
+    }
+    values.count = this.countAt(project, time);
+    return values;
   },
 
   /* ── what reacts: a copy of the project with the Look turned up, and the drawn effects ── */
@@ -303,12 +545,18 @@ const Sound = {
   amount(project, values, name) {
     const r = project.audio.react[name];
     if (!r || !(r.amount > 0) || !values) return 0;
+    if (!this.stepOn(project, r.steps, 0, values.count || null)) return 0;
     return r.amount * (values[r.input] || 0);
+  },
+
+  /* the picture reacts: a track, a live input, or a tempo */
+  reacting(project) {
+    return project.audio.on && (this.active(project) || this.liveOn() || this.tempoOn(project));
   },
 
   /* the project with the Look's VHS and grain pushed by the sound (null-safe: returns the project as is) */
   reactProject(project, time) {
-    if (!project.audio.on || !(this.active(project) || this.liveOn())) return project;
+    if (!this.reacting(project)) return project;
     const values = this.values(project, time);
     const glitch = this.amount(project, values, 'glitch');
     const grain = this.amount(project, values, 'grain');
@@ -323,14 +571,20 @@ const Sound = {
     };
   },
 
-  /* zoom pulse, shake and flash, drawn from `source` (the cells' picture) over each cell */
+  /* zoom pulse, shake, the glitch reactions and flash, drawn from `source` (the cells' picture) over each
+     cell. The glitches work on what's on ctx by then (pulse and shake included). */
   drawReactive(ctx, source, sourceScale, project, layout, time) {
-    if (!project.audio.on || !(this.active(project) || this.liveOn())) return;
+    if (!this.reacting(project)) return;
     const values = this.values(project, time);
-    const pulse = this.amount(project, values, 'pulse');
-    const flash = this.amount(project, values, 'flash');
-    const shake = this.amount(project, values, 'shake');
-    if (!pulse && !flash && !shake) return;
+    const amounts = {};
+    let any = false;
+    for (const name of Object.keys(REACT_TARGETS)) {
+      if (name === 'glitch' || name === 'grain') continue; // pushed into the Look (reactProject)
+      amounts[name] = Math.min(1, this.amount(project, values, name));
+      any ||= amounts[name] > 0.01;
+    }
+    if (!any) return;
+    const { pulse, flash, shake } = amounts;
     const audio = project.audio;
     // 'one': each beat picks one cell (seeded by the beat number)
     let only = -1;
@@ -341,13 +595,16 @@ const Sound = {
       )();
       only = cells[Math.floor(pick * cells.length)];
     }
-    const random = seededRandom((Math.floor(time * project.fps + 1e-6) * 2654435761) >>> 0);
+    const frameNo = Math.floor(time * project.fps + 1e-6);
+    const random = seededRandom((frameNo * 2654435761) >>> 0);
     layout.rects.forEach((rect, index) => {
       if (!rect || (only >= 0 && index !== only)) return;
       ctx.save();
       ctx.beginPath();
       ctx.rect(rect.x, rect.y, rect.w, rect.h);
       ctx.clip();
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
       if (pulse || shake) {
         const zoom = 1 + pulse * 0.25;
         const dx = (random() - 0.5) * rect.w * 0.06 * shake;
@@ -366,11 +623,105 @@ const Sound = {
           h
         );
       }
+      ctx.restore();
+      this.drawGlitches(ctx, rect, index, amounts, project, frameNo);
       if (flash) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rect.x, rect.y, rect.w, rect.h);
+        ctx.clip();
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = clamp(flash * 0.7, 0, 1);
         ctx.fillStyle = audio.flashColour || '#ffffff';
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.restore();
+      }
+    });
+  },
+
+  /* The glitch reactions of one cell, each over what's on ctx so far: the cell is copied out of ctx's canvas
+     and handed to a transition painter as both sides, at the reaction's strength (a painter is strongest at
+     amount 0.5). RGB split and Invert are drawn here. */
+  drawGlitches(ctx, rect, index, amounts, project, frameNo) {
+    const names = ['sort', 'heavy', 'rgb', 'waves', 'pixelate', 'static', 'invert'].filter(
+      (name) => amounts[name] > 0.01
+    );
+    if (!names.length) return;
+    const m = ctx.getTransform();
+    const scale = Math.abs(m.a) || 1;
+    const copy = () => {
+      const picture = Compositor.scratch(2, rect, scale);
+      const c = picture.getContext('2d');
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = 'copy';
+      c.filter = 'none';
+      c.drawImage(
+        ctx.canvas,
+        rect.x * m.a + m.e,
+        rect.y * m.d + m.f,
+        rect.w * scale,
+        rect.h * scale,
+        0,
+        0,
+        rect.w * scale,
+        rect.h * scale
+      );
+      return picture;
+    };
+    names.forEach((name, n) => {
+      const strength = amounts[name];
+      const random = Effects.random(project, index, frameNo, 40 + n);
+      if (REACT_PAINTERS[name]) {
+        const picture = copy();
+        Transitions.draw(
+          ctx,
+          REACT_PAINTERS[name],
+          picture,
+          picture,
+          scale,
+          rect,
+          strength / 2,
+          random,
+          `react${index}`
+        );
+        return;
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.clip();
+      ctx.globalAlpha = 1;
+      if (name === 'invert') {
+        ctx.globalCompositeOperation = 'difference';
+        ctx.globalAlpha = strength;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      } else if (name === 'rgb') {
+        // red one way, blue the other, green where it was, added back together on black
+        const picture = copy();
+        const sw = Math.max(1, Math.round(rect.w * scale));
+        const sh = Math.max(1, Math.round(rect.h * scale));
+        const shift = rect.w * 0.035 * strength * (0.6 + random() * 0.8);
+        const lift = rect.h * 0.012 * strength * (random() - 0.5);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#000';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.globalCompositeOperation = 'lighter';
+        Transitions.scale = scale;
+        for (const [colour, dx, dy] of [
+          ['#f00', -shift, lift],
+          ['#0f0', 0, 0],
+          ['#00f', shift, -lift],
+        ]) {
+          const channel = Transitions.buffer('rgbsplit', sw, sh);
+          channel.ctx.drawImage(picture, 0, 0, sw, sh, 0, 0, sw, sh);
+          channel.ctx.globalCompositeOperation = 'multiply';
+          channel.ctx.fillStyle = colour;
+          channel.ctx.fillRect(0, 0, sw, sh);
+          channel.ctx.globalCompositeOperation = 'source-over';
+          ctx.drawImage(channel.canvas, rect.x + dx, rect.y + dy, rect.w, rect.h);
+        }
       }
       ctx.restore();
     });
@@ -472,7 +823,9 @@ const Sound = {
       values: { level: 0, bass: 0, mid: 0, high: 0, beat: 0, beatIndex: -1 },
       peaks: { level: 1e-6, bass: 1e-6, mid: 1e-6, high: 1e-6 },
       average: 0,
-      beats: [],
+      beats: [], //    { clock (composition time), at (audio clock) }
+      count: 0, //     beats heard so far
+      one: 0, //       the beat count that was the 1 (Set 1)
       lastBeat: -1,
       recording: false,
       react: true, // listening is for reacting: the preview follows the input until "React to live input" is off
@@ -530,7 +883,8 @@ const Sound = {
       now - live.lastBeat > 0.15
     ) {
       live.lastBeat = now;
-      live.beats.push({ clock: clockTime });
+      live.beats.push({ clock: clockTime, at: now });
+      live.count++;
       if (live.beats.length > 64) live.beats.shift();
       values.beatIndex = (values.beatIndex || 0) + 1;
     }

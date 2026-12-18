@@ -1,5 +1,5 @@
 /* panels/swaps.js: the Transitions section (Global group): cells jump to a new clip now and then and blend
- * into it. When they swap, where the new clip comes from, its speed, the blend's length, and which blend modes
+ * into it. When they swap (and Sync: only on beats or bass / mid / high hits, on chosen beats of the count), where the new clip comes from, its speed, the blend's length, and which blend modes
  * and TV transitions are picked from (a list with + Add and ✕, like the Audio reactions).
  *
  * Adds to UI: buildSwaps, refreshSwaps, refreshMoments, refreshTransitionFolders
@@ -157,16 +157,41 @@ Object.assign(UI, {
       controls.everyBeats,
       el('span.unit', {}, 'beats'),
       this.info(
-        'Needs a track (Audio section). Raise the jitter on Random times to vary it: each gap may halve or double.'
+        'Needs beats (Audio section: a track, or a typed or tapped BPM). Counts the hits chosen in Sync, if any. Raise the jitter on Random times to vary it: each gap may halve or double.'
       )
     );
     controls.togetherRow = this.check(controls.together, 'All cells swap together');
+    // Sync: swaps land only on beats, or on bass / mid / high hits, and only on the lit beats of the count
+    controls.sync = this.select(
+      [
+        ['off', 'Off'],
+        ['beat', 'Beats'],
+        ['bass', 'Bass hits'],
+        ['mid', 'Mid hits'],
+        ['high', 'High hits'],
+      ],
+      (value) => set((swaps) => (swaps.sync = value))
+    );
+    controls.syncRow = this.row(
+      'Sync',
+      controls.sync,
+      this.info(
+        'Makes swaps land only on the music: on a beat, or on a bass, mid or high hit of the track (hits are the moments that band jumps; Sensitivity in Audio finds more or fewer). With Every or Clip end, each swap moves to the nearest one; with On the beat, Every counts them.\n\nThe boxes are the beats of the count (Audio → Count): swaps land only in the lit beats. ÷ cycles every beat, every other, every 4th, only the 1.\n\nBass, mid and high need a loaded or recorded track; beats also come from a typed or tapped BPM.'
+      )
+    );
+    controls.syncSteps = this.stepRow(
+      '',
+      () => Project.data.swaps.syncSteps,
+      (mask) => set((swaps) => (swaps.syncSteps = mask))
+    );
     controls.body = el(
       'div',
       {},
       this.row('Swap', controls.when),
       controls.everyRow,
       controls.beatsRow,
+      controls.syncRow,
+      controls.syncSteps,
       this.row('From', controls.pool),
       this.row(
         'In point',
@@ -274,6 +299,9 @@ Object.assign(UI, {
     controls.beatsRow.hidden = swaps.when !== 'beats';
     controls.everyBeats.value = swaps.everyBeats;
     controls.togetherRow.hidden = swaps.when !== 'random';
+    controls.sync.value = swaps.sync || 'off';
+    controls.syncSteps.hidden = !swaps.sync || swaps.sync === 'off';
+    controls.syncSteps.refresh();
     // cells can turn swaps on for themselves (Cell group) while they're off for the grid
     const forced = Project.data.cells.filter((cell) => cell.swaps === 'on').length;
     // off: the swap settings dim; Mosh (inside Transition effects) runs whether cells swap or not

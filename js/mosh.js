@@ -80,7 +80,7 @@ const Mosh = {
   /* the time slot `time` falls in: fixed seconds, or every N beats of the track → { index, start, end } */
   slot(project, time) {
     const mosh = project.mosh;
-    if (mosh.trigger === 'beats' && typeof Sound !== 'undefined' && Sound.active(project)) {
+    if (mosh.trigger === 'beats' && typeof Sound !== 'undefined' && Sound.tempoOn(project)) {
       const beats = Sound.beats(project);
       const every = Math.max(1, Math.round(mosh.everyBeats));
       if (beats.length > every) {

@@ -31,7 +31,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/moments-test.js` (one generated clip), then `tools/smoke.js`.
+  `tools/scenes-test.js` (quick, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), then
+  `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
   compositions. Refactor around them, and compare rendered frames before and after.
@@ -64,6 +65,12 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Sound is analysed once into bands and beats at 100 values a second (`Sound.analysis`); reactions and beat
   timing read that, never the live analyser, so renders match the preview. Live input only drives the preview.
   Anything that depends on beats goes into the swap cache key (`Sound.version` + `project.audio`).
+- Beats and the count (`sound.js`): `Sound.beats` comes from the track, or from a typed / tapped BPM with no
+  track (`tempoOn`; anchored on `audio.downbeat`, the beat counted as 1). `Sound.countAt` places a time in the
+  count (`audio.count`); a reaction's `steps` and `swaps.syncSteps` are 16-bit masks of count positions
+  (`stepOn`, `mask`). `swaps.sync` ('beat' | 'bass' | 'mid' | 'high') makes `Schedule.snapLength` move each swap
+  onto `Sound.syncTimes` without drawing random numbers (unset = as before). The glitch reactions
+  (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
 - Mosh (`mosh.js`) is the one stateful effect: it keeps per-cell history and the last frame in a `Mosh.state()`
   owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
   the moshed copy before anything else draws. Its events come from seeded time slots, never from frame counts
