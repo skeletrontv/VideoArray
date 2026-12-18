@@ -9,8 +9,8 @@
  * detected hits, or a steady grid at the detected or a typed BPM). Everything the picture does with the sound
  * reads those arrays at the composition time (`Sound.values`, `Sound.beats`), so the render matches the preview.
  *
- * Live mode: while recording, or with "React to live input" on, the preview reacts to what the input hears
- * right now. A render always uses the analysed track (record first).
+ * Live mode: while recording, or with "React to live input" on (it is, once an input opens), the preview reacts
+ * to what the input hears right now. A render always uses the analysed track (record first).
  *
  * The track isn't saved with the project (only its name and settings); load it again after reopening.
  */
@@ -437,7 +437,15 @@ const Sound = {
     this.closeInput();
     let stream;
     if (device === 'screen') {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      // Chrome only shares sound along with a picture; the picture is stopped at once. systemAudio asks it to offer
+      // "Share system audio" for the whole screen (Windows, ChromeOS); a tab's sound works everywhere.
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        systemAudio: 'include',
+        selfBrowserSurface: 'exclude',
+        preferCurrentTab: false,
+      });
       for (const track of stream.getVideoTracks()) track.stop();
       if (!stream.getAudioTracks().length)
         throw new Error('No sound was shared: tick "Share audio" (or "Share system audio") in the dialog.');
@@ -467,7 +475,7 @@ const Sound = {
       beats: [],
       lastBeat: -1,
       recording: false,
-      react: false,
+      react: true, // listening is for reacting: the preview follows the input until "React to live input" is off
     };
     for (const track of stream.getAudioTracks()) track.onended = () => this.closeInput();
     Bus.emit('sound');
