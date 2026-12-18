@@ -581,6 +581,64 @@ const UI = {
     return node;
   },
 
+  /* Step boxes: one small box per beat of the count (Sound.count), lit where an effect fires (a bit each of a
+     16-bit mask); the box of the beat playing now is outlined while it plays (UI.followSteps). get() reads the
+     mask, set(mask) stores it. In a div.row with a ÷ button in the end slot that cycles every beat → every
+     other → every 4th → only the 1. node.refresh() shows the project's mask and count. */
+  stepRow(label, get, set) {
+    const PATTERNS = [0xffff, 0x5555, 0x1111, 0x0001];
+    const boxes = [...Array(16)].map((_, i) =>
+      el(
+        'button.step',
+        {
+          type: 'button',
+          title: `Beat ${i + 1} of the count`,
+          onclick: () => set(get() ^ (1 << i)),
+        },
+        String(i + 1)
+      )
+    );
+    const strip = el('span.steps', {}, ...boxes);
+    const cycle = this.button(
+      '÷',
+      () => {
+        const mask = Sound.mask(Project.data, get());
+        const at = PATTERNS.findIndex((p) => Sound.mask(Project.data, p) === mask);
+        set(PATTERNS[(at + 1) % PATTERNS.length]);
+      },
+      '.icon'
+    );
+    cycle.title = 'Every beat → every other beat → every 4th → only the 1';
+    const node = el(
+      'div.row.step-row',
+      {},
+      el('span.row-label', {}, label),
+      el('span.row-controls', {}, strip, cycle)
+    );
+    node.refresh = () => {
+      const count = Sound.count(Project.data);
+      const mask = Sound.mask(Project.data, get());
+      boxes.forEach((box, i) => {
+        box.hidden = i >= count;
+        box.classList.toggle('on', !!((mask >> i) & 1));
+      });
+      strip.dataset.count = count;
+    };
+    node.boxes = boxes;
+    (this.stepRows ||= []).push(node);
+    return node;
+  },
+
+  /* Every frame: outline the box of the beat playing now in every step row on screen, and pulse it on a beat. */
+  followSteps(count) {
+    const position = count ? count.position : -1;
+    const key = count ? `${count.index}` : '-';
+    if (key === this.stepsShown) return;
+    this.stepsShown = key;
+    for (const row of this.stepRows || [])
+      row.boxes.forEach((box, i) => box.classList.toggle('now', i === position));
+  },
+
   /* A row for toggles: like row, but a <div>. */
   toggleRow(label, toggles) {
     return el('div.row', {}, el('span.row-label', {}, label), el('span.row-controls', {}, toggles));

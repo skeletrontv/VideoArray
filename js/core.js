@@ -219,7 +219,9 @@ const Project = {
       monitor: true, //     play it with the preview
       export: true, //      put it in the render
       beatSource: 'grid', // 'grid' (steady beats at the BPM) | 'hits' (detected hits)
-      bpm: 0, //            0 = the detected tempo
+      bpm: 0, //            0 = the detected tempo (typed or tapped: a steady grid, with or without a track)
+      downbeat: null, //    composition time of a beat counted as 1 (Tap, Set 1); with a BPM it places the grid
+      count: 8, //          beats in the count (4, 8 or 16): the step boxes of reactions and swaps
       sensitivity: 0.5, //  0–1: more hits / live beats
       spread: 'all', //     reactions on 'all' cells | 'one' random cell per beat
       flashColour: '#ffffff',
@@ -229,7 +231,14 @@ const Project = {
         glitch: { amount: 0, input: 'bass' },
         grain: { amount: 0, input: 'level' },
         shake: { amount: 0, input: 'beat' },
-      },
+        sort: { amount: 0, input: 'beat' },
+        heavy: { amount: 0, input: 'beat' },
+        rgb: { amount: 0, input: 'beat' },
+        waves: { amount: 0, input: 'beat' },
+        pixelate: { amount: 0, input: 'beat' },
+        static: { amount: 0, input: 'beat' },
+        invert: { amount: 0, input: 'beat' },
+      }, // each may also have steps: a bit per count position it fires on (unset = every beat; Sound.STEPS_ALL)
     };
   },
 
@@ -304,6 +313,8 @@ const Project = {
       freeze: false, //      the outgoing clip freezes on its last frame while the next blends over it
       together: false, //    every cell swaps at the same moments (random timing only)
       everyBeats: 4, //      when: 'beats': swap every this many beats (jitter halves or doubles it at random)
+      sync: 'off', //        swaps land only on a 'beat' or a 'bass' | 'mid' | 'high' hit (Sound.syncTimes)
+      syncSteps: 0xffff, //  …and only on beats at these count positions (a bit each)
       transitionFolder: '', // library folder of transition clips, for the blend 'clip'
       transitionBlend: 'screen', // how a transition clip is drawn over the cut: a BLEND_MODES name
       seed: newSeed(),

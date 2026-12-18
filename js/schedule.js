@@ -244,7 +244,8 @@ const Schedule = {
   timeline(cell, time, project) {
     const settings = project.swaps;
     const loop = project.loop && project.loop.on ? project.exportDuration : 0;
-    const beats = settings.when === 'beats';
+    const sync = settings.sync && settings.sync !== 'off' ? settings.sync : null;
+    const beats = settings.when === 'beats' || !!sync;
     const key = `${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
       settings
     )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
@@ -261,7 +262,12 @@ const Schedule = {
         // "all cells at once": the swap times come from the shared seed, so every cell cuts together
         timing: seededRandom(settings.together ? settings.seed : (cell.seed ^ settings.seed) >>> 0),
         segments: [],
-        beats: beats && Sound.active(project) ? Sound.beats(project) : null,
+        // the beats (or hits) swaps count or land on: Sound.syncTimes
+        beats:
+          beats && Sound.tempoOn(project)
+            ? Sound.syncTimes(project, sync || 'beat', settings.syncSteps)
+            : null,
+        snap: !!sync && settings.when !== 'beats', // other timings: each swap moves to the nearest of them
         transitionPool: settings.transitionFolder
           ? Media.playlistFor({ kind: 'folder', id: settings.transitionFolder })
           : [],
@@ -332,6 +338,7 @@ const Schedule = {
       transition * 2,
       previousFade + Math.max(transition, this.MIN_SEGMENT)
     );
+    if (line.snap) length = this.snapLength(line, start, length, transition, previousFade);
 
     let final = false;
     if (line.loopAt) {
@@ -392,6 +399,30 @@ const Schedule = {
     }
     const index = low + count - 1;
     if (index >= beats.length) return count * 0.5;
+    return beats[index] + half - start;
+  },
+
+  /* Sync (swaps.sync, with Every / When the clip ends): the swap moves to the beat or hit nearest where it
+     would have been, never so early that the segment is shorter than its transitions need. Draws no random
+     numbers, so the rest of the timeline rolls as before. */
+  snapLength(line, start, length, transition, previousFade) {
+    const beats = line.beats;
+    if (!beats || !beats.length) return length;
+    const half = transition / 2;
+    const shortest = Math.max(
+      this.MIN_SEGMENT,
+      transition * 2,
+      previousFade + Math.max(transition, this.MIN_SEGMENT)
+    );
+    const earliest = start + shortest - half; // the transition is centred on the beat
+    const want = start + length - half;
+    let index = Sound.beatBefore(beats, want);
+    if (index < 0 || beats[index] < earliest) index++;
+    while (index < beats.length && beats[index] < earliest) index++;
+    if (index >= beats.length) return length;
+    // the one after may be nearer
+    if (index + 1 < beats.length && beats[index] < want && beats[index + 1] - want < want - beats[index])
+      index++;
     return beats[index] + half - start;
   },
 

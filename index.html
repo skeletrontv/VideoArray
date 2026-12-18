@@ -16,7 +16,7 @@
         >
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
-          <div class="brand-version" title="Version: the date of the latest change">v2026.12.16.2</div>
+          <div class="brand-version" title="Version: the date of the latest change">v2026.12.18.2</div>
           <div class="themes" id="themes"></div>
         </div>
       </header>
@@ -101,6 +101,13 @@
           </button>
           <div id="readout"><span id="time">00:00:00:00</span><span id="length"></span></div>
           <span id="transport-status"></span>
+          <button
+            id="beat"
+            type="button"
+            title="Tempo and count (the beat playing now lit). Click along on the beat to tap the tempo (T): the first tap is the 1. Shift+click: this beat is the 1"
+          >
+            <span id="bpm">TAP</span><span id="count"></span>
+          </button>
           <span id="fps" title="Frame rate">– fps</span>
           <span id="rec" title="Pulses while a render runs">REC</span>
           <button id="keys" type="button" title="Keyboard shortcuts (?)">?</button>

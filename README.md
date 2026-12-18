@@ -184,8 +184,9 @@ and write video, which other browsers don't fully support yet.
 11. **Spans:** select a block of cells (shift-click) and _Merge into a span_: one clip plays across the whole
     block, like a video wall. _Gaps cut through spans_ (Composition) keeps the gaps between cells as bars over
     the span, as the bezels between real monitors would. _Split span_ undoes it.
-12. **Audio:** a soundtrack and what the picture does with it. _Sound_ starts at **Off**; **File** or **Input**
-    shows only what that needs, and the track's settings and the reactions appear once there's a track.
+12. **Audio:** a soundtrack and what the picture does with it. _Sound_ starts at **Off**; **File**, **Input**
+    or **BPM** (beats alone, no sound) shows only what that needs, and the reactions appear once there's
+    something to react to.
     - _File_: _Load track_ (MP3, WAV, M4A, OGG, FLAC…), or record an input: _Listen_ to the default microphone, a
       sound device (on Windows, a loopback input such as _Stereo Mix_ hears what the computer plays) or _Tab or
       screen sound_ (tick _Share audio_ in Chrome's dialog), then _● Record_. Recording starts the preview from
@@ -193,9 +194,18 @@ and write video, which other browsers don't fully support yet.
     - _React to live input_: the preview reacts to what the input hears right now (renders use the track).
     - _Beats_: a steady grid at a BPM (0 = the detected tempo) or the hits detected in the track, with an
       _Offset_ to line the track up.
-    - _Reactions_ start empty: _+ Add_ puts one in, ✕ takes it out. Zoom pulse, flash, VHS glitch, grain and shake, each following the beat, bass, mid, high
-      or overall level, on all cells or one cell per beat. Swaps can land on the beat (_Swap: On the beat_,
-      every N beats), and logos can flash on it.
+    - _BPM_ and _Tap_: type a tempo, or tap along (_Tap_, the beat readout in the transport, or **T**): from the
+      second tap the BPM is the taps' average and the first tap is the 1. A typed or tapped BPM is a steady grid,
+      with a track or without one, and with live input it keeps the count steady (0 = what the input hears).
+    - _Count_: beats are counted 1 to 4, 8 or 16; the transport shows the BPM over the count, the beat playing
+      now lit. _1_ (or **Shift+T**, or Shift+click the readout) makes the beat playing now the 1.
+    - _Reactions_ start empty: _+ Add_ puts one in, ✕ takes it out. Zoom pulse, flash, VHS glitch, grain, shake,
+      pixel sort, heavy glitch, RGB split, waves, pixelate, static and invert, each following the beat, bass,
+      mid, high or overall level, on all cells or one cell per beat. Under each reaction, a box per beat of the
+      count: it fires only on the lit ones (÷ cycles every beat, every other, every 4th, only the 1).
+    - Swaps can land on the beat (_Swap: On the beat_, every N beats), and logos can flash on it.
+      Transitions → _Sync_ makes swaps land only on beats or on bass, mid or high hits (and only in the lit
+      beats of the count); with Every or Clip end each swap moves to the nearest one.
     - The track goes into the render: in the MP4 (AAC, or Opus where Chrome has no AAC encoder), as
       `audio.wav` beside PNG frames (the convert scripts add it), and through the ffmpeg helper (PCM in MOV,
       FLAC in MKV, AAC in MP4). The track isn't saved in the project: load it again after reopening.

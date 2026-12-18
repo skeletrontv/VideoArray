@@ -4,7 +4,9 @@
  * Adds to UI: buildAudio, setAudioMode, audioModeNow, loadTrack, stopRecording, refreshDevices, openInput,
  *             audioMessage, refreshAudio, trackText, refreshMeter
  *
- * The section starts with one choice, Off | File | Input, and shows only what that choice needs; the track's
+ * The section starts with one choice, Off | File | Input | BPM (beats alone, from a typed or tapped BPM: no
+ * sound), and shows only what that choice needs. BPM, Tap and Count (4, 8 or 16 beats; Set 1) show with any of
+ * them. Each reaction has step boxes under it (UI.stepRow): the beats of the count it fires on. the track's
  * settings and the reactions appear once there's a track (or a live input). Reactions start empty: "+ Add" puts
  * one in (a reaction is on while its amount is above 0), ✕ takes it out. Which of File / Input is picked belongs
  * to the browser (Chrome.state.audioMode); Off is the project's audio.on.
@@ -46,6 +48,7 @@ Object.assign(UI, {
           ['off', 'Off'],
           ['file', 'File'],
           ['input', 'Input'],
+          ['tempo', 'BPM'],
         ],
         (value) => this.setAudioMode(value)
       ),
@@ -79,6 +82,12 @@ Object.assign(UI, {
       bpm: this.number({ min: 0, max: 400, step: 0.1 }, (value) =>
         set((audio) => (audio.bpm = clamp(value || 0, 0, 400)), 'beats')
       ),
+      tap: this.button('Tap', () => Sound.tap()),
+      count: this.select(
+        Sound.COUNTS.map((n) => [String(n), `${n} beats`]),
+        (value) => set((audio) => (audio.count = Number(value)))
+      ),
+      setOne: this.button('1', () => Sound.setOne(), '.icon'),
       sensitivity: this.amount((value) => set((audio) => (audio.sensitivity = value), 'beats')),
       spread: this.select(
         [
@@ -108,8 +117,14 @@ Object.assign(UI, {
       });
       input.classList.add('react-input');
       const row = this.row(label, input, amount, amount.readout, remove);
-      controls.react[name] = { row, input, amount };
-      return row;
+      const steps = this.stepRow(
+        '',
+        () => Project.data.audio.react[name].steps,
+        (mask) => set((audio) => (audio.react[name].steps = mask))
+      );
+      steps.classList.add('react-steps');
+      controls.react[name] = { row, input, amount, steps };
+      return [row, steps];
     });
     // "+ Add": a picker of the reactions that aren't on yet
     controls.add = el('select.add-pick', {
@@ -146,8 +161,22 @@ Object.assign(UI, {
         el('label.check', {}, controls.export, el('span', {}, 'Put in render'))
       ),
       this.row('Beats', controls.beatSource),
-      (controls.bpmRow = this.row('BPM', controls.bpm, (controls.bpmNote = el('span.unit')))),
       (controls.sensitivityRow = this.row('Sensitivity', controls.sensitivity, controls.sensitivity.readout))
+    );
+    controls.setOne.title = 'This beat is the 1 (Shift+T)';
+    controls.tempoBox = el(
+      'div',
+      {},
+      (controls.bpmRow = this.row(
+        'BPM',
+        controls.bpm,
+        controls.tap,
+        this.info(
+          "The tempo. 0 = the one found in the track (or, live, in what the input hears).\n\nTap (or T) along on the beat: from the second tap on, the BPM is your taps' average and the first tap is the 1. Wait 2 seconds to start again. A typed or tapped BPM is a steady grid of beats, with a track or without one (Sound: BPM is beats alone, no sound), and with live input it keeps the count steady."
+        )
+      )),
+      (controls.bpmNote = el('div.note')),
+      this.row('Count', controls.count, controls.setOne)
     );
     controls.reactBox = el(
       'div',
@@ -157,7 +186,7 @@ Object.assign(UI, {
         {},
         'Reactions',
         this.info(
-          'What the picture does with the sound. + Add puts in a reaction; each follows one input: Beat (a pulse on every beat), Bass, Mid, High or Level, scaled by its amount. ✕ takes it out.\n\nSwaps can also land on the beat (Transitions → Swap: On the beat), and logos can flash on it (Logos → Timing).'
+          "What the picture does with the sound. + Add puts in a reaction; each follows one input: Beat (a pulse on every beat), Bass, Mid, High or Level, scaled by its amount. ✕ takes it out.\n\nThe boxes under a reaction are the beats of the count (Count: 4, 8 or 16): it fires only on the lit ones, and the beat playing now is outlined. ÷ cycles every beat, every other, every 4th, only the 1. With Bass, Mid, High or Level the reaction is on for the whole of a lit beat.\n\nPixel sort, Heavy glitch, Waves, Pixelate and Static are the glitch transitions, played on the cell's own picture as strong as the reaction is.\n\nSwaps can also land on the beat or on bass, mid or high hits (Transitions → Sync), and logos can flash on the beat (Logos → Timing)."
         )
       ),
       ...reactRows,
@@ -172,9 +201,11 @@ Object.assign(UI, {
       controls.track,
       controls.meter,
       controls.trackBox,
+      controls.tempoBox,
       controls.reactBox,
       controls.message
     );
+    controls.mode.classList.add('tight');
     $('#audio').append(this.toggleRow('Sound', controls.mode), controls.body);
     Bus.on('sound', () => this.refreshAudio());
     Bus.on('tick', () => this.refreshMeter());
@@ -191,7 +222,7 @@ Object.assign(UI, {
       Chrome.state.audioMode = mode;
       Chrome.save();
     }
-    if (mode === 'off' && Sound.live) Sound.closeInput();
+    if ((mode === 'off' || mode === 'tempo') && Sound.live) Sound.closeInput();
     const on = mode !== 'off';
     if (Project.data.audio.on !== on) {
       Project.data.audio.on = on;
@@ -204,6 +235,7 @@ Object.assign(UI, {
   audioModeNow() {
     if (Sound.live) return 'input';
     if (!Project.data.audio.on) return 'off';
+    if (Chrome.state.audioMode === 'tempo' && !Sound.buffer) return 'tempo';
     return Chrome.state.audioMode === 'input' ? 'input' : 'file';
   },
 
@@ -275,7 +307,8 @@ Object.assign(UI, {
     controls.inputBox.hidden = mode !== 'input';
     controls.track.hidden = mode === 'off' || (mode === 'input' && !Sound.buffer);
     // the track's settings and the reactions only once there's something to react to
-    const sound = mode !== 'off' && !!(Sound.buffer || Sound.live);
+    const sound = mode !== 'off' && !!(Sound.buffer || Sound.live || mode === 'tempo' || audio.bpm > 0);
+    controls.tempoBox.hidden = mode === 'off';
     controls.trackBox.hidden = !sound || !Sound.buffer;
     controls.reactBox.hidden = !sound;
     controls.track.classList.toggle('error', !Sound.buffer && !!audio.name);
@@ -297,14 +330,24 @@ Object.assign(UI, {
     controls.beatSource.value = audio.beatSource;
     if (document.activeElement !== controls.bpm) controls.bpm.value = audio.bpm;
     controls.bpmNote.textContent =
-      audio.bpm > 0 ? '' : Sound.analysis ? `0 = detected (${Sound.analysis.bpm})` : '0 = detected';
-    controls.bpmRow.hidden = audio.beatSource !== 'grid';
+      audio.bpm > 0
+        ? ''
+        : Sound.analysis
+          ? `0 = the track's (${Sound.analysis.bpm})`
+          : mode === 'input'
+            ? '0 = what the input hears'
+            : 'Type a BPM or tap one.';
+    controls.bpmNote.hidden = !controls.bpmNote.textContent;
+    controls.bpmRow.hidden = audio.beatSource !== 'grid' && !!Sound.buffer;
+    controls.count.value = String(Sound.count(Project.data));
     controls.sensitivity.show(audio.sensitivity);
     const shown = [];
-    for (const [name, { row, input, amount }] of Object.entries(controls.react)) {
+    for (const [name, { row, input, amount, steps }] of Object.entries(controls.react)) {
       input.value = audio.react[name].input;
       amount.show(audio.react[name].amount);
       row.hidden = !(audio.react[name].amount > 0 || controls.added.has(name));
+      steps.hidden = row.hidden;
+      steps.refresh();
       if (!row.hidden) shown.push(name);
     }
     const left = Object.entries(REACT_TARGETS).filter(([name]) => !shown.includes(name));
@@ -327,6 +370,7 @@ Object.assign(UI, {
     if (Sound.buffer && Sound.analysis)
       return `${Sound.name} · ${fmtTime(Sound.buffer.duration, 0)} · ${Sound.analysis.bpm} BPM`;
     if (audio.name) return `${audio.name} isn't loaded: load it again`; // reopened project: load the track again
+    if (this.audioModeNow() === 'tempo') return 'Beats alone, no sound: type or tap a BPM.';
     return Chrome.state.audioMode === 'input' ? 'Listen, then record.' : 'No track yet.';
   },
 
