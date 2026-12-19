@@ -166,6 +166,7 @@ const Mosh = {
       state.outCtx = made.ctx;
     }
     const out = state.outCtx;
+    out.imageSmoothingQuality = Compositor.smoothing();
     out.globalAlpha = 1;
     out.globalCompositeOperation = 'source-over';
     out.drawImage(source, 0, 0);
@@ -198,6 +199,7 @@ const Mosh = {
     const event = this.follow(memory, project, index, time, seq);
 
     const ctx = memory.cur.ctx;
+    ctx.imageSmoothingQuality = Compositor.smoothing();
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     const past = event && this.pastPicture(memory, event, project, source, area, seq);
@@ -245,6 +247,7 @@ const Mosh = {
   remember(memory, source, area, seq) {
     const slot = seq % memory.history;
     const copy = memory.ring[slot];
+    copy.ctx.imageSmoothingQuality = Compositor.smoothing();
     copy.ctx.drawImage(source, area.x, area.y, area.w, area.h, 0, 0, copy.canvas.width, copy.canvas.height);
     memory.ringSeq[slot] = seq;
   },

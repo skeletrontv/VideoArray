@@ -150,6 +150,14 @@ Object.assign(UI, {
     },
     {
       group: 'View',
+      keys: 'Q',
+      does: 'preview quality Low / High (Low: lighter for live shows on slow computers)',
+      match: (event, key, command) => !command && !event.altKey && key === 'q',
+      run: () => UI.toggleQuality(),
+      rendering: true,
+    },
+    {
+      group: 'View',
       keys: '?',
       does: 'this list',
       match: (event) => event.key === '?',

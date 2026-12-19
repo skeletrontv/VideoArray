@@ -422,7 +422,8 @@ Object.assign(UI, {
       return;
     }
     const dropped = Math.round(stats.dropped * 100);
-    label.textContent = `${Math.round(stats.fps)} fps${dropped ? ` · ${dropped}% dropped` : ''}`;
+    const low = Preview.low() ? ' · low' : '';
+    label.textContent = `${Math.round(stats.fps)} fps${low}${dropped ? ` · ${dropped}% dropped` : ''}`;
     label.classList.toggle('warn', stats.fps < stats.target * 0.9 || stats.dropped > 0.05);
     label.title = this.fpsTooltip(stats);
   },
@@ -439,8 +440,8 @@ Object.assign(UI, {
         `videos (${stats.open} open${decoding}).`,
       `Dropped: ${(stats.dropped * 100).toFixed(1)}% of their frames came too late to show.`,
       '',
-      'If the preview falls short or frames drop: make proxies, try the other Decode in the Preview settings ' +
-        '(click here), use fewer cells or fewer blends at once, or turn off textures in the Look.',
+      'If the preview falls short or frames drop: set Quality to Low (Q), make proxies, try the other Decode in ' +
+        'the Preview settings (click here), use fewer cells or fewer blends at once, or turn off textures in the Look.',
     ].join('\n');
   },
 

@@ -2807,6 +2807,55 @@ async function fillOnePerCell(page) {
     `monitor view squeezes each cell to 4:3 with black sides, kept with the computer (${monitors.band} / ${monitors.middle})`
   );
 
+  // Quality Low (Q): half size at most, the colour filters applied over the finished cells, kept with the computer
+  const quality = await qol.evaluate(async () => {
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 300));
+    const look = { ...Project.data.look };
+    Project.data.look.filter = 'red';
+    Project.changed('look');
+    await wait();
+    const cell = Preview.layout.rects[0];
+    const at = () => {
+      const s = Preview.scale;
+      const data = $('#preview-canvas')
+        .getContext('2d')
+        .getImageData(
+          Math.round((cell.x + cell.w / 2) * s),
+          Math.round((cell.y + cell.h / 2) * s),
+          8,
+          8
+        ).data;
+      let r = 0;
+      let gb = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i];
+        gb += data[i + 1] + data[i + 2];
+      }
+      return { r, gb };
+    };
+    const high = { width: Preview.canvas.width, tint: at() };
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ', bubbles: true }));
+    await wait();
+    const low = {
+      width: Preview.canvas.width,
+      tint: at(),
+      saved: JSON.parse(localStorage.getItem('videoarray.preview')).quality,
+      reset: Compositor.quality,
+    };
+    Preview.setSetting('quality', 'high');
+    Object.assign(Project.data.look, look);
+    Project.changed('look');
+    return { high, low };
+  });
+  check(
+    quality.low.width <= Math.ceil(quality.high.width / 2) + 1 &&
+      quality.low.saved === 'low' &&
+      quality.low.reset === 'high' &&
+      quality.low.tint.r > 2 * quality.low.tint.gb &&
+      quality.high.tint.r > 2 * quality.high.tint.gb,
+    `Quality Low (Q) halves the preview and keeps the colour filter, kept with the computer (width ${quality.high.width} → ${quality.low.width}, red ${quality.high.tint.r} vs ${quality.high.tint.gb} → ${quality.low.tint.r} vs ${quality.low.tint.gb})`
+  );
+
   // a range and a still are exactly the frames of the whole render (captured losslessly, with swaps on)
   const parts = await qol.evaluate(async () => {
     Object.assign(Project.data, { exportDuration: 4, width: 640, height: 360 });
