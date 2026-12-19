@@ -1069,6 +1069,191 @@ const Wall = {
     return wall.screens.filter((s) => s.cell >= 0 && s.cell < cellCount);
   },
 
+  /* ── plans: a wall laid out by hand, without a photo ── */
+
+  /* name → [label, rows of the plan ('#' a monitor, '.' none)]; 'grid' is the project's own cols × rows. */
+  PLANS: {
+    cross: ['Cross of 7', ['.#.', '###', '.#.', '.#.', '.#.']],
+    plus: ['Plus of 5', ['.#.', '###', '.#.']],
+    tee: ['T of 5', ['###', '.#.', '.#.']],
+    column: ['Column of 3', ['#', '#', '#']],
+    row: ['Row of 3', ['###']],
+    grid: ['The grid', null],
+  },
+  PLAN_GAP: 0.04, // the bezels between two planned screens, as a share of a screen's width
+
+  /* A plan → the wall's screens (16:9 monitors, turned 90° when `portrait`) with even bezels, numbered in reading
+     order; no photo, wall aspect from the plan. → { aspect, screens } */
+  plan(name, cellCount, { cols = 3, rows = 3, portrait = false } = {}) {
+    const map =
+      (this.PLANS[name] && this.PLANS[name][1]) || Array.from({ length: rows }, () => '#'.repeat(cols));
+    const across = Math.max(...map.map((line) => line.length));
+    const down = map.length;
+    const sw = portrait ? 9 : 16; // a screen in units, gap in the same units
+    const sh = portrait ? 16 : 9;
+    const gap = this.PLAN_GAP * 16;
+    const width = across * sw + (across - 1) * gap;
+    const height = down * sh + (down - 1) * gap;
+    const screens = [];
+    map.forEach((line, r) =>
+      [...line].forEach((mark, c) => {
+        if (mark !== '#') return;
+        screens.push({
+          id: uid('s'),
+          label: '',
+          cell: -1,
+          x: (c * (sw + gap)) / width,
+          y: (r * (sh + gap)) / height,
+          w: sw / width,
+          h: sh / height,
+          rotate: portrait ? 90 : 0,
+        });
+      })
+    );
+    const wall = { aspect: width / height, screens };
+    this.number(wall, cellCount);
+    return wall;
+  },
+
+  /* ── outline: the wall's shape as one line round its screens ── */
+
+  /* The screens a wall outline card is drawn for: those of the first matrix group (by cell number) that any fed
+     screen is in, or else every fed screen. */
+  outlineScreens(wall, cells) {
+    const fed = this.fed(wall, cells.length).filter((s) => s.w > 0 && s.h > 0);
+    const grouped = fed.filter((s) => cells[s.cell].matrix).sort((a, b) => a.cell - b.cell);
+    if (!grouped.length) return fed;
+    const name = cells[grouped[0].cell].matrix;
+    return fed.filter((s) => cells[s.cell].matrix === name);
+  },
+
+  /* The outline of `screens` in their own box (u, v from 0 to 1 across and down it; `aspect` its width ÷ height
+     as it looks). When the screens sit in rows and columns, it is one line round the shape they make together
+     (holes get their own loop), on the glass edges, turning in the bezels; otherwise each screen gets its own loop.
+     The line runs clockwise from its top left corner; `each`: every screen its own loop anyway. → { aspect, loops:
+     [[[u, v], …]], screenHeight (a typical screen's height, in v) } or null */
+  outline(wall, screens, each = false) {
+    if (!screens.length) return null;
+    // isotropic units: x in wall heights, so lengths are the same both ways
+    const boxes = screens.map((s) => ({ x: s.x * wall.aspect, y: s.y, w: s.w * wall.aspect, h: s.h }));
+    const x0 = Math.min(...boxes.map((b) => b.x));
+    const y0 = Math.min(...boxes.map((b) => b.y));
+    const W = Math.max(...boxes.map((b) => b.x + b.w)) - x0;
+    const H = Math.max(...boxes.map((b) => b.y + b.h)) - y0;
+    const loops = ((!each && this.traceGrid(boxes)) || boxes.map((b) => this.boxLoop(b))).map((loop) => {
+      const first = loop.reduce(
+        (best, p, i) => (p[1] + p[0] * 1e-3 < loop[best][1] + loop[best][0] * 1e-3 ? i : best),
+        0
+      );
+      return [...loop.slice(first), ...loop.slice(0, first)];
+    });
+    const heights = boxes.map((b) => Math.min(b.w, b.h)).sort((a, b) => a - b);
+    return {
+      aspect: W / H,
+      loops: loops.map((loop) => loop.map(([x, y]) => [(x - x0) / W, (y - y0) / H])),
+      screenHeight: heights[Math.floor(heights.length / 2)] / H,
+    };
+  },
+
+  /* a box's corners, clockwise from the top left */
+  boxLoop(b) {
+    return [
+      [b.x, b.y],
+      [b.x + b.w, b.y],
+      [b.x + b.w, b.y + b.h],
+      [b.x, b.y + b.h],
+    ];
+  },
+
+  /* Boxes in rows and columns → the outline loops of the shape they make (corners in the boxes' units), or null
+     when they don't sit in a grid (two in one place). A box is in a column with the boxes it overlaps by half
+     the narrower one's width (rows the same way). */
+  traceGrid(boxes) {
+    const bands = (lo, size) => {
+      const order = boxes.map((b, i) => i).sort((a, b) => lo(boxes[a]) - lo(boxes[b]));
+      const out = [];
+      let band = -1;
+      let start = 0;
+      let end = -Infinity;
+      let narrow = Infinity;
+      for (const i of order) {
+        const b = boxes[i];
+        const overlap = Math.min(end, lo(b) + size(b)) - Math.max(start, lo(b));
+        if (overlap < Math.min(size(b), narrow) / 2) {
+          band++;
+          [start, end, narrow] = [lo(b), lo(b) + size(b), size(b)];
+        } else {
+          end = Math.max(end, lo(b) + size(b));
+          narrow = Math.min(narrow, size(b));
+        }
+        out[i] = band;
+      }
+      return out;
+    };
+    const col = bands(
+      (b) => b.x,
+      (b) => b.w
+    );
+    const row = bands(
+      (b) => b.y,
+      (b) => b.h
+    );
+    const at = new Map();
+    for (let i = 0; i < boxes.length; i++) {
+      const key = `${col[i]},${row[i]}`;
+      if (at.has(key)) return null;
+      at.set(key, boxes[i]);
+    }
+    const has = (c, r) => at.has(`${c},${r}`);
+    // the boundary: each box side with no box beyond it, as an edge between lattice points running clockwise,
+    // carrying where that glass edge really is
+    const edges = [];
+    for (const [key, b] of at) {
+      const [c, r] = key.split(',').map(Number);
+      if (!has(c, r - 1)) edges.push({ from: [c, r], to: [c + 1, r], flat: true, at: b.y });
+      if (!has(c + 1, r)) edges.push({ from: [c + 1, r], to: [c + 1, r + 1], flat: false, at: b.x + b.w });
+      if (!has(c, r + 1)) edges.push({ from: [c + 1, r + 1], to: [c, r + 1], flat: true, at: b.y + b.h });
+      if (!has(c - 1, r)) edges.push({ from: [c, r + 1], to: [c, r], flat: false, at: b.x });
+    }
+    const starting = new Map();
+    for (const edge of edges) {
+      const key = String(edge.from);
+      if (!starting.has(key)) starting.set(key, []);
+      starting.get(key).push(edge);
+    }
+    const loops = [];
+    for (const first of edges) {
+      if (first.used) continue;
+      const chain = [];
+      let edge = first;
+      while (edge && !edge.used) {
+        edge.used = true;
+        chain.push(edge);
+        edge = (starting.get(String(edge.to)) || []).find((e) => !e.used);
+      }
+      // runs of edges along one line become one side (where the glass edges differ a little, their mean)
+      const sides = [];
+      for (const e of chain) {
+        const side = sides[sides.length - 1];
+        const dir = [e.to[0] - e.from[0], e.to[1] - e.from[1]];
+        if (side && side.dir[0] === dir[0] && side.dir[1] === dir[1]) side.at.push(e.at);
+        else sides.push({ flat: e.flat, dir, at: [e.at] });
+      }
+      if (sides.length > 1 && sides[0].dir.join() === sides[sides.length - 1].dir.join())
+        sides[0].at.push(...sides.pop().at);
+      if (sides.length < 4) continue;
+      const value = (side) => side.at.reduce((a, b) => a + b, 0) / side.at.length;
+      // a corner where one side meets the next: x from the upright one, y from the flat one
+      loops.push(
+        sides.map((side, i) => {
+          const next = sides[(i + 1) % sides.length];
+          return side.flat ? [value(next), value(side)] : [value(side), value(next)];
+        })
+      );
+    }
+    return loops.length ? loops : null;
+  },
+
   /* ── drawing ── */
 
   /* Draw `image` (its part sx, sy, sw, sh) into a screen's box (dx, dy, dw, dh), turned the way the monitor is:

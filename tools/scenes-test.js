@@ -1,7 +1,7 @@
 /* Scenes test: each scene is its own copy, changed only by editing it while it is open in Scenes, and the
  * sequence only ever plays scenes (never the setup being edited). Replays mason's steps (a green scene over a
  * black & white one, removing the base bar, recolouring in the Scenes view) and the other ways a scene could
- * change by accident. Opens the app in headless Chromium; needs no clips.
+ * change by accident. Also the wall laid out as a cross of 7 and a Wall outline card drawn round it. Opens the app in headless Chromium; needs no clips.
  *
  * node tools/scenes-test.js (npm test runs it before the smoke test)
  */
@@ -240,6 +240,44 @@ function check(ok, message) {
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.scenesUi && Project.data);
   const after = JSON.stringify(await at(1));
   check(after === before, `after a reload the sequence plays the same scenes (${before} / ${after})`);
+
+  // 10. the wall laid out as a cross of 7 (no photo) and a Wall outline card drawn round it: one line round the
+  // whole shape, just inside the glass, nothing where two screens meet
+  const cross = await page.evaluate(() => {
+    const wall = Wall.plan('cross', 9);
+    const cells = Array.from({ length: 9 }, () => ({ matrix: '' }));
+    const outline = Wall.outline(wall, Wall.outlineScreens(wall, cells));
+    const { w, h } = Generator.size({ kind: 'outline', outline });
+    const canvas = new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext('2d');
+    OutlineCard.draw(ctx, w, h, 0.25, { kind: 'outline', style: 'pulse', colour: '#00ff00', outline });
+    const green = (u, v) => ctx.getImageData(Math.round(u * w), Math.round(v * h), 1, 1).data[1];
+    const box = (s) => {
+      const x0 = Math.min(...wall.screens.map((t) => t.x));
+      const y0 = Math.min(...wall.screens.map((t) => t.y));
+      const W = Math.max(...wall.screens.map((t) => t.x + t.w)) - x0;
+      const H = Math.max(...wall.screens.map((t) => t.y + t.h)) - y0;
+      return { u: (s.x - x0) / W, v: (s.y - y0) / H, w: s.w / W, h: s.h / H };
+    };
+    const [left, middle, below] = [1, 2, 4].map((i) => box(wall.screens[i]));
+    return {
+      cells: wall.screens.map((s) => s.cell).join(),
+      corners: outline.loops.map((loop) => loop.length).join(),
+      shape: Math.abs(w / h - outline.aspect) < 0.01,
+      edge: green(left.u + left.w * 0.03, left.v + left.h / 2), // just inside the left arm's outer edge
+      shared: green(middle.u + middle.w / 2, below.v), // where the middle screen meets the one below
+      inside: green(middle.u + middle.w / 2, middle.v + middle.h / 2),
+    };
+  });
+  check(
+    cross.cells === '0,1,2,3,4,5,6',
+    `the cross plan feeds its 7 screens from cells 1-7 (${cross.cells})`
+  );
+  check(cross.corners === '12' && cross.shape, `its outline is one 12-corner loop, the card in its shape`);
+  check(
+    cross.edge > 120 && cross.shared < 30 && cross.inside < 30,
+    `the outline card lights the outer glass edges only (edge ${cross.edge}, shared ${cross.shared}, inside ${cross.inside})`
+  );
 
   check(!errors.length, `no page errors (${errors.join(' | ')})`);
   await browser.close();

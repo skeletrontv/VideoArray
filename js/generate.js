@@ -1,13 +1,15 @@
 /* generate.js: test cards made in the app: a film-leader countdown, colour bars, a solid colour, TV snow, a
- * text card and an alignment grid, each a short seamless loop written as an MP4 and added to the library's
+ * text card, an alignment grid and a Wall outline (border effects round the shape of the wall's screens), each a short seamless loop written as an MP4 and added to the library's
  * "Generated" folder, so it plays and renders like any clip (placeholders while the real footage isn't there).
  *
- * Defines: CARDS, GeneratedStore, Generator
+ * Defines: CARDS, OUTLINE_STYLES, OutlineCard, GeneratedStore, Generator
  *
  * Generator.make(recipe) draws the card frame by frame into an OffscreenCanvas and encodes it with Mediabunny
  * (H.264, in memory). The files are kept in IndexedDB (GeneratedStore, keyed by their path) and added back to
  * the library at start-up (Generator.restore: loop files from the loop finder, kept here too, with them); taking one out of the library forgets it there too. A card's
- * drawing is a function of its frame number alone, so its last frame leads into its first.
+ * drawing is a function of its frame number alone, so its last frame leads into its first. A Wall outline card is
+ * made in the shape of the screens it's for (Wall.outline when it's made, kept in its recipe), so as the first cell
+ * of a video matrix group over those screens it fills the group exactly and its line runs round the real glass.
  */
 'use strict';
 
@@ -170,6 +172,209 @@ const CARDS = {
       ctx.fill();
     },
   ],
+  outline: [
+    'Wall outline (border effects)',
+    (ctx, w, h, frame, frames, fps, recipe) => OutlineCard.draw(ctx, w, h, frame / frames, recipe),
+  ],
+};
+
+/* name → [label, what it does]; a Wall outline card's border effect. Each is a loop: t runs 0 → 1 over the card. */
+const OUTLINE_STYLES = {
+  chase: ['Chase', 'two lights running round the outline'],
+  pulse: ['Pulse', 'the whole outline breathing, twice a loop'],
+  trace: ['Trace', 'the outline drawing itself round, then wiping away'],
+  dash: ['Dashes', 'marching dashes, like a marquee'],
+  scan: ['Scan', 'a band of light sweeping down the shape'],
+  flicker: ['Neon flicker', 'a neon tube that flickers now and then'],
+};
+
+/* Drawing a Wall outline card: the outline of the wall's screens (recipe.outline from Wall.outline, in the
+   card's own 0–1 units) drawn just inside the glass, glowing, in recipe.colour, with recipe.style's motion. */
+const OutlineCard = {
+  scratch: null,
+
+  /* The loops in canvas pixels, set in from the glass edges so the line sits on the screens → [{ points, lengths
+     (running length at each corner), length }] */
+  paths(outline, w, h, inset) {
+    return outline.loops.map((loop) => {
+      const raw = loop.map(([u, v]) => [u * w, v * h]);
+      const n = raw.length;
+      const normal = (i) => {
+        const [ax, ay] = raw[i];
+        const [bx, by] = raw[(i + 1) % n];
+        const d = Math.hypot(bx - ax, by - ay) || 1;
+        return [-(by - ay) / d, (bx - ax) / d]; // to the right of a clockwise run: inwards
+      };
+      // the sides meet square, so a corner moves in along both its sides' normals
+      const points = raw.map(([x, y], i) => {
+        const [px, py] = normal((i + n - 1) % n);
+        const [qx, qy] = normal(i);
+        return [x + (px + qx) * inset, y + (py + qy) * inset];
+      });
+      const lengths = [0];
+      for (let i = 0; i < n; i++) {
+        const [ax, ay] = points[i];
+        const [bx, by] = points[(i + 1) % n];
+        lengths.push(lengths[i] + Math.hypot(bx - ax, by - ay));
+      }
+      return { points, lengths, length: lengths[n] };
+    });
+  },
+
+  /* the point at distance s along a path (wrapping) */
+  pointAt(path, s) {
+    const { points, lengths, length } = path;
+    s = ((s % length) + length) % length;
+    let i = 0;
+    while (i < points.length - 1 && lengths[i + 1] < s) i++;
+    const [ax, ay] = points[i];
+    const [bx, by] = points[(i + 1) % points.length];
+    const f = (s - lengths[i]) / (lengths[i + 1] - lengths[i] || 1);
+    return [ax + (bx - ax) * f, ay + (by - ay) * f];
+  },
+
+  /* trace the part of a path from s0 to s1 (s1 ≥ s0, wrapping) into the context's current path */
+  slice(ctx, path, s0, s1) {
+    const { points, lengths, length } = path;
+    ctx.moveTo(...this.pointAt(path, s0));
+    for (let lap = Math.floor(s0 / length) * length; lap < s1; lap += length)
+      for (let i = 0; i < points.length; i++) {
+        const s = lap + lengths[i];
+        if (s > s0 && s < s1) ctx.lineTo(...points[i]);
+      }
+    ctx.lineTo(...this.pointAt(path, s1));
+  },
+
+  /* Stroke the current path as a glowing line: soft wide passes, the colour, and a pale hot core. */
+  glow(ctx, colour, width, alpha) {
+    if (alpha <= 0.002) return;
+    ctx.lineJoin = 'miter';
+    ctx.lineCap = 'butt';
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = colour;
+    for (const [grow, a] of [
+      [4, 0.1],
+      [2.2, 0.22],
+      [1, 0.9],
+    ]) {
+      ctx.globalAlpha = alpha * a;
+      ctx.lineWidth = width * grow;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.lineWidth = width * 0.35;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  /* a bright white dot: the head of a moving light */
+  dot(ctx, x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = 0.95;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  },
+
+  /* every loop, closed, as the context's current path */
+  whole(ctx, paths) {
+    ctx.beginPath();
+    for (const { points } of paths) {
+      ctx.moveTo(...points[0]);
+      for (const point of points.slice(1)) ctx.lineTo(...point);
+      ctx.closePath();
+    }
+  },
+
+  draw(ctx, w, h, t, recipe) {
+    const outline = recipe.outline;
+    const colour = recipe.colour || '#3dff74';
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    if (!outline || !outline.loops.length) return;
+    const screen = outline.screenHeight * h; // a screen's height in pixels
+    const width = Math.max(2, screen * 0.045);
+    const paths = this.paths(outline, w, h, width * 0.5 + screen * 0.02);
+    const style = recipe.style in OUTLINE_STYLES ? recipe.style : 'chase';
+    const wave = (x) => 0.5 - 0.5 * Math.cos(x * Math.PI * 2); // 0 → 1 → 0 over x 0 → 1
+    if (style === 'chase') {
+      this.whole(ctx, paths);
+      this.glow(ctx, colour, width, 0.2);
+      const PIECES = 30;
+      for (const path of paths)
+        for (const k of [0, 0.5]) {
+          const head = (t + k) * path.length;
+          const tail = Math.min(path.length * 0.2, screen * 2.5);
+          for (let i = 0; i < PIECES; i++) {
+            const f = (i + 1) / PIECES;
+            ctx.beginPath();
+            this.slice(ctx, path, head - tail * (1 - i / PIECES), head - tail * (1 - f) + 1);
+            this.glow(ctx, colour, width * (0.8 + 0.6 * f), Math.pow(f, 1.3));
+          }
+          const [x, y] = this.pointAt(path, head);
+          this.dot(ctx, x, y, width * 1.3);
+        }
+    } else if (style === 'pulse') {
+      this.whole(ctx, paths);
+      this.glow(ctx, colour, width * (0.8 + 0.5 * wave(t * 2)), 0.15 + 0.85 * wave(t * 2));
+    } else if (style === 'trace') {
+      const ease = (x) => x * x * (3 - 2 * x);
+      for (const path of paths) {
+        const L = path.length;
+        const [s0, s1] = t < 0.5 ? [0, ease(t * 2) * L] : [ease(t * 2 - 1) * L, L];
+        if (s1 - s0 < 0.5) continue;
+        ctx.beginPath();
+        this.slice(ctx, path, s0, s1);
+        this.glow(ctx, colour, width, 1);
+        const [x, y] = this.pointAt(path, t < 0.5 ? s1 : s0);
+        this.dot(ctx, x, y, width * 1.3);
+      }
+    } else if (style === 'dash') {
+      for (const path of paths) {
+        const period = path.length / Math.max(4, Math.round(path.length / (screen * 0.5)));
+        ctx.setLineDash([period * 0.55, period * 0.45]);
+        ctx.lineDashOffset = -t * period * 4; // four dashes along a loop: seamless
+        this.whole(ctx, [path]);
+        this.glow(ctx, colour, width, 1);
+      }
+      ctx.setLineDash([]);
+    } else if (style === 'scan') {
+      this.whole(ctx, paths);
+      this.glow(ctx, colour, width, 0.15);
+      const band = h * 0.25;
+      const y = -band + t * (h + band * 2); // off the top at t = 0, off the bottom at t = 1
+      const scratch = (this.scratch ||= new OffscreenCanvas(w, h));
+      if (scratch.width !== w || scratch.height !== h) [scratch.width, scratch.height] = [w, h];
+      const sctx = scratch.getContext('2d');
+      sctx.clearRect(0, 0, w, h);
+      this.whole(sctx, paths);
+      this.glow(sctx, colour, width * 1.3, 1);
+      const fade = sctx.createLinearGradient(0, y - band, 0, y + band);
+      fade.addColorStop(0, 'rgba(0,0,0,0)');
+      fade.addColorStop(0.5, 'rgba(0,0,0,1)');
+      fade.addColorStop(1, 'rgba(0,0,0,0)');
+      sctx.globalCompositeOperation = 'destination-in';
+      sctx.fillStyle = fade;
+      sctx.fillRect(0, 0, w, h);
+      sctx.globalCompositeOperation = 'source-over';
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(scratch, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (style === 'flicker') {
+      // per frame, from the frame's place in the loop: steady most of the time, a stutter now and then
+      const step = Math.floor(t * 600);
+      const random = seededRandom(step * 7919 + 13);
+      const stutter = Math.floor(t * 6) % 3 === 1 && random() < 0.55;
+      this.whole(ctx, paths);
+      this.glow(ctx, colour, width, stutter ? 0.08 + random() * 0.5 : 0.9 + random() * 0.1);
+    }
+  },
 };
 
 /* The generated files, kept in this browser (IndexedDB) so they're there next time: { key: path, blob, recipe } */
@@ -224,21 +429,33 @@ const Generator = {
     const extra =
       recipe.kind === 'colour'
         ? `-${(recipe.colour || '').replace('#', '')}`
-        : recipe.kind === 'text'
-          ? `-${String(recipe.text || '')
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, '-')
-              .replace(/^-|-$/g, '')
-              .slice(0, 24)}`
-          : '';
+        : recipe.kind === 'outline'
+          ? `-${recipe.style}${recipe.line === 'each' ? '-each' : ''}-${(recipe.colour || '').replace('#', '')}`
+          : recipe.kind === 'text'
+            ? `-${String(recipe.text || '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '')
+                .slice(0, 24)}`
+            : '';
     return `${recipe.kind}${extra}-${recipe.seconds}s.mp4`;
   },
 
-  /* Draw and encode a card → File. recipe: { kind, seconds, colour?, text? } */
+  /* A card's size in pixels: 1280 × 720, or a Wall outline card in its outline's shape, OUTLINE_SIDE on its longer
+     side (even numbers, for the encoder). → { w, h } */
+  OUTLINE_SIDE: 1920,
+  size(recipe) {
+    if (recipe.kind !== 'outline' || !recipe.outline) return { w: this.WIDTH, h: this.HEIGHT };
+    const aspect = recipe.outline.aspect;
+    const side = this.OUTLINE_SIDE;
+    const even = (x) => Math.max(16, Math.round(x / 2) * 2);
+    return aspect >= 1 ? { w: side, h: even(side / aspect) } : { w: even(side * aspect), h: side };
+  },
+
+  /* Draw and encode a card → File. recipe: { kind, seconds, colour?, text?, style?, outline? } */
   async make(recipe, progress = () => {}) {
     const [, draw] = CARDS[recipe.kind];
-    const w = this.WIDTH;
-    const h = this.HEIGHT;
+    const { w, h } = this.size(recipe);
     const fps = this.FPS;
     // the countdown counts whole cycles of 4, so it loops
     const seconds =
