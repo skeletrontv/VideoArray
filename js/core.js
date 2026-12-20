@@ -221,6 +221,7 @@ const Project = {
       export: true, //      put it in the render
       beatSource: 'grid', // 'grid' (steady beats at the BPM) | 'hits' (detected hits)
       bpm: 0, //            0 = the detected tempo (typed or tapped: a steady grid, with or without a track)
+      bpmOn: true, //       the BPM above is used (off: the track's or the input's own beats; none in the BPM mode)
       downbeat: null, //    composition time of a beat counted as 1 (Tap, Set 1); with a BPM it places the grid
       count: 8, //          beats in the count (4, 8 or 16): the step boxes of reactions and swaps
       sensitivity: 0.5, //  0–1: more hits / live beats
