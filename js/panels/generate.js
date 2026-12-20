@@ -2,7 +2,7 @@
  * cards: make a placeholder clip (a countdown leader, colour
  * bars, a solid colour, TV snow, a text card, an alignment grid, or border effects round the wall's shape) into the library's Generated folder.
  *
- * Adds to UI: buildGenerate, makeCard
+ * Adds to UI: buildGenerate, makeCard, putOnWall
  *
  * The cards are drawn and encoded by Generator (generate.js) and kept in this browser.
  */
@@ -52,6 +52,7 @@ Object.assign(UI, {
         ],
         () => {}
       ),
+      onWall: el('input', { type: 'checkbox', checked: true }),
       seconds: el('input', { type: 'number', min: 1, max: 60, step: 1, value: 4 }),
       make: this.button('Make', () => this.makeCard(), '.small'),
       status: el('span.unit'),
@@ -95,6 +96,11 @@ Object.assign(UI, {
       this.toggleRow('Depth', controls.flow),
     ];
     controls.flow.show('flow');
+    controls.onWallRow = this.check(
+      controls.onWall,
+      'Put it on the wall',
+      "Once it's made, the card goes straight onto the wall: the cells feeding its screens (cells 1 to 7 for the cross) join one video matrix group (the one they're in, or A), and the group's first cell plays the card. The matrix then cuts it up, each cell getting the piece behind its screen. Undo takes it back. Off: the card only joins the library."
+    );
     controls.styleRow = this.row(
       'Effect',
       controls.style,
@@ -129,6 +135,7 @@ Object.assign(UI, {
         controls.widthRow,
         controls.copiesRow,
         controls.depthRows,
+        controls.onWallRow,
         this.row('Length', controls.seconds, el('span.unit', {}, 's'), controls.make),
         el('div.note', {}, controls.status)
       )
@@ -146,6 +153,18 @@ Object.assign(UI, {
     controls.textRow.hidden = kind !== 'text';
   },
 
+  /* A Wall outline card onto the wall: the cells feeding `screens` join one matrix group (the first one any of
+     them is in, or A) and its first cell plays the clip. One undo step. → the lead cell's index */
+  putOnWall(clipId, screens) {
+    const cells = Project.data.cells;
+    const indices = screens.map((s) => s.cell).sort((a, b) => a - b);
+    const group = indices.map((i) => cells[i].matrix).find(Boolean) || MATRIX_GROUPS[0];
+    for (const i of indices) cells[i].matrix = group;
+    cells[indices[0]].source = { kind: 'clip', id: clipId };
+    Project.changed('cells', { apart: true });
+    return indices[0];
+  },
+
   async makeCard() {
     const controls = this.generateUi;
     const recipe = {
@@ -154,6 +173,7 @@ Object.assign(UI, {
       colour: controls.colour.value,
       text: controls.text.value.trim() || 'PLACEHOLDER',
     };
+    let screens = [];
     if (recipe.kind === 'outline') {
       const project = Project.data;
       recipe.style = controls.style.value;
@@ -166,11 +186,8 @@ Object.assign(UI, {
       recipe.offsetY = clamp(Number(controls.offsetY.value) || 0, -100, 100);
       recipe.fade = clamp(Number(controls.fade.value) || 0, 0, 100);
       recipe.flow = controls.flow.value === 'flow';
-      recipe.outline = Wall.outline(
-        project.wall,
-        Wall.outlineScreens(project.wall, project.cells),
-        recipe.line === 'each'
-      );
+      screens = Wall.outlineScreens(project.wall, project.cells);
+      recipe.outline = Wall.outline(project.wall, screens, recipe.line === 'each');
       if (!recipe.outline) {
         controls.status.textContent = 'Set up the wall first, in the Wall view (a photo, or Lay out)';
         return;
@@ -183,6 +200,10 @@ Object.assign(UI, {
         (done) => (controls.status.textContent = `${Math.round(done * 100)}%`)
       );
       controls.status.textContent = `made ${path.split('/').pop()}`;
+      if (recipe.kind === 'outline' && controls.onWall.checked) {
+        const lead = this.putOnWall(path, screens);
+        controls.status.textContent += `, playing on the wall from cell ${lead + 1}`;
+      }
     } catch (error) {
       controls.status.textContent = errorText(error);
     } finally {
