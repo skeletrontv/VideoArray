@@ -292,10 +292,14 @@ const OutlineCard = {
     }
   },
 
-  /* Infinity: recipe.copies more outlines behind the first, each the next step into the distance (recipe.gap %
-     further across, recipe.gapY % down: smaller, towards its loop's centre moved by recipe.offsetX / offsetY, % of
-     the card) and recipe.fade % dimmer than the one in front. recipe.flow: they stream away from the border over
-     the loop, fading in from it and out at the back, so the loop is seamless. */
+  /* Infinity: recipe.copies more outlines behind the first, each the next step into the distance and recipe.fade %
+     dimmer than the one in front. recipe.steps 'inset' (what the panel makes): each copy is set in from the one in
+     front by the same distance all round (recipe.gap % of a screen's height from the sides, recipe.gapY % from the
+     top and bottom), so the lines keep an even spacing, and the copy at depth z is moved by z / copies of
+     recipe.offsetX / offsetY (% of the card); copies stop where the shape runs out (they fade out before it).
+     Unset (older recipes) or 'shrink': each copy is recipe.gap % / gapY % smaller, towards its loop's centre moved
+     by the offset. recipe.flow: they stream away from the border over the loop, fading in from it and out at the
+     back, so the loop is seamless. */
   draw(ctx, w, h, t, recipe) {
     const outline = recipe.outline;
     const colour = recipe.colour || '#3dff74';
@@ -328,6 +332,41 @@ const OutlineCard = {
       }
     }
     depths.push([0, 1]);
+    if (recipe.steps === 'inset') {
+      const step = [gapX * screen, gapY * screen];
+      const at = (z) => this.inset(paths, step[0] * z, step[1] * z);
+      // the depth where the shape runs out (an arm used up); copies fade out over the last step before it
+      let end = copies + 1;
+      if (copies && !at(copies + 1)) {
+        let [lo, hi] = [0, copies + 1];
+        for (let i = 0; i < 20; i++) {
+          const mid = (lo + hi) / 2;
+          if (at(mid)) lo = mid;
+          else hi = mid;
+        }
+        end = lo;
+      }
+      for (const [z, alpha] of depths) {
+        const a = alpha * clamp(end - z, 0, 1);
+        const inner = a >= 0.004 && at(z);
+        if (!inner) continue;
+        const f = copies ? z / copies : 0;
+        this.alpha = a;
+        this.style(
+          ctx,
+          w,
+          h,
+          t,
+          style,
+          colour,
+          this.shift(inner, offset[0] * w * f, offset[1] * h * f),
+          width,
+          screen
+        );
+      }
+      this.alpha = 1;
+      return;
+    }
     for (const [z, alpha] of depths) {
       if (alpha < 0.004) continue;
       const scale = [1 / (1 + z * gapX), 1 / (1 + z * gapY)];
@@ -346,6 +385,48 @@ const OutlineCard = {
       );
     }
     this.alpha = 1;
+  },
+
+  /* paths set in by dx from their upright sides and dy from their level ones (each side moved inwards along its
+     normal, corners where the moved sides meet), so the gap to the line in front is even all round; null once a
+     side would turn over (the shape used up) */
+  inset(paths, dx, dy) {
+    if (!dx && !dy) return paths;
+    const out = [];
+    for (const path of paths) {
+      const p = path.points;
+      const n = p.length;
+      const lines = p.map(([ax, ay], i) => {
+        const [bx, by] = p[(i + 1) % n];
+        const d = Math.hypot(bx - ax, by - ay) || 1;
+        const [ex, ey] = [(bx - ax) / d, (by - ay) / d];
+        const [nx, ny] = [-ey, ex]; // inwards on a clockwise loop
+        return { x: ax + nx * dx, y: ay + ny * dy, ex, ey, nx, ny };
+      });
+      const points = lines.map((b, i) => {
+        const a = lines[(i + n - 1) % n];
+        const cross = a.ex * b.ey - a.ey * b.ex;
+        if (Math.abs(cross) < 1e-9) return [b.x, b.y];
+        const s = ((b.x - a.x) * b.ey - (b.y - a.y) * b.ex) / cross;
+        return [a.x + a.ex * s, a.y + a.ey * s];
+      });
+      const lengths = [0];
+      for (let i = 0; i < n; i++) {
+        const [ax, ay] = points[i];
+        const [bx, by] = points[(i + 1) % n];
+        // a side shorter than a pixel, or running backwards: the shape is used up
+        if ((bx - ax) * lines[i].ex + (by - ay) * lines[i].ey < 1) return null;
+        lengths.push(lengths[i] + Math.hypot(bx - ax, by - ay));
+      }
+      out.push({ points, lengths, length: lengths[n] });
+    }
+    return out;
+  },
+
+  /* paths moved by dx, dy pixels */
+  shift(paths, dx, dy) {
+    if (!dx && !dy) return paths;
+    return paths.map((path) => ({ ...path, points: path.points.map(([x, y]) => [x + dx, y + dy]) }));
   },
 
   /* paths shrunk by `scale` ([x, y]) towards their loop's centre (outline.centres; the loop's own middle before
@@ -508,7 +589,7 @@ const Generator = {
         : recipe.kind === 'outline'
           ? `-${recipe.style}${recipe.line === 'each' ? '-each' : ''}${
               (recipe.width || 1) !== 1 ? `-w${recipe.width}` : ''
-            }${recipe.copies ? `-inf${recipe.copies}${recipe.flow ? 'f' : ''}` : ''}-${(recipe.colour || '').replace('#', '')}`
+            }${recipe.copies ? `-inf${recipe.copies}${recipe.steps === 'inset' ? 'i' : ''}${recipe.flow ? 'f' : ''}` : ''}-${(recipe.colour || '').replace('#', '')}`
           : recipe.kind === 'text'
             ? `-${String(recipe.text || '')
                 .toLowerCase()

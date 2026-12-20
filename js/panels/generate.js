@@ -42,8 +42,15 @@ Object.assign(UI, {
         value: 0,
         oninput: () => this.refreshGenerate(),
       }),
-      gap: el('input', { type: 'number', min: 1, max: 200, step: 1, value: 15 }),
-      gapY: el('input', { type: 'number', min: 1, max: 200, step: 1, value: 15 }),
+      steps: this.toggles(
+        [
+          ['inset', 'Inset'],
+          ['shrink', 'Shrink'],
+        ],
+        () => {}
+      ),
+      gap: el('input', { type: 'number', min: 1, max: 200, step: 1, value: 10 }),
+      gapY: el('input', { type: 'number', min: 1, max: 200, step: 1, value: 10 }),
       offsetX: el('input', { type: 'number', min: -100, max: 100, step: 1, value: 0 }),
       offsetY: el('input', { type: 'number', min: -100, max: 100, step: 1, value: 0 }),
       fade: el('input', { type: 'number', min: 0, max: 100, step: 1, value: 30 }),
@@ -85,10 +92,11 @@ Object.assign(UI, {
       'Infinity',
       controls.copies,
       this.info(
-        "Infinity: more outlines behind the first, each one step further into the distance, like an infinity mirror. 0 is off.\n\nGap (across, then down): how much further each step is: 15% / 15% makes each copy 15% smaller than the one in front both ways, closing in on the centre screen (round each screen, on that screen's middle). Different values stretch the tunnel: a bigger x gap closes in faster from the sides.\n\nOffset (across, then down): moves the point the copies close in on, as a share of the card's width (x) and height (y) from the centre screen: 20 / 0 moves it right, 0 / -20 up. The first outline stays on the glass.\n\nFade: how much dimmer each step is (30%: each copy 70% as bright as the one in front).\n\nStill: the copies stay put. Flowing: they stream away from the border over the loop, fading in from it and out at the back, and the effect runs on every copy."
+        "Infinity: more outlines behind the first, each one step further into the distance, like an infinity mirror. 0 is off.\n\nSteps: Inset sets each copy in from the one in front by the same distance all round, so the lines stay evenly spaced, like an outline drawn inside an outline; the copies stop where the shape runs out (an arm used up). Shrink makes each copy smaller towards the centre screen instead (round each screen, towards its middle), so the spacing is wider on long arms.\n\nGap (across, then down): with Inset, the distance between lines as a share of a screen's height, from the sides (x) and from the top and bottom (y): 10% / 10% is even all round. With Shrink, how much smaller each copy is: 15% / 15% makes each one 15% smaller both ways.\n\nOffset (across, then down): moves the copies as they go back, as a share of the card's width (x) and height (y): 20 / 0 drifts them right, 0 / -20 up (with Inset the furthest copy moves the whole way, the ones between part way; with Shrink it moves the point they close in on). The first outline stays on the glass.\n\nFade: how much dimmer each step is (30%: each copy 70% as bright as the one in front).\n\nStill: the copies stay put. Flowing: they stream away from the border over the loop, fading in from it and out at the back, and the effect runs on every copy."
       )
     );
     controls.depthRows = [
+      this.toggleRow('Steps', controls.steps),
       this.row(
         'Gap',
         controls.gap,
@@ -109,6 +117,7 @@ Object.assign(UI, {
       this.toggleRow('Depth', controls.flow),
     ];
     controls.flow.show('flow');
+    controls.steps.show('inset');
     controls.onWallRow = this.check(
       controls.onWall,
       'Put it on the wall',
@@ -207,8 +216,9 @@ Object.assign(UI, {
       recipe.scaleX = clamp(Number(controls.scaleX.value) || 100, 10, 300);
       recipe.scaleY = clamp(Number(controls.scaleY.value) || 100, 10, 300);
       recipe.copies = clamp(Math.round(Number(controls.copies.value) || 0), 0, 50);
-      recipe.gap = clamp(Number(controls.gap.value) || 15, 1, 200);
-      recipe.gapY = clamp(Number(controls.gapY.value) || 15, 1, 200);
+      recipe.steps = controls.steps.value === 'shrink' ? 'shrink' : 'inset';
+      recipe.gap = clamp(Number(controls.gap.value) || 10, 1, 200);
+      recipe.gapY = clamp(Number(controls.gapY.value) || 10, 1, 200);
       recipe.offsetX = clamp(Number(controls.offsetX.value) || 0, -100, 100);
       recipe.offsetY = clamp(Number(controls.offsetY.value) || 0, -100, 100);
       recipe.fade = clamp(Number(controls.fade.value) || 0, 0, 100);
