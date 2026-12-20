@@ -30,8 +30,8 @@ and write video, which other browsers don't fully support yet.
    kept in this browser for next time. _Wall outline_ is a border effect round the shape of your wall's screens
    (chase, pulse, trace, dashes, scan, neon flicker; round the whole shape or each screen; a width scale; a scale across and down that stretches or squashes it from the
    centre screen;
-   _Infinity_: copies receding into depth towards the centre screen, with a gap across and down, an offset for
-   the point they close in on, and a fade, still or flowing), made in the shape of
+   _Infinity_: copies receding into depth, each _Inset_ from the one in front by an even gap (or _Shrink_ towards
+   the centre screen), with a gap across and down, an offset and a fade, still or flowing), made in the shape of
    the screens (up to 1920 a side). _Put it on the wall_ (on by default) puts the screens' cells in one video
    matrix group and plays the card from its first cell, so it is cut up over them.
    **Google Drive** (Library view, folded too): paste the link of a folder shared with "anyone with the link"

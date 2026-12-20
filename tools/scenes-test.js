@@ -271,8 +271,24 @@ function check(ok, message) {
       hub:
         Math.abs(outline.centres[0][0] - (middle.u + middle.w / 2)) < 1e-6 &&
         Math.abs(outline.centres[0][1] - (middle.v + middle.h / 2)) < 1e-6,
+      // Inset: every side of the cross moves in by the same distance; a big inset uses the shape up
+      even: (() => {
+        const [base] = OutlineCard.paths(outline, w, h, 0);
+        const [inner] = OutlineCard.inset([base], 30, 30);
+        let worst = 0;
+        base.points.forEach(([ax, ay], i) => {
+          const [bx, by] = base.points[(i + 1) % base.points.length];
+          const [cx, cy] = inner.points[i];
+          // distance from the inset corner's side to the original side, along the side's normal
+          const d = Math.abs(ax === bx ? cx - ax : cy - ay);
+          worst = Math.max(worst, Math.abs(d - 30));
+        });
+        return worst < 1e-6 && OutlineCard.inset([base], h, h) === null;
+      })(),
       seam: (() => {
         const recipe = {
+          steps: 'inset',
+          offsetX: 3,
           style: 'chase',
           colour: '#00ff00',
           outline,
@@ -299,6 +315,10 @@ function check(ok, message) {
   check(
     cross.hub && cross.seam <= 2,
     `Infinity copies recede to the centre screen and a flowing loop is seamless (off by ${cross.seam})`
+  );
+  check(
+    cross.even,
+    `Inset steps keep the lines an even distance from the edge and stop when the shape runs out`
   );
   check(cross.corners === '12' && cross.shape, `its outline is one 12-corner loop, the card in its shape`);
   check(
