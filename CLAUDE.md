@@ -226,7 +226,18 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   `PAUSED_RATE` while paused. Something that changes the picture while paused without a Bus event should set
   `Preview.dirty`. `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
   frames from each deck's `quality()`) for the transport's readout.
-- `Preview.settings` (decode, fpsCap, size) belong to the computer, not the project: kept in localStorage
+- Quality Low (`Preview.settings.quality`, `Q`), for live shows on slow machines (the user's: 8th-gen Core i3, Intel
+  graphics): `Preview.draw` sets `Compositor.quality = 'low'` for that frame only and puts back `'high'` (the
+  render never changes it). Low: size at most half (`Preview.size()`), `imageSmoothingQuality` from
+  `Compositor.smoothing()`, `Compositor.cells` draws unfiltered and lists the cells' filters and tints in
+  `Compositor.deferred` for `filterCells` (one clipped filtered draw per distinct filter into `Preview.filtered`,
+  which `finish` reads; the base stays unfiltered because seeking cells keep their picture there),
+  `Transitions.grid` half as fine and never finer than the preview's pixels, and the fps cap counts with Mosh on.
+  It's the one place the preview may differ from the render. `node tools/bench-preview.js` times High against
+  Low (busy 4×4, full screen 1080p: 39 → 17 ms a draw here). Glitch buffers are `willReadFrequently` only when
+  read back (`buffer(name, w, h, read)`: pixel sort); otherwise every draw into them copies from the graphics
+  card to the processor.
+- `Preview.settings` (decode, fpsCap, size, quality) belong to the computer, not the project: kept in localStorage
   (`videoarray.preview`, with `SETTINGS_VERSION`), changed with `Preview.setSetting`, never in `Project.data` or
   the render. Decode defaults to `'cpu'` (Processor): on the user's machine a 4×4 grid of 240p proxies
   had the GPU's Video Decode engine at 91% and the preview at 28 fps with `'gpu'`; with `'cpu'` decoding left the

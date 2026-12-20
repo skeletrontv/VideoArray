@@ -122,6 +122,25 @@ const Layout = {
 };
 
 const Compositor = {
+  /* 'high', or 'low' while the preview draws a frame at Quality Low (Preview.draw sets it and puts it back; the
+     render never changes it). Low trades a little of the picture for speed on slow graphics: quicker scaling
+     (smoothing), the glitch transitions and reactions worked out on fewer pixels (Transitions.grid), so their
+     blocks and streaks don't fall exactly where the render puts them, and the colour filters applied once over
+     the finished cells (filterCells) instead of to every clip as it's drawn. */
+  quality: 'high',
+  smoothing() {
+    return this.quality === 'low' ? 'low' : 'high';
+  },
+  /* At Quality Low, cells() draws the clips unfiltered and lists here what filterCells must do afterwards: per
+     cell drawn (or kept), { rect, filter, tint } */
+  deferred: [],
+  defer(rect, cell, tinted) {
+    if (!rect) return;
+    const filter = Effects.cssFilter(cell, this.project);
+    const tint = tinted ? FILTERS[Effects.filterFor(cell, this.project)][2] : null;
+    if (filter !== 'none' || tint) this.deferred.push({ rect, filter, tint });
+  },
+
   fourThreeOn(cell, project) {
     return cell.fourThree === 'on' || (cell.fourThree !== 'off' && project.fourThree);
   },
@@ -186,6 +205,9 @@ const Compositor = {
      With `clearAll` false only the cells are painted: the background around them is left as it was. */
   cells(ctx, project, layout, layersFor, clearAll = true, time = 0) {
     const frameNo = Math.floor(time * project.fps + 1e-6);
+    const later = this.quality === 'low'; // colour filters afterwards, all at once (filterCells)
+    this.deferred = [];
+    this.project = project;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = project.background || '#000';
@@ -196,6 +218,8 @@ const Compositor = {
       const rect = layout.rects[i];
       if (!rect || grouped.has(i)) continue; // inside a span, or part of a matrix group
       const layers = layersFor(i);
+      const cell = project.cells[i];
+      if (later) this.defer(rect, cell, layers && !Logos.isImageSource(cell.source));
       if (layers === 'keep') continue;
       if (!clearAll) {
         ctx.globalAlpha = 1;
@@ -204,8 +228,7 @@ const Compositor = {
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       }
       if (!layers) continue;
-      const cell = project.cells[i];
-      const filter = Effects.cssFilter(cell, project);
+      const filter = later ? 'none' : Effects.cssFilter(cell, project);
       // Chrome filters a layer as big as the clip region for every filtered draw: without a clip, the whole
       // canvas, for each layer of each cell. Clipped to the cell, a filter costs ~6× less at 1080p, more at 4K.
       if (filter !== 'none') this.clipToCell(ctx, rect);
@@ -229,6 +252,11 @@ const Compositor = {
      video is seeking in the preview) leaves the members' last pictures. */
   matrixCanvases: [],
   drawMatrix(ctx, group, g, layers, project, layout, frameNo, time) {
+    const later = this.quality === 'low';
+    const lead = project.cells[group.lead];
+    if (later)
+      for (const { index } of group.members)
+        this.defer(layout.rects[index], lead, layers && !Logos.isImageSource(lead.source));
     if (layers === 'keep') return;
     const { width, height } = Matrix.size(group, layout, Math.abs(ctx.getTransform().a) || 1);
     let canvas = this.matrixCanvases[g];
@@ -239,7 +267,7 @@ const Compositor = {
     }
     const gctx = canvas.getContext('2d', { alpha: false });
     gctx.setTransform(1, 0, 0, 1, 0, 0);
-    gctx.imageSmoothingQuality = 'high';
+    gctx.imageSmoothingQuality = this.smoothing();
     gctx.globalAlpha = 1;
     gctx.globalCompositeOperation = 'source-over';
     gctx.filter = 'none';
@@ -248,7 +276,7 @@ const Compositor = {
     const rect = { x: 0, y: 0, w: width, h: height };
     const cell = project.cells[group.lead];
     if (layers) {
-      const filter = Effects.cssFilter(cell, project);
+      const filter = later ? 'none' : Effects.cssFilter(cell, project);
       if (Logos.isImageSource(cell.source)) {
         gctx.filter = filter;
         Logos.drawCell(gctx, rect, cell, group.lead, project, time);
@@ -259,6 +287,51 @@ const Compositor = {
       const crop = Matrix.crop(group, screen, width, height);
       Matrix.drawMember(ctx, canvas, crop, layout.rects[index], screen.rotate);
     }
+  },
+
+  /* Quality Low: `source` (what cells() drew, unfiltered, `scale` canvas pixels per output pixel) copied into
+     `target` with the colour filters and tints cells() left out (Compositor.deferred). Each different filter is
+     one filtered draw over all its cells, where drawing each clip filtered costs a layer per clip (on a weak
+     graphics chip, each one an extra pass). Close to the render: a filter after a blend instead of before it
+     looks a little different. → the canvas to finish from: `target`, or `source` with nothing to filter. */
+  filterCells(target, source, scale) {
+    const deferred = this.deferred;
+    if (!deferred.length) return source;
+    if (target.width !== source.width || target.height !== source.height) {
+      target.width = source.width;
+      target.height = source.height;
+    }
+    const ctx = target.getContext('2d', { alpha: false });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'copy';
+    ctx.filter = 'none';
+    ctx.drawImage(source, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    const box = (rect) => {
+      const x = Math.floor(rect.x * scale);
+      const y = Math.floor(rect.y * scale);
+      return [x, y, Math.ceil((rect.x + rect.w) * scale) - x, Math.ceil((rect.y + rect.h) * scale) - y];
+    };
+    for (const filter of new Set(deferred.map((item) => item.filter))) {
+      if (filter === 'none') continue;
+      ctx.save();
+      ctx.beginPath();
+      for (const item of deferred) if (item.filter === filter) ctx.rect(...box(item.rect));
+      ctx.clip();
+      ctx.filter = filter;
+      ctx.drawImage(source, 0, 0);
+      ctx.restore();
+    }
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'multiply';
+    for (const item of deferred) {
+      if (!item.tint) continue;
+      ctx.fillStyle = item.tint;
+      ctx.fillRect(...box(item.rect));
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    return target;
   },
 
   /* Save the context and clip it to the cell, grown to whole pixels of the canvas, so a filtered draw filters
@@ -295,7 +368,7 @@ const Compositor = {
       for (const layer of valid.slice(t + 1)) this.drawLayer(ctx, layer, rect, cell, project);
     }
     ctx.filter = 'none';
-    const tint = FILTERS[Effects.filterFor(cell, project)][2];
+    const tint = this.quality !== 'low' && FILTERS[Effects.filterFor(cell, project)][2]; // Low: filterCells
     if (tint && layers.length) {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'multiply';
@@ -347,7 +420,7 @@ const Compositor = {
     ctx.fillStyle = project.background || '#000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = this.smoothing();
     ctx.filter = filter;
     for (const layer of layers) this.drawLayer(ctx, layer, local, cell, project);
     ctx.filter = 'none';
