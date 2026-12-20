@@ -28,6 +28,14 @@ Object.assign(UI, {
         type: 'checkbox',
         onchange: (event) => set((c) => (c.on = event.target.checked), { apart: true }),
       }),
+      appear: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((c) => (c.appear = event.target.checked), { apart: true }),
+      }),
+      fourThree: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((c) => (c.fourThree = event.target.checked), { apart: true }),
+      }),
       clock: this.toggles(
         [
           ['live', 'Live'],
@@ -87,6 +95,16 @@ Object.assign(UI, {
         controls.buildup,
         this.info('How long before midnight the glitches start; they come more and more often from there.')
       ),
+      this.check(
+        controls.appear,
+        'Appear with the build-up',
+        'The digits are hidden until the build-up starts, then show more and more often (in short stretches) until they are always on at midnight. Off: always on.'
+      ),
+      this.check(
+        controls.fourThree,
+        '4:3: digits in the middle',
+        'Keeps the digits inside the middle 4:3 of each screen, so a 4:3 monitor that crops the 16:9 picture shows them whole.'
+      ),
       this.row(
         'Glitch',
         controls.glitch,
@@ -144,6 +162,8 @@ Object.assign(UI, {
     if (!ui) return;
     const c = Project.data.countdown;
     ui.on.checked = c.on;
+    ui.appear.checked = c.appear;
+    ui.fourThree.checked = c.fourThree;
     ui.clock.show(c.clock);
     ui.glitch.value = c.glitch;
     if (document.activeElement !== ui.at) ui.at.value = c.at;
