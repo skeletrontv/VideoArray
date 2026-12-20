@@ -32,6 +32,8 @@ Object.assign(UI, {
         () => {}
       ),
       width: el('input', { type: 'number', min: 0.25, max: 8, step: 0.25, value: 1 }),
+      scaleX: el('input', { type: 'number', min: 10, max: 300, step: 1, value: 100 }),
+      scaleY: el('input', { type: 'number', min: 10, max: 300, step: 1, value: 100 }),
       copies: el('input', {
         type: 'number',
         min: 0,
@@ -66,6 +68,17 @@ Object.assign(UI, {
       el('span.unit', {}, '×'),
       this.info(
         "How thick the line is: 1 is the usual (4.5% of a screen's height), 2 twice as thick, 0.5 half. The line stays just inside the glass at any width."
+      )
+    );
+    controls.scaleRow = this.row(
+      'Scale',
+      controls.scaleX,
+      el('span.unit', {}, '%'),
+      el('span.times', {}, '/'),
+      controls.scaleY,
+      el('span.unit', {}, '%'),
+      this.info(
+        "Scale (across, then down): stretch or squash the outline from its centre (the centre screen of the cross; round each screen, that screen's middle). 100 / 100 is on the glass; 80 / 100 pulls the sides in, 100 / 120 pushes the top and bottom out past the screens."
       )
     );
     controls.copiesRow = this.row(
@@ -133,6 +146,7 @@ Object.assign(UI, {
         controls.styleRow,
         controls.lineRow,
         controls.widthRow,
+        controls.scaleRow,
         controls.copiesRow,
         controls.depthRows,
         controls.onWallRow,
@@ -148,8 +162,17 @@ Object.assign(UI, {
     const controls = this.generateUi;
     const kind = controls.kind.value;
     controls.colourRow.hidden = kind !== 'colour' && kind !== 'text' && kind !== 'outline';
-    for (const row of [controls.styleRow, controls.lineRow, controls.widthRow])
+    for (const row of [
+      controls.styleRow,
+      controls.lineRow,
+      controls.widthRow,
+      controls.scaleRow,
+      controls.copiesRow,
+      controls.onWallRow,
+    ])
       row.hidden = kind !== 'outline';
+    for (const row of controls.depthRows)
+      row.hidden = kind !== 'outline' || !(Number(controls.copies.value) > 0);
     controls.textRow.hidden = kind !== 'text';
   },
 
@@ -181,6 +204,8 @@ Object.assign(UI, {
       recipe.style = controls.style.value;
       recipe.line = controls.line.value;
       recipe.width = clamp(Number(controls.width.value) || 1, 0.25, 8);
+      recipe.scaleX = clamp(Number(controls.scaleX.value) || 100, 10, 300);
+      recipe.scaleY = clamp(Number(controls.scaleY.value) || 100, 10, 300);
       recipe.copies = clamp(Math.round(Number(controls.copies.value) || 0), 0, 50);
       recipe.gap = clamp(Number(controls.gap.value) || 15, 1, 200);
       recipe.gapY = clamp(Number(controls.gapY.value) || 15, 1, 200);

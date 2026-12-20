@@ -307,7 +307,11 @@ const OutlineCard = {
     if (!outline || !outline.loops.length) return;
     const screen = outline.screenHeight * h; // a screen's height in pixels
     const width = Math.max(1, screen * 0.045 * (recipe.width || 1)); // recipe.width: a scale, 1 usual
-    const paths = this.paths(outline, w, h, width * 0.5 + screen * 0.02);
+    // recipe.scaleX / scaleY (%): the outline stretched or squashed from its centre (the hub screen)
+    const paths = this.toward(this.paths(outline, w, h, width * 0.5 + screen * 0.02), outline, w, h, [
+      (recipe.scaleX ?? 100) / 100,
+      (recipe.scaleY ?? 100) / 100,
+    ]);
     const style = recipe.style in OUTLINE_STYLES ? recipe.style : 'chase';
     const copies = clamp(Math.round(recipe.copies || 0), 0, 50);
     const gapX = clamp(recipe.gap ?? 15, 1, 200) / 100;
@@ -569,13 +573,25 @@ const Generator = {
 
   /* Make a card, keep it, and add it to the library → its clip id */
   async add(recipe, progress) {
-    const file = await this.make(recipe, progress);
-    const path = `${this.FOLDER}/${file.name}`;
+    const made = await this.make(recipe, progress);
+    const path = await this.freePath(made.name);
+    const file = new File([made], path.split('/').pop(), { type: 'video/mp4' });
     GeneratedStore.put({ key: path, blob: file, recipe }).catch((error) =>
       console.warn('Could not keep the card', error)
     );
     Library.add([{ file, path }]);
     return path;
+  },
+
+  /* A card's path in the Generated folder, numbered so it never takes the place of one made before: name-001.mp4,
+     name-002.mp4… (the first number no clip in the library or kept card has). */
+  async freePath(name) {
+    const stem = name.replace(/\.mp4$/i, '');
+    const kept = new Set((await GeneratedStore.all().catch(() => [])).map((record) => record.key));
+    for (let n = 1; ; n++) {
+      const path = `${this.FOLDER}/${stem}-${String(n).padStart(3, '0')}.mp4`;
+      if (!kept.has(path) && !Media.clip(path)) return path;
+    }
   },
 
   /* Start-up: the cards made before go back into the library. */
