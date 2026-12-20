@@ -153,7 +153,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   fade out before that) and moves it by z / copies of the offset; unset / 'shrink' (older recipes) scales
   1 / (1 + z × gap) across, `gapY` down, towards `outline.centres`, the hub screen, moved by `offsetX` /
   `offsetY`. `OutlineCard.alpha`
-  carrying each depth's fade; flowing copies fade in at z 0 and out at z = copies, so t 0 and 1 match.
+  carrying each depth's fade; flowing copies fade in at z 0 and out at z = copies, so t 0 and 1 match. Chase:
+  `chasers` a line (2 when unset), each moved by `stagger` % of the spacing from `OutlineCard.stagger` (hashed
+  from `recipe.seed`, per path and chaser, random at whole depths and eased between, so flowing stays seamless).
   Detect (`Wall.detect`: `squareUpPhoto` (`edges` → `upright`: level and plumb straight edges, level ones only
   round the screens found; `squareUp` from screens as a fallback) → `findScreens` on the straightened picture, on
   the stack cropped from it, and on the photo carried into wall space → `number`) works on brightness alone; `npm test` checks it on a synthetic wall photographed at an angle.

@@ -180,7 +180,10 @@ const CARDS = {
 
 /* name → [label, what it does]; a Wall outline card's border effect. Each is a loop: t runs 0 → 1 over the card. */
 const OUTLINE_STYLES = {
-  chase: ['Chase', 'two lights running round the outline'],
+  chase: [
+    'Chase',
+    'lights running round the outline (Chasers: how many on each line; Stagger: how far each one is moved from even spacing, at random, so every line and every copy is different)',
+  ],
   pulse: ['Pulse', 'the whole outline breathing, twice a loop'],
   trace: ['Trace', 'the outline drawing itself round, then wiping away'],
   dash: ['Dashes', 'marching dashes, like a marquee'],
@@ -193,6 +196,31 @@ const OUTLINE_STYLES = {
 const OutlineCard = {
   scratch: null,
   alpha: 1, // the depth's fade, multiplied into everything drawn (Infinity)
+  z: 0, // the depth being drawn (Infinity), for Chase's stagger
+  recipe: {}, // the recipe being drawn, for the styles' own settings
+
+  /* a repeatable random number in [0, 1) from the recipe's seed and whole numbers */
+  hash(seed, ...ints) {
+    let h = (seed | 0) ^ 0x9e3779b9;
+    for (const n of ints) {
+      h = Math.imul(h ^ (n | 0), 0x85ebca6b);
+      h ^= h >>> 13;
+      h = Math.imul(h, 0xc2b2ae35);
+      h ^= h >>> 16;
+    }
+    return (h >>> 0) / 4294967296;
+  },
+
+  /* Chase's stagger for chaser j on path p at depth z: random at each whole depth, eased in between, so copies
+     flowing back move smoothly from one draw to the next and the loop stays seamless */
+  stagger(p, j) {
+    const seed = this.recipe.seed || 0;
+    const z = Math.max(0, this.z);
+    const k = Math.floor(z);
+    const f = z - k;
+    const e = f * f * (3 - 2 * f);
+    return this.hash(seed, k, p, j) * (1 - e) + this.hash(seed, k + 1, p, j) * e - 0.5;
+  },
 
   /* The loops in canvas pixels, set in from the glass edges so the line sits on the screens → [{ points, lengths
      (running length at each corner), length }] */
@@ -308,6 +336,8 @@ const OutlineCard = {
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, w, h);
+    this.recipe = recipe;
+    this.z = 0;
     if (!outline || !outline.loops.length) return;
     const screen = outline.screenHeight * h; // a screen's height in pixels
     const width = Math.max(1, screen * 0.045 * (recipe.width || 1)); // recipe.width: a scale, 1 usual
@@ -352,6 +382,7 @@ const OutlineCard = {
         if (!inner) continue;
         const f = copies ? z / copies : 0;
         this.alpha = a;
+        this.z = z;
         this.style(
           ctx,
           w,
@@ -372,6 +403,7 @@ const OutlineCard = {
       const scale = [1 / (1 + z * gapX), 1 / (1 + z * gapY)];
       const mean = Math.sqrt(scale[0] * scale[1]);
       this.alpha = alpha;
+      this.z = z;
       this.style(
         ctx,
         w,
@@ -459,10 +491,15 @@ const OutlineCard = {
       this.whole(ctx, paths);
       this.glow(ctx, colour, width, 0.2);
       const PIECES = 30;
-      for (const path of paths)
-        for (const k of [0, 0.5]) {
+      // recipe.chasers lights a line (2 before it was a setting), evenly spaced, each moved from its place by up
+      // to recipe.stagger % of the space between them, at random (seeded: the same card every time)
+      const chasers = clamp(Math.round(this.recipe.chasers ?? 2), 1, 24);
+      const stagger = clamp(this.recipe.stagger ?? 0, 0, 100) / 100;
+      paths.forEach((path, p) => {
+        for (let j = 0; j < chasers; j++) {
+          const k = (j + (stagger ? stagger * this.stagger(p, j) : 0)) / chasers;
           const head = (t + k) * path.length;
-          const tail = Math.min(path.length * 0.2, screen * 2.5);
+          const tail = Math.min(path.length * 0.2, screen * 2.5, (path.length / chasers) * 0.8);
           for (let i = 0; i < PIECES; i++) {
             const f = (i + 1) / PIECES;
             ctx.beginPath();
@@ -472,6 +509,7 @@ const OutlineCard = {
           const [x, y] = this.pointAt(path, head);
           this.dot(ctx, x, y, width * 1.3);
         }
+      });
     } else if (style === 'pulse') {
       this.whole(ctx, paths);
       this.glow(ctx, colour, width * (0.8 + 0.5 * wave(t * 2)), 0.15 + 0.85 * wave(t * 2));
@@ -587,7 +625,9 @@ const Generator = {
       recipe.kind === 'colour'
         ? `-${(recipe.colour || '').replace('#', '')}`
         : recipe.kind === 'outline'
-          ? `-${recipe.style}${recipe.line === 'each' ? '-each' : ''}${
+          ? `-${recipe.style}${
+              recipe.style === 'chase' && (recipe.chasers ?? 2) !== 2 ? recipe.chasers : ''
+            }${recipe.style === 'chase' && recipe.stagger ? `s${recipe.stagger}` : ''}${recipe.line === 'each' ? '-each' : ''}${
               (recipe.width || 1) !== 1 ? `-w${recipe.width}` : ''
             }${recipe.copies ? `-inf${recipe.copies}${recipe.steps === 'inset' ? 'i' : ''}${recipe.flow ? 'f' : ''}` : ''}-${(recipe.colour || '').replace('#', '')}`
           : recipe.kind === 'text'

@@ -28,7 +28,7 @@ and write video, which other browsers don't fully support yet.
    text card or an alignment grid. Each is a seamless 1280 × 720 loop in the library's _Generated_ folder, numbered (name-001, -002…) so a new
    one never replaces an older one,
    kept in this browser for next time. _Wall outline_ is a border effect round the shape of your wall's screens
-   (chase, pulse, trace, dashes, scan, neon flicker; round the whole shape or each screen; a width scale; a scale across and down that stretches or squashes it from the
+   (chase with any number of lights, evenly spaced or staggered at random, pulse, trace, dashes, scan, neon flicker; round the whole shape or each screen; a width scale; a scale across and down that stretches or squashes it from the
    centre screen;
    _Infinity_: copies receding into depth, each _Inset_ from the one in front by an even gap (or _Shrink_ towards
    the centre screen), with a gap across and down, an offset and a fade, still or flowing), made in the shape of

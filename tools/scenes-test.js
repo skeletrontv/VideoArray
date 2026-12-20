@@ -289,6 +289,9 @@ function check(ok, message) {
         const recipe = {
           steps: 'inset',
           offsetX: 3,
+          chasers: 3,
+          stagger: 100,
+          seed: 5,
           style: 'chase',
           colour: '#00ff00',
           outline,
