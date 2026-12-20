@@ -77,7 +77,8 @@ const Schedule = {
   },
 
   stateAt(cell, time, project) {
-    if (!cell.source || Logos.isImageSource(cell.source)) return null; // image cells: see Logos.drawCell
+    // image cells and live sources draw themselves: see Logos.drawCell, Generators.drawCell
+    if (!cell.source || Logos.isImageSource(cell.source) || Generators.isSource(cell.source)) return null;
     const skip = Matrix.follower(project, cell); // not a group lead: leaves the wall clips to the leads
     const plain = (moment) =>
       this.swapsOn(cell, project) ? this.swapAt(cell, moment, project) : this.playlistAt(cell, moment, skip);
@@ -568,7 +569,8 @@ const Schedule = {
   /* The latest swap at or before `time` → { index, time } (the moment the new clip started coming in), or null
      before the first swap or for a cell that doesn't swap. Used by logos timed to swaps. */
   lastSwap(cell, time, project = Project.data) {
-    if (!cell.source || Logos.isImageSource(cell.source) || !this.swapsOn(cell, project)) return null;
+    if (!cell.source || Logos.isImageSource(cell.source) || Generators.isSource(cell.source)) return null;
+    if (!this.swapsOn(cell, project)) return null;
     const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
     const position = Math.max(0, time + offset);
     const line = this.timeline(cell, position, project);

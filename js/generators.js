@@ -1,0 +1,722 @@
+/* generators.js: live sources. A generator is a saved recipe (a glitch pattern, a second layer, hits,
+ * highlights, characters, colour) that a cell plays instead of clips: a source of kind 'gen' whose id is one of
+ * project.generators. Nothing is written to disk; every frame is drawn from the recipe, the composition time and
+ * the track's sound, as ASCII characters.
+ *
+ * Defines: GEN_PATTERNS, GEN_BLENDS, GEN_HITS, GEN_HIGHLIGHTS, GEN_CHARSETS, Generators
+ *
+ * Generators.drawCell(ctx, rect, cell, index, project, time) is called by Compositor.cells (and drawMatrix), like
+ * Logos.drawCell for image cells, so the preview and the render both get it; Schedule.at gives a gen cell no
+ * layers, so no deck or ClipReader opens for it. What it draws is a function of the recipe, `time` and
+ * Sound.values / Sound.lastBeat (the analysis, never the live analyser, except for live input in the preview,
+ * as everywhere else). Hits and the auto pattern changes are picked by hashing the recipe's seed with the beat's
+ * number; with no track and no BPM a steady 120 BPM grid stands in for the beats.
+ *
+ * How it draws: one shared WebGL OffscreenCanvas. Pass 1 runs once per character (cols × rows, from the cell's
+ * size in output pixels and recipe.rows, so the preview and the render get the same grid): the pattern, layer B,
+ * hits and highlights → glyph index, brightness and a highlight flag. Pass 2 runs per pixel: the glyph from an
+ * atlas, the brightest highlighted cells filled solid. The result is copied into the cell with drawImage.
+ * In loop mode, near time 0 the state at time + duration is drawn under the state at time, fading out over the
+ * loop's blend, so at(0) matches at(duration).
+ */
+'use strict';
+
+const GEN_PATTERNS = {
+  noise: 'Noise',
+  plasma: 'Plasma',
+  tunnel: 'Tunnel',
+  rain: 'Rain',
+  static: 'Static',
+  waves: 'Waves',
+  tear: 'Tear',
+  blocks: 'Blocks',
+  vhs: 'VHS',
+  cracks: 'Cracks',
+  datamosh: 'Datamosh',
+  pixelsort: 'Pixel sort',
+  bytes: 'Bytes',
+  shards: 'Shards',
+  xor: 'XOR',
+  zoom: 'Zoom',
+  smear: 'Smear',
+  interlace: 'Interlace',
+  spectrum: 'Spectrum',
+  wireframe: 'Wireframe',
+  bundles: 'Line bundles',
+  contours: 'Contours',
+  stretch: 'Stretch',
+  dust: 'Dust',
+  collage: 'Collage',
+};
+const GEN_BLENDS = {
+  max: 'Lighten',
+  add: 'Add',
+  diff: 'Difference',
+  xor: 'XOR',
+  mult: 'Multiply',
+  mask: 'Cut out',
+};
+// contrast moments, one picked per hit
+const GEN_HITS = ['invert', 'threshold', 'blackout', 'whiteout', 'corrupt', 'freeze'];
+const GEN_HIGHLIGHTS = {
+  both: 'Small, on beats',
+  beats: 'On beats',
+  sparse: 'Small patches',
+  always: 'Anywhere',
+};
+const GEN_CHARSETS = {
+  classic: ['Classic', ' .:-=+*#%@'],
+  detail: ['Detailed', ' .\'`^",:;Il!i~+_-?][}{1)(|tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$'],
+  blocks: ['Blocks', ' ░▒▓█'],
+  binary: ['Binary', ' .01'],
+  glitch: ['Glitch', ' ·:¦+x╳#▓█'],
+};
+const GEN_LINES = '-/|\\'; // line characters by direction, after each set
+
+const GEN_VS = 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }';
+
+// Pass 1: one fragment per character. r = glyph index / 255, g = brightness, a = highlight.
+const GEN_FIELD_FS = `
+precision highp float;
+uniform vec2 uGrid;
+uniform float uAspect, uTime, uBass, uMid, uHigh, uPulse, uSeed, uPattern, uPattern2, uBlend, uMix, uAmount, uGlitch, uN;
+uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uHighs, uPatches, uBase;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y); }
+float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= .5; } return v; }
+
+// macroblock corruption: random blocks of static, stripes or smears, a new set every 1/8 s
+float corrupt(vec2 c, float t, float amount){
+  vec2 size = vec2(8., 4.), b = floor(c / size), l = mod(c, size);
+  float slot = floor(t * 8.), h = hash(b + slot * vec2(3.1, 1.7));
+  if (h < 1. - amount) return -1.;
+  float kind = hash(b * 1.3 + slot);
+  if (kind < .3) return step(.5, hash(c + slot));
+  if (kind < .6) return fract((l.x + l.y * 2.) / 6. + t * 2.);
+  if (kind < .8) return l.x / size.x;
+  return hash(vec2(b.y, slot)) > .5 ? 1. : 0.;
+}
+
+// Line patterns set gDir to say which way their lines run (1 -, 2 /, 3 |, 4 backslash): those cells get line characters.
+float gDir;
+
+// wireframe: a lattice of thin lines in perspective, some segments missing, drifting towards you
+float wire(vec2 q, float S, float t){
+  float v = 0.;
+  vec2 d = q - vec2(.18 * sin(t * .13), .12 * cos(t * .11));
+  for (int k = 0; k < 5; k++) {
+    float fk = float(k);
+    float z = 1. - fract(fk / 5. + t * .05 * (1. + uBass * 1.5) + uPulse * .02);
+    float s = 2.5 / (z * 1.8 + .12);
+    vec2 g = d * s + vec2(fk * 3.7, fk * 1.3), cl = floor(g), f = fract(g);
+    float wx = s / S, wy = s * uAspect / S;
+    float fade = smoothstep(1., .55, z) * smoothstep(0., .1, z);
+    float vx = step(f.x, wx) * step(.5, hash(vec2(cl.x, fk))) * step(.35, hash(vec2(cl.x, cl.y + fk * 9.)));
+    float hy = step(f.y, wy) * step(.55, hash(vec2(cl.y, fk + 4.))) * step(.45, hash(vec2(cl.x + 3., cl.y + fk * 7.)));
+    float b = fade * (.55 + .45 * hash(vec2(cl.x, fk + 2.)));
+    if (vx * b > v) { v = vx * b; gDir = 3.; }
+    if (hy * b > v) { v = hy * b; gDir = 1.; }
+    // a bright knot where lines cross, now and then
+    v = max(v, vx * hy * step(.8, hash(cl + fk)) * fade);
+  }
+  return v;
+}
+
+// bundles: clusters of thin vertical lines running down from the top, and bands of horizontal ones
+float bundles(vec2 c, float t){
+  float slot = floor(t * 1.5) + uSeed * 3.;
+  float y = 1. - c.y / uGrid.y, xf = c.x / uGrid.x;
+  float vb = step(.5, hash(vec2(floor(c.x / 14.), slot)));
+  float vl = step(.55, hash(vec2(c.x, floor(slot * .5))));
+  float vert = vb * vl * step(y, hash(vec2(c.x, slot + 1.)) * (.6 + uBass * .6));
+  float hb = step(.55, hash(vec2(floor(c.y / 6.), slot + 4.)));
+  float hl = step(.5, hash(vec2(c.y, floor(slot * .5) + 7.)));
+  float x0 = hash(vec2(floor(c.y / 6.), slot + 5.));
+  float hor = hb * hl * step(x0, xf) * step(xf, x0 + hash(vec2(c.y, slot + 6.)) * .7);
+  float v = max(vert * (.65 + .35 * step(.9, hash(vec2(c.x, 3.)))), hor * (.35 + .65 * hash(vec2(c.y, 2.))));
+  if (v > 0.) gDir = vert >= hor ? 3. : 1.;
+  return v;
+}
+
+// contours: blueprint-like curves, the level lines of a slow field, with grey specks between
+float contourField(vec2 q, float t){ return fbm(q * 2.2 + vec2(t * .05, -t * .03)) + .3 * fbm(q * 5. - t * .1); }
+float contours(vec2 c, vec2 q, float S, float t){
+  float n = contourField(q, t);
+  float k = 9. + uMid * 4., f = fract(n * k);
+  float nx = contourField(q + vec2(1. / S, 0.), t), ny = contourField(q + vec2(0., uAspect / S), t);
+  vec2 g = vec2(nx - n, (ny - n));
+  float cells = min(f, 1. - f) / max(k * length(g), 1e-4);  // distance to the curve, in cells
+  float line = 1. - smoothstep(.35, .9 + uBass * .6, cells);
+  float b = floor(mod(atan(g.y, g.x) + 1.5708 + .3927, 3.14159) / .7854);
+  if (line > .3) gDir = 1. + min(b, 3.);
+  float specks = step(.985, hash(c + floor(t * 3.))) * step(.5, n) * .55;
+  return max(line * (.5 + .5 * step(.6, fract(n * 3.))), specks);
+}
+
+// stretch: stark black and white slabs, each tile smeared sideways, downwards or skewed, some hatched
+float stretch(vec2 c, float t){
+  vec2 ts = vec2(uGrid.x / 4., uGrid.y / 3.), tile = floor(c / ts);
+  float slot = floor(t * 2.) + uSeed, h = hash(tile + slot);
+  vec2 o = (tile + vec2(hash(tile + slot + 1.), hash(tile + slot + 2.))) * ts, p = c;
+  if (h < .33) p.x = o.x + (c.x - o.x) * .04;
+  else if (h < .66) p.y = o.y + (c.y - o.y) * .04;
+  else p.x += (c.y - o.y) * 1.5;
+  float b = step(.5 - uBass * .15, fbm(p * vec2(.05, .05 * uAspect) + slot * .37));
+  float hatch = step(.5, fract((p.x + p.y * (h < .5 ? 1. : -1.)) / 3.));
+  float v = b * mix(1., hatch, step(.55, hash(tile + slot + 3.)));
+  return v * step(.25, hash(tile + slot + 4.));
+}
+
+// dust: sparse specks and short streaks drifting down
+float dust(vec2 c, float t){
+  float v = step(.993 - uHigh * .01, hash(vec2(c.x, floor((c.y + t * 6.) / 3.))));
+  v = max(v * .8, step(.996, hash(c + floor(t * 8.))) * .5);
+  return v;
+}
+
+// collage: the screen split at seams that move on beats, a different line texture in each part
+float collage(vec2 c, vec2 q, float S, float t){
+  vec2 seam = vec2(.2 + .6 * hash(vec2(uSeed, 1.)), .2 + .6 * hash(vec2(uSeed, 2.))) * uGrid;
+  float region = (c.x < seam.x ? 0. : 1.) + (c.y < seam.y ? 0. : 2.);
+  float pick = floor(hash(vec2(region, uSeed + 3.)) * 5.);
+  float v;
+  if (pick < .5) v = wire(q, S, t);
+  else if (pick < 1.5) v = bundles(c, t);
+  else if (pick < 2.5) v = contours(c, q, S, t);
+  else if (pick < 3.5) v = stretch(c, t);
+  else v = dust(c, t);
+  if (abs(c.x - seam.x) < .5 || abs(c.y - seam.y) < .5) { v = .7; gDir = abs(c.x - seam.x) < .5 ? 3. : 1.; }
+  return v;
+}
+
+float pattern(vec2 c, float tt, float id){
+  vec2 dim = vec2(uGrid.x, uGrid.y * uAspect);
+  float S = min(dim.x, dim.y);
+  vec2 q = (vec2(c.x, c.y * uAspect) - .5 * dim) / S;
+  float t = tt, v;
+  if (id < .5) {
+    vec2 w = vec2(fbm(q * 3. + vec2(0., t * .15)), fbm(q * 3. + vec2(5.2, -t * .12)));
+    v = fbm(q * 4. + w * (1. + uBass * 2.5) + vec2(t * .05, 0.));
+    v = smoothstep(.32 - uBass * .15, .85, v);
+  } else if (id < 1.5) {
+    float a = sin(q.x * 9. + t) + sin(q.y * 11. - t * 1.3) + sin((q.x + q.y) * 7. + t * .7) + sin(length(q) * 18. - t * 2. - uBass * 3.);
+    v = pow(.5 + .5 * sin(a * 1.6 + uPulse * 2.), 2.);
+  } else if (id < 2.5) {
+    float r = length(q) + 1e-3, ang = atan(q.y, q.x), z = .22 / r + t * .7 + uPulse * .5;
+    v = smoothstep(.5, 1., fract(z * 2.)) * (.45 + .55 * (.5 + .5 * sin(ang * 8. + t * .4 + z)));
+    v *= smoothstep(.02, .3, r) * (.7 + uBass * .6);
+  } else if (id < 3.5) {
+    float sp = .3 + hash(vec2(c.x, 1.)) * .9;
+    float head = fract(t * sp * .35 + hash(vec2(c.x, 7.)));
+    float d = head - (1. - c.y / uGrid.y); d += d < 0. ? 1. : 0.;
+    v = exp(-d * (9. - uBass * 4.)) * step(.3, hash(vec2(c.x, 3.)));
+  } else if (id < 4.5) {
+    v = smoothstep(.6 - uBass * .35 - uHigh * .2, 1., hash(c + floor(t * 24.) * vec2(7.3, 3.1)));
+  } else if (id < 5.5) {
+    vec2 a = vec2(sin(t * .3), cos(t * .4)) * .3;
+    v = smoothstep(.35, 1., sin(length(q - a) * (50. + uBass * 20.) - t * 3.) * sin(length(q + a) * 50. - t * 3.));
+  } else if (id < 6.5) {  // tear: streaky noise in bands that jump sideways, drop out, and white rows
+    float slot = floor(t * 12.);
+    float band = floor(c.y / (2. + floor(hash(vec2(floor(t * 3.), 2.)) * 7.)));
+    float jump = step(.55 - uBass * .3, hash(vec2(band, slot + .5)));
+    float x = c.x + (hash(vec2(band, slot)) - .5) * uGrid.x * .4 * jump;
+    v = smoothstep(.42 - uBass * .2, .8, fbm(vec2(x * .035, c.y * .45) + vec2(t * .4, 0.)));
+    v *= step(.12, hash(vec2(band, slot + 3.)));
+    v = max(v, step(.96 - uHigh * .06, hash(vec2(c.y, slot))) * (.5 + .5 * hash(vec2(floor(c.x / 6.), slot))));
+  } else if (id < 7.5) {  // blocks: macroblock corruption over a faint field
+    v = corrupt(c, t, .25 + uBass * .35 + uPulse * .3);
+    if (v < 0.) v = .35 * smoothstep(.55, .9, fbm(q * 5. + t * .1));
+  } else if (id < 8.5) {  // vhs: line noise, a rolling bright bar, tracking lines, jittered rows
+    float y = c.y / uGrid.y, slot = floor(t * 30.);
+    float roll = fract(y + t * .11);
+    float bar = smoothstep(0., .06, roll) * smoothstep(.2, .08, roll);
+    float jit = (hash(vec2(c.y, slot)) - .5) * (2. + uBass * 8.);
+    float line = noise(vec2((c.x + jit) * .09, c.y * .8 + t * 3.));
+    float track = step(.9 - uBass * .1, hash(vec2(floor(c.y * .34), floor(t * 15.))));
+    v = smoothstep(.5, .95, line) * .6 + bar * .8 * hash(c + slot) + track * step(.4, hash(c * .7 + slot));
+  } else if (id < 9.5) {  // cracks: moving cell edges, wider and brighter with the bass
+    vec2 g = q * (5. + uMid * 2.), i = floor(g), f = fract(g);
+    float d1 = 9., d2 = 9.;
+    for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++) {
+      vec2 o = vec2(float(xx), float(yy));
+      vec2 r = .5 + .5 * sin(t * .8 + 6.2831 * vec2(hash(i + o), hash(i + o + 7.)));
+      float d = length(o + r - f);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+    }
+    v = 1. - smoothstep(0., .06 + uBass * .12, d2 - d1);
+    v = max(v, (1. - d1) * .5 * uPulse);
+  } else if (id < 10.5) {  // datamosh: blocks smeared along a drifting flow, refreshed in patches
+    vec2 b = floor(c / vec2(6., 3.));
+    float slot = floor(t * 4.);
+    vec2 flow = vec2(hash(b + slot) - .5, hash(b + slot + 9.) - .5) * 30. * (.3 + uBass);
+    float age = fract(t * 4.);
+    v = smoothstep(.45, .85, fbm((c - flow * age) * vec2(.05, .05 * uAspect) + vec2(0., slot * 3.7)));
+    v = max(v, step(.92 - uPulse * .2, hash(b + slot * 1.7)) * step(.5, hash(c + floor(t * 20.))));
+  } else if (id < 11.5) {  // pixelsort: columns broken into runs, each a sorted ramp from the field's value
+    float len = 4. + floor(hash(vec2(c.x, 9.)) * 26.);
+    float off = hash(vec2(c.x, 4.)) * len - t * 8. * (hash(vec2(c.x, 1.)) - .2) * (.5 + uBass);
+    float run = floor((c.y + off) / len), k = fract((c.y + off) / len);
+    float base = fbm(vec2(c.x * .045, run * len * .045 * uAspect) + vec2(t * .08, 0.));
+    float on = step(.48 - uBass * .2, base);
+    v = on * mix(base, 1., k) * (.35 + .65 * k);
+    v = max(v, (1. - on) * smoothstep(.55, .95, fbm(q * 7. + t * .2)) * .35);
+  } else if (id < 12.5) {  // bytes: rows of bits scrolling at their own speeds, some rows dropping out
+    float sp = (hash(vec2(c.y, 1.)) - .5) * 60. * (.3 + uMid);
+    float x = floor(c.x + t * sp);
+    float word = floor(x / 8.), bit = mod(x, 8.);
+    float val = hash(vec2(word, c.y + floor(t * 2. + hash(vec2(c.y, 2.))) * 13.));
+    v = step(.5, fract(val * pow(2., bit)));
+    v *= step(.3 - uBass * .25, hash(vec2(c.y, floor(t * 4.))));
+    v *= .45 + .55 * hash(vec2(c.y, 3.));
+  } else if (id < 13.5) {  // shards: overlapping rectangles that xor together, a new set every beat
+    float cnt = 0., lit = 0.;
+    for (int i = 0; i < 9; i++) {
+      float fi = float(i);
+      vec2 p0 = vec2(hash(vec2(fi, uSeed)), hash(vec2(fi, uSeed + .37))) * uGrid;
+      vec2 sz = (vec2(hash(vec2(fi, uSeed + .71)), hash(vec2(fi, uSeed + .13))) * .45 + .04) * uGrid;
+      p0 += vec2(sin(t * .7 + fi), cos(t * .5 + fi)) * 3.;
+      float inside = step(p0.x, c.x) * step(c.x, p0.x + sz.x) * step(p0.y, c.y) * step(c.y, p0.y + sz.y);
+      cnt += inside; lit = max(lit, inside * hash(vec2(fi, uSeed + 5.)));
+    }
+    float stripe = step(.5, fract((c.x + c.y * (mod(cnt, 3.) - 1.)) / 4. + t));
+    v = mod(cnt, 2.) * (.45 + .55 * lit) * mix(1., stripe, step(2.5, cnt + 1.) * .6);
+  } else if (id < 14.5) {  // xor: the x ^ y texture, scrolling, its scale stepping with the bass
+    float sc = 1. + floor(uBass * 3. + uPulse);
+    vec2 g = floor((c + vec2(t * 9., t * 4.)) / sc);
+    float x = mod(g.x, 64.), y = mod(g.y * uAspect * .5, 64.), r = 0., bv = 1.;
+    for (int i = 0; i < 6; i++) { r += abs(mod(floor(x / bv), 2.) - mod(floor(y / bv), 2.)) * bv; bv *= 2.; }
+    v = smoothstep(.35, 1., fract(r / 64. + t * .15));
+  } else if (id < 15.5) {  // zoom: squares rushing outwards, every other ring split by sectors
+    vec2 a = abs(q);
+    float d = max(a.x, a.y) + 1e-3, z = log(d) * 3. - t * 1.4 - uPulse * .8;
+    float ring = step(.5, fract(z)) * step(.2, hash(vec2(floor(z), 4.)));
+    float sector = step(.5, fract(atan(q.y, q.x) * 4. / 3.14159 + t * .2 + floor(z) * .5));
+    v = abs(ring - sector * step(.5, hash(vec2(floor(z), 8.)))) * smoothstep(.01, .12, d);
+  } else if (id < 16.5) {  // smear: groups of rows freeze on one row's picture and slide
+    float slot = floor(t * 6.);
+    float grp = floor(c.y / 10.);
+    float hold = 1. + floor(hash(vec2(grp, slot)) * 10.);
+    float yy = floor(c.y / hold) * hold;
+    float slide = (hash(vec2(grp, slot + 2.)) - .5) * 30. * step(.6, hash(vec2(grp, slot + 1.)));
+    v = smoothstep(.4, .85, fbm(vec2((c.x + slide) * .03, yy * .03 * uAspect) + vec2(t * .25, 0.)));
+    v = max(v, step(.97, hash(vec2(yy, slot))) * .9);
+  } else if (id < 17.5) {  // interlace: the two fields pull apart and wobble, sync spikes now and then
+    float fieldNo = mod(c.y, 2.);
+    float slot = floor(t * 15.), band = floor(c.y / 4.);
+    float spike = step(.9 - uBass * .2, hash(vec2(band, slot + 1.))) * (hash(vec2(band, slot)) - .5) * 30.;
+    float wob = sin(c.y * .25 + t * 5.) * 3. * (.3 + uBass) + spike;
+    v = smoothstep(.45, .8, fbm(vec2((c.x + wob * (fieldNo * 2. - 1.)) * .04, c.y * .05 * uAspect) + t * .2));
+    v *= .5 + .5 * fieldNo;
+  } else if (id < 18.5) {  // spectrum: mirrored bars from the bands, ragged, with peak caps
+    float bw = 3., b = floor(c.x / bw), f = b / (uGrid.x / bw);
+    float lvl = f < .25 ? uBass : f < .65 ? uMid : uHigh;
+    float h = lvl * (.35 + .65 * hash(vec2(b, floor(t * 12.)))) + uPulse * .1;
+    float y2 = abs(c.y / uGrid.y - .5) * 2.;
+    v = step(y2, h) * step(1., mod(c.x, bw)) * (.5 + .5 * (1. - y2));
+    v = max(v, step(abs(y2 - h - .04), .015) * step(1., mod(c.x, bw)));
+  } else if (id < 19.5) v = wire(q, S, t);
+  else if (id < 20.5) v = bundles(c, t);
+  else if (id < 21.5) v = contours(c, q, S, t);
+  else if (id < 22.5) v = stretch(c, t);
+  else if (id < 23.5) v = dust(c, t);
+  else v = collage(c, q, S, t);
+  return v;
+}
+
+void main(){
+  vec2 c = floor(gl_FragCoord.xy);
+  // glitch: rows torn sideways for a moment after a beat
+  float row = hash(vec2(floor(c.y / 2.), uSeed));
+  float shift = step(1. - uGlitch * .4, row) * (hash(vec2(c.y, uSeed + 1.)) - .5) * uGlitch * .2;
+  vec2 pc = c + vec2(floor(shift * uGrid.x), 0.);
+  float tt = uFreeze > 0. ? uFreeze : uTime; // freeze: the pattern holds still for a moment
+  gDir = 0.;
+  float v = pattern(pc, tt, uPattern), dir = gDir;
+  if (uMix > 0. && uPattern2 >= 0.) { // layer B
+    gDir = 0.;
+    float b2 = pattern(pc, tt * 1.13 + 7.7, uPattern2), mixed;
+    if (uBlend < .5) mixed = max(v, b2);
+    else if (uBlend < 1.5) mixed = min(1., v + b2);
+    else if (uBlend < 2.5) mixed = abs(v - b2);
+    else if (uBlend < 3.5) mixed = abs(step(.3, v) - step(.3, b2)) * max(v, b2);
+    else if (uBlend < 4.5) mixed = v * b2 * 1.6;
+    else mixed = v * step(.3, b2);
+    v = mix(v, mixed, uMix);
+    if (dir == 0.) dir = gDir;
+  }
+  v *= uAmount * (.65 + .35 * uBass + .3 * uPulse) * (1. - uBlack);
+  if (uCorrupt > 0.) { float k = corrupt(c, uTime * 1.7, uCorrupt); if (k >= 0.) v = k; }
+  // contrast hits
+  v = mix(v, step(.3, v), uThresh);
+  v = mix(v, 1. - v, uInvert);
+  v = max(v, uWhite * (.7 + .3 * hash(c + uTime)));
+  v = clamp(v, 0., 1.);
+  // highs jitter the glyph choice
+  float j = (hash(c + floor(uTime * 18.) * vec2(1.7, 9.2)) - .5) * (.3 + uHigh * 2.5);
+  float idx = clamp(floor(v * (uN - 1.) + .5 + j * step(.03, v)), 0., uN - 1.);
+  if (dir > 0. && v > .2 && uInvert < .5) idx = uN + dir - 1.; // the pattern's own lines
+  float bright = v > .01 ? .15 + .85 * v : 0.;
+  // highlights: only small patches (a new set each beat) and / or only just after a beat may go bright
+  float patch = step(1. - uPatches, hash(floor(c / vec2(5. + floor(hash(vec2(uSeed, 4.)) * 12.), 3.)) + uSeed * 1.7));
+  float gate = uHighs < .5 ? patch * uPulse : uHighs < 1.5 ? uPulse : uHighs < 2.5 ? patch : 1.;
+  gate = max(gate, uWhite);
+  float hl = smoothstep(.6, .95, v) * gate;
+  bright = min(bright, uBase) + max(bright - uBase, 0.) * hl;
+  gl_FragColor = vec4(idx / 255., bright, 0., hl);
+}`;
+
+// Pass 2: per pixel, the cell's glyph.
+const GEN_GLYPH_FS = `
+precision highp float;
+uniform sampler2D uField, uAtlas;
+uniform vec2 uCell, uTex;
+uniform float uSlots, uSolid;
+uniform vec3 uColour;
+void main(){
+  vec2 cp = gl_FragCoord.xy / uCell, c = floor(cp), l = fract(cp);
+  vec4 f = texture2D(uField, (c + .5) / uTex);
+  float idx = floor(f.r * 255. + .5);
+  float a = texture2D(uAtlas, vec2((idx + clamp(l.x, .02, .98)) / uSlots, clamp(l.y, .02, .98))).a;
+  vec3 col = mix(uColour, vec3(1.), smoothstep(.55, 1., f.g) * f.a); // highlights go to white
+  vec3 lit = col * f.g;
+  float fill = uSolid > 0. ? smoothstep(1. - uSolid, 1., f.g) * f.a : 0.; // the brightest fill in solid
+  gl_FragColor = vec4(mix(lit * a, lit * (1. - .3 * a), fill), 1.);
+}`;
+
+const Generators = {
+  /* a new recipe (normalise fills in what an older one lacks) */
+  defaults() {
+    return {
+      id: uid('g'),
+      name: 'Glitch',
+      pattern: 'auto', //   a GEN_PATTERNS name, or 'auto': a new one every `every` beats
+      pattern2: 'none', //  layer B: 'none' | 'auto' | a GEN_PATTERNS name
+      blend: 'diff', //     how layer B combines: a GEN_BLENDS name
+      mix: 0.6, //          0–1: how much of the blend
+      every: 8, //          beats between auto changes
+      amount: 0.8, //       0–1: how strong the pattern is
+      speed: 1, //          × time
+      glitch: 0.5, //       0–1: rows torn sideways after each beat
+      hits: 'often', //     contrast moments: 'off' | 'bar' (every 4 beats) | 'big' (big bass hits) | 'often' | 'chaos'
+      highlights: 'both', // where and when cells may go bright: a GEN_HIGHLIGHTS name
+      patches: 0.12, //     0–1: how much of the picture a highlight may cover
+      base: 0.6, //         0–1: the brightest anything gets outside a highlight
+      solid: 0.2, //        0–1: the brightest highlighted characters fill their cell
+      chars: 'classic', //  a GEN_CHARSETS name
+      colour: '#f4f4f4',
+      rows: 36, //          characters down a cell
+      seed: newSeed(),
+    };
+  },
+
+  normalise(list) {
+    const pick = (value, table, fallback) => (Object.hasOwn(table, value) ? value : fallback);
+    return (Array.isArray(list) ? list : [])
+      .filter((gen) => gen && typeof gen.id === 'string')
+      .map((gen) => {
+        const out = Object.assign(this.defaults(), gen);
+        out.name = String(out.name || 'Glitch').slice(0, 40);
+        out.pattern = out.pattern === 'auto' ? 'auto' : pick(out.pattern, GEN_PATTERNS, 'noise');
+        out.pattern2 = ['none', 'auto'].includes(out.pattern2)
+          ? out.pattern2
+          : pick(out.pattern2, GEN_PATTERNS, 'none');
+        out.blend = pick(out.blend, GEN_BLENDS, 'diff');
+        out.highlights = pick(out.highlights, GEN_HIGHLIGHTS, 'both');
+        out.chars = pick(out.chars, GEN_CHARSETS, 'classic');
+        out.hits = ['off', 'bar', 'big', 'often', 'chaos'].includes(out.hits) ? out.hits : 'often';
+        out.colour = /^#[0-9a-f]{6}$/i.test(out.colour) ? out.colour : '#f4f4f4';
+        out.rows = clamp(Math.round(out.rows) || 36, 6, 200);
+        out.every = clamp(Math.round(out.every) || 8, 1, 64);
+        for (const key of ['mix', 'amount', 'glitch', 'patches', 'base', 'solid'])
+          out[key] = clamp(Number(out[key]) || 0, 0, 1);
+        out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
+        return out;
+      });
+  },
+
+  isSource(source) {
+    return !!source && source.kind === 'gen';
+  },
+
+  find(project, id) {
+    return (project.generators || []).find((gen) => gen.id === id) || null;
+  },
+
+  /* ── what to draw: a function of the recipe, the time and the sound ── */
+
+  /* The beat at or before `time` → { index, time }: the track's or the BPM's, else a steady 120 BPM grid. */
+  beatAt(project, time) {
+    if (Sound.tempoOn(project) || Sound.active(project)) {
+      const beat = Sound.lastBeat(project, time);
+      return beat || { index: -1, time: -Infinity };
+    }
+    const index = Math.floor(Math.max(0, time) * 2);
+    return { index, time: index / 2 };
+  },
+
+  /* Pass 1's uniforms for `gen` at `time`. */
+  state(gen, project, time) {
+    const values = Sound.values(project, time) || { bass: 0, mid: 0, high: 0 };
+    const beat = this.beatAt(project, time);
+    const since = time - beat.time;
+    const pulse = beat.index >= 0 ? Math.exp(-since / 0.13) : 0;
+    const seed = gen.seed % 997;
+    const turn = Math.floor(Math.max(0, beat.index) / gen.every); // auto changes
+    const names = Object.keys(GEN_PATTERNS);
+    const pick = (salt) => Math.floor(seededRandom(gen.seed + turn * 7919 + salt)() * names.length);
+    let a = gen.pattern === 'auto' ? pick(1) : names.indexOf(gen.pattern);
+    let b = gen.pattern2 === 'none' ? -1 : gen.pattern2 === 'auto' ? pick(2) : names.indexOf(gen.pattern2);
+    if (gen.pattern2 === 'auto' && b === a) b = (b + 5) % names.length;
+    const u = {
+      uTime: time * gen.speed + seed,
+      uBass: values.bass || 0,
+      uMid: values.mid || 0,
+      uHigh: values.high || 0,
+      uPulse: pulse,
+      uSeed: (Math.max(0, beat.index) + seed * 13) % 9973,
+      uPattern: a,
+      uPattern2: b,
+      uBlend: Object.keys(GEN_BLENDS).indexOf(gen.blend),
+      uMix: b >= 0 ? gen.mix : 0,
+      uAmount: gen.amount,
+      uGlitch: gen.glitch * pulse,
+      uInvert: 0,
+      uThresh: 0,
+      uBlack: 0,
+      uWhite: 0,
+      uCorrupt: 0,
+      uFreeze: 0,
+      uHighs: Object.keys(GEN_HIGHLIGHTS).indexOf(gen.highlights),
+      uPatches: gen.patches,
+      uBase: gen.base,
+    };
+    // a contrast hit, picked from the beat's number and the seed
+    if (beat.index >= 0 && gen.hits !== 'off') {
+      const random = seededRandom(gen.seed * 31 + beat.index * 104729);
+      const roll = random();
+      const kind = GEN_HITS[Math.floor(random() * GEN_HITS.length)];
+      const length = kind === 'whiteout' ? 0.12 : 0.18 + random() * 0.35;
+      const big = () => (Sound.values(project, beat.time) || { bass: 0 }).bass > 0.85;
+      const hit =
+        (gen.hits === 'bar' && beat.index % 4 === 0) ||
+        (gen.hits === 'often' && roll < 0.35) ||
+        (gen.hits === 'chaos' && roll < 0.75) ||
+        (gen.hits === 'big' && big());
+      if (hit && since < length) {
+        const fade = 1 - since / length;
+        if (kind === 'invert') u.uInvert = 1;
+        if (kind === 'threshold') (u.uThresh = 1), (u.uCorrupt = 0.1);
+        if (kind === 'blackout') (u.uBlack = 1), (u.uThresh = 1);
+        if (kind === 'whiteout') u.uWhite = fade;
+        if (kind === 'corrupt') u.uCorrupt = 0.35 + 0.4 * fade;
+        if (kind === 'freeze') (u.uFreeze = beat.time * gen.speed + seed), (u.uThresh = 0.6);
+      }
+    }
+    return u;
+  },
+
+  /* ── drawing ── */
+
+  gl: null,
+  failed: false,
+
+  setup() {
+    if (this.gl || this.failed) return this.gl;
+    try {
+      const canvas = new OffscreenCanvas(16, 16);
+      const gl = canvas.getContext('webgl', {
+        antialias: false,
+        alpha: false,
+        depth: false,
+        stencil: false,
+        preserveDrawingBuffer: true,
+      });
+      if (!gl) throw new Error('no WebGL');
+      const shader = (type, source) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, source);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        return s;
+      };
+      const program = (fs) => {
+        const p = gl.createProgram();
+        gl.attachShader(p, shader(gl.VERTEX_SHADER, GEN_VS));
+        gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+        gl.bindAttribLocation(p, 0, 'a');
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+        const u = {};
+        for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+          const info = gl.getActiveUniform(p, i);
+          u[info.name] = gl.getUniformLocation(p, info.name);
+        }
+        return { p, u };
+      };
+      this.field = program(GEN_FIELD_FS);
+      this.glyph = program(GEN_GLYPH_FS);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); // bottom-up, like gl_FragCoord
+      this.fieldTex = this.texture(gl, gl.NEAREST);
+      this.fieldSize = [0, 0];
+      this.fbo = gl.createFramebuffer();
+      this.atlases = new Map();
+      canvas.addEventListener('webglcontextlost', () => {
+        this.gl = null; // made again on the next draw
+        this.atlases = new Map();
+      });
+      this.gl = gl;
+    } catch (error) {
+      console.warn('Live sources need WebGL:', error);
+      this.failed = true;
+    }
+    return this.gl;
+  },
+
+  texture(gl, filter) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  },
+
+  /* the glyphs of a character set at w × h pixels each (the set, then GEN_LINES), each stretched so its core
+     is fully lit; kept per set and size */
+  atlas(gl, chars, w, h) {
+    const key = `${chars}|${w}|${h}`;
+    let atlas = this.atlases.get(key);
+    if (atlas) return atlas;
+    if (this.atlases.size > 24) {
+      for (const old of this.atlases.values()) gl.deleteTexture(old.texture);
+      this.atlases.clear();
+    }
+    const ramp = [...GEN_CHARSETS[chars][1]];
+    const glyphs = [...ramp, ...GEN_LINES];
+    const canvas = new OffscreenCanvas(w * glyphs.length, h);
+    const c = canvas.getContext('2d', { willReadFrequently: true });
+    c.fillStyle = '#fff';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const size = Math.round(h * (chars === 'blocks' ? 1.15 : 0.82));
+    c.font = `bold ${size}px "Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace`;
+    glyphs.forEach((glyph, i) => c.fillText(glyph, i * w + w / 2, h * 0.54));
+    const image = c.getImageData(0, 0, canvas.width, canvas.height);
+    const d = image.data;
+    for (let g = 0; g < glyphs.length; g++) {
+      let top = 1;
+      for (let y = 0; y < h; y++)
+        for (let x = g * w; x < (g + 1) * w; x++) top = Math.max(top, d[(y * canvas.width + x) * 4 + 3]);
+      for (let y = 0; y < h; y++)
+        for (let x = g * w; x < (g + 1) * w; x++) {
+          const i = (y * canvas.width + x) * 4 + 3;
+          d[i] = Math.min(255, Math.round((d[i] * 255) / top));
+        }
+    }
+    const texture = this.texture(gl, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    atlas = { texture, n: ramp.length, slots: glyphs.length };
+    this.atlases.set(key, atlas);
+    return atlas;
+  },
+
+  /* Draw the generator a gen cell plays into `rect` (output pixels; ctx may be scaled, as the preview's is). */
+  drawCell(ctx, rect, cell, index, project, time) {
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#000';
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    const gen = this.find(project, cell.source.id);
+    if (!gen || !this.setup()) return;
+    const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
+    const position = Math.max(0, time + offset);
+    const blend =
+      project.loop && project.loop.on ? Math.min(project.loop.blend || 0, project.exportDuration / 2) : 0;
+    if (blend > 0 && position < blend) {
+      // the loop point: where the cell would carry on after the end, fading into where it starts
+      this.paint(ctx, rect, gen, project, position + project.exportDuration, 1);
+      this.paint(ctx, rect, gen, project, position, position / blend);
+    } else this.paint(ctx, rect, gen, project, position, 1);
+    ctx.globalAlpha = 1;
+  },
+
+  paint(ctx, rect, gen, project, time, alpha) {
+    if (alpha <= 0) return;
+    const gl = this.gl;
+    const transform = ctx.getTransform();
+    const scale = Math.hypot(transform.a, transform.b) * (Compositor.quality === 'low' ? 0.5 : 1);
+    const w = clamp(Math.round(rect.w * scale), 1, 4096);
+    const h = clamp(Math.round(rect.h * scale), 1, 4096);
+    // the character grid comes from the cell's size in output pixels, so the preview and the render agree
+    const rows = gen.rows;
+    const cols = Math.max(1, Math.round(rect.w / ((rect.h / rows) * 0.6)));
+    const canvas = gl.canvas;
+    if (canvas.width < w || canvas.height < h) {
+      canvas.width = Math.max(canvas.width, w);
+      canvas.height = Math.max(canvas.height, h);
+    }
+    if (this.fieldSize[0] < cols || this.fieldSize[1] < rows) {
+      this.fieldSize = [Math.max(this.fieldSize[0], cols), Math.max(this.fieldSize[1], rows)];
+      gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        this.fieldSize[0],
+        this.fieldSize[1],
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        null
+      );
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fieldTex, 0);
+    }
+    const cw = w / cols;
+    const ch = h / rows;
+    const atlas = this.atlas(gl, gen.chars, Math.max(3, Math.round(cw)), Math.max(4, Math.round(ch)));
+
+    // pass 1: the characters
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.viewport(0, 0, cols, rows);
+    gl.useProgram(this.field.p);
+    const u = this.field.u;
+    gl.uniform2f(u.uGrid, cols, rows);
+    const set = (name, value) => u[name] != null && gl.uniform1f(u[name], value);
+    set('uAspect', ch / cw);
+    set('uN', atlas.n);
+    for (const [name, value] of Object.entries(this.state(gen, project, time))) set(name, value);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // pass 2: the pixels
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(this.glyph.p);
+    const g = this.glyph.u;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, atlas.texture);
+    gl.uniform1i(g.uField, 0);
+    gl.uniform1i(g.uAtlas, 1);
+    gl.uniform2f(g.uCell, cw, ch);
+    gl.uniform2f(g.uTex, this.fieldSize[0], this.fieldSize[1]);
+    gl.uniform1f(g.uSlots, atlas.slots);
+    gl.uniform1f(g.uSolid, gen.solid);
+    const colour = [1, 3, 5].map((i) => parseInt(gen.colour.slice(i, i + 2), 16) / 255);
+    gl.uniform3fv(g.uColour, colour);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+
+    // the drawn corner (bottom-left in WebGL, so the canvas's bottom rows) into the cell
+    ctx.globalAlpha = alpha;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(canvas, 0, canvas.height - h, w, h, rect.x, rect.y, rect.w, rect.h);
+  },
+};

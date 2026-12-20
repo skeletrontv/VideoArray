@@ -193,6 +193,7 @@ const UI = {
     this.buildPresets();
     this.buildLook();
     this.buildFrame();
+    this.buildLive();
     this.buildCountdown();
     this.buildCell();
     this.buildExport();
@@ -231,12 +232,16 @@ const UI = {
       this.refreshSettings();
       if (what === 'all' || what === 'bins') this.refreshLibrary();
       if (what === 'all') this.refreshSourceLists();
+      else if (what === 'generators') this.refreshCellSources();
       if (what === 'marks' || what === 'all') {
         this.refreshMarks();
         this.refreshInspector();
       }
     });
-    Bus.on('selection', () => this.refreshCell());
+    Bus.on('selection', () => {
+      this.refreshCell();
+      this.refreshLive();
+    });
     Bus.on('thumb', (id) => {
       const img = document.querySelector(`#library-list [data-clip="${CSS.escape(id)}"] img`);
       const clip = Media.clip(id);
@@ -263,6 +268,7 @@ const UI = {
     this.refreshComposition();
     this.refreshSwaps();
     this.refreshLook();
+    this.refreshLive();
     this.refreshCountdown();
     this.refreshMosh();
     this.refreshScenes();

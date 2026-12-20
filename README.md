@@ -351,6 +351,27 @@ render):
   With Mosh on it draws every frame, because Mosh builds each frame from the last ones.
 - _Size_: **Half** draws the preview at half resolution: softer, but a third of the drawing work here.
 
+### Live sources
+
+A cell can play a **live source** instead of clips: glitch patterns drawn as ASCII characters, made fresh every
+frame. Make one in **Live sources** (Global group, Scenes and Live views) with **+**, then pick it in a cell's
+source picker (under Live sources) or select cells and press **Use in selected cells**.
+
+- _Pattern_: 25 of them, from noise, tear, VHS, datamosh, pixel sort and bytes to the line patterns (wireframe,
+  line bundles, contours, stretch, dust, collage), drawn with `| - / \` where their lines run. **Auto** picks a
+  new one every few beats (_Auto change_). _Layer B_ mixes in a second pattern (lighten, add, difference, XOR,
+  multiply, cut out).
+- _Glitch_ tears rows sideways after each beat; _Hits_ flash moments of high contrast (invert, threshold,
+  blackout, a white flash, corruption, a freeze) for a fraction of a second on some beats.
+- _Highlights_: only small patches, just after a beat, go bright by default; everything else stays at the _Base
+  level_. _Solid highs_ fills the brightest characters so they read as white.
+- _Characters_, _Colour_ and _Rows_ (characters down a cell) set the look.
+
+They react to the track's analysis (bass, mid, high and the beats), or to a typed BPM; with neither they follow a
+steady 120 BPM. Nothing is decoded, so a live cell costs the graphics card no video decoding, and the render
+draws exactly what the preview shows. Filters, the Look, the Frame and video matrix groups work on them as on
+clips.
+
 ### 16:9 → 4:3 mode
 
 For 4:3 monitors fed by devices that only send 16:9: each clip's centre 4:3 is cropped and stretched across the
@@ -427,6 +448,7 @@ js/wall.js            WallStore (photos and saved walls in IndexedDB), Wall: the
 js/matrix.js          MATRIX_GROUPS, Matrix: video matrix groups (one picture cropped to each member's screen)
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
+js/generators.js      GEN_PATTERNS, Generators: live sources (ASCII glitch patterns drawn with WebGL, a cell source)
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/generate.js        CARDS, GeneratedStore, Generator: test cards made in the app

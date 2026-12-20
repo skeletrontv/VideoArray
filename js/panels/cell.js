@@ -320,8 +320,8 @@ Object.assign(UI, {
     };
   },
 
-  /* The cell's source picker: empty, ★ Favourites or a whole folder, any one clip (grouped by folder), or an
-     image folder or image. Values are "kind:id", as the picker's handler and refreshCell read them. */
+  /* The cell's source picker: empty, ★ Favourites or a whole folder, any one clip (grouped by folder), a live
+     source, or an image folder or image. Values are "kind:id", as the picker's handler and refreshCell read them. */
   refreshCellSources() {
     const option = (value, label) => el('option', { value }, label);
     const folders = Media.folderList();
@@ -352,6 +352,13 @@ Object.assign(UI, {
             folder.clipIds.map((id) => option(`clip:${id}`, Media.clip(id).name))
           )
         ),
+      Project.data.generators.length
+        ? el(
+            'optgroup',
+            { label: 'Live sources' },
+            Project.data.generators.map((gen) => option(`gen:${gen.id}`, `≋ ${gen.name}`))
+          )
+        : '',
       ...Images.folderList().map((folder) =>
         el(
           'optgroup',

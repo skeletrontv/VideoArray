@@ -165,6 +165,7 @@ const Project = {
       // see Media.forPreview / forRender (render: 'cells' | 'all' | 'never') and ProxyMaker (make, height)
       proxies: { preview: true, render: 'cells', make: true, height: 240 },
       bins: [], //           your own folders (Library view): { id, name, colour, parent, path, clipIds }; a source kind 'bin'
+      generators: [], //     live sources: recipes cells play as a source of kind 'gen' (see Generators, generators.js)
       tags: {}, //           clip id → a tag colour's name (BIN_COLOURS)
       wallClips: {}, //      clip id → true: a wall clip (so is every file of a bin with `wall: true`): see Media.isWall
       clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
@@ -398,6 +399,7 @@ const Project = {
           ? [...new Set(bin.clipIds.filter((id) => typeof id === 'string'))]
           : [],
       }));
+    project.generators = Generators.normalise(project.generators);
     const ids = new Set(project.bins.map((bin) => bin.id));
     for (const bin of project.bins) if (!ids.has(bin.parent) || bin.parent === bin.id) bin.parent = '';
     project.tags = project.tags && typeof project.tags === 'object' ? project.tags : {};
@@ -693,6 +695,8 @@ const Media = {
     if (source.kind === 'favourites') return '★ Favourites';
     if (source.kind === 'bin') return `▦ ${(this.bin(source.id) || { name: source.id }).name}`;
     if (source.kind === 'images') return `${source.id.split('/').pop()} (images)`;
+    if (source.kind === 'gen')
+      return `≋ ${(Generators.find(Project.data, source.id) || { name: 'live source' }).name}`;
     const parts = source.id.split('/');
     return parts[parts.length - 1] || source.id;
   },
@@ -703,6 +707,7 @@ const Media = {
     if (source.kind === 'images') return Images.folders.has(source.id);
     if (source.kind === 'favourites') return true;
     if (source.kind === 'bin') return !!this.bin(source.id);
+    if (source.kind === 'gen') return !!Generators.find(Project.data, source.id);
     return source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id);
   },
 
