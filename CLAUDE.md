@@ -78,7 +78,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `Compositor.finish`, last. The one effect that may read the computer's clock: only while `Countdown.live` (set by
   `Preview.draw` for its frame) and Clock 'live'; renders and Clock 'timeline' count from `lead` s before midnight.
   Glitches (transition painters with the screen's own picture as both sides, `Countdown.glitchAt`) hash 40 ms
-  slots with `countdown.seed`; scratch canvases 3 and 4 are its own. `Countdown.offset` (the Demo) belongs to the browser.
+  slots with `countdown.seed`; scratch canvases 3 and 4 are its own. `appear` shows the digits in a growing share
+  of 200 ms stretches across the build-up (`Countdown.visible`); `fourThree` fits them to the middle 4:3. `Countdown.offset` (the Demo) belongs to the browser.
 - Mosh (`mosh.js`) is the one stateful effect: it keeps per-cell history and the last frame in a `Mosh.state()`
   owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
   the moshed copy before anything else draws. Its events come from seeded time slots, never from frame counts

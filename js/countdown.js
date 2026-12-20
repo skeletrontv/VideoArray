@@ -2,7 +2,9 @@
  * minutes, seconds, hundredths), each pair drawn as glowing seven-segment digits over its cell. Glitch
  * transitions (transitions.js) break up the screens more and more often as midnight nears, every screen on each
  * of the last ten seconds; at midnight a glitch carries 00 over to the year (2 · 0 · 2 · 7), which stays up for
- * a while with a glitch now and then, then the countdown to the next midnight comes back.
+ * a while with a glitch now and then, then the countdown to the next midnight comes back. With `appear` the
+ * digits come in with the build-up: hidden before it, then shown more and more often until always at midnight.
+ * `fourThree` keeps them inside the middle 4:3 of each screen, for 4:3 monitors that crop the 16:9 cell.
  *
  * Defines: Countdown
  *
@@ -26,6 +28,7 @@ const Countdown = {
   DAY: 86400000,
   SLOT: 40, //     ms per glitch slot
   FINAL: 10000, // the last ten seconds glitch every screen on each second
+  STRETCH: 200, // ms the digits stay shown or hidden at a time while they appear (see visible)
   TICK: 280, //    ms a glitch on the second lasts
   TURN: 1200, //   ms of the glitch from 00 to the year at midnight
   GLITCHES: [
@@ -51,6 +54,8 @@ const Countdown = {
       hold: 10, //       minutes the year stays up after midnight
       glitches: 0.4, //  0–1: how often the screens glitch
       glitch: 'mix', //  a TRANSITIONS name, or 'mix': a different one each time (GLITCHES)
+      appear: true, //   the digits show more and more often across the build-up, always from midnight
+      fourThree: false, // keep the digits inside the middle 4:3 of each screen (for 4:3 monitors)
       backdrop: 0.6, //  0–1: darkens each screen behind its digits
       colour: '#ffffff',
       lead: 30, //       a render (and Clock: timeline) starts this many seconds before midnight
@@ -230,7 +235,7 @@ const Countdown = {
         Transitions.draw(ctx, name, from, to, scale, rect, s.since / this.TURN, random, `countdown${i}`);
         return;
       }
-      this.screen(ctx, rect, scale, c, texts[i], false);
+      if (this.visible(c, s, i)) this.screen(ctx, rect, scale, c, texts[i], false);
       const glitch = this.glitchAt(c, s, i);
       if (!glitch) return;
       const picture = this.copy(ctx, rect, m, 3);
@@ -275,6 +280,22 @@ const Countdown = {
     return canvas;
   },
 
+  /* The middle 4:3 of a rect (all of it if it's narrower), where a 4:3 monitor's crop leaves the digits whole. */
+  fourThree(rect) {
+    const w = Math.min(rect.w, (rect.h * 4) / 3);
+    return { x: rect.x + (rect.w - w) / 2, y: rect.y, w, h: rect.h };
+  },
+
+  /* Does screen i show the countdown now? With `appear` the digits come and go in 200 ms stretches across the
+     build-up, shown in a share of them that grows from none when it starts to all of them at midnight; before
+     the build-up they don't show at all. The year always shows. */
+  visible(c, s, i) {
+    if (!c.appear || s.since >= 0) return true;
+    const window = Math.max(0.05, c.buildup) * 60000;
+    if (s.left >= window) return false;
+    return this.hash(c.seed >>> 0, i, Math.floor(s.ms / this.STRETCH), 9) < 1 - s.left / window;
+  },
+
   /* One screen: the backdrop and the digits over rect. `local`: ctx is a scratch canvas holding rect at `scale`
      from its top left. */
   screen(ctx, rect, scale, c, text, local) {
@@ -290,7 +311,7 @@ const Countdown = {
     ctx.fillStyle = '#000';
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     ctx.globalAlpha = 1;
-    this.digits(ctx, rect, text, c.colour, true, scale);
+    this.digits(ctx, c.fourThree ? this.fourThree(rect) : rect, text, c.colour, true, scale);
     ctx.restore();
   },
 

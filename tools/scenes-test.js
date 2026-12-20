@@ -514,6 +514,13 @@ function check(ok, message) {
       clock,
       cells: Countdown.cells(project).join(),
       views: Object.keys(UI.VIEWS)[5],
+      // appearing: never before the build-up, about half the time halfway, nearly always at the end, the year always
+      shown: [-11 * 60000, -5 * 60000, -10000, 500].map((from) => {
+        let n = 0;
+        for (let k = 0; k < 200; k++) n += Countdown.visible(c, at(from + k * Countdown.STRETCH), 0) ? 1 : 0;
+        return n / 200;
+      }),
+      wide: JSON.stringify(Countdown.fourThree({ x: 0, y: 0, w: 1920, h: 1080 })),
       year: Countdown.newYear(new Date(2026, 11, 21).getTime()),
     };
   });
@@ -529,6 +536,12 @@ function check(ok, message) {
       Math.abs(countdown.clock) < 1 &&
       countdown.cells === '0,1,2,3' &&
       countdown.views === 'live' &&
+      countdown.shown[0] === 0 &&
+      countdown.shown[1] > 0.3 &&
+      countdown.shown[1] < 0.7 &&
+      countdown.shown[2] > 0.9 &&
+      countdown.shown[3] === 1 &&
+      countdown.wide === '{"x":240,"y":0,"w":1440,"h":1080}' &&
       countdown.year === '2027',
     `the countdown shows the time left on screens 1–4, the year at midnight, and glitches more and more near midnight (${JSON.stringify(countdown)})`
   );
