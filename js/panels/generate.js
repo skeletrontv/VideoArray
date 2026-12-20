@@ -1,6 +1,6 @@
 /* panels/generate.js: the Generate section (the Library view's right panel), home of the content makers. Test
  * cards: make a placeholder clip (a countdown leader, colour
- * bars, a solid colour, TV snow, a text card or an alignment grid) into the library's Generated folder.
+ * bars, a solid colour, TV snow, a text card, an alignment grid, or border effects round the wall's shape) into the library's Generated folder.
  *
  * Adds to UI: buildGenerate, makeCard
  *
@@ -20,12 +20,94 @@ Object.assign(UI, {
       ),
       colour: el('input', { type: 'color', value: '#3dff74' }),
       text: el('input', { type: 'text', value: 'PLACEHOLDER', maxLength: 40, spellcheck: false }),
+      style: this.select(
+        Object.entries(OUTLINE_STYLES).map(([name, [label]]) => [name, label]),
+        () => {}
+      ),
+      line: this.select(
+        [
+          ['shape', 'Round the shape'],
+          ['each', 'Round each screen'],
+        ],
+        () => {}
+      ),
+      width: el('input', { type: 'number', min: 0.25, max: 8, step: 0.25, value: 1 }),
+      copies: el('input', {
+        type: 'number',
+        min: 0,
+        max: 50,
+        step: 1,
+        value: 0,
+        oninput: () => this.refreshGenerate(),
+      }),
+      gap: el('input', { type: 'number', min: 1, max: 200, step: 1, value: 15 }),
+      gapY: el('input', { type: 'number', min: 1, max: 200, step: 1, value: 15 }),
+      offsetX: el('input', { type: 'number', min: -100, max: 100, step: 1, value: 0 }),
+      offsetY: el('input', { type: 'number', min: -100, max: 100, step: 1, value: 0 }),
+      fade: el('input', { type: 'number', min: 0, max: 100, step: 1, value: 30 }),
+      flow: this.toggles(
+        [
+          ['still', 'Still'],
+          ['flow', 'Flowing'],
+        ],
+        () => {}
+      ),
       seconds: el('input', { type: 'number', min: 1, max: 60, step: 1, value: 4 }),
       make: this.button('Make', () => this.makeCard(), '.small'),
       status: el('span.unit'),
     });
     controls.colourRow = this.row('Colour', controls.colour);
     controls.textRow = this.row('Text', controls.text);
+    controls.lineRow = this.row('Line', controls.line);
+    controls.widthRow = this.row(
+      'Width',
+      controls.width,
+      el('span.unit', {}, '×'),
+      this.info(
+        "How thick the line is: 1 is the usual (4.5% of a screen's height), 2 twice as thick, 0.5 half. The line stays just inside the glass at any width."
+      )
+    );
+    controls.copiesRow = this.row(
+      'Infinity',
+      controls.copies,
+      this.info(
+        "Infinity: more outlines behind the first, each one step further into the distance, like an infinity mirror. 0 is off.\n\nGap (across, then down): how much further each step is: 15% / 15% makes each copy 15% smaller than the one in front both ways, closing in on the centre screen (round each screen, on that screen's middle). Different values stretch the tunnel: a bigger x gap closes in faster from the sides.\n\nOffset (across, then down): moves the point the copies close in on, as a share of the card's width (x) and height (y) from the centre screen: 20 / 0 moves it right, 0 / -20 up. The first outline stays on the glass.\n\nFade: how much dimmer each step is (30%: each copy 70% as bright as the one in front).\n\nStill: the copies stay put. Flowing: they stream away from the border over the loop, fading in from it and out at the back, and the effect runs on every copy."
+      )
+    );
+    controls.depthRows = [
+      this.row(
+        'Gap',
+        controls.gap,
+        el('span.unit', {}, '%'),
+        el('span.times', {}, '/'),
+        controls.gapY,
+        el('span.unit', {}, '%')
+      ),
+      this.row(
+        'Offset',
+        controls.offsetX,
+        el('span.unit', {}, '%'),
+        el('span.times', {}, '/'),
+        controls.offsetY,
+        el('span.unit', {}, '%')
+      ),
+      this.row('Fade', controls.fade, el('span.unit', {}, '%')),
+      this.toggleRow('Depth', controls.flow),
+    ];
+    controls.flow.show('flow');
+    controls.styleRow = this.row(
+      'Effect',
+      controls.style,
+      this.info(
+        `Wall outline: a border effect round the shape of your wall's screens (set up in the Wall view: a photo, or Lay out a plan like the cross), drawn just inside the glass so it runs across the monitors and turns in the bezels.\n\n${Object.values(
+          OUTLINE_STYLES
+        )
+          .map(([label, text]) => `${label}: ${text}.`)
+          .join(
+            '\n'
+          )}\n\nLine: round the outline of the whole shape, or round each screen on its own.\n\nThe card is made in the shape of the screens of the first video matrix group on the wall (or of every screen fed by a cell), up to 1920 pixels a side. Put it in that group's first cell: the matrix cuts it up into the cells, each monitor showing its piece. Change the wall, make the card again.`
+      )
+    );
     const box = el(
       'div',
       { id: 'generate-box' },
@@ -42,6 +124,11 @@ Object.assign(UI, {
         ),
         controls.colourRow,
         controls.textRow,
+        controls.styleRow,
+        controls.lineRow,
+        controls.widthRow,
+        controls.copiesRow,
+        controls.depthRows,
         this.row('Length', controls.seconds, el('span.unit', {}, 's'), controls.make),
         el('div.note', {}, controls.status)
       )
@@ -53,7 +140,9 @@ Object.assign(UI, {
   refreshGenerate() {
     const controls = this.generateUi;
     const kind = controls.kind.value;
-    controls.colourRow.hidden = kind !== 'colour' && kind !== 'text';
+    controls.colourRow.hidden = kind !== 'colour' && kind !== 'text' && kind !== 'outline';
+    for (const row of [controls.styleRow, controls.lineRow, controls.widthRow])
+      row.hidden = kind !== 'outline';
     controls.textRow.hidden = kind !== 'text';
   },
 
@@ -65,6 +154,28 @@ Object.assign(UI, {
       colour: controls.colour.value,
       text: controls.text.value.trim() || 'PLACEHOLDER',
     };
+    if (recipe.kind === 'outline') {
+      const project = Project.data;
+      recipe.style = controls.style.value;
+      recipe.line = controls.line.value;
+      recipe.width = clamp(Number(controls.width.value) || 1, 0.25, 8);
+      recipe.copies = clamp(Math.round(Number(controls.copies.value) || 0), 0, 50);
+      recipe.gap = clamp(Number(controls.gap.value) || 15, 1, 200);
+      recipe.gapY = clamp(Number(controls.gapY.value) || 15, 1, 200);
+      recipe.offsetX = clamp(Number(controls.offsetX.value) || 0, -100, 100);
+      recipe.offsetY = clamp(Number(controls.offsetY.value) || 0, -100, 100);
+      recipe.fade = clamp(Number(controls.fade.value) || 0, 0, 100);
+      recipe.flow = controls.flow.value === 'flow';
+      recipe.outline = Wall.outline(
+        project.wall,
+        Wall.outlineScreens(project.wall, project.cells),
+        recipe.line === 'each'
+      );
+      if (!recipe.outline) {
+        controls.status.textContent = 'Set up the wall first, in the Wall view (a photo, or Lay out)';
+        return;
+      }
+    }
     controls.make.disabled = true;
     try {
       const path = await Generator.add(

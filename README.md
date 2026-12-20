@@ -26,7 +26,11 @@ and write video, which other browsers don't fully support yet.
    **Test cards** (Library view, the Generate section in the right panel): make placeholder clips right in the
    app: a film-leader countdown (4, 3, 2, 1 with the sweeping hand), colour bars, a solid colour, TV snow, a
    text card or an alignment grid. Each is a seamless 1280 × 720 loop in the library's _Generated_ folder,
-   kept in this browser for next time.
+   kept in this browser for next time. _Wall outline_ is a border effect round the shape of your wall's screens
+   (chase, pulse, trace, dashes, scan, neon flicker; round the whole shape or each screen; a width scale;
+   _Infinity_: copies receding into depth towards the centre screen, with a gap across and down, an offset for
+   the point they close in on, and a fade, still or flowing), made in the shape of
+   the screens (up to 1920 a side): give it to the first cell of a video matrix group and it is cut up over them.
    **Google Drive** (Library view, folded too): paste the link of a folder shared with "anyone with the link"
    and its videos (and logos, subfolders included) download into the library under the folder's name. It needs
    a free Google API key of your own (the [i] there says how to make one), kept in this browser only. Nothing
@@ -267,7 +271,9 @@ and write video, which other browsers don't fully support yet.
     and gives screen N cell N. **Wall view** (_▦ Wall_ under the preview, or W) shows each cell on its screen in
     the photo, so you see the wall before you render; the render itself is unchanged (still the grid signal, one
     cell per monitor). _Save wall_ keeps the wall with a thumbnail in this browser, to load into any project; the
-    photo stays in this browser too, not in the project file.
+    photo stays in this browser too, not in the project file. No photo? _Plan_ and _Lay out_ put the screens down
+    in rows and columns with even bezels (a cross of 7: five high with one each side of the second; a plus, a T,
+    a column, a row or the grid; _Wide_ or _Tall_ monitors), numbered screen N, cell N.
 17. **Video matrix** (Cell panel, needs the Wall set up): put cells in the same group (A–D) and they show one
     picture together, spread over their monitors as they really sit on the wall. Each monitor shows only the part
     behind its screen, so the picture lines up across bezels and screens of different sizes, and a turned monitor
