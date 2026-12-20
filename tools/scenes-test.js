@@ -492,16 +492,18 @@ function check(ok, message) {
     const texts = (ms) => Countdown.texts(c, at(ms)).join(':');
     const flashes = (from, to) => {
       let n = 0;
-      for (let ms = from; ms < to; ms += Countdown.SLOT) n += Countdown.flashing(c, at(ms), 0) ? 1 : 0;
+      for (let ms = from; ms < to; ms += Countdown.SLOT) n += Countdown.glitchAt(c, at(ms), 0) ? 1 : 0;
       return n;
     };
-    const left = Countdown.texts(Object.assign({}, c, { show: 'left' }), at(-61230)).join(':');
+    const left = texts(-3661230);
+    const tick = Countdown.glitchAt(c, at(-4950));
     const project = Project.normalise(JSON.parse(JSON.stringify(Project.data)));
     project.countdown.lead = 5;
     Countdown.live = false;
     const clock = Countdown.clockAt(project, 5) - Countdown.nextMidnight(Date.now(), project.countdown.at);
     return {
       before: texts(-1230),
+      tick: tick && TRANSITIONS[tick.name] && tick.amount > 0 && tick.amount < 1,
       after: texts(500),
       back: texts(10 * 60000 + 1000).slice(0, 5),
       left,
@@ -516,10 +518,11 @@ function check(ok, message) {
     };
   });
   check(
-    countdown.before === '23:59:58:77' &&
+    countdown.before === '00:00:01:23' &&
+      countdown.tick &&
       countdown.after === '2:0:2:7' &&
-      countdown.back === '00:10' &&
-      countdown.left === '00:01:01:23' &&
+      countdown.back === '23:49' &&
+      countdown.left === '01:01:01:23' &&
       countdown.quiet === 0 &&
       countdown.early < countdown.late &&
       countdown.same &&
@@ -527,7 +530,7 @@ function check(ok, message) {
       countdown.cells === '0,1,2,3' &&
       countdown.views === 'live' &&
       countdown.year === '2027',
-    `the countdown shows the time on screens 1–4, the year at midnight, and flashes faster near midnight (${JSON.stringify(countdown)})`
+    `the countdown shows the time left on screens 1–4, the year at midnight, and glitches more and more near midnight (${JSON.stringify(countdown)})`
   );
 
   check(!errors.length, `no page errors (${errors.join(' | ')})`);

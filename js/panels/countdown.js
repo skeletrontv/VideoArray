@@ -1,5 +1,5 @@
 /* panels/countdown.js: the Countdown section (the Live view): the New Year time code on screens 1–4, its clock,
- * flashes and look, and the Demo buttons that jump the clock to just before midnight.
+ * glitches and look, and the Demo buttons that jump the clock to just before midnight.
  *
  * Adds to UI: buildCountdown, refreshCountdown
  *
@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.countdown =
-  "A New Year countdown: the time as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Flashes come more and more often as midnight nears, the last ten seconds flash on every second, and at midnight the screens show the new year.\n\nClock Live follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
+  "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight a glitch turns them into the new year.\n\nClock Live follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
 
 Object.assign(UI, {
   buildCountdown() {
@@ -35,12 +35,9 @@ Object.assign(UI, {
         ],
         (value) => set((c) => (c.clock = value))
       ),
-      show: this.toggles(
-        [
-          ['time', 'Time'],
-          ['left', 'Time left'],
-        ],
-        (value) => set((c) => (c.show = value))
+      glitch: this.select(
+        [['mix', 'Mix'], ...Countdown.GLITCHES.map((name) => [name, TRANSITIONS[name][0]])],
+        (value) => set((c) => (c.glitch = value))
       ),
       at: el('input', {
         type: 'time',
@@ -54,7 +51,7 @@ Object.assign(UI, {
       }),
       buildup: minutes('buildup', [0.5, 1, 2, 5, 10, 20, 30, 60]),
       hold: minutes('hold', [0.5, 1, 2, 5, 10, 30, 60, 600]),
-      flashes: this.amount((value) => set((c) => (c.flashes = value))),
+      glitches: this.amount((value) => set((c) => (c.glitches = value))),
       backdrop: this.amount((value) => set((c) => (c.backdrop = value))),
       colour: el('input', {
         type: 'color',
@@ -75,7 +72,6 @@ Object.assign(UI, {
     $('#countdown').append(
       this.check(controls.on, 'On: screens 1–4', UI.SECTION_INFO.countdown),
       this.toggleRow('Clock', controls.clock),
-      this.toggleRow('Show', controls.show),
       this.row(
         'Midnight',
         controls.at,
@@ -87,17 +83,20 @@ Object.assign(UI, {
         this.info('Shown from midnight, a character or two a screen. Empty: the year that starts then.')
       ),
       this.row(
-        'Flashes',
+        'Build-up',
         controls.buildup,
-        el('span.unit', {}, 'min'),
-        this.info('Minutes before midnight the random flashes start; they come faster and faster from there.')
+        this.info('How long before midnight the glitches start; they come more and more often from there.')
       ),
-      this.row('Wildness', controls.flashes, controls.flashes.readout),
+      this.row(
+        'Glitch',
+        controls.glitch,
+        this.info('The glitch transition the screens break up with. Mix: a different one each time.')
+      ),
+      this.row('How often', controls.glitches, controls.glitches.readout),
       this.row(
         'Year for',
         controls.hold,
-        el('span.unit', {}, 'min'),
-        this.info('Minutes the year stays up after midnight, then the clock comes back.')
+        this.info('How long the year stays up after midnight, then the countdown to the next one comes back.')
       ),
       this.row('Backdrop', controls.backdrop, controls.backdrop.readout),
       this.row('Colour', controls.colour),
@@ -146,13 +145,13 @@ Object.assign(UI, {
     const c = Project.data.countdown;
     ui.on.checked = c.on;
     ui.clock.show(c.clock);
-    ui.show.show(c.show);
+    ui.glitch.value = c.glitch;
     if (document.activeElement !== ui.at) ui.at.value = c.at;
     if (document.activeElement !== ui.year) ui.year.value = c.year;
     ui.year.placeholder = Countdown.newYear(Countdown.nextMidnight(Date.now(), c.at));
     ui.buildup.value = String(c.buildup);
     ui.hold.value = String(c.hold);
-    ui.flashes.show(c.flashes);
+    ui.glitches.show(c.glitches);
     ui.backdrop.show(c.backdrop);
     ui.colour.value = c.colour;
     ui.lead.value = c.lead;

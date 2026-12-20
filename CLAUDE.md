@@ -74,10 +74,11 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   onto `Sound.syncTimes` without drawing random numbers (unset = as before). The glitch reactions
   (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
 - Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Live view, key 6): `project.countdown` draws
-  HH:MM:SS:hundredths on screens 1–4 (`Countdown.cells`: wall screens labelled 1–4, else cells 1–4) in
+  the time left to midnight, HH:MM:SS:hundredths, on screens 1–4 (`Countdown.cells`: wall screens labelled 1–4, else cells 1–4) in
   `Compositor.finish`, last. The one effect that may read the computer's clock: only while `Countdown.live` (set by
   `Preview.draw` for its frame) and Clock 'live'; renders and Clock 'timeline' count from `lead` s before midnight.
-  Flashes hash 40 ms slots with `countdown.seed`. `Countdown.offset` (the Demo) belongs to the browser.
+  Glitches (transition painters with the screen's own picture as both sides, `Countdown.glitchAt`) hash 40 ms
+  slots with `countdown.seed`; scratch canvases 3 and 4 are its own. `Countdown.offset` (the Demo) belongs to the browser.
 - Mosh (`mosh.js`) is the one stateful effect: it keeps per-cell history and the last frame in a `Mosh.state()`
   owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
   the moshed copy before anything else draws. Its events come from seeded time slots, never from frame counts
