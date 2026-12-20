@@ -529,6 +529,7 @@ const Compositor = {
       for (const bezel of layout.bezels) ctx.fillRect(bezel.x, bezel.y, bezel.w, bezel.h);
     }
     Scenes.drawTransition(ctx, project, time); // the timeline's scene changes, over everything
+    Countdown.draw(ctx, project, layout, time); // the New Year countdown on screens 1–4, over even that
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },

@@ -835,7 +835,10 @@ const Preview = {
       return true;
     }
     this.lastFrameNo = -1;
-    return this.dirty || now - this.lastDraw >= 1000 / this.PAUSED_RATE;
+    // a live countdown runs with the computer's clock, played or not
+    const countdown = Project.data.countdown;
+    const ticking = countdown && countdown.on && countdown.clock === 'live';
+    return this.dirty || now - this.lastDraw >= 1000 / (ticking ? this.rate() : this.PAUSED_RATE);
   },
 
   /* Once a second: how many frames the preview drew, how fast the playing clips delivered theirs, and how many
@@ -891,10 +894,12 @@ const Preview = {
      picture), then the base onto the screen with mosh, logos, the Look and the Frame (Compositor.finish). */
   draw() {
     Compositor.quality = this.settings.quality; // only while this frame draws: the render always draws 'high'
+    Countdown.live = true; // the countdown reads the computer's clock here, never in the render
     try {
       this.drawFrame();
     } finally {
       Compositor.quality = 'high';
+      Countdown.live = false;
     }
   },
   drawFrame() {

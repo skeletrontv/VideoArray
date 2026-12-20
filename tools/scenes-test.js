@@ -483,6 +483,56 @@ function check(ok, message) {
     `transition clips come in and go out with the other effects, the rest of the timeline unchanged (${JSON.stringify(tclips)})`
   );
 
+  // the New Year countdown: the time across screens 1–4, the year at midnight, flashes only near midnight
+  // and the same every time, and the Live view on key 6
+  const countdown = await page.evaluate(() => {
+    const c = Object.assign(Countdown.defaults(), { at: '00:00', seed: 42, buildup: 10, hold: 10 });
+    const midnight = new Date(2026, 11, 31, 0, 0, 0, 0).getTime() + Countdown.DAY; // 1 January 2027
+    const at = (ms) => Countdown.state(c, midnight + ms);
+    const texts = (ms) => Countdown.texts(c, at(ms)).join(':');
+    const flashes = (from, to) => {
+      let n = 0;
+      for (let ms = from; ms < to; ms += Countdown.SLOT) n += Countdown.glitchAt(c, at(ms), 0) ? 1 : 0;
+      return n;
+    };
+    const left = texts(-3661230);
+    const tick = Countdown.glitchAt(c, at(-4950));
+    const project = Project.normalise(JSON.parse(JSON.stringify(Project.data)));
+    project.countdown.lead = 5;
+    Countdown.live = false;
+    const clock = Countdown.clockAt(project, 5) - Countdown.nextMidnight(Date.now(), project.countdown.at);
+    return {
+      before: texts(-1230),
+      tick: tick && TRANSITIONS[tick.name] && tick.amount > 0 && tick.amount < 1,
+      after: texts(500),
+      back: texts(10 * 60000 + 1000).slice(0, 5),
+      left,
+      quiet: flashes(-30 * 60000, -20 * 60000),
+      early: flashes(-9 * 60000, -8 * 60000),
+      late: flashes(-60000, 0),
+      same: flashes(-60000, 0) === flashes(-60000, 0),
+      clock,
+      cells: Countdown.cells(project).join(),
+      views: Object.keys(UI.VIEWS)[5],
+      year: Countdown.newYear(new Date(2026, 11, 21).getTime()),
+    };
+  });
+  check(
+    countdown.before === '00:00:01:23' &&
+      countdown.tick &&
+      countdown.after === '2:0:2:7' &&
+      countdown.back === '23:49' &&
+      countdown.left === '01:01:01:23' &&
+      countdown.quiet === 0 &&
+      countdown.early < countdown.late &&
+      countdown.same &&
+      Math.abs(countdown.clock) < 1 &&
+      countdown.cells === '0,1,2,3' &&
+      countdown.views === 'live' &&
+      countdown.year === '2027',
+    `the countdown shows the time left on screens 1–4, the year at midnight, and glitches more and more near midnight (${JSON.stringify(countdown)})`
+  );
+
   check(!errors.length, `no page errors (${errors.join(' | ')})`);
   await browser.close();
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');

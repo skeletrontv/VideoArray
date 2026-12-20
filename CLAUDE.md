@@ -73,6 +73,12 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   (`stepOn`, `mask`). `swaps.sync` ('beat' | 'bass' | 'mid' | 'high') makes `Schedule.snapLength` move each swap
   onto `Sound.syncTimes` without drawing random numbers (unset = as before). The glitch reactions
   (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
+- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Live view, key 6): `project.countdown` draws
+  the time left to midnight, HH:MM:SS:hundredths, on screens 1–4 (`Countdown.cells`: wall screens labelled 1–4, else cells 1–4) in
+  `Compositor.finish`, last. The one effect that may read the computer's clock: only while `Countdown.live` (set by
+  `Preview.draw` for its frame) and Clock 'live'; renders and Clock 'timeline' count from `lead` s before midnight.
+  Glitches (transition painters with the screen's own picture as both sides, `Countdown.glitchAt`) hash 40 ms
+  slots with `countdown.seed`; scratch canvases 3 and 4 are its own. `Countdown.offset` (the Demo) belongs to the browser.
 - Mosh (`mosh.js`) is the one stateful effect: it keeps per-cell history and the last frame in a `Mosh.state()`
   owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
   the moshed copy before anything else draws. Its events come from seeded time slots, never from frame counts
@@ -124,7 +130,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   the window at the edges of panes that can scroll further. Its `SCROLLERS` lists every selector that sets
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
   and `npm test` fails if one is missing.
-- Keys 1–5 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+- Keys 1–6 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
   (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its
