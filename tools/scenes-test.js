@@ -404,6 +404,85 @@ function check(ok, message) {
   );
   check(walls.shape === 1.333, `Lay out with 4:3 monitors makes 4:3 screens (${walls.shape})`);
 
+  // 12. transition clips with effects (swaps.clipEffects): the clip comes in over the outgoing clip with one of
+  // the other effects, plays alone, then the next clip comes in over it; off, the timeline is as it was
+  const tclips = await page.evaluate(() => {
+    const p = Project.data;
+    const ids = ['a', 'b', 'c'].map((n) => `Fake/${n}.mp4`);
+    const clip = (id, duration) =>
+      Media.clips.set(id, {
+        id,
+        name: id,
+        folderId: id.split('/')[0],
+        duration,
+        status: 'ready',
+        width: 1280,
+        height: 720,
+      });
+    for (const id of ids) clip(id, 5);
+    clip('FakeT/t.mp4', 2);
+    Media.folders.set('FakeT', { id: 'FakeT', name: 'FakeT', clipIds: ['FakeT/t.mp4'] });
+    p.bins.push({ id: 'binfake', name: 'Fake', colour: 'none', parent: '', clipIds: ids });
+    p.cells.forEach((c) => (c.source = { kind: 'bin', id: 'binfake' }));
+    Object.assign(p.swaps, {
+      on: true,
+      every: 3,
+      jitter: 0.2,
+      when: 'random',
+      transition: 0.5,
+      blends: ['crossfade', 'channel', 'clip'],
+      transitionFolder: 'FakeT',
+      clipEffects: false,
+    });
+    Schedule.mediaChanged();
+    const cell = p.cells[0];
+    const run = () => {
+      const seen = [];
+      for (let t = 0; t < 120; t += 0.05) {
+        const state = Schedule.at(cell, t, p);
+        seen.push(
+          state.layers
+            .map((l) => `${l.key}${l.overlay ? '^' : ''}:${l.blend}:${Math.round(l.alpha * 10)}`)
+            .join(' ')
+        );
+      }
+      return seen;
+    };
+    const keys = (seen) =>
+      seen.map((line) =>
+        line
+          .split(' ')
+          .map((l) => l.split(':')[0].replace('^', ''))
+          .join(' ')
+      );
+    const off = run();
+    p.swaps.clipEffects = true;
+    const on = run();
+    // a transition clip as the top layer coming in (not an overlay), then alone, then under the next clip
+    const clipIn = on.some((line) => /^s\d+:\S+ t\d+:(crossfade|channel):[1-9]$/.test(line));
+    const alone = on.some((line) => /^t\d+:crossfade:10$/.test(line));
+    const under = on.some((line) => /^t\d+:crossfade:10 s\d+:(crossfade|channel):[1-9]$/.test(line));
+    // outside the transition clips, the same clips at the same moments as with the setting off
+    let same = true;
+    const [ko, kn] = [keys(off), keys(on)];
+    for (let i = 0; i < ko.length; i++)
+      if (!/t/.test(ko[i]) && !/t/.test(kn[i]) && ko[i] !== kn[i]) same = false;
+    delete p.swaps.clipEffects;
+    p.swaps.transitionFolder = '';
+    p.swaps.blends = ['crossfade'];
+    p.swaps.on = false;
+    for (const id of [...ids, 'FakeT/t.mp4']) Media.clips.delete(id);
+    Media.folders.delete('FakeT');
+    p.cells.forEach((c) => (c.source = null));
+    p.bins = p.bins.filter((bin) => bin.id !== 'binfake');
+    Schedule.mediaChanged();
+    return { clipIn, alone, under, same, overlays: off.some((line) => line.includes('^')) };
+  });
+  check(
+    tclips.overlays && tclips.clipIn && tclips.alone && tclips.under && tclips.same,
+    `transition clips come in and go out with the other effects, the rest of the timeline unchanged (${JSON.stringify(tclips)})`
+  );
+
   check(!errors.length, `no page errors (${errors.join(' | ')})`);
   await browser.close();
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');

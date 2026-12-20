@@ -60,7 +60,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   never `Math.random()`. The preview draws cells into a base canvas because a seeking cell keeps its last picture
   ('keep'); never draw overlays into that base or they stack up frame after frame.
 - A swap's `blend` is a `BLEND_MODES` name, a `TRANSITIONS` name or `'clip'` (a transition clip: a third layer
-  with `overlay: true`). Layer `paint` functions take the target context first, because transitions paint the
+  with `overlay: true`; with `swaps.clipEffects` it is an ordinary layer instead, coming in with `segment.clipIn`
+  and the next clip coming in over it with `clipOut`, both picked from `line.effectRandom`, a stream of their own,
+  so the main seeded order is untouched). Layer `paint` functions take the target context first, because transitions paint the
   two sides into scratch canvases.
 - Sound is analysed once into bands and beats at 100 values a second (`Sound.analysis`); reactions and beat
   timing read that, never the live analyser, so renders match the preview. Live input only drives the preview.

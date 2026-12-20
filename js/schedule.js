@@ -19,7 +19,9 @@
  *   at a random speed, held until it ends and/or for a random time, and blended into the next with a random blend mode or TV transition
  *   (TRANSITIONS, drawn by transitions.js). The blend 'clip' cuts at the middle of the transition under a clip
  *   from the transition folder; that clip is a third layer with `overlay: true`, drawn with
- *   swaps.transitionBlend.
+ *   swaps.transitionBlend. With swaps.clipEffects the transition clip is an ordinary layer instead: it comes in
+ *   over the outgoing clip with one of the other effects picked (segment.clipIn), plays on its own, and the next
+ *   clip comes in over it with another (clipOut), each over the Length (at most half the clip).
  *
  * Wall clips (Matrix.wallMode): at() marks each layer showing a wall clip `wall: true`; a cell that isn't a matrix
  * group's lead (Matrix.follower) leaves the wall clips out of its pools and transition clips.
@@ -275,6 +277,7 @@ const Schedule = {
         pool,
         settings,
         random: seededRandom((cell.seed ^ settings.seed) >>> 0),
+        effectRandom: seededRandom((cell.seed ^ settings.seed ^ 0x2545f491) >>> 0), // swaps.clipEffects' picks
         // "all cells at once": the swap times come from the shared seed, so every cell cuts together
         timing: seededRandom(settings.together ? settings.seed : (cell.seed ^ settings.seed) >>> 0),
         segments: [],
@@ -380,6 +383,18 @@ const Schedule = {
       overlayClip = line.transitionPool[Math.floor(random() * line.transitionPool.length)];
       fade = Math.min(Math.max(overlayClip.duration, this.MIN_SEGMENT), 4, length / 2);
     }
+    // swaps.clipEffects: the transition clip comes in over the outgoing clip with one of the other effects and
+    // goes out to the next with another. Picked from a stream of their own, so the rest of the timeline (and
+    // every project without the setting) rolls as before
+    let clipIn = null;
+    let clipOut = null;
+    if (blend === 'clip' && settings.clipEffects) {
+      const others = modes.filter((mode) => mode !== 'clip');
+      const pick = () =>
+        others.length ? others[Math.floor(line.effectRandom() * others.length)] : 'crossfade';
+      clipIn = pick();
+      clipOut = pick();
+    }
     line.segments.push({
       index: line.segments.length,
       clip,
@@ -390,6 +405,8 @@ const Schedule = {
       fade, // how long this segment blends into the next
       blend, // how the NEXT segment blends in over this one
       overlayClip, // blend 'clip': the transition clip played over the cut
+      clipIn, // swaps.clipEffects: how the transition clip comes in, and how the next clip comes in over it
+      clipOut,
       loop: inPoint + length * speed > duration + 0.001, // plays past its end (random timing), so it wraps
       final, // loop mode: the segment that crosses the loop point
     });
@@ -482,7 +499,32 @@ const Schedule = {
     const current = segments[low];
     const before = low > 0 ? segments[low - 1] : null;
     const layers = [];
-    if (before && position < before.end && before.fade > 0) {
+    if (before && position < before.end && before.fade > 0 && before.clipIn) {
+      // a transition clip brought in and out with effects (swaps.clipEffects): it comes in over the outgoing
+      // clip, plays on its own, and the incoming clip comes in over it, each over a Length (at most half of it)
+      const elapsed = position - current.start;
+      const edge = this.clipEdge(before, line.settings);
+      const clip = this.overlayLayer(before, elapsed, line.settings);
+      clip.overlay = false;
+      if (elapsed < edge) {
+        layers.push(this.segmentLayer(before, position, line.settings, true));
+        clip.alpha = clamp(elapsed / edge, 0, 1);
+        clip.blend = before.clipIn;
+        layers.push(clip);
+      } else if (elapsed < before.fade - edge) {
+        clip.alpha = 1;
+        clip.blend = 'crossfade';
+        layers.push(clip);
+      } else {
+        clip.alpha = 1;
+        clip.blend = 'crossfade';
+        layers.push(clip);
+        const incoming = this.segmentLayer(current, position, line.settings, false);
+        incoming.alpha = clamp((elapsed - (before.fade - edge)) / edge, 0, 1);
+        incoming.blend = before.clipOut;
+        layers.push(incoming);
+      }
+    } else if (before && position < before.end && before.fade > 0) {
       // mid-transition: the previous segment underneath, this one blending in
       layers.push(this.segmentLayer(before, position, line.settings, true));
       const incoming = this.segmentLayer(current, position, line.settings, false);
@@ -495,6 +537,15 @@ const Schedule = {
     }
 
     const upcoming = [];
+    if (before && before.clipIn && position < before.end) {
+      // the incoming clip is hidden behind the transition clip until it comes in over it: have it ready then
+      const edge = this.clipEdge(before, line.settings);
+      const shows = before.fade - edge - (position - current.start);
+      if (shows > 0) {
+        const layer = this.segmentLayer(current, current.start + before.fade - edge, line.settings, false);
+        upcoming.push({ key: layer.key, clip: current.clip, time: layer.time, in: shows });
+      }
+    }
     const next = segments[low + 1];
     if (next && next.start - position < this.LOOKAHEAD) {
       upcoming.push({
@@ -528,6 +579,11 @@ const Schedule = {
       if (segment.index > 0) found = segment;
     }
     return found ? { index: found.index, time: found.start - offset } : null;
+  },
+
+  /* swaps.clipEffects: how long a transition clip takes to come in, and the next clip to come in over it */
+  clipEdge(segment, settings) {
+    return Math.max(0.001, Math.min(Math.max(settings.transition, this.MIN_SEGMENT), segment.fade / 2));
   },
 
   /* the transition clip over the cut from `segment` to the next, `elapsed` seconds into the transition */

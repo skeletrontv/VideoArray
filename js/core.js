@@ -318,6 +318,7 @@ const Project = {
       syncSteps: 0xffff, //  …and only on beats at these count positions (a bit each)
       transitionFolder: '', // library folder of transition clips, for the blend 'clip'
       transitionBlend: 'screen', // how a transition clip is drawn over the cut: a BLEND_MODES name
+      clipEffects: false, // transition clips come in and go out with the other effects picked, not drawn over
       seed: newSeed(),
     };
   },

@@ -88,6 +88,7 @@ Object.assign(UI, {
         ],
         (value) => set((swaps) => (swaps.transitionBlend = value))
       ),
+      clipEffects: checkbox('clipEffects'),
       note: el('div.note'),
     });
     // the blends and TV transitions picked from at random: a row each (✕ takes it out; none = a plain cut),
@@ -132,7 +133,12 @@ Object.assign(UI, {
       'div',
       {},
       this.row('Clip folder', controls.clipFolder),
-      this.row('Clips drawn', controls.clipBlend)
+      (controls.clipBlendRow = this.row('Clips drawn', controls.clipBlend)),
+      this.check(
+        controls.clipEffects,
+        'In and out with effects',
+        'Off: a transition clip plays over the cut, drawn with the blend chosen above (Screen keys out its black).\n\nOn: the transition clip comes in over the outgoing clip with one of your other transition effects (picked at random, like any swap), plays on its own, then the next clip comes in over it with another. Each takes the Length (at most half the transition clip). With no other effects in the list, they crossfade.'
+      )
     );
     // which rows show depends on when cells swap (refreshSwaps)
     controls.everyRow = el(
@@ -291,6 +297,8 @@ Object.assign(UI, {
     controls.clipBox.hidden = !swaps.blends.includes('clip');
     controls.clipFolder.value = swaps.transitionFolder;
     controls.clipBlend.value = swaps.transitionBlend;
+    controls.clipEffects.checked = !!swaps.clipEffects;
+    controls.clipBlendRow.hidden = !!swaps.clipEffects;
     controls.clipFolder.classList.toggle(
       'error',
       swaps.blends.includes('clip') && !Media.folder(swaps.transitionFolder)
