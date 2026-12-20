@@ -526,9 +526,11 @@ class CellPlayer {
   }
 
   /* One frame: `state` is Schedule.at's { layers, upcoming } for this cell (null for an empty cell). */
-  update(state, playing) {
+  update(state, playing, project, cell) {
     const busy = new Set(); // decks in use this frame
     this.layers = [];
+    this.project = project;
+    this.cell = cell;
     if (!state) {
       // an empty cell (or one whose clips were removed): its decks pause, then let go of their files
       this.held = null;
@@ -537,6 +539,10 @@ class CellPlayer {
     }
 
     for (const layer of state.layers) {
+      if (layer.clip.live) {
+        this.layers.push({ deck: null, layer }); // a live source draws itself (Generators.picture)
+        continue;
+      }
       const deck = this.deckFor(layer.key, layer.clip, layer.time, busy);
       if (!deck) continue;
       busy.add(deck);
@@ -544,7 +550,8 @@ class CellPlayer {
       this.layers.push({ deck, layer });
     }
     const bottom = this.layers[0];
-    if (bottom && bottom.deck.ready) this.held = bottom.deck;
+    if (bottom && !bottom.deck) this.held = null;
+    else if (bottom && bottom.deck.ready) this.held = bottom.deck;
     if (this.held) {
       // only a stand-in picture while the new clip loads: it stops on its frame rather than decode on
       if (!busy.has(this.held)) this.held.hold();
@@ -553,6 +560,7 @@ class CellPlayer {
 
     // load what's coming next, paused on its first frame, shortly before it's needed
     for (const next of state.upcoming) {
+      if (next.clip.live) continue;
       const lead = Media.forPreview(next.clip).isProxy ? CellPlayer.LEAD_PROXY : CellPlayer.LEAD_FULL;
       if (next.in !== undefined && next.in > lead) continue;
       const deck = this.deckFor(next.key, next.clip, next.time, busy);
@@ -584,13 +592,23 @@ class CellPlayer {
       deck.paint(ctx, sx, sy, sw, sh, dx, dy, dw, dh);
     const out = [];
     const bottom = this.layers[0];
-    const base = bottom && bottom.deck.ready ? bottom.deck : this.held;
-    if (!base) return out;
-    // mid-seek a deck has no picture: leave the cell's last frame on the canvas
-    if (!base.ready) return 'keep';
-    const wall = !!(bottom && bottom.deck.ready && bottom.layer.wall); // a wall clip (Compositor.wallSplit)
-    out.push({ width: base.width, height: base.height, paint: paintFrom(base), alpha: 1, wall });
+    const live = (layer) => Generators.picture(layer, this.project, this.cell);
+    if (bottom && !bottom.deck) {
+      // a live source underneath: always ready
+      out.push({ ...live(bottom.layer), alpha: 1, blend: undefined, overlay: undefined, id: undefined });
+    } else {
+      const base = bottom && bottom.deck.ready ? bottom.deck : this.held;
+      if (!base) return out;
+      // mid-seek a deck has no picture: leave the cell's last frame on the canvas
+      if (!base.ready) return 'keep';
+      const wall = !!(bottom && bottom.deck.ready && bottom.layer.wall); // a wall clip (Compositor.wallSplit)
+      out.push({ width: base.width, height: base.height, paint: paintFrom(base), alpha: 1, wall });
+    }
     for (const { deck, layer } of this.layers.slice(1)) {
+      if (!deck) {
+        out.push(live(layer));
+        continue;
+      }
       if (!deck.ready) continue; // not loaded yet: the clip underneath carries on alone
       out.push({
         width: deck.width,
@@ -917,7 +935,12 @@ const Preview = {
     const resting = Matrix.resting(project, layout); // video matrix members show their group's lead
     for (let i = 0; i < this.players.length; i++) {
       const shown = i < cells.length && layout.rects[i] && !resting.has(i);
-      this.players[i].update(shown ? Schedule.at(cells[i], Clock.time, project) : null, Clock.playing);
+      this.players[i].update(
+        shown ? Schedule.at(cells[i], Clock.time, project) : null,
+        Clock.playing,
+        project,
+        cells[i]
+      );
     }
     const base = this.baseCtx;
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);

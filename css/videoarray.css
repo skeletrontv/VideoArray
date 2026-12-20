@@ -1918,6 +1918,14 @@ select.react-input {
 .clip-thumb:not([src]) {
   visibility: hidden;
 }
+.clip-thumb.live-thumb {
+  visibility: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--fg);
+}
 .clip {
   gap: 6px;
   cursor: pointer;
