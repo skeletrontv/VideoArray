@@ -22,8 +22,10 @@ Object.assign(UI, {
       text: el('input', { type: 'text', value: 'PLACEHOLDER', maxLength: 40, spellcheck: false }),
       style: this.select(
         Object.entries(OUTLINE_STYLES).map(([name, [label]]) => [name, label]),
-        () => {}
+        () => this.refreshGenerate()
       ),
+      chasers: el('input', { type: 'number', min: 1, max: 24, step: 1, value: 2 }),
+      stagger: el('input', { type: 'number', min: 0, max: 100, step: 5, value: 0 }),
       line: this.select(
         [
           ['shape', 'Round the shape'],
@@ -123,6 +125,16 @@ Object.assign(UI, {
       'Put it on the wall',
       "Once it's made, the card goes straight onto the wall: the cells feeding its screens (cells 1 to 7 for the cross) join one video matrix group (the one they're in, or A), and the group's first cell plays the card, tagged ▦ Wall. The matrix then cuts it up, each cell getting the piece behind its screen. Undo takes it back. Off: the card only joins the library."
     );
+    controls.chaseRow = this.row(
+      'Chasers',
+      controls.chasers,
+      el('span.times', {}, '/'),
+      controls.stagger,
+      el('span.unit', {}, '%'),
+      this.info(
+        "Chase: how many lights run round each line (each screen's, with Round each screen; each copy's, with Infinity), then the stagger.\n\nStagger: 0% spaces them evenly. Higher moves each light from its even place by up to that share of the space between them, at random, so no two lines (or copies) match: 100% scatters them freely. The draw is new each time you press Make."
+      )
+    );
     controls.styleRow = this.row(
       'Effect',
       controls.style,
@@ -153,6 +165,7 @@ Object.assign(UI, {
         controls.colourRow,
         controls.textRow,
         controls.styleRow,
+        controls.chaseRow,
         controls.lineRow,
         controls.widthRow,
         controls.scaleRow,
@@ -180,6 +193,7 @@ Object.assign(UI, {
       controls.onWallRow,
     ])
       row.hidden = kind !== 'outline';
+    controls.chaseRow.hidden = kind !== 'outline' || controls.style.value !== 'chase';
     for (const row of controls.depthRows)
       row.hidden = kind !== 'outline' || !(Number(controls.copies.value) > 0);
     controls.textRow.hidden = kind !== 'text';
@@ -211,6 +225,11 @@ Object.assign(UI, {
     if (recipe.kind === 'outline') {
       const project = Project.data;
       recipe.style = controls.style.value;
+      if (recipe.style === 'chase') {
+        recipe.chasers = clamp(Math.round(Number(controls.chasers.value) || 2), 1, 24);
+        recipe.stagger = clamp(Number(controls.stagger.value) || 0, 0, 100);
+        recipe.seed = newSeed();
+      }
       recipe.line = controls.line.value;
       recipe.width = clamp(Number(controls.width.value) || 1, 0.25, 8);
       recipe.scaleX = clamp(Number(controls.scaleX.value) || 100, 10, 300);
