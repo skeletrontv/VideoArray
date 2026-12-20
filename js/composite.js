@@ -7,7 +7,8 @@
  * preview deck or a decoded VideoSample in the export) with its alpha and blend. cells() draws them with the fit
  * mode, 4:3 mode, colour filter, cell adjustments, blends and TV transitions; finish() copies the cells onto the
  * output and draws mosh, logos, the Look's textures and the Frame on top (effects.js, logos.js, mosh.js).
- * A video matrix group (matrix.js) is drawn once from its lead's layers and cropped into each member's cell.
+ * A video matrix group (matrix.js) is drawn once from its lead's layers and cropped into each member's cell; in
+ * wall clips mode only the lead's wall layers are, over each member's own picture (wallSplit).
  *
  * 16:9→4:3 mode: take the centre 4:3 of the clip (trimming the sides, or the top and bottom of anything taller
  * than 4:3) and stretch it across the whole 16:9 frame. It looks too wide on a 16:9 screen and right on a 4:3
@@ -213,11 +214,18 @@ const Compositor = {
     ctx.fillStyle = project.background || '#000';
     if (clearAll) ctx.fillRect(0, 0, project.width, project.height);
     const groups = Matrix.groups(project, layout); // video matrix groups: drawn once each, below
-    const grouped = new Set(groups.flatMap((group) => group.members.map((member) => member.index)));
+    const wallMode = groups.length > 0 && Matrix.wallMode(project);
+    // wall clips mode: every member draws its own picture, the lead without its wall layers (spread below)
+    const split = new Map();
+    if (wallMode)
+      groups.forEach((group, g) => split.set(group.lead, this.wallSplit(layersFor(group.lead), g)));
+    const grouped = wallMode
+      ? new Set()
+      : new Set(groups.flatMap((group) => group.members.map((member) => member.index)));
     for (let i = 0; i < layout.rects.length; i++) {
       const rect = layout.rects[i];
       if (!rect || grouped.has(i)) continue; // inside a span, or part of a matrix group
-      const layers = layersFor(i);
+      const layers = split.has(i) ? split.get(i).own : layersFor(i);
       const cell = project.cells[i];
       if (later) this.defer(rect, cell, layers && !Logos.isImageSource(cell.source));
       if (layers === 'keep') continue;
@@ -239,9 +247,15 @@ const Compositor = {
       } else this.drawCell(ctx, layers, rect, cell, i, project, frameNo, filter);
       if (filter !== 'none') ctx.restore();
     }
-    groups.forEach((group, g) =>
-      this.drawMatrix(ctx, group, g, layersFor(group.lead), project, layout, frameNo, time)
-    );
+    groups.forEach((group, g) => {
+      if (!wallMode) this.drawMatrix(ctx, group, g, layersFor(group.lead), project, layout, frameNo, time);
+      else
+        split
+          .get(group.lead)
+          .spread.forEach((pass, k) =>
+            this.drawMatrix(ctx, group, `${g}:${k}`, pass.layers, project, layout, frameNo, time, pass)
+          );
+    });
     ctx.filter = 'none';
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -251,15 +265,16 @@ const Compositor = {
      shape of the group's screens together, then each member's part of it copied into its cell. 'keep' (the lead's
      video is seeking in the preview) leaves the members' last pictures. */
   matrixCanvases: [],
-  drawMatrix(ctx, group, g, layers, project, layout, frameNo, time) {
+  drawMatrix(ctx, group, g, layers, project, layout, frameNo, time, pass = null) {
     const later = this.quality === 'low';
     const lead = project.cells[group.lead];
-    if (later)
+    if (later && !pass)
       for (const { index } of group.members)
         this.defer(layout.rects[index], lead, layers && !Logos.isImageSource(lead.source));
-    if (layers === 'keep') return;
+    if (layers === 'keep' && !(pass && this.matrixCanvases[g])) return;
     const { width, height } = Matrix.size(group, layout, Math.abs(ctx.getTransform().a) || 1);
     let canvas = this.matrixCanvases[g];
+    if (layers === 'keep') return this.copyMatrix(ctx, group, canvas, layout, pass);
     if (!canvas) canvas = this.matrixCanvases[g] = new OffscreenCanvas(width, height);
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
@@ -274,7 +289,9 @@ const Compositor = {
     gctx.fillStyle = project.background || '#000';
     gctx.fillRect(0, 0, width, height);
     const rect = { x: 0, y: 0, w: width, h: height };
-    const cell = project.cells[group.lead];
+    // the group's canvas is the wall as it is (4:3 monitors are 4:3 screens there), so no 16:9→4:3 crop:
+    // each member's part is stretched into its 16:9 cell, and the monitor squeezes it back
+    const cell = { ...project.cells[group.lead], fourThree: 'off' };
     if (layers) {
       const filter = later ? 'none' : Effects.cssFilter(cell, project);
       if (Logos.isImageSource(cell.source)) {
@@ -283,10 +300,55 @@ const Compositor = {
         gctx.filter = 'none';
       } else this.drawCell(gctx, layers, rect, cell, group.lead, project, frameNo, filter);
     }
+    this.copyMatrix(ctx, group, canvas, layout, pass);
+  },
+
+  /* each member's part of a group's canvas into its cell (a wall pass: with its alpha and blend) */
+  copyMatrix(ctx, group, canvas, layout, pass) {
     for (const { index, screen } of group.members) {
-      const crop = Matrix.crop(group, screen, width, height);
-      Matrix.drawMember(ctx, canvas, crop, layout.rects[index], screen.rotate);
+      const crop = Matrix.crop(group, screen, canvas.width, canvas.height);
+      const rect = layout.rects[index];
+      if (pass) Matrix.drawMember(ctx, canvas, crop, rect, screen.rotate, pass.alpha, pass.operation);
+      else Matrix.drawMember(ctx, canvas, crop, rect, screen.rotate);
     }
+  },
+
+  /* Wall clips mode (Matrix.wallMode): a group lead's layers (pictures, each with `wall` from Schedule.at) → {
+     own: what the lead's cell draws itself, spread: [{ layers, alpha, operation }] }, passes of wall layers that
+     drawMatrix paints over the whole group (each member's own picture underneath): a wall clip playing, one
+     coming in (its alpha and blend) or going out (1 − the next clip's alpha), and wall transition clips (their
+     blend). TV transitions spread as crossfades. While the lead seeks ('keep'), its last passes are copied again
+     from their canvases as they were (`keep`: their pictures may be gone). */
+  lastSpread: [],
+  wallSplit(layers, g) {
+    if (layers === 'keep')
+      return { own: 'keep', spread: (this.lastSpread[g] || []).map((pass) => ({ ...pass, layers: 'keep' })) };
+    if (!layers || !layers.length) return { own: layers, spread: (this.lastSpread[g] = []) };
+    const op = (blend) => (BLEND_MODES[blend] ? BLEND_MODES[blend][1] : 'source-over');
+    const plain = (layer) => ({ ...layer, alpha: 1, blend: 'crossfade', overlay: false });
+    const base = layers.filter((layer) => !layer.overlay);
+    let own = base;
+    const spread = [];
+    if (base.some((layer) => layer.wall)) {
+      const [out, coming] = base;
+      if (base.length === 2 && coming.wall && !out.wall) {
+        own = [out];
+        spread.push({ layers: [plain(coming)], alpha: coming.alpha, operation: op(coming.blend) });
+      } else if (base.length === 2 && out.wall && !coming.wall) {
+        own = [plain(coming)];
+        spread.push({ layers: [plain(out)], alpha: 1 - coming.alpha, operation: 'source-over' });
+      } else {
+        own = [];
+        spread.push({ layers: base, alpha: 1, operation: 'source-over' });
+      }
+    }
+    own = [...own];
+    for (const layer of layers.filter((l) => l.overlay)) {
+      if (layer.wall) spread.push({ layers: [plain(layer)], alpha: 1, operation: op(layer.blend) });
+      else own.push(layer);
+    }
+    this.lastSpread[g] = spread;
+    return { own, spread };
   },
 
   /* Quality Low: `source` (what cells() drew, unfiltered, `scale` canvas pixels per output pixel) copied into

@@ -306,6 +306,81 @@ function check(ok, message) {
     `the outline card lights the outer glass edges only (edge ${cross.edge}, shared ${cross.shared}, inside ${cross.inside})`
   );
 
+  // 11. wall clips: once a clip is tagged 'wall', a matrix group is one picture only while its lead plays one;
+  // no other cell picks a wall clip, every cell plays its own, and Compositor.wallSplit spreads the lead's wall
+  // layers (a wall clip coming in at 30% → spread at 30% over the others' own pictures)
+  const walls = await page.evaluate(() => {
+    const p = Project.data;
+    p.timeline.on = false;
+    p.cols = 3;
+    p.rows = 3;
+    Project.resizeCells(p);
+    p.wall = Object.assign(Wall.defaults(), Wall.plan('cross', 9));
+    const ids = ['a', 'b', 'c', 'w'].map((n) => `Fake/${n}.mp4`);
+    for (const id of ids)
+      Media.clips.set(id, {
+        id,
+        name: id,
+        folderId: 'Fake',
+        duration: 3,
+        status: 'ready',
+        width: 1280,
+        height: 720,
+      });
+    p.bins.push({ id: 'binfake', name: 'Fake', colour: 'none', parent: '', clipIds: ids });
+    p.wallClips['Fake/w.mp4'] = true;
+    Object.assign(p.swaps, {
+      on: true,
+      every: 1.2,
+      jitter: 0.3,
+      when: 'random',
+      transition: 0.4,
+      blends: ['crossfade'],
+    });
+    p.cells.forEach((c, i) => {
+      c.source = { kind: 'bin', id: 'binfake' };
+      c.matrix = i < 7 ? 'A' : '';
+    });
+    Schedule.mediaChanged(); // (no Project.changed: the preview mustn't try to play the made-up clips)
+    let lead = 0;
+    let others = 0;
+    for (let t = 0; t < 60; t += 0.1) {
+      p.cells.forEach((c, i) => {
+        const state = Schedule.at(c, t, p);
+        const wall = state && state.layers.some((layer) => layer.wall);
+        if (wall && i === 0) lead++;
+        if (wall && i > 0) others++;
+      });
+    }
+    const pic = (wall, alpha = 1) => ({ width: 16, height: 9, paint() {}, alpha, blend: 'crossfade', wall });
+    const split = Compositor.wallSplit([pic(false), pic(true, 0.3)], 'test');
+    const fourThree = Wall.plan('cross', 9, { fourThree: true });
+    const s0 = fourThree.screens[0];
+    const result = {
+      mode: Matrix.wallMode(p),
+      resting: Matrix.resting(p, Layout.compute(p)).size,
+      lead,
+      others,
+      split: `${split.own.length}/${split.spread.length}/${split.spread[0].alpha}`,
+      shape: Math.round(((s0.w * fourThree.aspect) / s0.h) * 1000) / 1000,
+    };
+    for (const id of ids) Media.clips.delete(id);
+    p.cells.forEach((c) => (c.source = null));
+    p.bins = p.bins.filter((bin) => bin.id !== 'binfake');
+    p.wallClips = {};
+    Schedule.mediaChanged();
+    return result;
+  });
+  check(
+    walls.mode && walls.resting === 0 && walls.lead > 0 && walls.others === 0,
+    `with a wall clip, only the group's lead plays it and every cell plays its own (lead ${walls.lead}, others ${walls.others}, resting ${walls.resting})`
+  );
+  check(
+    walls.split === '1/1/0.3',
+    `a wall clip coming in spreads over the group at its own alpha (${walls.split})`
+  );
+  check(walls.shape === 1.333, `Lay out with 4:3 monitors makes 4:3 screens (${walls.shape})`);
+
   check(!errors.length, `no page errors (${errors.join(' | ')})`);
   await browser.close();
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');

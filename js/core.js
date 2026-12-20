@@ -165,6 +165,7 @@ const Project = {
       proxies: { preview: true, render: 'cells', make: true, height: 240 },
       bins: [], //           your own folders (Library view): { id, name, colour, parent, path, clipIds }; a source kind 'bin'
       tags: {}, //           clip id → a tag colour's name (BIN_COLOURS)
+      wallClips: {}, //      clip id → true: a wall clip (so is every file of a bin with `wall: true`): see Media.isWall
       clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
@@ -618,6 +619,34 @@ const Media = {
     };
     walk(id);
     return [...out];
+  },
+
+  /* ── wall clips: a video matrix group shows one picture only while its lead plays one (Matrix.wallMode) ── */
+
+  wallCache: { version: -1, wallClips: null, bins: null, ids: null },
+  wallVersion: 0, // bumped whenever the set of wall clips is worked out again (it's in the swap cache key)
+
+  /* the ids of every wall clip: tagged themselves, or in a bin tagged 'wall' (or one inside it) → Set */
+  wallIds(project = Project.data) {
+    const c = this.wallCache;
+    if (c.version === Schedule.mediaVersion && c.wallClips === project.wallClips && c.bins === project.bins)
+      return c.ids;
+    const ids = new Set(Object.keys(project.wallClips || {}));
+    for (const bin of project.bins)
+      if (bin.wall) for (const id of this.binClipIds(bin.id, project)) ids.add(id);
+    Object.assign(c, {
+      version: Schedule.mediaVersion,
+      wallClips: project.wallClips,
+      bins: project.bins,
+      ids,
+    });
+    this.wallVersion++;
+    return ids;
+  },
+
+  /* a clip (or its trimmed view) is a wall clip */
+  isWall(clip, project = Project.data) {
+    return !!clip && this.wallIds(project).has(clip.id);
   },
 
   /* every ready favourite clip, in library order */

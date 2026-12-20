@@ -588,7 +588,8 @@ class CellPlayer {
     if (!base) return out;
     // mid-seek a deck has no picture: leave the cell's last frame on the canvas
     if (!base.ready) return 'keep';
-    out.push({ width: base.width, height: base.height, paint: paintFrom(base), alpha: 1 });
+    const wall = !!(bottom && bottom.deck.ready && bottom.layer.wall); // a wall clip (Compositor.wallSplit)
+    out.push({ width: base.width, height: base.height, paint: paintFrom(base), alpha: 1, wall });
     for (const { deck, layer } of this.layers.slice(1)) {
       if (!deck.ready) continue; // not loaded yet: the clip underneath carries on alone
       out.push({
@@ -599,6 +600,7 @@ class CellPlayer {
         blend: layer.blend,
         overlay: layer.overlay,
         id: layer.key,
+        wall: !!layer.wall,
       });
     }
     return out;
@@ -1066,7 +1068,9 @@ const Preview = {
       node.classList.toggle('empty', !cell.source);
       const label = node.firstChild;
       // a video matrix member other than its lead shows the lead's picture, not its own source
-      const group = cell.matrix && Matrix.groupOf(Project.data, this.layout, index);
+      // (in wall clips mode every member plays its own until the lead plays a wall clip)
+      const group =
+        cell.matrix && !Matrix.wallMode(Project.data) && Matrix.groupOf(Project.data, this.layout, index);
       const what =
         group && group.lead !== index
           ? ` · cell ${group.lead + 1}'s picture`
