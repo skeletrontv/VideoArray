@@ -1716,7 +1716,7 @@ async function fillOnePerCell(page) {
     return { id, duration: clip && clip.duration, size: clip && `${clip.width}x${clip.height}`, kept, left };
   });
   check(
-    card.id === 'Generated/countdown-4s.mp4' &&
+    card.id === 'Generated/countdown-4s-001.mp4' &&
       Math.abs(card.duration - 4) < 0.1 &&
       card.size === '1280x720' &&
       card.kept.includes(card.id) &&
