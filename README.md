@@ -230,10 +230,10 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Views, scenes and the sequencer.** The bar along the top switches between five views (or the keys 1 to 5, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
+14. **Views, scenes and the sequencer.** The bar along the top switches between six views (or the keys 1 to 6, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
     screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
-    Global and Cell settings on the right), **Sequencer** (scenes arranged over time) and **Render** (the
-    export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
+    Global and Cell settings on the right), **Sequencer** (scenes arranged over time) **Render** (the
+    export) and **Live** (the show: the New Year countdown and the Global settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,

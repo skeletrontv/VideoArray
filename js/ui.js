@@ -193,6 +193,7 @@ const UI = {
     this.buildPresets();
     this.buildLook();
     this.buildFrame();
+    this.buildCountdown();
     this.buildCell();
     this.buildExport();
     this.buildProject();
@@ -262,6 +263,7 @@ const UI = {
     this.refreshComposition();
     this.refreshSwaps();
     this.refreshLook();
+    this.refreshCountdown();
     this.refreshMosh();
     this.refreshScenes();
     if (this.view === 'sequencer') this.refreshSequencer();

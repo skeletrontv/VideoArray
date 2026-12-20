@@ -1,0 +1,161 @@
+/* panels/countdown.js: the Countdown section (the Live view): the New Year time code on screens 1–4, its clock,
+ * flashes and look, and the Demo buttons that jump the clock to just before midnight.
+ *
+ * Adds to UI: buildCountdown, refreshCountdown
+ *
+ * The settings are Project.data.countdown (countdown.js, Countdown.defaults); Countdown.draw draws them. The
+ * Demo's jump (Countdown.offset) belongs to this browser, not the project. The status line under the buttons
+ * shows the clock and the time to midnight, updated a few times a second while the section shows.
+ */
+'use strict';
+
+UI.SECTION_INFO.countdown =
+  "A New Year countdown: the time as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Flashes come more and more often as midnight nears, the last ten seconds flash on every second, and at midnight the screens show the new year.\n\nClock Live follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
+
+Object.assign(UI, {
+  buildCountdown() {
+    const set = (change, options) => {
+      change(Project.data.countdown);
+      Project.changed('countdown', options);
+    };
+    const minutes = (key, choices) =>
+      this.select(
+        choices.map((m) => [String(m), m < 1 ? `${m * 60} s` : m >= 60 ? `${m / 60} h` : `${m} min`]),
+        (value) => set((c) => (c[key] = Number(value)))
+      );
+    const controls = (this.countdownUi = {
+      on: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((c) => (c.on = event.target.checked), { apart: true }),
+      }),
+      clock: this.toggles(
+        [
+          ['live', 'Live'],
+          ['timeline', 'Timeline'],
+        ],
+        (value) => set((c) => (c.clock = value))
+      ),
+      show: this.toggles(
+        [
+          ['time', 'Time'],
+          ['left', 'Time left'],
+        ],
+        (value) => set((c) => (c.show = value))
+      ),
+      at: el('input', {
+        type: 'time',
+        onchange: (event) => set((c) => (c.at = event.target.value || '00:00')),
+      }),
+      year: el('input', {
+        type: 'text',
+        maxLength: 8,
+        spellcheck: false,
+        onchange: (event) => set((c) => (c.year = event.target.value.trim())),
+      }),
+      buildup: minutes('buildup', [0.5, 1, 2, 5, 10, 20, 30, 60]),
+      hold: minutes('hold', [0.5, 1, 2, 5, 10, 30, 60, 600]),
+      flashes: this.amount((value) => set((c) => (c.flashes = value))),
+      backdrop: this.amount((value) => set((c) => (c.backdrop = value))),
+      colour: el('input', {
+        type: 'color',
+        oninput: (event) => set((c) => (c.colour = event.target.value)),
+      }),
+      lead: this.number({ min: 0, max: 3600, step: 1 }, (value) =>
+        set((c) => (c.lead = clamp(value || 0, 0, 3600)))
+      ),
+      status: el('div.note.countdown-status'),
+    });
+    const demo = (seconds) => () => {
+      const c = Project.data.countdown;
+      Countdown.offset = Countdown.nextMidnight(Date.now(), c.at) - seconds * 1000 - Date.now();
+      if (!c.on || c.clock !== 'live') set((c) => ((c.on = true), (c.clock = 'live')), { apart: true });
+      Preview.dirty = true;
+      this.refreshCountdown();
+    };
+    $('#countdown').append(
+      this.check(controls.on, 'On: screens 1–4', UI.SECTION_INFO.countdown),
+      this.toggleRow('Clock', controls.clock),
+      this.toggleRow('Show', controls.show),
+      this.row(
+        'Midnight',
+        controls.at,
+        this.info('Any time of day, to try it out: the countdown comes to this time every day.')
+      ),
+      this.row(
+        'Then show',
+        controls.year,
+        this.info('Shown from midnight, a character or two a screen. Empty: the year that starts then.')
+      ),
+      this.row(
+        'Flashes',
+        controls.buildup,
+        el('span.unit', {}, 'min'),
+        this.info('Minutes before midnight the random flashes start; they come faster and faster from there.')
+      ),
+      this.row('Wildness', controls.flashes, controls.flashes.readout),
+      this.row(
+        'Year for',
+        controls.hold,
+        el('span.unit', {}, 'min'),
+        this.info('Minutes the year stays up after midnight, then the clock comes back.')
+      ),
+      this.row('Backdrop', controls.backdrop, controls.backdrop.readout),
+      this.row('Colour', controls.colour),
+      this.row(
+        'Render',
+        controls.lead,
+        el('span.unit', {}, 's'),
+        this.info(
+          'A render (and Clock: Timeline) starts this many seconds before midnight, so midnight comes that far in.'
+        )
+      ),
+      el(
+        'div.buttons',
+        {},
+        this.button('Demo: 30 s', demo(30)),
+        this.button('Demo: 2 min', demo(120)),
+        this.button('Live clock', () => {
+          Countdown.offset = 0;
+          Preview.dirty = true;
+          this.refreshCountdown();
+        })
+      ),
+      controls.status
+    );
+    // the status line follows the clock while the section shows
+    setInterval(() => {
+      if (!controls.status.offsetParent) return;
+      this.showCountdownStatus();
+    }, 250);
+  },
+
+  showCountdownStatus() {
+    const c = Project.data.countdown;
+    const ui = this.countdownUi;
+    const demo = Countdown.offset ? ' (demo)' : '';
+    ui.status.textContent = !c.on
+      ? 'Off'
+      : c.clock === 'live'
+        ? Countdown.status(Project.data) + demo
+        : `Timeline: midnight at ${fmtTime(c.lead, 0)}`;
+  },
+
+  refreshCountdown() {
+    const ui = this.countdownUi;
+    if (!ui) return;
+    const c = Project.data.countdown;
+    ui.on.checked = c.on;
+    ui.clock.show(c.clock);
+    ui.show.show(c.show);
+    if (document.activeElement !== ui.at) ui.at.value = c.at;
+    if (document.activeElement !== ui.year) ui.year.value = c.year;
+    ui.year.placeholder = Countdown.newYear(Countdown.nextMidnight(Date.now(), c.at));
+    ui.buildup.value = String(c.buildup);
+    ui.hold.value = String(c.hold);
+    ui.flashes.show(c.flashes);
+    ui.backdrop.show(c.backdrop);
+    ui.colour.value = c.colour;
+    ui.lead.value = c.lead;
+    this.showCountdownStatus();
+  },
+});
