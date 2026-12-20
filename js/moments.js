@@ -114,6 +114,7 @@ const Moments = {
      toward starts whose next `window` seconds score high. Without scores (yet): u × maxIn, as Random point. */
   inPoint(clip, u, maxIn, window) {
     if (!(maxIn > 0)) return 0;
+    if (clip.live) return u * maxIn; // a live source: every moment is as lively
     const record = this.scores.get(clip.id);
     if (!record || record.identity !== this.identity(clip)) {
       this.want(clip);

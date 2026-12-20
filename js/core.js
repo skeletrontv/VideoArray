@@ -411,7 +411,14 @@ const Project = {
     );
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
-    project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);
+    // every reaction an object with its defaults filled in: a project saved before a reaction was added lacks it
+    // (the Object.assign above has already put the saved reactions in place of the defaults)
+    const saved = (data && data.audio && data.audio.react) || {};
+    const defaults = this.audioDefaults().react;
+    project.audio.react = { ...saved, ...defaults };
+    for (const [name, base] of Object.entries(defaults))
+      if (saved[name] && typeof saved[name] === 'object')
+        project.audio.react[name] = { ...base, ...saved[name] };
     project.wall = Wall.normalise(data && data.wall);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
@@ -581,7 +588,7 @@ const Media = {
     if (source.kind === 'bin') {
       return this.bin(source.id)
         ? this.binClipIds(source.id)
-            .map((id) => this.clips.get(id))
+            .map((id) => this.clips.get(id) || Generators.clipFor(Project.data, id))
             .filter((clip) => clip && clip.status === 'ready')
             .map((clip) => this.trimmed(clip))
         : [];

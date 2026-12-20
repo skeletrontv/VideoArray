@@ -230,9 +230,9 @@ const UI = {
     // the project changed: an edit, undo / redo, or ('all') a project opened
     Bus.on('project', (what) => {
       this.refreshSettings();
-      if (what === 'all' || what === 'bins') this.refreshLibrary();
+      if (what === 'all' || what === 'bins' || what === 'generators') this.refreshLibrary();
       if (what === 'all') this.refreshSourceLists();
-      else if (what === 'generators') this.refreshCellSources();
+      else if (what === 'generators' || what === 'bins') this.refreshCellSources();
       if (what === 'marks' || what === 'all') {
         this.refreshMarks();
         this.refreshInspector();
