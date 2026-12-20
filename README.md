@@ -205,9 +205,10 @@ and write video, which other browsers don't fully support yet.
       (renders use the track).
     - _Beats_: a steady grid at a BPM (0 = the detected tempo) or the hits detected in the track, with an
       _Offset_ to line the track up.
-    - _BPM_ and _Tap_: type a tempo, or tap along (_Tap_, the beat readout in the transport, or **T**): from the
+    - _BPM_ and _Tap_: pick a tempo from the list, type one, or tap along (_Tap_, the beat readout in the transport, or **T**): from the
       second tap the BPM is the taps' average and the first tap is the 1. A typed or tapped BPM is a steady grid,
-      with a track or without one, and with live input it keeps the count steady (0 = what the input hears).
+      with a track or without one, and with live input it keeps the count steady (Auto = the track's or what the input
+      hears). Untick _Use this BPM_ to switch it off and keep the number; picking, typing or tapping ticks it again.
     - _Count_: beats are counted 1 to 4, 8 or 16; the transport shows the BPM over the count, the beat playing
       now lit. _1_ (or **Shift+T**, or Shift+click the readout) makes the beat playing now the 1.
     - _Reactions_ start empty: _+ Add_ puts one in, ✕ takes it out. Zoom pulse, flash, VHS glitch, grain, shake,

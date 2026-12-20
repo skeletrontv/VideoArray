@@ -121,6 +121,36 @@ function makeMedia() {
     `the first tap is the 1, the last one beat 4 (downbeat ${tapped.downbeat}, beat ${tapped.at + 1})`
   );
 
+  // 2b. picking a BPM, and switching it off and on again
+  const picked = await page.evaluate(() => {
+    const p = Project.data;
+    const pick = UI.audioUi.bpmPick;
+    pick.value = '128';
+    pick.dispatchEvent(new Event('change'));
+    const on = { bpm: p.audio.bpm, readout: Sound.bpmNow(p), beats: Sound.beats(p).length > 0 };
+    UI.audioUi.bpmOn.click();
+    const off = {
+      kept: p.audio.bpm,
+      readout: Sound.bpmNow(p),
+      beats: Sound.beats(p).length,
+      note: UI.audioUi.bpmNote.textContent,
+    };
+    UI.audioUi.bpmOn.click();
+    return { on, off, back: Sound.bpmNow(p), shown: pick.value };
+  });
+  check(
+    picked.on.bpm === 128 && picked.on.readout === 128 && picked.on.beats && picked.shown === '128',
+    `picking 128 BPM from the list uses it (${picked.on.bpm})`
+  );
+  check(
+    picked.off.kept === 128 &&
+      picked.off.readout === 0 &&
+      picked.off.beats === 0 &&
+      /Off/.test(picked.off.note),
+    `Use this BPM off: no beats in the BPM mode, the number kept (${picked.off.note})`
+  );
+  check(picked.back === 128, 'ticking it again brings the BPM back');
+
   // 3. steps: a flash lit on 1, 3, 5, 7 fires on those beats only
   const steps = await page.evaluate(() => {
     const p = Project.data;
@@ -177,6 +207,16 @@ function makeMedia() {
   check(JSON.stringify(old) === JSON.stringify(off), 'Sync off: the same swaps as before Sync existed');
 
   const beats = await page.evaluate(() => ({ bpm: Sound.analysis.bpm, beats: Sound.beats(Project.data) }));
+  const offTrack = await page.evaluate(() => {
+    const p = JSON.parse(JSON.stringify(Project.data));
+    Object.assign(p.audio, { bpm: 90, bpmOn: false, downbeat: null, offset: 0 });
+    const times = Sound.beats(p);
+    return { gap: times[5] - times[4], shown: Sound.bpmNow(p) };
+  });
+  check(
+    Math.abs(offTrack.gap - 0.5) < 0.01 && Math.abs(offTrack.shown - 120) < 1,
+    `with a track, a BPM switched off gives the track's beats back (${offTrack.shown} BPM)`
+  );
   check(Math.abs(beats.bpm - 120) < 1, `the track is 120 BPM (${beats.bpm})`);
   const onGrid = (times, step, from) =>
     times.every((t) => {

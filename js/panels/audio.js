@@ -2,10 +2,11 @@
  * input, how beats are found, and what the picture does with the sound (reactions).
  *
  * Adds to UI: buildAudio, setAudioMode, audioModeNow, loadTrack, stopRecording, refreshDevices, openInput,
- *             audioMessage, refreshAudio, trackText, refreshMeter
+ *             audioMessage, refreshAudio, trackText, refreshMeter, BPM_PRESETS
  *
  * The section starts with one choice, Off | File | Input | BPM (beats alone, from a typed or tapped BPM: no
- * sound), and shows only what that choice needs. BPM, Tap and Count (4, 8 or 16 beats; Set 1) show with any of
+ * sound), and shows only what that choice needs. BPM (a preset list and a field; Use this BPM switches it off
+ * without losing it), Tap and Count (4, 8 or 16 beats; Set 1) show with any of
  * them. Each reaction has step boxes under it (UI.stepRow): the beats of the count it fires on. the track's
  * settings and the reactions appear once there's a track (or a live input). Reactions start empty: "+ Add" puts
  * one in (a reaction is on while its amount is above 0), ✕ takes it out. Which of File / Input is picked belongs
@@ -20,6 +21,11 @@ UI.SECTION_INFO.audio =
   "A soundtrack for the render, and what the picture does with it.\n\nLoad an audio file, or record an input: a microphone, a sound device (on Windows, a loopback input such as Stereo Mix records what the computer plays), or the computer's own sound: pick Computer sound, then in Chrome's dialog choose the tab that plays (a YouTube tab) or Entire screen, and tick Share audio. Headphones are fine: the app hears the sound before it reaches them.\n\nOnce an input is open the preview reacts to it right away (add a reaction or set swaps to the beat).\n\nThe track is analysed for bass, mid, high and beats. The preview and the render read the same analysis, so they match. The track isn't saved with the project: load it again after reopening.";
 
 Object.assign(UI, {
+  BPM_PRESETS: [
+    60, 70, 80, 85, 90, 95, 100, 105, 110, 115, 120, 124, 125, 126, 128, 130, 135, 140, 145, 150, 160, 170,
+    174, 175, 180,
+  ],
+
   buildAudio() {
     // settings that move the beats change the swap timelines too (they can swap on the beat)
     const set = (change, what = 'audio') => {
@@ -79,12 +85,30 @@ Object.assign(UI, {
         ],
         (value) => set((audio) => (audio.beatSource = value), 'beats')
       ),
+      // typing or picking a BPM switches it on
       bpm: this.number({ min: 0, max: 400, step: 0.1 }, (value) =>
-        set((audio) => (audio.bpm = clamp(value || 0, 0, 400)), 'beats')
+        set((audio) => {
+          audio.bpm = clamp(value || 0, 0, 400);
+          audio.bpmOn = true;
+        }, 'beats')
       ),
+      bpmPick: this.select(
+        [['0', 'Auto'], ...this.BPM_PRESETS.map((bpm) => [String(bpm), String(bpm)]), ['custom', 'Typed']],
+        (value) => {
+          if (value === 'custom') return this.audioUi.bpm.focus();
+          set((audio) => {
+            audio.bpm = Number(value);
+            audio.bpmOn = true;
+          }, 'beats');
+        }
+      ),
+      bpmOn: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((audio) => (audio.bpmOn = event.target.checked), 'beats'),
+      }),
       tap: this.button('Tap', () => Sound.tap()),
       count: this.select(
-        Sound.COUNTS.map((n) => [String(n), `${n} beats`]),
+        Sound.COUNTS.map((n) => [String(n), `${n}`]),
         (value) => set((audio) => (audio.count = Number(value)))
       ),
       setOne: this.button('1', () => Sound.setOne(), '.icon'),
@@ -167,16 +191,14 @@ Object.assign(UI, {
     controls.tempoBox = el(
       'div',
       {},
-      (controls.bpmRow = this.row(
-        'BPM',
-        controls.bpm,
-        controls.tap,
-        this.info(
-          "The tempo. 0 = the one found in the track (or, live, in what the input hears).\n\nTap (or T) along on the beat: from the second tap on, the BPM is your taps' average and the first tap is the 1. Wait 2 seconds to start again. A typed or tapped BPM is a steady grid of beats, with a track or without one (Sound: BPM is beats alone, no sound), and with live input it keeps the count steady."
-        )
+      (controls.bpmRow = this.row('BPM', controls.bpmPick, controls.bpm)),
+      (controls.bpmOnRow = this.check(
+        controls.bpmOn,
+        'Use this BPM',
+        "The tempo: pick one, type it, or tap along (Tap, T, or click the readout in the transport). From the second tap on, the BPM is your taps' average and the first tap is the 1; wait 2 seconds to start again. Auto (0) = the one found in the track, or live, in what the input hears.\n\nA picked, typed or tapped BPM is a steady grid of beats, with a track or without one (Sound: BPM is beats alone, no sound), and with live input it keeps the count steady.\n\nUntick to switch it off and keep the number: the beats come from the track or the input again (none in the BPM mode). Picking, typing or tapping a BPM ticks it again."
       )),
       (controls.bpmNote = el('div.note')),
-      this.row('Count', controls.count, controls.setOne)
+      this.row('Count', controls.count, controls.tap, controls.setOne)
     );
     controls.reactBox = el(
       'div',
@@ -307,7 +329,9 @@ Object.assign(UI, {
     controls.inputBox.hidden = mode !== 'input';
     controls.track.hidden = mode === 'off' || (mode === 'input' && !Sound.buffer);
     // the track's settings and the reactions only once there's something to react to
-    const sound = mode !== 'off' && !!(Sound.buffer || Sound.live || mode === 'tempo' || audio.bpm > 0);
+    const sound =
+      mode !== 'off' &&
+      !!(Sound.buffer || Sound.live || mode === 'tempo' || Sound.typedBpm(Project.data) > 0);
     controls.tempoBox.hidden = mode === 'off';
     controls.trackBox.hidden = !sound || !Sound.buffer;
     controls.reactBox.hidden = !sound;
@@ -329,8 +353,18 @@ Object.assign(UI, {
     controls.export.checked = audio.export;
     controls.beatSource.value = audio.beatSource;
     if (document.activeElement !== controls.bpm) controls.bpm.value = audio.bpm;
-    controls.bpmNote.textContent =
-      audio.bpm > 0
+    const bpmOn = audio.bpmOn !== false;
+    controls.bpmOn.checked = bpmOn;
+    controls.bpmPick.value =
+      this.BPM_PRESETS.includes(audio.bpm) || !(audio.bpm > 0) ? String(audio.bpm || 0) : 'custom';
+    controls.bpmRow.classList.toggle('dimmed', !bpmOn);
+    controls.bpmNote.textContent = !bpmOn
+      ? Sound.analysis
+        ? `Off: the track's beats (${Sound.analysis.bpm} BPM)`
+        : mode === 'input'
+          ? 'Off: the beats the input hears'
+          : 'Off: no beats'
+      : audio.bpm > 0
         ? ''
         : Sound.analysis
           ? `0 = the track's (${Sound.analysis.bpm})`
@@ -338,7 +372,7 @@ Object.assign(UI, {
             ? '0 = what the input hears'
             : 'Type a BPM or tap one.';
     controls.bpmNote.hidden = !controls.bpmNote.textContent;
-    controls.bpmRow.hidden = audio.beatSource !== 'grid' && !!Sound.buffer;
+    controls.bpmRow.hidden = controls.bpmOnRow.hidden = audio.beatSource !== 'grid' && !!Sound.buffer;
     controls.count.value = String(Sound.count(Project.data));
     controls.sensitivity.show(audio.sensitivity);
     const shown = [];
