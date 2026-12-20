@@ -21,6 +21,9 @@
  *   from the transition folder; that clip is a third layer with `overlay: true`, drawn with
  *   swaps.transitionBlend.
  *
+ * Wall clips (Matrix.wallMode): at() marks each layer showing a wall clip `wall: true`; a cell that isn't a matrix
+ * group's lead (Matrix.follower) leaves the wall clips out of its pools and transition clips.
+ *
  * Everything comes from seeds stored in the project, so the preview, the export and a reloaded project all get
  * the same sequence. Change the project's swap seed ("Reroll") for a new one.
  */
@@ -64,16 +67,25 @@ const Schedule = {
      or an image cell. In loop mode, near time 0 the cell's state at time + duration blends into its state at
      `time` (see loopBlend). */
   at(cell, time, project = Project.data) {
+    const state = this.stateAt(cell, time, project);
+    // wall clips mode: mark the layers showing a wall clip (Compositor.cells spreads a group lead's over the group)
+    if (state && Matrix.wallMode(project))
+      for (const layer of state.layers) layer.wall = Media.isWall(layer.clip, project);
+    return state;
+  },
+
+  stateAt(cell, time, project) {
     if (!cell.source || Logos.isImageSource(cell.source)) return null; // image cells: see Logos.drawCell
+    const skip = Matrix.follower(project, cell); // not a group lead: leaves the wall clips to the leads
     const plain = (moment) =>
-      this.swapsOn(cell, project) ? this.swapAt(cell, moment, project) : this.playlistAt(cell, moment);
+      this.swapsOn(cell, project) ? this.swapAt(cell, moment, project) : this.playlistAt(cell, moment, skip);
     const blend = this.loopBlend(cell, project);
     if (!blend || time < 0) return plain(time);
     if (time >= blend.length) {
       const state = plain(time);
       if (!state || time < project.exportDuration - this.LOOKAHEAD) return state;
       // nearly at the end: get the start's clips loaded for the loop point
-      const atStart = this.at(cell, 0, project);
+      const atStart = this.stateAt(cell, 0, project);
       const known = new Set(state.layers.map((layer) => layer.key));
       const extra = atStart.layers.filter((layer) => !known.has(layer.key));
       return {
@@ -124,34 +136,36 @@ const Schedule = {
       // (a transition clip needs its own layer, which the loop point doesn't have: crossfade instead)
       return last && length > 0 ? { length, mode: last.blend === 'clip' ? 'crossfade' : last.blend } : null;
     }
-    if (this.repeatsWithin(cell, duration, project.fps)) return null;
+    if (this.repeatsWithin(cell, duration, project.fps, Matrix.follower(project, cell))) return null;
     const length = Math.min(loop.blend, duration / 2);
     return length > 0 ? { length, mode: 'crossfade' } : null;
   },
 
   /* True when the cell shows exactly the same thing at t and t + duration (to within half a frame). */
-  repeatsWithin(cell, duration, fps) {
-    const clips = Media.playlistFor(cell.source);
+  repeatsWithin(cell, duration, fps, skip = false) {
+    const clips = this.pass(cell, 0, skip).clips;
     if (!clips.length) return false;
     if (clips.length > 1 && cell.order === 'shuffle' && ['folder', 'bin'].includes(cell.source.kind))
       return false;
-    const period = this.cycleLength(cell);
+    const period = this.cycleLength(cell, skip);
     const cycles = Math.round(duration / period);
     return cycles >= 1 && Math.abs(duration - cycles * period) < 0.5 / fps;
   },
 
   /* ── playlists ── */
 
-  /* The playlist for one pass. `pass` only matters for shuffle. */
-  pass(cell, pass) {
+  /* The playlist for one pass. `pass` only matters for shuffle; `skip`: without the wall clips (Matrix.follower). */
+  pass(cell, pass, skip = false) {
     const shuffle = cell.order === 'shuffle' && cell.source && ['folder', 'bin'].includes(cell.source.kind);
+    const wall = skip ? Media.wallIds() : null;
     const key = `${this.mediaVersion}|${cell.source ? cell.source.kind + ':' + cell.source.id : ''}|${
       shuffle ? cell.seed + ':' + pass : 'seq'
-    }`;
+    }${wall ? `|w${Media.wallVersion}` : ''}`;
     let entry = this.cache.get(key);
     if (entry) return entry;
 
     let clips = Media.playlistFor(cell.source);
+    if (wall) clips = clips.filter((clip) => !wall.has(clip.id));
     if (shuffle) clips = shuffled(clips, cell.seed + pass * 7919);
     const ends = [];
     let total = 0;
@@ -166,18 +180,18 @@ const Schedule = {
   },
 
   /* Length of one pass through the cell's playlist (the same for every pass, shuffled or not). */
-  cycleLength(cell) {
-    return this.pass(cell, 0).total;
+  cycleLength(cell, skip = false) {
+    return this.pass(cell, 0, skip).total;
   },
 
   /* A playlist cell: the clip playing at `time` (one clip on repeat, or a folder pass after pass), and the
      next one once it's near. */
-  playlistAt(cell, time) {
-    const first = this.pass(cell, 0);
+  playlistAt(cell, time, skip = false) {
+    const first = this.pass(cell, 0, skip);
     if (!first.clips.length) return null;
     const position = time + (cell.offset || 0);
     const passIndex = Math.floor(position / first.total);
-    const entry = this.pass(cell, passIndex);
+    const entry = this.pass(cell, passIndex, skip);
     let local = position - passIndex * first.total;
 
     // binary search for the clip whose span holds `local`
@@ -198,7 +212,7 @@ const Schedule = {
     }
     const nextPass = low + 1 < entry.clips.length ? passIndex : passIndex + 1;
     const nextIndex = low + 1 < entry.clips.length ? low + 1 : 0;
-    const next = nextPass === passIndex ? entry.clips[nextIndex] : this.pass(cell, nextPass).clips[0];
+    const next = nextPass === passIndex ? entry.clips[nextIndex] : this.pass(cell, nextPass, skip).clips[0];
     const untilNext = Math.max(this.MIN_CLIP, clip.duration) - local;
     return {
       layers: [this.layer(`${passIndex}:${low}`, clip, local, 1, false)],
@@ -246,14 +260,16 @@ const Schedule = {
     const loop = project.loop && project.loop.on ? project.exportDuration : 0;
     const sync = settings.sync && settings.sync !== 'off' ? settings.sync : null;
     const beats = settings.when === 'beats' || !!sync;
-    const key = `${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
+    const wall = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // leave wall clips to the lead
+    const key = `${wall ? `w${Media.wallVersion}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
       settings
     )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
       settings.inPoint === 'lively' ? `m${Moments.version}` : ''
     }`;
     let line = this.swapCache.get(key);
     if (!line) {
-      const pool = this.swapPool(cell, settings);
+      let pool = this.swapPool(cell, settings);
+      if (wall) pool = pool.filter((clip) => !wall.has(clip.id));
       if (!pool.length) return null;
       line = {
         pool,
@@ -269,7 +285,9 @@ const Schedule = {
             : null,
         snap: !!sync && settings.when !== 'beats', // other timings: each swap moves to the nearest of them
         transitionPool: settings.transitionFolder
-          ? Media.playlistFor({ kind: 'folder', id: settings.transitionFolder })
+          ? Media.playlistFor({ kind: 'folder', id: settings.transitionFolder }).filter(
+              (clip) => !wall || !wall.has(clip.id)
+            )
           : [],
         // loop mode: the last segment runs from before the end to past it, with no swap near the loop point
         loopAt: loop || null,

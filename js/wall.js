@@ -1082,15 +1082,16 @@ const Wall = {
   },
   PLAN_GAP: 0.04, // the bezels between two planned screens, as a share of a screen's width
 
-  /* A plan → the wall's screens (16:9 monitors, turned 90° when `portrait`) with even bezels, numbered in reading
-     order; no photo, wall aspect from the plan. → { aspect, screens } */
-  plan(name, cellCount, { cols = 3, rows = 3, portrait = false } = {}) {
+  /* A plan → the wall's screens (16:9 monitors, turned 90° when `portrait`; 4:3 ones with `fourThree`) with even
+     bezels, numbered in reading order; no photo, wall aspect from the plan. → { aspect, screens } */
+  plan(name, cellCount, { cols = 3, rows = 3, portrait = false, fourThree = false } = {}) {
     const map =
       (this.PLANS[name] && this.PLANS[name][1]) || Array.from({ length: rows }, () => '#'.repeat(cols));
     const across = Math.max(...map.map((line) => line.length));
     const down = map.length;
-    const sw = portrait ? 9 : 16; // a screen in units, gap in the same units
-    const sh = portrait ? 16 : 9;
+    const narrow = fourThree ? 12 : 9;
+    const sw = portrait ? narrow : 16; // a screen in units, gap in the same units
+    const sh = portrait ? 16 : narrow;
     const gap = this.PLAN_GAP * 16;
     const width = across * sw + (across - 1) * gap;
     const height = down * sh + (down - 1) * gap;

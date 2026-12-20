@@ -159,6 +159,11 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   shape of the group's screens, then crops each member's screen into its cell (turned back by `screen.rotate`).
   The other members are `Matrix.resting`: the preview and the export don't decode them; the lead reads the
   full-size clip in the render (like a span).
+  Wall clips mode (`Matrix.wallMode`: any clip in `project.wallClips` or a bin with `wall: true`,
+  `Media.wallIds`): `Schedule.at` marks layers `wall`; cells that aren't a group lead (`Matrix.follower`) leave
+  wall clips out of their pools (in the swap / playlist cache keys); nothing rests; `Compositor.wallSplit` lifts
+  the lead's wall layers (clips coming in or going out, transition clips) into passes `drawMatrix` paints over
+  every member's own picture. The group canvas never takes the 16:9→4:3 crop (4:3 monitors are 4:3 screens).
 - Presets (`js/presets.js`) and remembered folders (`FolderStore`, IndexedDB `videoarray-folders`, in
   `media.js`) belong to the browser, not the project. `Chrome.load()` runs first in `UI.init`, so panels can read
   saved interface choices (`Chrome.state`) while they're built.

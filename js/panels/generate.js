@@ -99,7 +99,7 @@ Object.assign(UI, {
     controls.onWallRow = this.check(
       controls.onWall,
       'Put it on the wall',
-      "Once it's made, the card goes straight onto the wall: the cells feeding its screens (cells 1 to 7 for the cross) join one video matrix group (the one they're in, or A), and the group's first cell plays the card. The matrix then cuts it up, each cell getting the piece behind its screen. Undo takes it back. Off: the card only joins the library."
+      "Once it's made, the card goes straight onto the wall: the cells feeding its screens (cells 1 to 7 for the cross) join one video matrix group (the one they're in, or A), and the group's first cell plays the card, tagged ▦ Wall. The matrix then cuts it up, each cell getting the piece behind its screen. Undo takes it back. Off: the card only joins the library."
     );
     controls.styleRow = this.row(
       'Effect',
@@ -111,7 +111,7 @@ Object.assign(UI, {
           .map(([label, text]) => `${label}: ${text}.`)
           .join(
             '\n'
-          )}\n\nLine: round the outline of the whole shape, or round each screen on its own.\n\nThe card is made in the shape of the screens of the first video matrix group on the wall (or of every screen fed by a cell), up to 1920 pixels a side. Put it in that group's first cell: the matrix cuts it up into the cells, each monitor showing its piece. Change the wall, make the card again.`
+          )}\n\nLine: round the outline of the whole shape, or round each screen on its own.\n\nThe card is made in the shape of the screens of the first video matrix group on the wall (or of every screen fed by a cell), up to 1920 pixels a side. Put it in that group's first cell: the matrix cuts it up into the cells, each monitor showing its piece. Change the wall, make the card again. For 16:9→4:3 mode, lay the wall out with Monitors: 4:3 first (Wall view), so the card has the 4:3 screens' shape.`
       )
     );
     const box = el(
@@ -154,14 +154,16 @@ Object.assign(UI, {
   },
 
   /* A Wall outline card onto the wall: the cells feeding `screens` join one matrix group (the first one any of
-     them is in, or A) and its first cell plays the clip. One undo step. → the lead cell's index */
+     them is in, or A), its first cell plays the clip, and the clip is tagged a wall clip. One undo step. → the
+     lead cell's index */
   putOnWall(clipId, screens) {
     const cells = Project.data.cells;
     const indices = screens.map((s) => s.cell).sort((a, b) => a - b);
     const group = indices.map((i) => cells[i].matrix).find(Boolean) || MATRIX_GROUPS[0];
     for (const i of indices) cells[i].matrix = group;
     cells[indices[0]].source = { kind: 'clip', id: clipId };
-    Project.changed('cells', { apart: true });
+    Project.data.wallClips[clipId] = true; // a wall clip, so the group is one picture while it plays
+    Project.changed('bins', { apart: true }); // (bins: the wall clips change too)
     return indices[0];
   },
 

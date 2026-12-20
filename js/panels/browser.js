@@ -4,20 +4,24 @@
  *
  * Adds to UI: buildBrowser, binList, refreshBrowser, browserClips, usedClips, proxyState, browserRow, browserPick,
  *             binsRow, binDrop, newBin, deleteBin, editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer,
- *             tagClips, removeBrowserClips, useBinInCells, crossButton
+ *             tagClips, wallTag, removeBrowserClips, useBinInCells, crossButton
  *
  * Your folders are Project.data.bins: { id, name, colour, parent, clipIds }. They only list files (a file stays
  * where it is on disk, and can be in several folders), nest (parent), and are a source like a folder from disk:
  * kind 'bin' in cells, matrix groups and random takeovers (Media.playlistFor plays them in their order, then the
  * folders inside them: Media.binClipIds). A folder the user adds from disk (or Drive) becomes bins too, marked with
  * its `path` (Library.fileIntoBins). File tags
- * are Project.data.tags (clip id → a BIN_COLOURS name). Removing a file here (Remove) takes it out of every folder
+ * are Project.data.tags (clip id → a BIN_COLOURS name); wall clips are Project.data.wallClips and bins with
+ * `wall: true` (Media.wallIds, Matrix.wallMode). Removing a file here (Remove) takes it out of every folder
  * too; removing it from the side panel's list doesn't, so its name stays and shows "not loaded" (as cells do).
  *
  * Drag files from either list onto a folder to add them, onto a row of the open folder to move them there (the
  * order it plays in), a folder onto another to put it inside. Shift + click picks a run, Ctrl + click one more.
  */
 'use strict';
+
+UI.WALL_TAG_INFO =
+  'Wall: a wall clip (or, on a folder, every file in it and the folders inside it). Once anything is tagged, a video matrix group is one picture only while its first cell plays a wall clip, as a clip or as a transition clip; the rest of the time every cell in the group plays its own source. No other cell ever picks a wall clip itself, so wall clips only play across the wall.';
 
 UI.BROWSER_INFO =
   "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Shift + click picks a run of files, Ctrl + click adds or drops one.";
@@ -59,6 +63,12 @@ Object.assign(UI, {
     ui.binMeta = el('span.unit');
     ui.takeOut = this.button('Take out', () => this.takeOutOfBin(), '.small');
     ui.useIn = this.button('Use in selected cells', () => this.useBinInCells(), '.small');
+    ui.binWall = this.button(
+      '▦ Wall',
+      () => this.editBins((all, picked) => picked && (picked.wall = !picked.wall)),
+      '.small'
+    );
+    ui.binWall.title = UI.WALL_TAG_INFO;
     ui.binRows = el('tbody');
     ui.binEmpty = el('div.br-empty', {}, 'Empty. Drag files here from All files.');
     ui.binList = el(
@@ -79,6 +89,7 @@ Object.assign(UI, {
         ui.binTitle,
         ui.binMeta,
         el('span.gap'),
+        ui.binWall,
         ui.takeOut,
         ui.useIn
       ),
@@ -262,6 +273,9 @@ Object.assign(UI, {
       )
     );
 
+    ui.binWall.disabled = !bin;
+    ui.binWall.textContent = bin && bin.wall ? '▦ Wall ✓' : '▦ Wall';
+
     // the open folder's files
     const inBin = bin ? bin.clipIds : [];
     ui.binTitle.textContent = bin ? bin.name : 'No folder';
@@ -357,7 +371,7 @@ Object.assign(UI, {
         },
       },
       el('span.br-dot', { style: `background: ${BIN_COLOURS[bin.colour] || 'var(--line)'}` }),
-      el('span.name', {}, bin.name),
+      el('span.name', {}, `${bin.wall ? '▦ ' : ''}${bin.name}`),
       el(
         'span.unit',
         { title: 'Files it plays, with the folders inside it' },
@@ -418,7 +432,7 @@ Object.assign(UI, {
           ? `${(clip.file.size / 1e6).toFixed(clip.file.size < 1e7 ? 1 : 0)} MB`
           : '';
       cells = [
-        el('td', { title: clip.id }, dot, clip.name),
+        el('td', { title: clip.id }, dot, `${Media.isWall(clip) ? '▦ ' : ''}${clip.name}`),
         el('td', {}, clip.duration ? fmtTime(clip.duration) : '…'),
         el('td', {}, size),
         number ? null : el('td', {}, clip.height ? `${clip.width}×${clip.height}` : ''),
@@ -530,13 +544,16 @@ Object.assign(UI, {
       )
     );
     const remove = this.button('Remove', () => this.removeBrowserClips(b.sel), '.small.quiet');
+    const tagged = b.sel.every((id) => Project.data.wallClips[id]);
+    const wall = this.button(tagged ? '▦ Wall ✓' : '▦ Wall', () => this.wallTag(b.sel, !tagged), '.small');
+    wall.title = UI.WALL_TAG_INFO;
     if (!clip) {
       const total = b.sel.reduce((sum, id) => sum + ((Media.clip(id) || {}).duration || 0), 0);
       ui.details.append(
         el('div.lab', {}, `${b.sel.length} files`),
         el('div.unit', {}, `${fmtTime(total)} in all. Drag them onto a folder, or ← Add.`),
         swatches,
-        el('div.buttons', {}, remove)
+        el('div.buttons', {}, wall, remove)
       );
       return;
     }
@@ -572,6 +589,7 @@ Object.assign(UI, {
         this.button(fav ? '★' : '☆', () => this.toggleFavourite(clip.id), '.small'),
         this.button('In / out…', () => this.inspectClip && this.inspectClip(clip.id), '.small'),
         this.openLoops ? this.button('Loops…', () => this.openLoops(clip.id), '.small') : null,
+        wall,
         remove
       )
     );
@@ -655,6 +673,16 @@ Object.assign(UI, {
       rest.splice(rest.indexOf(beforeId), 0, ...moving);
       bin.clipIds = rest;
     });
+  },
+
+  /* Tag files as wall clips, or untag them (their folder's own tag stays). One undo step. */
+  wallTag(ids, on) {
+    const wallClips = Project.data.wallClips;
+    for (const id of ids) {
+      if (on) wallClips[id] = true;
+      else delete wallClips[id];
+    }
+    Project.changed('bins', { apart: true });
   },
 
   tagClips(ids, colour) {

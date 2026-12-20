@@ -282,6 +282,12 @@ and write video, which other browsers don't fully support yet.
     (transitions, filter, fit…); the other cells' own sources rest while they're in the group, and only that one
     clip is decoded. To switch between the grid and the matrix during a piece, save a scene with the group on and
     one with it off, and play them on the timeline.
+    **Wall clips:** tag files, or one of your folders, _▦ Wall_ (Library view, the file browser). Once anything
+    is tagged, a matrix group is one picture only while its first cell plays a wall clip, as a clip or as a
+    transition clip over a cut: it spreads over the group, over each cell's own picture (blending in and out with
+    the transition). The rest of the time every cell plays its own source, and no cell but a group's first ever
+    picks a wall clip. So: give every cell the same folder, tag a few clips in it (or your transition clips)
+    Wall, and the wall lights up now and then. For 16:9→4:3 mode, lay the wall out with _4:3_ monitors.
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this

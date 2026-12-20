@@ -714,7 +714,9 @@ const Exporter = {
         // sharp enough
         const spanning =
           !!rect &&
-          (rect.w > layout.cellW + 1 || rect.h > layout.cellH + 1 || !!Matrix.groupOf(scene, layout, index));
+          (rect.w > layout.cellW + 1 ||
+            rect.h > layout.cellH + 1 ||
+            (!!Matrix.groupOf(scene, layout, index) && !Matrix.follower(scene, cell)));
         const pictures = await Promise.all(
           layers.map(async (layer) => {
             let reader = readers.get(layer.key);
@@ -754,6 +756,7 @@ const Exporter = {
       blend: layer.blend,
       overlay: layer.overlay,
       id: layer.key,
+      wall: !!layer.wall,
     };
   },
 
