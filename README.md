@@ -144,7 +144,9 @@ and write video, which other browsers don't fully support yet.
    - _Transition clips_: your own transition footage (static, glitches, light leaks…). Add a folder of it to
      the library and pick it as the _Clip folder_: the swap cuts under one of its clips, drawn with _Screen_
      (best for clips on black), _Add_, _Overlay_ or _Normal_. The transition lasts as long as the clip (up to
-     4 s). That folder is never used as cell content.
+     4 s). That folder is never used as cell content. _In and out with effects_: instead of playing over the cut,
+     the transition clip comes in over the old clip with one of your other transition effects, plays on its own,
+     and the next clip comes in over it with another (each over the Length).
    - _Freeze the outgoing clip_: the old clip stops on its last frame while the new one blends over it.
    - _All cells swap at the same moments_ (random times only).
    - _Reroll_: a new random sequence. The sequence comes from a stored seed, so the same settings always give
