@@ -227,7 +227,7 @@ const Compositor = {
       if (!rect || grouped.has(i)) continue; // inside a span, or part of a matrix group
       const layers = split.has(i) ? split.get(i).own : layersFor(i);
       const cell = project.cells[i];
-      if (later) this.defer(rect, cell, layers && !Logos.isImageSource(cell.source));
+      if (later) this.defer(rect, cell, layers && !this.drawsItself(cell.source));
       if (layers === 'keep') continue;
       if (!clearAll) {
         ctx.globalAlpha = 1;
@@ -240,9 +240,9 @@ const Compositor = {
       // Chrome filters a layer as big as the clip region for every filtered draw: without a clip, the whole
       // canvas, for each layer of each cell. Clipped to the cell, a filter costs ~6× less at 1080p, more at 4K.
       if (filter !== 'none') this.clipToCell(ctx, rect);
-      if (Logos.isImageSource(cell.source)) {
+      if (this.drawsItself(cell.source)) {
         ctx.filter = filter;
-        Logos.drawCell(ctx, rect, cell, i, project, time);
+        this.drawSelf(ctx, rect, cell, i, project, time);
         ctx.filter = 'none';
       } else this.drawCell(ctx, layers, rect, cell, i, project, frameNo, filter);
       if (filter !== 'none') ctx.restore();
@@ -261,6 +261,15 @@ const Compositor = {
     ctx.globalCompositeOperation = 'source-over';
   },
 
+  /* image cells and live sources: drawn by Logos.drawCell / Generators.drawCell, not from clip layers */
+  drawsItself(source) {
+    return Logos.isImageSource(source) || Generators.isSource(source);
+  },
+  drawSelf(ctx, rect, cell, index, project, time) {
+    if (Generators.isSource(cell.source)) Generators.drawCell(ctx, rect, cell, index, project, time);
+    else Logos.drawCell(ctx, rect, cell, index, project, time);
+  },
+
   /* A video matrix group (matrix.js): the lead's layers drawn once, with the lead's settings, into a canvas the
      shape of the group's screens together, then each member's part of it copied into its cell. 'keep' (the lead's
      video is seeking in the preview) leaves the members' last pictures. */
@@ -270,7 +279,7 @@ const Compositor = {
     const lead = project.cells[group.lead];
     if (later && !pass)
       for (const { index } of group.members)
-        this.defer(layout.rects[index], lead, layers && !Logos.isImageSource(lead.source));
+        this.defer(layout.rects[index], lead, layers && !this.drawsItself(lead.source));
     if (layers === 'keep' && !(pass && this.matrixCanvases[g])) return;
     const { width, height } = Matrix.size(group, layout, Math.abs(ctx.getTransform().a) || 1);
     let canvas = this.matrixCanvases[g];
@@ -294,9 +303,9 @@ const Compositor = {
     const cell = { ...project.cells[group.lead], fourThree: 'off' };
     if (layers) {
       const filter = later ? 'none' : Effects.cssFilter(cell, project);
-      if (Logos.isImageSource(cell.source)) {
+      if (this.drawsItself(cell.source)) {
         gctx.filter = filter;
-        Logos.drawCell(gctx, rect, cell, group.lead, project, time);
+        this.drawSelf(gctx, rect, cell, group.lead, project, time);
         gctx.filter = 'none';
       } else this.drawCell(gctx, layers, rect, cell, group.lead, project, frameNo, filter);
     }

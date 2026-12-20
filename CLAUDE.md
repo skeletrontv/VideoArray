@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), then
+  `tools/scenes-test.js` (quick, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -94,6 +94,15 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   in it) to the working setup or another scene without a deep copy; `tools/scenes-test.js` checks all of this.
   A whole-picture bar draws with its own scene's SCENE_KEYS; a 'groups' bar's cells carry their scene's 'auto'
   choices (`Scenes.ownCell`).
+- Live sources (`generators.js`, panel `js/panels/live.js`, Global group): `project.generators` are recipes; a cell
+  plays one as a source `{ kind: 'gen', id }`. `Schedule.at` gives it no layers (no deck, no `ClipReader`) and
+  `Compositor.cells` / `drawMatrix` draw it with `Generators.drawCell` (`drawsItself` / `drawSelf`, like image
+  cells). One shared WebGL OffscreenCanvas: pass 1 per character (cols × rows from the cell's size in output
+  pixels and `rows`, so preview and render share the grid), pass 2 per pixel from a glyph atlas, then `drawImage`.
+  What it draws is `Generators.state(gen, project, time)`: `Sound.values` / `Sound.lastBeat` (a 120 BPM grid
+  without a track or BPM), hits and auto patterns hashed from `gen.seed` and the beat's number, never
+  `Math.random()`. `GEN_PATTERNS`' order is the shader's pattern numbers: add new ones at the end. Loop mode draws
+  the state at time + duration under the start, fading over the loop's blend. `tools/live-test.js` checks all this.
 - Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
   `null` rects everywhere.
 - In/out points: `Media.playlistFor` and the swap pools hand the schedule `Media.trimmed(clip)` views whose
