@@ -250,9 +250,16 @@ const Sound = {
 
   /* ── reading: beats and levels at composition time ── */
 
+  /* the typed, picked or tapped BPM while it's switched on (audio.bpmOn), else 0: the track's or the live
+     input's own beats, or none */
+  typedBpm(project) {
+    const audio = project.audio;
+    return audio.bpmOn === false ? 0 : audio.bpm > 0 ? audio.bpm : 0;
+  },
+
   /* there are beats: a loaded track, or a typed / tapped BPM (the BPM mode, or a track not loaded yet) */
   tempoOn(project = Project.data) {
-    return !!(project.audio.on && (this.active(project) || project.audio.bpm > 0));
+    return !!(project.audio.on && (this.active(project) || this.typedBpm(project) > 0));
   },
 
   /* the steady grid's beat length in seconds and the time of one of its beats, or null (detected hits, or no
@@ -261,14 +268,14 @@ const Sound = {
     const audio = project.audio;
     const track = this.active(project);
     if (track && audio.beatSource === 'hits') return null;
-    const bpm = audio.bpm > 0 ? audio.bpm : track ? this.analysis.bpm : 0;
+    const bpm = this.typedBpm(project) > 0 ? this.typedBpm(project) : track ? this.analysis.bpm : 0;
     if (!(bpm > 0)) return null;
     const period = 60 / bpm;
-    if (audio.bpm > 0 && audio.downbeat !== null && audio.downbeat !== undefined)
+    if (this.typedBpm(project) > 0 && audio.downbeat !== null && audio.downbeat !== undefined)
       return { period, anchor: audio.downbeat };
     const a = this.analysis;
     if (!track) return { period, anchor: 0 };
-    return { period, anchor: (audio.bpm > 0 ? a.phase % period : a.phase) - audio.offset };
+    return { period, anchor: (this.typedBpm(project) > 0 ? a.phase % period : a.phase) - audio.offset };
   },
 
   /* beat times in composition seconds (the track's offset applied), sorted */
@@ -276,17 +283,20 @@ const Sound = {
     if (!this.tempoOn(project)) return [];
     const audio = project.audio;
     const track = this.active(project);
-    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${audio.bpm}|${audio.sensitivity}|${audio.downbeat}|${project.exportDuration}`;
+    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${this.typedBpm(project)}|${audio.sensitivity}|${audio.downbeat}|${project.exportDuration}`;
     if (this.beatCache && this.beatCache.key === key) return this.beatCache.times;
     const a = this.analysis;
     let times = [];
     if (track && audio.beatSource === 'hits') {
       times = this.peaks(a.onset, audio.sensitivity, audio.offset);
-    } else if (track && !(audio.bpm > 0 && audio.downbeat !== null && audio.downbeat !== undefined)) {
+    } else if (
+      track &&
+      !(this.typedBpm(project) > 0 && audio.downbeat !== null && audio.downbeat !== undefined)
+    ) {
       // (as it always was: the swaps of saved projects time themselves on these)
-      const bpm = audio.bpm > 0 ? audio.bpm : a.bpm;
+      const bpm = this.typedBpm(project) > 0 ? this.typedBpm(project) : a.bpm;
       const period = 60 / bpm;
-      const phase = audio.bpm > 0 ? a.phase % period : a.phase;
+      const phase = this.typedBpm(project) > 0 ? a.phase % period : a.phase;
       for (let time = phase; time < a.duration; time += period) times.push(time - audio.offset);
     } else {
       // a tapped or typed grid: over the track, or without one from 0 to well past the render's end
@@ -409,7 +419,9 @@ const Sound = {
   liveBeats(project) {
     const audio = project.audio;
     return (
-      this.liveOn() && !!this.live.beats.length && !(audio.beatSource === 'grid' && audio.bpm > 0 && audio.on)
+      this.liveOn() &&
+      !!this.live.beats.length &&
+      !(audio.beatSource === 'grid' && this.typedBpm(project) > 0 && audio.on)
     );
   },
 
@@ -449,9 +461,9 @@ const Sound = {
   /* the tempo shown: the typed or tapped BPM, the live input's (from its last beats), or the track's */
   bpmNow(project) {
     const audio = project.audio;
-    if (this.liveBeats(project) || (this.liveOn() && !(audio.bpm > 0))) return this.liveBpm();
+    if (this.liveBeats(project) || (this.liveOn() && !(this.typedBpm(project) > 0))) return this.liveBpm();
     if (!audio.on) return 0;
-    if (audio.bpm > 0) return audio.bpm;
+    if (this.typedBpm(project) > 0) return this.typedBpm(project);
     return this.active(project) ? this.analysis.bpm : 0;
   },
 
@@ -488,6 +500,7 @@ const Sound = {
     }
     audio.on = true;
     audio.bpm = bpm;
+    audio.bpmOn = true;
     audio.beatSource = 'grid';
     // the last tap is a beat, n − 1 beats after the 1
     audio.downbeat = Math.round((this.taps[n - 1].clock - (n - 1) * (60 / bpm)) * 1000) / 1000;
