@@ -298,22 +298,30 @@ a strip above the ticks shows which scene plays when. **⛶ Full** shows the pre
 | `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                              |
 | `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells             |
 | Sequencer: `Ctrl+C` `Ctrl+V` · `Ctrl+D` · `B`    | copy / paste a bar · duplicate it · cut it at the playhead |
-| `F` · `M`                                        | full screen · monitor view                                 |
+| `F` · `M` · `Q`                                  | full screen · monitor view · preview quality Low / High    |
 | `Ctrl+Z` · `Ctrl+Shift+Z` or `Ctrl+Y` · `Ctrl+S` | undo · redo · save the project file                        |
 
 On a Mac, `Cmd` works for `Ctrl`. Quick edits of the same kind, like dragging a slider, make one undo step. Keys
-don't act while you type in a field (except `Ctrl+S`), and while a render runs only `F`, `M` and `?` do.
+don't act while you type in a field (except `Ctrl+S`), and while a render runs only `F`, `M`, `W`, `Q` and `?` do.
 
 **Frame rate:** the end of the transport bar shows how many frames a second the preview draws while playing
 (never more than the composition's frame rate or the Preview cap; while rendering, how many frames a second the
 render makes), and what share of the clips' frames the
 video decoders dropped because they came too late. Hover it for the clips' own frame rate and how many videos
-are open; click it for the Preview settings. Red means the preview can't keep up: make proxies, try the other
-_Decode_, use fewer cells or fewer blends at once.
+are open; click it for the Preview settings. Red means the preview can't keep up: set _Quality_ to Low (`Q`),
+make proxies, try the other _Decode_, use fewer cells or fewer blends at once. It says `low` while Quality is Low.
 
 **Preview settings** (left panel, kept in this browser for this computer; they don't change the project or the
 render):
 
+- _Quality_ (`Q`): **Low** is for live shows on slow computers (an Intel Core i3 with its own graphics, say). It
+  draws the preview at half size at most, scales clips the quick way, applies the colour filters once over the
+  finished cells instead of to every clip as it's drawn (one filtered pass per filter instead of one per clip),
+  works the glitch transitions and glitch reactions out on fewer pixels (coarser blocks, falling a little
+  differently from the render), and keeps the frame-rate cap with Mosh on (trails then fade a little faster).
+  On a busy 4×4 grid (glitch transitions every 0.7 s, B&W hard, VHS, grain, scanlines, Mosh trails) full screen
+  at 1080p, a draw took 39 ms at High and 17 ms at Low here (no graphics card), 10 → 28 frames a second
+  (`node tools/bench-preview.js`). **High** (default) draws as the render does. The render always draws High.
 - _Decode_: **Processor** (default) decodes proxies and other clips of 480p or less on the processor (WebCodecs
   in software mode). The graphics card's video decoder costs nearly as much per frame for a small video as for a
   big one, so many small videos tie it up, while the processor gets through a 240p frame in a fraction of a

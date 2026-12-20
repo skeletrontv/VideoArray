@@ -14,7 +14,8 @@
  *
  * Preview draws the frame through the same Compositor as the export, at screen resolution (not the full output
  * size) and only as often as needed; the grid overlay above the canvas handles clicking, selecting and dropping
- * clips onto cells. Preview.settings (decode, frame-rate cap, size) are this computer's, kept in the browser.
+ * clips onto cells. Preview.settings (decode, frame-rate cap, size, quality) are this computer's, kept in the
+ * browser.
  * While a render runs the players are closed (the export needs the decoders) and the canvas shows the render's
  * frames instead (showRender).
  */
@@ -661,6 +662,9 @@ const Preview = {
     decode: 'cpu', // 'cpu': proxies decoded on the processor | 'gpu': <video> elements (the graphics card's decoder)
     fpsCap: 30, //   most frames a second the preview draws (0: the composition's frame rate)
     size: 1, //      1: the canvas at screen resolution | 0.5: half (the picture is scaled up)
+    // 'high': as the render draws | 'low': for live shows on slow computers (see Compositor.quality): at most
+    // half size, quicker scaling, glitches worked out on fewer pixels, the frame-rate cap kept with Mosh on
+    quality: 'high',
     // 'signal': the picture as rendered | 'monitors': each cell as a 4:3 monitor shows it | 'wall': each cell on
     // its screen in the photo of the wall (Wall.drawView)
     view: 'signal',
@@ -679,6 +683,7 @@ const Preview = {
       decode: chosen ? saved.decode : d.decode,
       fpsCap: [0, 12, 15, 20, 24, 25, 30, 50, 60].includes(saved.fpsCap) ? saved.fpsCap : d.fpsCap,
       size: saved.size === 0.5 ? 0.5 : d.size,
+      quality: saved.quality === 'low' ? 'low' : d.quality,
       view: ['monitors', 'wall'].includes(saved.view) ? saved.view : d.view,
     };
   },
@@ -692,7 +697,7 @@ const Preview = {
         JSON.stringify({ ...this.settings, version: this.SETTINGS_VERSION })
       );
     } catch {}
-    if (name === 'size') this.resize();
+    if (name === 'size' || name === 'quality') this.resize();
     this.dirty = true;
     this.lastFrameNo = -1;
     Bus.emit('preview-settings');
@@ -700,11 +705,22 @@ const Preview = {
 
   /* Frames a second the preview draws while playing: the composition's, or the cap if that's lower. Not with Mosh
      on: it builds each frame from the last ones (trails, freezes, rewinds), so it needs every frame to look as the
-     render will. */
+     render will; at Quality Low the cap counts anyway (trails fade a little faster than in the render). */
   rate() {
     const project = this.shown || Project.data;
     const cap = this.settings.fpsCap;
-    return cap > 0 && !Mosh.on(project) ? Math.min(project.fps, cap) : project.fps;
+    const capped = cap > 0 && (!Mosh.on(project) || this.low());
+    return capped ? Math.min(project.fps, cap) : project.fps;
+  },
+
+  /* Quality Low (for live shows on slow computers) */
+  low() {
+    return this.settings.quality === 'low';
+  },
+
+  /* the Size setting, at most half at Quality Low */
+  size() {
+    return this.low() ? Math.min(this.settings.size, 0.5) : this.settings.size;
   },
 
   /* Find the preview canvas and its parts, follow the events that change the picture, and start drawing. */
@@ -770,7 +786,7 @@ const Preview = {
     );
     const cssW = Math.max(1, Math.floor(project.width * fit));
     const cssH = Math.max(1, Math.floor(project.height * fit));
-    this.scale = Math.min(1, fit * ratio) * this.settings.size;
+    this.scale = Math.min(1, fit * ratio) * this.size();
     this.clearAll = true;
     this.canvas.width = this.base.width = Math.max(1, Math.round(project.width * this.scale));
     this.canvas.height = this.base.height = Math.max(1, Math.round(project.height * this.scale));
@@ -872,6 +888,14 @@ const Preview = {
   /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
      picture), then the base onto the screen with mosh, logos, the Look and the Frame (Compositor.finish). */
   draw() {
+    Compositor.quality = this.settings.quality; // only while this frame draws: the render always draws 'high'
+    try {
+      this.drawFrame();
+    } finally {
+      Compositor.quality = 'high';
+    }
+  },
+  drawFrame() {
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
     const project = Scenes.at(Project.data, Clock.time, Clock.lap);
     if (project !== this.shown) {
@@ -890,13 +914,16 @@ const Preview = {
     }
     const base = this.baseCtx;
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    base.imageSmoothingQuality = 'high';
+    base.imageSmoothingQuality = Compositor.smoothing();
     Compositor.cells(base, project, layout, (i) => this.players[i].pictures(), this.clearAll, Clock.time);
     this.clearAll = false;
+    // Quality Low: the colour filters over the finished cells, into a copy (the base keeps cells unfiltered)
+    const filtered = (this.filtered ||= document.createElement('canvas'));
+    const source = this.low() ? Compositor.filterCells(filtered, this.base, this.scale) : this.base;
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    ctx.imageSmoothingQuality = 'high';
-    Compositor.finish(ctx, this.base, this.scale, project, layout, Clock.time, this.mosh);
+    ctx.imageSmoothingQuality = Compositor.smoothing();
+    Compositor.finish(ctx, source, this.scale, project, layout, Clock.time, this.mosh);
     this.drawView(ctx, layout, this.scale);
   },
 
@@ -926,7 +953,7 @@ const Preview = {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = Compositor.smoothing();
     ctx.fillStyle = '#000';
     for (const rect of layout.grid) {
       const x = Math.round(rect.x * scale);
