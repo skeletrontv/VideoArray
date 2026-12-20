@@ -31,6 +31,24 @@ Object.assign(UI, {
         ],
         () => {}
       ),
+      width: el('input', { type: 'number', min: 0.25, max: 8, step: 0.25, value: 1 }),
+      copies: el('input', {
+        type: 'number',
+        min: 0,
+        max: 50,
+        step: 1,
+        value: 0,
+        oninput: () => this.refreshGenerate(),
+      }),
+      gap: el('input', { type: 'number', min: 1, max: 200, step: 1, value: 15 }),
+      fade: el('input', { type: 'number', min: 0, max: 100, step: 1, value: 30 }),
+      flow: this.toggles(
+        [
+          ['still', 'Still'],
+          ['flow', 'Flowing'],
+        ],
+        () => {}
+      ),
       seconds: el('input', { type: 'number', min: 1, max: 60, step: 1, value: 4 }),
       make: this.button('Make', () => this.makeCard(), '.small'),
       status: el('span.unit'),
@@ -38,6 +56,27 @@ Object.assign(UI, {
     controls.colourRow = this.row('Colour', controls.colour);
     controls.textRow = this.row('Text', controls.text);
     controls.lineRow = this.row('Line', controls.line);
+    controls.widthRow = this.row(
+      'Width',
+      controls.width,
+      el('span.unit', {}, '×'),
+      this.info(
+        "How thick the line is: 1 is the usual (4.5% of a screen's height), 2 twice as thick, 0.5 half. The line stays just inside the glass at any width."
+      )
+    );
+    controls.copiesRow = this.row(
+      'Infinity',
+      controls.copies,
+      this.info(
+        "Infinity: more outlines behind the first, each one step further into the distance, like an infinity mirror. 0 is off.\n\nGap: how much further each step is (15%: each copy 15% further away than the one in front, so smaller, closing in on the centre screen; round each screen, on that screen's middle).\n\nFade: how much dimmer each step is (30%: each copy 70% as bright as the one in front).\n\nStill: the copies stay put. Flowing: they stream away from the border over the loop, fading in from it and out at the back, and the effect runs on every copy."
+      )
+    );
+    controls.depthRows = [
+      this.row('Gap', controls.gap, el('span.unit', {}, '%')),
+      this.row('Fade', controls.fade, el('span.unit', {}, '%')),
+      this.toggleRow('Depth', controls.flow),
+    ];
+    controls.flow.show('flow');
     controls.styleRow = this.row(
       'Effect',
       controls.style,
@@ -69,6 +108,9 @@ Object.assign(UI, {
         controls.textRow,
         controls.styleRow,
         controls.lineRow,
+        controls.widthRow,
+        controls.copiesRow,
+        controls.depthRows,
         this.row('Length', controls.seconds, el('span.unit', {}, 's'), controls.make),
         el('div.note', {}, controls.status)
       )
@@ -81,7 +123,8 @@ Object.assign(UI, {
     const controls = this.generateUi;
     const kind = controls.kind.value;
     controls.colourRow.hidden = kind !== 'colour' && kind !== 'text' && kind !== 'outline';
-    controls.styleRow.hidden = controls.lineRow.hidden = kind !== 'outline';
+    for (const row of [controls.styleRow, controls.lineRow, controls.widthRow])
+      row.hidden = kind !== 'outline';
     controls.textRow.hidden = kind !== 'text';
   },
 
@@ -97,6 +140,11 @@ Object.assign(UI, {
       const project = Project.data;
       recipe.style = controls.style.value;
       recipe.line = controls.line.value;
+      recipe.width = clamp(Number(controls.width.value) || 1, 0.25, 8);
+      recipe.copies = clamp(Math.round(Number(controls.copies.value) || 0), 0, 50);
+      recipe.gap = clamp(Number(controls.gap.value) || 15, 1, 200);
+      recipe.fade = clamp(Number(controls.fade.value) || 0, 0, 100);
+      recipe.flow = controls.flow.value === 'flow';
       recipe.outline = Wall.outline(
         project.wall,
         Wall.outlineScreens(project.wall, project.cells),

@@ -1131,7 +1131,7 @@ const Wall = {
      as it looks). When the screens sit in rows and columns, it is one line round the shape they make together
      (holes get their own loop), on the glass edges, turning in the bezels; otherwise each screen gets its own loop.
      The line runs clockwise from its top left corner; `each`: every screen its own loop anyway. → { aspect, loops:
-     [[[u, v], …]], screenHeight (a typical screen's height, in v) } or null */
+     [[[u, v], …]], centres (per loop, [u, v]), screenHeight (a typical screen's height, in v) } or null */
   outline(wall, screens, each = false) {
     if (!screens.length) return null;
     // isotropic units: x in wall heights, so lengths are the same both ways
@@ -1140,7 +1140,8 @@ const Wall = {
     const y0 = Math.min(...boxes.map((b) => b.y));
     const W = Math.max(...boxes.map((b) => b.x + b.w)) - x0;
     const H = Math.max(...boxes.map((b) => b.y + b.h)) - y0;
-    const loops = ((!each && this.traceGrid(boxes)) || boxes.map((b) => this.boxLoop(b))).map((loop) => {
+    const traced = !each && this.traceGrid(boxes);
+    const loops = (traced || boxes.map((b) => this.boxLoop(b))).map((loop) => {
       const first = loop.reduce(
         (best, p, i) => (p[1] + p[0] * 1e-3 < loop[best][1] + loop[best][0] * 1e-3 ? i : best),
         0
@@ -1148,11 +1149,37 @@ const Wall = {
       return [...loop.slice(first), ...loop.slice(0, first)];
     });
     const heights = boxes.map((b) => Math.min(b.w, b.h)).sort((a, b) => a - b);
+    const middle = (b) => [b.x + b.w / 2, b.y + b.h / 2];
+    const hub = middle(this.hub(boxes));
     return {
       aspect: W / H,
       loops: loops.map((loop) => loop.map(([x, y]) => [(x - x0) / W, (y - y0) / H])),
+      // where each loop's copies recede to (Infinity): the hub screen for the shape, a screen's own middle
+      centres: (traced ? loops.map(() => hub) : boxes.map(middle)).map(([x, y]) => [
+        (x - x0) / W,
+        (y - y0) / H,
+      ]),
       screenHeight: heights[Math.floor(heights.length / 2)] / H,
     };
+  },
+
+  /* The box with the most neighbours (side by side or one above the other, across a bezel of under a quarter of
+     the smaller one), the one nearest the middle of them all on a tie: the cross's centre screen. */
+  hub(boxes) {
+    const touching = (a, b) => {
+      const gapX = Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w);
+      const gapY = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h);
+      const near = Math.min(a.w, a.h, b.w, b.h) / 4;
+      return (
+        (gapX < near && gapY < -Math.min(a.h, b.h) / 2) || (gapY < near && gapX < -Math.min(a.w, b.w) / 2)
+      );
+    };
+    const cx = boxes.reduce((sum, b) => sum + b.x + b.w / 2, 0) / boxes.length;
+    const cy = boxes.reduce((sum, b) => sum + b.y + b.h / 2, 0) / boxes.length;
+    const score = (b) =>
+      boxes.filter((o) => o !== b && touching(o, b)).length * 1e6 -
+      Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy);
+    return boxes.reduce((best, b) => (score(b) > score(best) ? b : best));
   },
 
   /* a box's corners, clockwise from the top left */

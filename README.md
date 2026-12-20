@@ -27,7 +27,8 @@ and write video, which other browsers don't fully support yet.
    app: a film-leader countdown (4, 3, 2, 1 with the sweeping hand), colour bars, a solid colour, TV snow, a
    text card or an alignment grid. Each is a seamless 1280 × 720 loop in the library's _Generated_ folder,
    kept in this browser for next time. _Wall outline_ is a border effect round the shape of your wall's screens
-   (chase, pulse, trace, dashes, scan, neon flicker; round the whole shape or each screen), made in the shape of
+   (chase, pulse, trace, dashes, scan, neon flicker; round the whole shape or each screen; a width scale;
+   _Infinity_: copies receding into depth towards the centre screen, with a gap and a fade, still or flowing), made in the shape of
    the screens (up to 1920 a side): give it to the first cell of a video matrix group and it is cut up over them.
    **Google Drive** (Library view, folded too): paste the link of a folder shared with "anyone with the link"
    and its videos (and logos, subfolders included) download into the library under the folder's name. It needs

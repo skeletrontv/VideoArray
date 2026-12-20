@@ -267,11 +267,38 @@ function check(ok, message) {
       edge: green(left.u + left.w * 0.03, left.v + left.h / 2), // just inside the left arm's outer edge
       shared: green(middle.u + middle.w / 2, below.v), // where the middle screen meets the one below
       inside: green(middle.u + middle.w / 2, middle.v + middle.h / 2),
+      // Infinity recedes towards the centre screen (the 3rd), and a flowing one ends where it starts
+      hub:
+        Math.abs(outline.centres[0][0] - (middle.u + middle.w / 2)) < 1e-6 &&
+        Math.abs(outline.centres[0][1] - (middle.v + middle.h / 2)) < 1e-6,
+      seam: (() => {
+        const recipe = {
+          style: 'chase',
+          colour: '#00ff00',
+          outline,
+          copies: 8,
+          gap: 20,
+          fade: 20,
+          flow: true,
+        };
+        const [a, b] = [0, 1].map((t) => {
+          const c = new OffscreenCanvas(w, h);
+          OutlineCard.draw(c.getContext('2d'), w, h, t, recipe);
+          return c.getContext('2d').getImageData(0, 0, w, h).data;
+        });
+        let most = 0;
+        for (let i = 0; i < a.length; i += 4) most = Math.max(most, Math.abs(a[i + 1] - b[i + 1]));
+        return most;
+      })(),
     };
   });
   check(
     cross.cells === '0,1,2,3,4,5,6',
     `the cross plan feeds its 7 screens from cells 1-7 (${cross.cells})`
+  );
+  check(
+    cross.hub && cross.seam <= 2,
+    `Infinity copies recede to the centre screen and a flowing loop is seamless (off by ${cross.seam})`
   );
   check(cross.corners === '12' && cross.shape, `its outline is one 12-corner loop, the card in its shape`);
   check(

@@ -192,6 +192,7 @@ const OUTLINE_STYLES = {
    card's own 0–1 units) drawn just inside the glass, glowing, in recipe.colour, with recipe.style's motion. */
 const OutlineCard = {
   scratch: null,
+  alpha: 1, // the depth's fade, multiplied into everything drawn (Infinity)
 
   /* The loops in canvas pixels, set in from the glass edges so the line sits on the screens → [{ points, lengths
      (running length at each corner), length }] */
@@ -247,15 +248,17 @@ const OutlineCard = {
 
   /* Stroke the current path as a glowing line: soft wide passes, the colour, and a pale hot core. */
   glow(ctx, colour, width, alpha) {
+    alpha *= this.alpha;
     if (alpha <= 0.002) return;
     ctx.lineJoin = 'miter';
     ctx.lineCap = 'butt';
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = colour;
     for (const [grow, a] of [
-      [4, 0.1],
-      [2.2, 0.22],
-      [1, 0.9],
+      [3.2, 0.07],
+      [2.2, 0.12],
+      [1.5, 0.2],
+      [1, 0.85],
     ]) {
       ctx.globalAlpha = alpha * a;
       ctx.lineWidth = width * grow;
@@ -274,7 +277,7 @@ const OutlineCard = {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = 0.95;
+    ctx.globalAlpha = 0.95 * this.alpha;
     ctx.fill();
     ctx.globalAlpha = 1;
   },
@@ -289,6 +292,9 @@ const OutlineCard = {
     }
   },
 
+  /* Infinity: recipe.copies more outlines behind the first, each the next step into the distance (recipe.gap %
+     further: smaller, towards its loop's centre) and recipe.fade % dimmer than the one in front. recipe.flow: they
+     stream away from the border over the loop, fading in from it and out at the back, so the loop is seamless. */
   draw(ctx, w, h, t, recipe) {
     const outline = recipe.outline;
     const colour = recipe.colour || '#3dff74';
@@ -299,9 +305,62 @@ const OutlineCard = {
     ctx.fillRect(0, 0, w, h);
     if (!outline || !outline.loops.length) return;
     const screen = outline.screenHeight * h; // a screen's height in pixels
-    const width = Math.max(2, screen * 0.045);
+    const width = Math.max(1, screen * 0.045 * (recipe.width || 1)); // recipe.width: a scale, 1 usual
     const paths = this.paths(outline, w, h, width * 0.5 + screen * 0.02);
     const style = recipe.style in OUTLINE_STYLES ? recipe.style : 'chase';
+    const copies = clamp(Math.round(recipe.copies || 0), 0, 50);
+    const gap = clamp(recipe.gap ?? 15, 1, 200) / 100;
+    const keep = 1 - clamp(recipe.fade ?? 30, 0, 100) / 100;
+    // depths to draw, furthest first: [z, alpha]
+    const depths = [];
+    for (let k = copies; k >= 1; k--) {
+      if (!recipe.flow) depths.push([k, Math.pow(keep, k)]);
+      else {
+        const z = k - 1 + t;
+        depths.push([z, Math.pow(keep, z) * clamp(z, 0, 1) * clamp(copies - z, 0, 1)]);
+      }
+    }
+    depths.push([0, 1]);
+    for (const [z, alpha] of depths) {
+      if (alpha < 0.004) continue;
+      const scale = 1 / (1 + z * gap);
+      this.alpha = alpha;
+      this.style(
+        ctx,
+        w,
+        h,
+        t,
+        style,
+        colour,
+        this.toward(paths, outline, w, h, scale),
+        width * scale,
+        screen * scale
+      );
+    }
+    this.alpha = 1;
+  },
+
+  /* paths shrunk by `scale` towards their loop's centre (outline.centres; the loop's own middle before them) */
+  toward(paths, outline, w, h, scale) {
+    if (scale === 1) return paths;
+    return paths.map((path, i) => {
+      let [cx, cy] = (outline.centres && outline.centres[i]) || [];
+      if (cx === undefined) {
+        const xs = path.points.map((p) => p[0]);
+        const ys = path.points.map((p) => p[1]);
+        [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2 / w, (Math.min(...ys) + Math.max(...ys)) / 2 / h];
+      }
+      const [px, py] = [cx * w, cy * h];
+      return {
+        points: path.points.map(([x, y]) => [px + (x - px) * scale, py + (y - py) * scale]),
+        lengths: path.lengths.map((l) => l * scale),
+        length: path.length * scale,
+      };
+    });
+  },
+
+  /* one outline (paths, line width, a screen's height at that depth) with the style's motion at t */
+  style(ctx, w, h, t, style, colour, paths, width, screen) {
     const wave = (x) => 0.5 - 0.5 * Math.cos(x * Math.PI * 2); // 0 → 1 → 0 over x 0 → 1
     if (style === 'chase') {
       this.whole(ctx, paths);
@@ -354,7 +413,10 @@ const OutlineCard = {
       const sctx = scratch.getContext('2d');
       sctx.clearRect(0, 0, w, h);
       this.whole(sctx, paths);
+      const depthAlpha = this.alpha;
+      this.alpha = 1; // the depth's fade goes on when the band is copied over
       this.glow(sctx, colour, width * 1.3, 1);
+      this.alpha = depthAlpha;
       const fade = sctx.createLinearGradient(0, y - band, 0, y + band);
       fade.addColorStop(0, 'rgba(0,0,0,0)');
       fade.addColorStop(0.5, 'rgba(0,0,0,1)');
@@ -364,7 +426,9 @@ const OutlineCard = {
       sctx.fillRect(0, 0, w, h);
       sctx.globalCompositeOperation = 'source-over';
       ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = this.alpha;
       ctx.drawImage(scratch, 0, 0);
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     } else if (style === 'flicker') {
       // per frame, from the frame's place in the loop: steady most of the time, a stutter now and then
@@ -430,7 +494,9 @@ const Generator = {
       recipe.kind === 'colour'
         ? `-${(recipe.colour || '').replace('#', '')}`
         : recipe.kind === 'outline'
-          ? `-${recipe.style}${recipe.line === 'each' ? '-each' : ''}-${(recipe.colour || '').replace('#', '')}`
+          ? `-${recipe.style}${recipe.line === 'each' ? '-each' : ''}${
+              (recipe.width || 1) !== 1 ? `-w${recipe.width}` : ''
+            }${recipe.copies ? `-inf${recipe.copies}${recipe.flow ? 'f' : ''}` : ''}-${(recipe.colour || '').replace('#', '')}`
           : recipe.kind === 'text'
             ? `-${String(recipe.text || '')
                 .toLowerCase()
