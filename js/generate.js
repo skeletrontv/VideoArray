@@ -293,8 +293,9 @@ const OutlineCard = {
   },
 
   /* Infinity: recipe.copies more outlines behind the first, each the next step into the distance (recipe.gap %
-     further: smaller, towards its loop's centre) and recipe.fade % dimmer than the one in front. recipe.flow: they
-     stream away from the border over the loop, fading in from it and out at the back, so the loop is seamless. */
+     further across, recipe.gapY % down: smaller, towards its loop's centre moved by recipe.offsetX / offsetY, % of
+     the card) and recipe.fade % dimmer than the one in front. recipe.flow: they stream away from the border over
+     the loop, fading in from it and out at the back, so the loop is seamless. */
   draw(ctx, w, h, t, recipe) {
     const outline = recipe.outline;
     const colour = recipe.colour || '#3dff74';
@@ -309,7 +310,9 @@ const OutlineCard = {
     const paths = this.paths(outline, w, h, width * 0.5 + screen * 0.02);
     const style = recipe.style in OUTLINE_STYLES ? recipe.style : 'chase';
     const copies = clamp(Math.round(recipe.copies || 0), 0, 50);
-    const gap = clamp(recipe.gap ?? 15, 1, 200) / 100;
+    const gapX = clamp(recipe.gap ?? 15, 1, 200) / 100;
+    const gapY = clamp(recipe.gapY ?? recipe.gap ?? 15, 1, 200) / 100;
+    const offset = [(recipe.offsetX || 0) / 100, (recipe.offsetY || 0) / 100];
     const keep = 1 - clamp(recipe.fade ?? 30, 0, 100) / 100;
     // depths to draw, furthest first: [z, alpha]
     const depths = [];
@@ -323,7 +326,8 @@ const OutlineCard = {
     depths.push([0, 1]);
     for (const [z, alpha] of depths) {
       if (alpha < 0.004) continue;
-      const scale = 1 / (1 + z * gap);
+      const scale = [1 / (1 + z * gapX), 1 / (1 + z * gapY)];
+      const mean = Math.sqrt(scale[0] * scale[1]);
       this.alpha = alpha;
       this.style(
         ctx,
@@ -332,17 +336,18 @@ const OutlineCard = {
         t,
         style,
         colour,
-        this.toward(paths, outline, w, h, scale),
-        width * scale,
-        screen * scale
+        this.toward(paths, outline, w, h, scale, offset),
+        width * mean,
+        screen * mean
       );
     }
     this.alpha = 1;
   },
 
-  /* paths shrunk by `scale` towards their loop's centre (outline.centres; the loop's own middle before them) */
-  toward(paths, outline, w, h, scale) {
-    if (scale === 1) return paths;
+  /* paths shrunk by `scale` ([x, y]) towards their loop's centre (outline.centres; the loop's own middle before
+     them), moved by `offset` ([x, y], shares of the card) */
+  toward(paths, outline, w, h, scale, offset = [0, 0]) {
+    if (scale[0] === 1 && scale[1] === 1) return paths;
     return paths.map((path, i) => {
       let [cx, cy] = (outline.centres && outline.centres[i]) || [];
       if (cx === undefined) {
@@ -350,12 +355,15 @@ const OutlineCard = {
         const ys = path.points.map((p) => p[1]);
         [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2 / w, (Math.min(...ys) + Math.max(...ys)) / 2 / h];
       }
-      const [px, py] = [cx * w, cy * h];
-      return {
-        points: path.points.map(([x, y]) => [px + (x - px) * scale, py + (y - py) * scale]),
-        lengths: path.lengths.map((l) => l * scale),
-        length: path.length * scale,
-      };
+      const [px, py] = [(cx + offset[0]) * w, (cy + offset[1]) * h];
+      const points = path.points.map(([x, y]) => [px + (x - px) * scale[0], py + (y - py) * scale[1]]);
+      const lengths = [0];
+      for (let k = 0; k < points.length; k++) {
+        const [ax, ay] = points[k];
+        const [bx, by] = points[(k + 1) % points.length];
+        lengths.push(lengths[k] + Math.hypot(bx - ax, by - ay));
+      }
+      return { points, lengths, length: lengths[points.length] };
     });
   },
 

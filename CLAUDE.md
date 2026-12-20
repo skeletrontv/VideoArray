@@ -148,7 +148,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   A Wall outline card (`OutlineCard` in `generate.js`) is drawn from `Wall.outline` (one clockwise loop round
   screens that sit in a grid, `traceGrid`, else one per screen) at that shape's aspect, so it fills a matrix group
   over those screens (`Wall.outlineScreens`) exactly; the recipe keeps the outline. Infinity draws the outline
-  again at depths z (scale 1 / (1 + z × gap), towards `outline.centres`, the hub screen), `OutlineCard.alpha`
+  again at depths z (scale 1 / (1 + z × gap) across, `gapY` down, towards `outline.centres`, the hub screen,
+  moved by `offsetX` / `offsetY`), `OutlineCard.alpha`
   carrying each depth's fade; flowing copies fade in at z 0 and out at z = copies, so t 0 and 1 match.
   Detect (`Wall.detect`: `squareUpPhoto` (`edges` → `upright`: level and plumb straight edges, level ones only
   round the screens found; `squareUp` from screens as a fallback) → `findScreens` on the straightened picture, on

@@ -41,6 +41,9 @@ Object.assign(UI, {
         oninput: () => this.refreshGenerate(),
       }),
       gap: el('input', { type: 'number', min: 1, max: 200, step: 1, value: 15 }),
+      gapY: el('input', { type: 'number', min: 1, max: 200, step: 1, value: 15 }),
+      offsetX: el('input', { type: 'number', min: -100, max: 100, step: 1, value: 0 }),
+      offsetY: el('input', { type: 'number', min: -100, max: 100, step: 1, value: 0 }),
       fade: el('input', { type: 'number', min: 0, max: 100, step: 1, value: 30 }),
       flow: this.toggles(
         [
@@ -68,11 +71,26 @@ Object.assign(UI, {
       'Infinity',
       controls.copies,
       this.info(
-        "Infinity: more outlines behind the first, each one step further into the distance, like an infinity mirror. 0 is off.\n\nGap: how much further each step is (15%: each copy 15% further away than the one in front, so smaller, closing in on the centre screen; round each screen, on that screen's middle).\n\nFade: how much dimmer each step is (30%: each copy 70% as bright as the one in front).\n\nStill: the copies stay put. Flowing: they stream away from the border over the loop, fading in from it and out at the back, and the effect runs on every copy."
+        "Infinity: more outlines behind the first, each one step further into the distance, like an infinity mirror. 0 is off.\n\nGap (across, then down): how much further each step is: 15% / 15% makes each copy 15% smaller than the one in front both ways, closing in on the centre screen (round each screen, on that screen's middle). Different values stretch the tunnel: a bigger x gap closes in faster from the sides.\n\nOffset (across, then down): moves the point the copies close in on, as a share of the card's width (x) and height (y) from the centre screen: 20 / 0 moves it right, 0 / -20 up. The first outline stays on the glass.\n\nFade: how much dimmer each step is (30%: each copy 70% as bright as the one in front).\n\nStill: the copies stay put. Flowing: they stream away from the border over the loop, fading in from it and out at the back, and the effect runs on every copy."
       )
     );
     controls.depthRows = [
-      this.row('Gap', controls.gap, el('span.unit', {}, '%')),
+      this.row(
+        'Gap',
+        controls.gap,
+        el('span.unit', {}, '%'),
+        el('span.times', {}, '/'),
+        controls.gapY,
+        el('span.unit', {}, '%')
+      ),
+      this.row(
+        'Offset',
+        controls.offsetX,
+        el('span.unit', {}, '%'),
+        el('span.times', {}, '/'),
+        controls.offsetY,
+        el('span.unit', {}, '%')
+      ),
       this.row('Fade', controls.fade, el('span.unit', {}, '%')),
       this.toggleRow('Depth', controls.flow),
     ];
@@ -143,6 +161,9 @@ Object.assign(UI, {
       recipe.width = clamp(Number(controls.width.value) || 1, 0.25, 8);
       recipe.copies = clamp(Math.round(Number(controls.copies.value) || 0), 0, 50);
       recipe.gap = clamp(Number(controls.gap.value) || 15, 1, 200);
+      recipe.gapY = clamp(Number(controls.gapY.value) || 15, 1, 200);
+      recipe.offsetX = clamp(Number(controls.offsetX.value) || 0, -100, 100);
+      recipe.offsetY = clamp(Number(controls.offsetY.value) || 0, -100, 100);
       recipe.fade = clamp(Number(controls.fade.value) || 0, 0, 100);
       recipe.flow = controls.flow.value === 'flow';
       recipe.outline = Wall.outline(
