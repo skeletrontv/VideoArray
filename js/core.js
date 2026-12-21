@@ -99,8 +99,18 @@ const Bus = {
   on(name, handler) {
     (this.handlers[name] ||= []).push(handler);
   },
+  /* One listener failing never stops the rest (once, a panel's error kept the proxy maker from hearing about new
+     clips): its error is thrown again a moment later, so it still shows in the console (and fails the tests). */
   emit(name, detail) {
-    for (const handler of this.handlers[name] || []) handler(detail);
+    for (const handler of this.handlers[name] || []) {
+      try {
+        handler(detail);
+      } catch (error) {
+        setTimeout(() => {
+          throw error;
+        });
+      }
+    }
   },
 };
 
@@ -409,9 +419,16 @@ const Project = {
       { preview: true, render: 'cells', make: true, height: 240 },
       data && data.proxies
     );
+    // reactions added since the project was saved get their defaults (the saved react object replaced the
+    // defaults' in the first assign, so merging into audio.react afterwards added nothing, and the Audio panel
+    // stopped the app starting up on a reaction the project didn't have)
     const audio = this.audioDefaults();
+    const react = audio.react;
     project.audio = Object.assign(audio, data && data.audio);
-    project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);
+    const saved = (data && data.audio && data.audio.react) || {};
+    project.audio.react = {};
+    for (const name of new Set([...Object.keys(react), ...Object.keys(saved)]))
+      project.audio.react[name] = Object.assign({}, react[name], saved[name]);
     project.wall = Wall.normalise(data && data.wall);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
@@ -629,24 +646,30 @@ const Media = {
 
   /* ── wall clips: a video matrix group shows one picture only while its lead plays one (Matrix.wallMode) ── */
 
-  wallCache: { version: -1, wallClips: null, bins: null, ids: null },
-  wallVersion: 0, // bumped whenever the set of wall clips is worked out again (it's in the swap cache key)
+  /* Worked out once per wallClips object (the working setup's, and each scene copy's: Scenes.at deep-copies the
+     project, so the preview's copy and the panels' Project.data each keep theirs instead of throwing the other's
+     away on every call). Each set carries `key`, the same number for the same clips, for the schedule's cache
+     keys: a scene copy with the same wall clips reuses the swap timelines already made. */
+  wallCache: new WeakMap(), // project.wallClips → { version, bins, ids }
+  wallKeys: new Map(), //      the ids, sorted and joined → key
+  wallKeyCount: 0,
+  noWallClips: {},
 
-  /* the ids of every wall clip: tagged themselves, or in a bin tagged 'wall' (or one inside it) → Set */
+  /* the ids of every wall clip: tagged themselves, or in a bin tagged 'wall' (or one inside it) → Set (+ .key) */
   wallIds(project = Project.data) {
-    const c = this.wallCache;
-    if (c.version === Schedule.mediaVersion && c.wallClips === project.wallClips && c.bins === project.bins)
-      return c.ids;
-    const ids = new Set(Object.keys(project.wallClips || {}));
+    const wallClips = project.wallClips || this.noWallClips;
+    const c = this.wallCache.get(wallClips);
+    if (c && c.version === Schedule.mediaVersion && c.bins === project.bins) return c.ids;
+    const ids = new Set(Object.keys(wallClips));
     for (const bin of project.bins)
       if (bin.wall) for (const id of this.binClipIds(bin.id, project)) ids.add(id);
-    Object.assign(c, {
-      version: Schedule.mediaVersion,
-      wallClips: project.wallClips,
-      bins: project.bins,
-      ids,
-    });
-    this.wallVersion++;
+    const content = [...ids].sort().join('\n');
+    if (!this.wallKeys.has(content)) {
+      if (this.wallKeys.size > 200) this.wallKeys.clear(); // keys keep counting up, so none is ever reused
+      this.wallKeys.set(content, ++this.wallKeyCount);
+    }
+    ids.key = this.wallKeys.get(content);
+    this.wallCache.set(wallClips, { version: Schedule.mediaVersion, bins: project.bins, ids });
     return ids;
   },
 

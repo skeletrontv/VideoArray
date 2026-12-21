@@ -79,7 +79,7 @@ const Schedule = {
   stateAt(cell, time, project) {
     // image cells and live sources draw themselves: see Logos.drawCell, Generators.drawCell
     if (!cell.source || Logos.isImageSource(cell.source) || Generators.isSource(cell.source)) return null;
-    const skip = Matrix.follower(project, cell); // not a group lead: leaves the wall clips to the leads
+    const skip = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // not a lead: no wall clips
     const plain = (moment) =>
       this.swapsOn(cell, project) ? this.swapAt(cell, moment, project) : this.playlistAt(cell, moment, skip);
     const blend = this.loopBlend(cell, project);
@@ -139,13 +139,14 @@ const Schedule = {
       // (a transition clip needs its own layer, which the loop point doesn't have: crossfade instead)
       return last && length > 0 ? { length, mode: last.blend === 'clip' ? 'crossfade' : last.blend } : null;
     }
-    if (this.repeatsWithin(cell, duration, project.fps, Matrix.follower(project, cell))) return null;
+    const skip = Matrix.follower(project, cell) ? Media.wallIds(project) : null;
+    if (this.repeatsWithin(cell, duration, project.fps, skip)) return null;
     const length = Math.min(loop.blend, duration / 2);
     return length > 0 ? { length, mode: 'crossfade' } : null;
   },
 
   /* True when the cell shows exactly the same thing at t and t + duration (to within half a frame). */
-  repeatsWithin(cell, duration, fps, skip = false) {
+  repeatsWithin(cell, duration, fps, skip = null) {
     const clips = this.pass(cell, 0, skip).clips;
     if (!clips.length) return false;
     if (clips.length > 1 && cell.order === 'shuffle' && ['folder', 'bin'].includes(cell.source.kind))
@@ -157,13 +158,14 @@ const Schedule = {
 
   /* ── playlists ── */
 
-  /* The playlist for one pass. `pass` only matters for shuffle; `skip`: without the wall clips (Matrix.follower). */
-  pass(cell, pass, skip = false) {
+  /* The playlist for one pass. `pass` only matters for shuffle; `skip`: the wall clips to leave out (a Set from
+     Media.wallIds, for a Matrix.follower), or null. */
+  pass(cell, pass, skip = null) {
     const shuffle = cell.order === 'shuffle' && cell.source && ['folder', 'bin'].includes(cell.source.kind);
-    const wall = skip ? Media.wallIds() : null;
+    const wall = skip;
     const key = `${this.mediaVersion}|${cell.source ? cell.source.kind + ':' + cell.source.id : ''}|${
       shuffle ? cell.seed + ':' + pass : 'seq'
-    }${wall ? `|w${Media.wallVersion}` : ''}`;
+    }${wall ? `|w${wall.key}` : ''}`;
     let entry = this.cache.get(key);
     if (entry) return entry;
 
@@ -183,13 +185,13 @@ const Schedule = {
   },
 
   /* Length of one pass through the cell's playlist (the same for every pass, shuffled or not). */
-  cycleLength(cell, skip = false) {
+  cycleLength(cell, skip = null) {
     return this.pass(cell, 0, skip).total;
   },
 
   /* A playlist cell: the clip playing at `time` (one clip on repeat, or a folder pass after pass), and the
      next one once it's near. */
-  playlistAt(cell, time, skip = false) {
+  playlistAt(cell, time, skip = null) {
     const first = this.pass(cell, 0, skip);
     if (!first.clips.length) return null;
     const position = time + (cell.offset || 0);
@@ -264,7 +266,7 @@ const Schedule = {
     const sync = settings.sync && settings.sync !== 'off' ? settings.sync : null;
     const beats = settings.when === 'beats' || !!sync;
     const wall = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // leave wall clips to the lead
-    const key = `${wall ? `w${Media.wallVersion}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
+    const key = `${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
       settings
     )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
       settings.inPoint === 'lively' ? `m${Moments.version}` : ''

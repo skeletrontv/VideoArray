@@ -546,6 +546,54 @@ function check(ok, message) {
     `the countdown shows the time left on screens 1–4, the year at midnight, and glitches more and more near midnight (${JSON.stringify(countdown)})`
   );
 
+  /* The wall clips are worked out once per project copy: the sequence draws from its scene copy while the panels
+     read the working setup, and taking turns must not work them out again (it bumped the swap timelines' cache
+     key, so every cell's timeline was made again from 0 on each frame and the preview crawled). */
+  const wallCache = await page.evaluate(() => {
+    Project.data.wallClips = { 'Clips/a.mp4': true };
+    Project.changed('bins', { apart: true });
+    const timeline = Project.data.timeline;
+    const on = timeline.on;
+    timeline.on = true;
+    const copy = Scenes.at(Project.data, 0.5);
+    timeline.on = on;
+    const first = [Media.wallIds(Project.data), Media.wallIds(copy)];
+    for (let i = 0; i < 50; i++) Media.wallIds(i % 2 ? copy : Project.data);
+    const again = [Media.wallIds(Project.data), Media.wallIds(copy)];
+    const result = {
+      copied: copy !== Project.data && copy.wallClips !== Project.data.wallClips,
+      kept: first[0] === again[0] && first[1] === again[1],
+      sameKey: first[0].key === first[1].key,
+    };
+    Project.data.wallClips = {};
+    Project.changed('bins', { apart: true });
+    return result;
+  });
+  check(
+    wallCache.copied && wallCache.kept && wallCache.sameKey,
+    `wall clips are worked out once per project copy, with one cache key for the same clips (${JSON.stringify(wallCache)})`
+  );
+
+  /* A project saved before a reaction was added opens with that reaction at its default (mason's older project
+     lacked one, the Audio panel threw while the app started, and the proxy maker never started). */
+  const oldAudio = await page.evaluate(() => {
+    const saved = JSON.parse(JSON.stringify(Project.data));
+    delete saved.audio.react.invert;
+    saved.audio.react.pulse = { amount: 0.4, input: 'bass' };
+    const opened = Project.normalise(saved);
+    return {
+      filled: JSON.stringify(opened.audio.react.invert),
+      kept: JSON.stringify(opened.audio.react.pulse),
+      apart: opened.audio.react !== Project.audioDefaults().react,
+    };
+  });
+  check(
+    oldAudio.filled === '{"amount":0,"input":"beat"}' &&
+      oldAudio.kept === '{"amount":0.4,"input":"bass"}' &&
+      oldAudio.apart,
+    `an older project gets the reactions added since, keeping its own (${JSON.stringify(oldAudio)})`
+  );
+
   check(!errors.length, `no page errors (${errors.join(' | ')})`);
   await browser.close();
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
