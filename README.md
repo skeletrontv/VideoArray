@@ -39,22 +39,22 @@ and write video, which other browsers don't fully support yet.
    a free Google API key of your own (the [i] there says how to make one), kept in this browser only. Nothing
    stays on disk: ↻ loads a linked folder again after reopening the app.
    **Proxies** keep the preview smooth, and are made for you: as soon as clips are added, the app makes a
-   small H.264 copy (240p; _Proxy size_ for 360p, 480p or 720p) of every clip taller than 1.5 × that size,
+   small H.264 copy (240p; the size beside _Make proxies_ for 360p, 480p or 720p) of every clip taller than 1.5 × that size,
    one at a time. While they're made, a box under the Library's status line shows the clip being made (a long
    name scrolls), a bar for the whole batch, the time left once it can tell (measured in seconds of video, so a
    long clip counts for more), and _Pause_ / _Resume_; then "N proxies made" for a few seconds. The settings
    below are folded under _Proxy settings_ (click to open; it stays open next time). Chrome decodes every frame at
    full size before anything can scale it, so small copies are the way to lighten the load. Nothing is written
    beside your clips: the proxies are kept in Chrome's own storage for this page, so adding the same folder
-   again later (same files, unchanged) finds them straight away. _Clear unused_ forgets the ones made from
+   again later (same files, unchanged) finds them straight away. _Stored_ says how many are kept and the space they take; _Clear unused proxies_ deletes the ones made from
    clips that aren't in the library now. Clips Chrome can't play (ProRes, DVCPRO HD…) are sent to the
    [ffmpeg helper](#the-ffmpeg-helper-one-click-prores-ffv1-dnxhr-h264) when it's running, which makes their
    proxies with ffmpeg; until then the Library says how many are waiting for it. Such a clip then plays from its
    proxy everywhere. Clips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones
    a third or less), keeping every second frame: the preview draws at most 30 a second by default, and every
-   frame a proxy has costs a decode. The preview plays proxies (_Preview with proxies_); renders use them in
+   frame a proxy has costs a decode. _Preview with_ picks proxies or full-resolution clips for the preview. _Render with_ Proxies uses them in
    single cells and the full-size clip where a clip spans several cells or where the render's frame rate is
-   higher than the proxy's (_Render with_: or proxies everywhere, or never). A folder's own `proxies` folder
+   higher than the proxy's; Full resolution never uses them. A folder's own `proxies` folder
    (made by dragging it onto `make-proxies.bat`) still works and is used instead.
    Open a folder to see its clips with thumbnails. Click a clip to set its **in and out points** (type them,
    or play to a spot and _Set_): the clip then plays and loops only between them, everywhere it's used. **☆**

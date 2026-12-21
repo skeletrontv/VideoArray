@@ -184,7 +184,7 @@ const Library = {
   /* ── taking clips out of the library (the files on disk stay as they are) ──
      Cells and settings that named them keep the name and show "not loaded", as after reopening the app, so adding
      the folder again brings them back. Their proxies from a "proxies" folder go too; proxies made in the app
-     stay kept for next time (Clear unused forgets them). */
+     stay kept for next time (Clear unused proxies forgets them). */
   /* a folder and the ones inside it; each goes, with its proxies, once nothing is left in or under it */
   removeFolder(folderId) {
     return Media.folder(folderId) ? this.remove(Media.folderClipIds(folderId)) : 0;
