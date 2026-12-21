@@ -2568,6 +2568,33 @@ body[data-view='library']:not(.loop-editing) #transport {
   white-space: nowrap;
   padding: 4px 8px;
 }
+/* the line between two column heads, dragged to resize them (UI.columnGrip) */
+.br-table th .col-grip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+.br-table th .col-grip::after {
+  content: '';
+  position: absolute;
+  top: 25%;
+  right: 0;
+  width: 1px;
+  height: 50%;
+  background: var(--line);
+}
+.br-table th .col-grip:hover::after {
+  background: var(--fg);
+}
+body.col-resizing,
+body.col-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
 .br-table th button {
   max-width: 100%;
   overflow: hidden;

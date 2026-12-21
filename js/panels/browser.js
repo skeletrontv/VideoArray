@@ -4,7 +4,7 @@
  *
  * Adds to UI: buildBrowser, binList, refreshBrowser, browserClips, usedClips, proxyState, browserRow, browserPick,
  *             binsRow, binDrop, newBin, deleteBin, editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer,
- *             tagClips, wallTag, removeBrowserClips, useBinInCells, crossButton
+ *             tagClips, wallTag, removeBrowserClips, useBinInCells, crossButton, columnGrip
  *
  * Your folders are Project.data.bins: { id, name, colour, parent, clipIds }. They only list files (a file stays
  * where it is on disk, and can be in several folders), nest (parent), and are a source like a folder from disk:
@@ -24,7 +24,7 @@ UI.WALL_TAG_INFO =
   'Wall: a wall clip (or, on a folder, every file in it and the folders inside it). Once anything is tagged, a video matrix group is one picture only while its first cell plays a wall clip, as a clip or as a transition clip; the rest of the time every cell in the group plays its own source. No other cell ever picks a wall clip itself, so wall clips only play across the wall.';
 
 UI.BROWSER_INFO =
-  "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Shift + click picks a run of files, Ctrl + click adds or drops one.";
+  "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Drag the line between two column names to make a column wider or narrower; double click it to put them back. Shift + click picks a run of files, Ctrl + click adds or drops one.";
 
 Object.assign(UI, {
   browser: { bin: '', sel: [], anchor: '', sort: 'name', dir: 1, find: '', filter: 'all' },
@@ -146,55 +146,123 @@ Object.assign(UI, {
     );
   },
 
-  /* the column heads; in All files they sort */
+  /* the column heads; in All files they sort. Drag the line between two heads to move it (columnGrip). */
   browserHead(all) {
+    const table = all ? 'all' : 'bin';
+    // [id, sort key, label, width]; Name has no width: it takes what the others leave
     const columns = all
       ? [
-          ['name', 'Name'],
-          ['duration', 'Duration', '9ch'],
-          ['size', 'Size', '9ch'],
-          ['height', 'Res', '10ch'],
-          ['bins', 'In folders', '24%'],
-          ['', '', '30px'],
+          ['name', 'name', 'Name'],
+          ['duration', 'duration', 'Duration', '9ch'],
+          ['size', 'size', 'Size', '9ch'],
+          ['height', 'height', 'Res', '10ch'],
+          ['bins', 'bins', 'In folders', '24%'],
+          ['x', '', '', '30px'],
         ]
       : [
-          ['', '#', '4ch'],
-          ['', 'Name'],
-          ['', 'Duration', '9ch'],
-          ['', 'Size', '9ch'],
-          ['', '', '30px'],
+          ['num', '', '#', '4ch'],
+          ['name', '', 'Name'],
+          ['duration', '', 'Duration', '9ch'],
+          ['size', '', 'Size', '9ch'],
+          ['x', '', '', '30px'],
         ];
-    return el(
-      'thead',
-      {},
+    const saved = (Chrome.state.columns && Chrome.state.columns[table]) || {};
+    const heads = columns.map(([id, key, label, width]) =>
       el(
-        'tr',
-        {},
-        // fixed widths (the table lays out from them, so a long name is cut instead of widening the pane)
-        columns.map(([key, label, width]) =>
-          el(
-            'th',
-            { scope: 'col', style: width ? `width: calc(${width} + 16px)` : '' },
-            key
-              ? el(
-                  'button',
-                  {
-                    type: 'button',
-                    dataset: { sort: key },
-                    onclick: () => {
-                      const b = this.browser;
-                      if (b.sort === key) b.dir = -b.dir;
-                      else Object.assign(b, { sort: key, dir: 1 });
-                      this.refreshBrowser();
-                    },
-                  },
-                  label
-                )
-              : label
-          )
-        )
+        'th',
+        {
+          scope: 'col',
+          dataset: { col: id },
+          // fixed widths (the table lays out from them, so a long name is cut instead of widening the pane)
+          style: saved[id] ? `width: ${saved[id]}px` : width ? `width: calc(${width} + 16px)` : '',
+        },
+        key
+          ? el(
+              'button',
+              {
+                type: 'button',
+                dataset: { sort: key },
+                onclick: () => {
+                  const b = this.browser;
+                  if (b.sort === key) b.dir = -b.dir;
+                  else Object.assign(b, { sort: key, dir: 1 });
+                  this.refreshBrowser();
+                },
+              },
+              label
+            )
+          : label
       )
     );
+    // a grip on the right edge of every head but the last two (the ✕ column stays as it is)
+    heads.slice(0, -2).forEach((th, i) => th.append(this.columnGrip(table, heads, i)));
+    return el('thead', {}, el('tr', {}, heads));
+  },
+
+  /* The line between heads[i] and heads[i + 1] follows the mouse, like a file explorer's: the column on its
+     left gets wider by what the next one shown loses, so the table keeps its width (Name, with no width of
+     its own, takes up the change on its side). Double click puts both back. Kept in Chrome.state.columns. */
+  columnGrip(table, heads, i) {
+    const MIN = 32;
+    const store = () => {
+      const columns = (Chrome.state.columns = Chrome.state.columns || {});
+      columns[table] = {};
+      for (const th of heads)
+        if (
+          th.style.width.endsWith('px') &&
+          th.dataset.col !== 'name' &&
+          th.getBoundingClientRect().width > 0
+        )
+          columns[table][th.dataset.col] = Math.round(parseFloat(th.style.width));
+      Chrome.save();
+    };
+    const grip = el('span.col-grip', {
+      title: 'Drag to make the column wider or narrower; double click: back',
+    });
+    grip.addEventListener('click', (event) => event.stopPropagation());
+    grip.addEventListener('dblclick', (event) => {
+      event.stopPropagation();
+      if (Chrome.state.columns) delete Chrome.state.columns[table];
+      Chrome.save();
+      const fresh = this.browserHead(table === 'all');
+      const head = heads[0].closest('thead');
+      head.replaceWith(fresh);
+      if (table === 'all') this.browserUi.head = fresh;
+      this.refreshBrowser();
+    });
+    grip.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      grip.setPointerCapture(event.pointerId);
+      // every shown column in pixels from here on, as they are now (a narrow pane hides some: CSS, @container)
+      const start = heads.map((th) => th.getBoundingClientRect().width);
+      const shown = heads.filter((th, k) => start[k] > 0);
+      for (const th of shown) if (th.dataset.col !== 'name') th.style.width = `${start[heads.indexOf(th)]}px`;
+      const left = heads[i];
+      const right = shown[shown.indexOf(left) + 1]; // the next column shown
+      if (!right || right.dataset.col === 'x') return; // the ✕ column keeps its width
+      const j = heads.indexOf(right);
+      const x0 = event.clientX;
+      document.body.classList.add('col-resizing');
+      const move = (e) => {
+        let d = e.clientX - x0;
+        d = Math.max(Math.min(0, MIN - start[i]), Math.min(Math.max(0, start[j] - MIN), d)); // neither under MIN
+        if (left.dataset.col !== 'name') left.style.width = `${start[i] + d}px`;
+        if (right.dataset.col !== 'name') right.style.width = `${start[j] - d}px`;
+      };
+      const end = () => {
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', end);
+        grip.removeEventListener('pointercancel', end);
+        document.body.classList.remove('col-resizing');
+        store();
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', end);
+      grip.addEventListener('pointercancel', end);
+    });
+    return grip;
   },
 
   /* your folders as a tree: [bin, depth] in order, children under their parent */
