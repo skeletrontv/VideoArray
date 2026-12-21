@@ -118,6 +118,28 @@ Object.assign(UI, {
       run: () => UI.duplicateBar(),
     },
     {
+      group: 'Library',
+      keys: '↑ ↓',
+      does: 'the file above / below in the Library view (Shift: pick a run)',
+      match: (event, key, command) =>
+        !command &&
+        !event.altKey &&
+        UI.view === 'library' &&
+        !UI.loopEditorOpen() &&
+        (event.key === 'ArrowUp' || event.key === 'ArrowDown'),
+      run: (event) => UI.browserStep(event.key === 'ArrowUp' ? -1 : 1, event.shiftKey),
+    },
+    {
+      group: 'Library',
+      keys: 'Delete',
+      does: 'take the picked files out of the folder (its list) or out of the project (All files)',
+      match: (event) =>
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        UI.view === 'library' &&
+        !UI.loopEditorOpen(),
+      run: () => UI.browserDelete(),
+    },
+    {
       group: 'Cells',
       keys: 'Delete',
       does: 'empty the selected cells (Sequencer: remove the selected bar)',
