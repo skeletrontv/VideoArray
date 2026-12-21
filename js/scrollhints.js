@@ -6,9 +6,10 @@
  * One canvas over the whole window (pointer-events: none) draws every band, so the panes' own markup stays as it
  * is. The panes that can scroll are SCROLLERS: every rule in videoarray.css that sets overflow to auto or scroll
  * (a page from file:// can't read its own style sheet's rules, so they're listed here; `npm test` checks the list
- * against the page). The elements are looked up again every SCAN_MS. A band is drawn only where the pane is
- * on top at that edge (elementFromPoint), so a popover over a pane hides its bands. The noise changes RATE times a
- * second, and nothing is drawn while no pane has more to show.
+ * against the page). The elements are looked up and measured again every SCAN_MS, and on any scroll or resize
+ * (measuring reads the layout, so not every frame). A band is drawn only where the pane is on top at that edge
+ * (elementFromPoint), so a popover over a pane hides its bands. The noise changes RATE times a second, only the
+ * bands are cleared and drawn again, and nothing is drawn while no pane has more to show or in full screen.
  */
 'use strict';
 
@@ -118,26 +119,29 @@ const ScrollHints = {
     const canvas = this.canvas;
     const animate = now - this.lastDraw >= 1000 / this.RATE;
     if (!animate && !this.dirty) return;
-    if (this.dirty || animate) {
-      const bands = this.measure();
-      const wasEmpty = !this.bands.length;
-      this.bands = bands;
+    const drawn = this.bands;
+    if (this.dirty) {
+      // full screen shows the preview alone: no panes to hint at
+      this.bands = document.fullscreenElement ? [] : this.measure();
       this.dirty = false;
-      if (!bands.length && wasEmpty) return; // nothing then, nothing now
-    }
+      if (!this.bands.length && !drawn.length) return; // nothing then, nothing now
+    } else if (!drawn.length) return;
     this.lastDraw = now;
     const ratio = window.devicePixelRatio || 1;
     const width = Math.round(innerWidth * ratio);
     const height = Math.round(innerHeight * ratio);
+    const ctx = canvas.getContext('2d');
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
+    } else {
+      // only where bands were: the rest of the window's canvas stays untouched
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      for (const band of drawn) ctx.clearRect(band.x - 1, band.y - 1, band.w + 2, band.h + 2);
     }
-    const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
     ctx.fillStyle = this.colour;
     const px = this.PIXEL;
     for (const band of this.bands) {

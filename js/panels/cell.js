@@ -223,8 +223,11 @@ Object.assign(UI, {
     const spans = Layout.validSpans(project);
     const spanAt = (index) => spans.find((s) => s.row * project.cols + s.col === index);
     controls.title.textContent = this.cellTitle(indices, spanAt);
-    controls.merge.hidden = cells.length < 2;
     controls.split.hidden = !indices.some((index) => spanAt(index));
+    // one cell: Merge waits, faded, for shift-clicked cells (a span shows Split instead)
+    controls.merge.disabled = cells.length < 2;
+    controls.merge.hidden = cells.length < 2 && !controls.split.hidden;
+    controls.merge.title = cells.length < 2 ? 'Shift-click more cells to merge them' : '';
     const copied = this.cellClipboard;
     controls.paste.disabled = !copied;
     controls.paste.title = copied
