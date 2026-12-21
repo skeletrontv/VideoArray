@@ -76,12 +76,26 @@ const Schedule = {
     return state;
   },
 
+  /* a live source from a folder draws itself at the composition time: its layers carry `now` (Generators.picture) */
+  liveNow(state, moment) {
+    if (!state || !state.layers.some((layer) => layer.clip.live)) return state;
+    return {
+      ...state,
+      layers: state.layers.map((layer) => (layer.clip.live ? { ...layer, now: moment } : layer)),
+    };
+  },
+
   stateAt(cell, time, project) {
     // image cells and live sources draw themselves: see Logos.drawCell, Generators.drawCell
     if (!cell.source || Logos.isImageSource(cell.source) || Generators.isSource(cell.source)) return null;
     const skip = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // not a lead: no wall clips
     const plain = (moment) =>
-      this.swapsOn(cell, project) ? this.swapAt(cell, moment, project) : this.playlistAt(cell, moment, skip);
+      this.liveNow(
+        this.swapsOn(cell, project)
+          ? this.swapAt(cell, moment, project)
+          : this.playlistAt(cell, moment, skip),
+        moment
+      );
     const blend = this.loopBlend(cell, project);
     if (!blend || time < 0) return plain(time);
     if (time >= blend.length) {

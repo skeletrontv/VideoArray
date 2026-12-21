@@ -2,7 +2,7 @@
  * generator: a recipe of glitch patterns drawn as ASCII characters, played by any cell as its source and
  * reacting to the track. This section makes, names and tunes them; the cell's source picker plays them.
  *
- * Adds to UI: buildLive, refreshLive, liveGen
+ * Adds to UI: buildLive, refreshLive, liveGen, addLive, removeLive, useLive, liveToBin
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's).
@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: glitch patterns drawn as ASCII characters, made fresh every frame instead of played from a file. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: glitch patterns drawn as ASCII characters, made fresh every frame instead of played from a file. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 Object.assign(UI, {
   /* the generator being edited, or null */
@@ -41,6 +41,8 @@ Object.assign(UI, {
         onchange: (event) => set((gen) => (gen.name = event.target.value.trim() || 'Glitch')),
       }),
       use: this.button('Use in selected cells', () => this.useLive(), '.small'),
+      vary: this.toggles(Object.entries(GEN_VARY), (value) => set((gen) => (gen.vary = value))),
+      bin: this.select([], (id) => this.liveToBin(id)),
       reroll: this.reroll(
         () => set((gen) => (gen.seed = newSeed()), { apart: true }),
         'Reroll: new hits and patterns'
@@ -100,6 +102,8 @@ Object.assign(UI, {
       {},
       this.row('Name', controls.name),
       el('div.buttons', {}, controls.use, controls.reroll),
+      this.toggleRow('Cells', controls.vary),
+      this.row('Folder', controls.bin),
       this.row('Pattern', controls.pattern),
       this.row(
         'Layer B',
@@ -173,8 +177,21 @@ Object.assign(UI, {
     const gen = this.liveGen();
     if (!gen) return;
     Project.data.generators = Project.data.generators.filter((other) => other !== gen);
+    for (const bin of Project.data.bins) bin.clipIds = bin.clipIds.filter((id) => id !== gen.id);
     this.liveId = null;
-    Project.changed('generators', { apart: true });
+    Schedule.mediaChanged(); // folders that held it play without it
+    Project.changed('bins', { apart: true });
+  },
+
+  /* put it in one of your folders, after its files (it then plays like a clip there) */
+  liveToBin(binId) {
+    const gen = this.liveGen();
+    const bin = Media.bin(binId);
+    if (gen && bin && !bin.clipIds.includes(gen.id)) {
+      bin.clipIds.push(gen.id);
+      Project.changed('bins', { apart: true });
+    }
+    this.refreshLive();
   },
 
   useLive() {
@@ -206,6 +223,22 @@ Object.assign(UI, {
     controls.every.value = String(gen.every);
     controls.rows.value = gen.rows;
     controls.colour.value = gen.colour;
+    controls.vary.show(gen.vary);
+    const bins = Project.data.bins;
+    const inBins = bins.filter((bin) => bin.clipIds.includes(gen.id)).map((bin) => bin.name);
+    controls.bin.textContent = '';
+    controls.bin.append(
+      el(
+        'option',
+        { value: '' },
+        inBins.length ? `In ${inBins.join(', ')}` : bins.length ? 'Put in folder…' : 'No folders yet'
+      ),
+      ...bins
+        .filter((bin) => !bin.clipIds.includes(gen.id))
+        .map((bin) => el('option', { value: bin.id }, `+ ${bin.name}`))
+    );
+    controls.bin.value = '';
+    controls.bin.disabled = !bins.length;
     controls.blend.disabled = controls.mix.disabled = gen.pattern2 === 'none';
   },
 });

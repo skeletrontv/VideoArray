@@ -102,7 +102,14 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   What it draws is `Generators.state(gen, project, time)`: `Sound.values` / `Sound.lastBeat` (a 120 BPM grid
   without a track or BPM), hits and auto patterns hashed from `gen.seed` and the beat's number, never
   `Math.random()`. `GEN_PATTERNS`' order is the shader's pattern numbers: add new ones at the end. Loop mode draws
-  the state at time + duration under the start, fading over the loop's blend. `tools/live-test.js` checks all this.
+  the state at time + duration under the start, fading over the loop's blend. Per cell (`gen.vary`,
+  `Generators.variation`): a hash of `cell.seed` offsets time, the beat number and the auto-change phase ('offset')
+  and the seed ('own'); the sound is always read at the composition time (`state(gen, project, now, { t, cell })`).
+  In folders: a recipe id can sit in `bin.clipIds`; `Media.playlistFor` hands the schedule
+  `Generators.clipFor(project, id)`, a stand-in clip (`clip.live`, `LENGTH` s). `Schedule.stateAt` gives its layers
+  `now` (`liveNow`); the preview's `CellPlayer` and `Exporter.readCells` open no deck or reader for a `clip.live`
+  layer and draw it with `Generators.picture` (a 1920 × 1080 picture whose `paint` draws the recipe, cropped like
+  a clip). `tools/live-test.js` checks all this.
 - Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
   `null` rects everywhere.
 - In/out points: `Media.playlistFor` and the swap pools hand the schedule `Media.trimmed(clip)` views whose

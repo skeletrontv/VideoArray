@@ -206,8 +206,14 @@ Object.assign(UI, {
   },
 
   /* every clip in the library (videos), and the ones the project plays somewhere */
+  /* every file, and every live source (a recipe can go in folders too: Generators.clipFor) */
   browserClips() {
-    return [...Media.clips.values()].filter((clip) => !clip.removed);
+    return [...Media.clips.values()].filter((clip) => !clip.removed).concat(Generators.allClips());
+  },
+
+  /* a file or a live source by id */
+  browserEntry(id) {
+    return Media.clip(id) || Generators.clipFor(Project.data, id);
   },
 
   usedClips(project = Project.data) {
@@ -249,7 +255,7 @@ Object.assign(UI, {
     const bins = this.binList();
     if (!Media.bin(b.bin)) b.bin = bins.length ? bins[0][0].id : '';
     const bin = Media.bin(b.bin);
-    b.sel = b.sel.filter((id) => Media.clip(id));
+    b.sel = b.sel.filter((id) => this.browserEntry(id));
     const binsOf = new Map();
     for (const [each] of bins)
       for (const id of each.clipIds) binsOf.set(id, [...(binsOf.get(id) || []), each.name]);
@@ -282,7 +288,7 @@ Object.assign(UI, {
     ui.binTitle.previousSibling.style.background = bin
       ? BIN_COLOURS[bin.colour] || 'var(--line)'
       : 'transparent';
-    const length = inBin.reduce((sum, id) => sum + ((Media.clip(id) || {}).duration || 0), 0);
+    const length = inBin.reduce((sum, id) => sum + ((this.browserEntry(id) || {}).duration || 0), 0);
     const plays = bin ? Media.binClipIds(bin.id).length : 0; // with the folders inside it
     ui.binMeta.textContent = bin
       ? `${plural(inBin.length, 'file')} · ${fmtTime(length)}${plays > inBin.length ? ` · plays ${plays} with the folders inside` : ''}`
@@ -415,7 +421,7 @@ Object.assign(UI, {
 
   /* one file in a list: `scope` is that list's order (for Shift + click); `number` in the folder's list */
   browserRow(id, scope, binsOf, number = 0) {
-    const clip = Media.clip(id);
+    const clip = this.browserEntry(id);
     const b = this.browser;
     const picked = b.sel.includes(id);
     const tag = BIN_COLOURS[Project.data.tags[id]] || '';
@@ -433,20 +439,23 @@ Object.assign(UI, {
           : '';
       cells = [
         el('td', { title: clip.id }, dot, `${Media.isWall(clip) ? '▦ ' : ''}${clip.name}`),
-        el('td', {}, clip.duration ? fmtTime(clip.duration) : '…'),
+        el('td', {}, clip.live ? 'live' : clip.duration ? fmtTime(clip.duration) : '…'),
         el('td', {}, size),
-        number ? null : el('td', {}, clip.height ? `${clip.width}×${clip.height}` : ''),
+        number ? null : el('td', {}, clip.live ? '' : clip.height ? `${clip.width}×${clip.height}` : ''),
         number ? null : el('td.unit', {}, (binsOf.get(id) || []).join(', ')),
       ];
     }
     // ✕ at the end: in a folder's list it takes the file out of that folder, in All files it removes the file
+    // (a live source is deleted in the Live sources section, not here)
     cells.push(
       el(
         'td.br-x-cell',
         {},
-        this.crossButton(number ? 'Take out of this folder' : 'Remove from the project', () =>
-          number ? this.takeOutOfBin([id]) : this.removeBrowserClips([id])
-        )
+        clip && clip.live && !number
+          ? null
+          : this.crossButton(number ? 'Take out of this folder' : 'Remove from the project', () =>
+              number ? this.takeOutOfBin([id]) : this.removeBrowserClips([id])
+            )
       )
     );
     const row = el(
@@ -547,6 +556,19 @@ Object.assign(UI, {
     const tagged = b.sel.every((id) => Project.data.wallClips[id]);
     const wall = this.button(tagged ? '▦ Wall ✓' : '▦ Wall', () => this.wallTag(b.sel, !tagged), '.small');
     wall.title = UI.WALL_TAG_INFO;
+    const live = b.sel.length === 1 ? Generators.clipFor(Project.data, b.sel[0]) : null;
+    if (live) {
+      ui.details.append(
+        el('div.br-name', {}, live.name),
+        el(
+          'div.unit',
+          {},
+          'Live source: drawn as it plays, never a file. Drag it onto a folder to mix it with clips; change it in Live sources.'
+        ),
+        swatches
+      );
+      return;
+    }
     if (!clip) {
       const total = b.sel.reduce((sum, id) => sum + ((Media.clip(id) || {}).duration || 0), 0);
       ui.details.append(
@@ -696,6 +718,8 @@ Object.assign(UI, {
 
   /* Remove from the library (the files on disk stay) and from every one of your folders */
   removeBrowserClips(ids) {
+    ids = ids.filter((id) => !Generators.clipFor(Project.data, id)); // live sources stay
+    if (!ids.length) return;
     const gone = new Set(ids);
     const usage = Library.usage((source) => source.kind === 'clip' && gone.has(source.id));
     if (!this.confirmRemoval(plural(ids.length, 'file'), usage)) return;

@@ -2,7 +2,7 @@
  * removing from the library, and the clip inspector (in/out points and favourites).
  *
  * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, refreshProxies, refreshProxyProgress,
- *             proxyNotices, refreshLibrary, binRows, treeRow, binRow, folderRow, clipRow, dragSource,
+ *             proxyNotices, refreshLibrary, binRows, treeRow, binRow, folderRow, liveRow, clipRow, dragSource,
  *             refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, inspectClip,
  *             closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
  *
@@ -277,12 +277,11 @@ Object.assign(UI, {
       const open = this.openFolders.has(`bin:${bin.id}`);
       rows.push(this.binRow(bin, depth, open));
       if (!open) continue;
-      rows.push(
-        ...bin.clipIds
-          .map((id) => Media.clip(id))
-          .filter(Boolean)
-          .map((clip) => this.clipRow(clip, depth + 1))
-      );
+      for (const id of bin.clipIds) {
+        const clip = Media.clip(id);
+        if (clip) rows.push(this.clipRow(clip, depth + 1));
+        else if (Generators.find(Project.data, id)) rows.push(this.liveRow(id, depth + 1));
+      }
       if (depth < 20) rows.push(...this.binRows(bin.id, depth + 1));
     }
     return rows;
@@ -349,6 +348,22 @@ Object.assign(UI, {
         this.removeLibraryFolder(folder)
       ),
     });
+  },
+
+  /* A live source in one of your folders: its name; drag it onto a cell to play it there. */
+  liveRow(id, depth) {
+    const gen = Generators.find(Project.data, id);
+    return el(
+      'div.clip',
+      {
+        draggable: true,
+        title: `${gen.name}: a live source\nDrag onto a cell; change it in Live sources`,
+        style: `padding-left: ${8 + depth * 14}px`,
+        ondragstart: this.dragSource({ kind: 'gen', id }),
+      },
+      el('span.clip-thumb.live-thumb', {}, '≋'),
+      el('span.name', {}, gen.name)
+    );
   },
 
   /* A clip row: thumbnail, name, ☆ and ✕. A clip that can't play shows in red with its codec, and hovering says
@@ -513,9 +528,11 @@ Object.assign(UI, {
       if (video) video.pause();
       return;
     }
+    const shown = box.hidden;
     box.hidden = false;
     if (!this.inspector || this.inspector.id !== clip.id) this.buildInspector(box, clip);
     const controls = this.inspector;
+    if (shown && controls.video.paused) controls.video.play().catch(() => {}); // shown again: plays on
     const mark = Project.data.clipMarks[clip.id] || { in: 0, out: 0, fav: false };
     if (document.activeElement !== controls.in) controls.in.value = mark.in || 0;
     if (document.activeElement !== controls.out) controls.out.value = mark.out > 0 ? mark.out : '';
@@ -540,7 +557,21 @@ Object.assign(UI, {
       controls: true,
       muted: true,
       loop: true,
+      autoplay: true,
+      playsInline: true,
       preload: 'auto',
+    });
+    video.muted = true; // the property, so the browser lets it play by itself
+    // plays and loops: from the in point, and back to it at the out point (or the end)
+    video.addEventListener('loadedmetadata', () => {
+      const mark = Project.data.clipMarks[clip.id];
+      if (mark && mark.in > 0) video.currentTime = mark.in;
+      video.play().catch(() => {});
+    });
+    video.addEventListener('ended', () => {
+      const mark = Project.data.clipMarks[clip.id];
+      video.currentTime = (mark && mark.in) || 0;
+      video.play().catch(() => {});
     });
     const here = () => Math.round(video.currentTime * 100) / 100;
     const controls = (this.inspector = {

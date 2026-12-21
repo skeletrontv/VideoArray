@@ -366,6 +366,12 @@ source picker (under Live sources) or select cells and press **Use in selected c
 - _Highlights_: only small patches, just after a beat, go bright by default; everything else stays at the _Base
   level_. _Solid highs_ fills the brightest characters so they read as white.
 - _Characters_, _Colour_ and _Rows_ (characters down a cell) set the look.
+- _Cells_: how cells playing the same live source differ. **Same**: all alike. **Offset**: each cell at its own
+  moment, with its own hits and its auto changes on a different beat. **Own** (the default): each also picks its
+  own patterns and noise. Every cell still hits on the beat.
+- _Folder_ puts it in one of your folders next to clips (or drag it from All files onto a folder in the Library
+  view). Swaps and playlists then pick it like a clip, so one folder can mix clips and live sources; as a clip it
+  lasts 30 s in a playlist, and transitions, blends and matrix groups work on it as on any clip.
 
 They react to the track's analysis (bass, mid, high and the beats), or to a typed BPM; with neither they follow a
 steady 120 BPM. Nothing is decoded, so a live cell costs the graphics card no video decoding, and the render

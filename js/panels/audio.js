@@ -377,6 +377,7 @@ Object.assign(UI, {
     controls.sensitivity.show(audio.sensitivity);
     const shown = [];
     for (const [name, { row, input, amount, steps }] of Object.entries(controls.react)) {
+      if (!audio.react[name]) audio.react[name] = { ...Project.audioDefaults().react[name] }; // never a missing one
       input.value = audio.react[name].input;
       amount.show(audio.react[name].amount);
       row.hidden = !(audio.react[name].amount > 0 || controls.added.has(name));

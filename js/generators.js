@@ -3,7 +3,7 @@
  * project.generators. Nothing is written to disk; every frame is drawn from the recipe, the composition time and
  * the track's sound, as ASCII characters.
  *
- * Defines: GEN_PATTERNS, GEN_BLENDS, GEN_HITS, GEN_HIGHLIGHTS, GEN_CHARSETS, Generators
+ * Defines: GEN_PATTERNS, GEN_BLENDS, GEN_HITS, GEN_HIGHLIGHTS, GEN_CHARSETS, GEN_VARY, Generators
  *
  * Generators.drawCell(ctx, rect, cell, index, project, time) is called by Compositor.cells (and drawMatrix), like
  * Logos.drawCell for image cells, so the preview and the render both get it; Schedule.at gives a gen cell no
@@ -18,6 +18,16 @@
  * atlas, the brightest highlighted cells filled solid. The result is copied into the cell with drawImage.
  * In loop mode, near time 0 the state at time + duration is drawn under the state at time, fading out over the
  * loop's blend, so at(0) matches at(duration).
+ *
+ * Per cell (recipe.vary, GEN_VARY): cells playing one recipe differ by a hash of cell.seed: 'offset' gives each its
+ * own moment (time offset, the beat its auto changes land on, its own hits), 'own' also its own pattern picks and
+ * noise. The sound and the beats stay the composition's, so every cell still hits on the beat.
+ *
+ * In folders: a recipe's id can sit in your folders (bins) next to clip ids. Media.playlistFor hands the schedule
+ * `Generators.clipFor(project, id)`, a stand-in clip ({ live: id }, LENGTH seconds long), so swaps and playlists
+ * pick it like a clip. Its layers carry `now` (the composition time, Schedule.stateAt); the preview and the export
+ * open no deck or reader for them and draw them with `Generators.picture` (a 16:9 picture whose paint draws the
+ * recipe at the layer's time), so transitions, blends and matrix groups treat it like any clip.
  */
 'use strict';
 
@@ -384,7 +394,16 @@ void main(){
   gl_FragColor = vec4(mix(lit * a, lit * (1. - .3 * a), fill), 1.);
 }`;
 
+/* how cells playing one recipe differ */
+const GEN_VARY = {
+  off: 'Same',
+  offset: 'Offset',
+  own: 'Own',
+};
+
 const Generators = {
+  LENGTH: 30, // seconds a recipe lasts as a clip in a folder (a playlist plays it this long)
+
   /* a new recipe (normalise fills in what an older one lacks) */
   defaults() {
     return {
@@ -406,6 +425,7 @@ const Generators = {
       chars: 'classic', //  a GEN_CHARSETS name
       colour: '#f4f4f4',
       rows: 36, //          characters down a cell
+      vary: 'own', //       how cells playing it differ: a GEN_VARY name
       seed: newSeed(),
     };
   },
@@ -424,6 +444,7 @@ const Generators = {
         out.blend = pick(out.blend, GEN_BLENDS, 'diff');
         out.highlights = pick(out.highlights, GEN_HIGHLIGHTS, 'both');
         out.chars = pick(out.chars, GEN_CHARSETS, 'classic');
+        out.vary = pick(out.vary, GEN_VARY, 'own');
         out.hits = ['off', 'bar', 'big', 'often', 'chaos'].includes(out.hits) ? out.hits : 'often';
         out.colour = /^#[0-9a-f]{6}$/i.test(out.colour) ? out.colour : '#f4f4f4';
         out.rows = clamp(Math.round(out.rows) || 36, 6, 200);
@@ -443,6 +464,67 @@ const Generators = {
     return (project.generators || []).find((gen) => gen.id === id) || null;
   },
 
+  /* ── a recipe as a clip in your folders ── */
+
+  clips: new Map(), // recipe id → its stand-in clip (kept, so caches keyed by the object hold)
+
+  /* the stand-in clip for recipe `id` (null if the project has no such recipe) */
+  clipFor(project, id) {
+    const gen = this.find(project, id);
+    if (!gen) return null;
+    let clip = this.clips.get(id);
+    if (!clip) {
+      clip = { id, live: id, status: 'ready', duration: this.LENGTH, width: 1920, height: 1080 };
+      clip.folderId = 'Live sources';
+      this.clips.set(id, clip);
+    }
+    clip.name = `≋ ${gen.name}`;
+    return clip;
+  },
+
+  /* every recipe as a stand-in clip, for the Library's file list */
+  allClips(project = Project.data) {
+    return (project.generators || []).map((gen) => this.clipFor(project, gen.id));
+  },
+
+  /* a layer showing a recipe → a picture for Compositor.cells (in place of a deck's or a decoded frame) */
+  picture(layer, project, cell) {
+    const gen = this.find(project, layer.clip.live);
+    const W = layer.clip.width;
+    const H = layer.clip.height;
+    const now = layer.now === undefined ? layer.time : layer.now;
+    const look = { t: layer.time, cell: cell ? cell.seed : null };
+    return {
+      width: W,
+      height: H,
+      alpha: layer.alpha,
+      blend: layer.blend,
+      overlay: layer.overlay,
+      id: layer.key,
+      wall: !!layer.wall,
+      // drawn at the size the source rect maps to, clipped to the destination (a crop shows its part)
+      paint: (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
+        if (!gen || !this.setup()) {
+          ctx.fillStyle = '#000';
+          ctx.fillRect(dx, dy, dw, dh);
+          return;
+        }
+        const kx = dw / sw;
+        const ky = dh / sh;
+        const rect = { x: dx - sx * kx, y: dy - sy * ky, w: W * kx, h: H * ky };
+        const crop = sx > 0.5 || sy > 0.5 || sw < W - 0.5 || sh < H - 0.5;
+        if (crop) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(dx, dy, dw, dh);
+          ctx.clip();
+        }
+        this.paint(ctx, rect, gen, project, now, look);
+        if (crop) ctx.restore();
+      },
+    };
+  },
+
   /* ── what to draw: a function of the recipe, the time and the sound ── */
 
   /* The beat at or before `time` → { index, time }: the track's or the BPM's, else a steady 120 BPM grid. */
@@ -455,26 +537,45 @@ const Generators = {
     return { index, time: index / 2 };
   },
 
-  /* Pass 1's uniforms for `gen` at `time`. */
-  state(gen, project, time) {
-    const values = Sound.values(project, time) || { bass: 0, mid: 0, high: 0 };
-    const beat = this.beatAt(project, time);
-    const since = time - beat.time;
+  /* How one cell differs from the others playing `gen` (gen.vary), from a hash of its seed (`cellSeed`; null:
+     none) → { time (s added), beats (added to the beat's number), phase (beats the auto changes move by), seed }. */
+  variation(gen, cellSeed) {
+    const none = { time: 0, beats: 0, phase: 0, seed: gen.seed };
+    if (gen.vary === 'off' || cellSeed === null || cellSeed === undefined) return none;
+    const random = seededRandom(Number(cellSeed) * 7 + 12345);
+    const out = {
+      time: random() * 60,
+      beats: Math.floor(random() * 997),
+      phase: Math.floor(random() * gen.every),
+      seed: gen.seed,
+    };
+    if (gen.vary === 'own') out.seed = (gen.seed + Math.floor(random() * 1e6) + 1) >>> 0;
+    return out;
+  },
+
+  /* Pass 1's uniforms for `gen`: `now` is the composition time (the sound and the beats), look.t the pattern's
+     own time (a cell's offset, a clip layer's time; now when unset), look.cell the cell's seed (gen.vary). */
+  state(gen, project, now, look = {}) {
+    const time = look.t === undefined ? now : look.t;
+    const vary = this.variation(gen, look.cell);
+    const values = Sound.values(project, now) || { bass: 0, mid: 0, high: 0 };
+    const beat = this.beatAt(project, now);
+    const since = now - beat.time;
     const pulse = beat.index >= 0 ? Math.exp(-since / 0.13) : 0;
-    const seed = gen.seed % 997;
-    const turn = Math.floor(Math.max(0, beat.index) / gen.every); // auto changes
+    const seed = vary.seed % 997;
+    const turn = Math.floor((Math.max(0, beat.index) + vary.phase) / gen.every); // auto changes
     const names = Object.keys(GEN_PATTERNS);
-    const pick = (salt) => Math.floor(seededRandom(gen.seed + turn * 7919 + salt)() * names.length);
+    const pick = (salt) => Math.floor(seededRandom(vary.seed + turn * 7919 + salt)() * names.length);
     let a = gen.pattern === 'auto' ? pick(1) : names.indexOf(gen.pattern);
     let b = gen.pattern2 === 'none' ? -1 : gen.pattern2 === 'auto' ? pick(2) : names.indexOf(gen.pattern2);
     if (gen.pattern2 === 'auto' && b === a) b = (b + 5) % names.length;
     const u = {
-      uTime: time * gen.speed + seed,
+      uTime: time * gen.speed + seed + vary.time,
       uBass: values.bass || 0,
       uMid: values.mid || 0,
       uHigh: values.high || 0,
       uPulse: pulse,
-      uSeed: (Math.max(0, beat.index) + seed * 13) % 9973,
+      uSeed: (Math.max(0, beat.index) + vary.beats + seed * 13) % 9973,
       uPattern: a,
       uPattern2: b,
       uBlend: Object.keys(GEN_BLENDS).indexOf(gen.blend),
@@ -493,7 +594,7 @@ const Generators = {
     };
     // a contrast hit, picked from the beat's number and the seed
     if (beat.index >= 0 && gen.hits !== 'off') {
-      const random = seededRandom(gen.seed * 31 + beat.index * 104729);
+      const random = seededRandom(vary.seed * 31 + (beat.index + vary.beats) * 104729);
       const roll = random();
       const kind = GEN_HITS[Math.floor(random() * GEN_HITS.length)];
       const length = kind === 'whiteout' ? 0.12 : 0.18 + random() * 0.35;
@@ -510,7 +611,8 @@ const Generators = {
         if (kind === 'blackout') (u.uBlack = 1), (u.uThresh = 1);
         if (kind === 'whiteout') u.uWhite = fade;
         if (kind === 'corrupt') u.uCorrupt = 0.35 + 0.4 * fade;
-        if (kind === 'freeze') (u.uFreeze = beat.time * gen.speed + seed), (u.uThresh = 0.6);
+        if (kind === 'freeze')
+          (u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6);
       }
     }
     return u;
@@ -634,20 +736,22 @@ const Generators = {
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     const gen = this.find(project, cell.source.id);
     if (!gen || !this.setup()) return;
-    const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
-    const position = Math.max(0, time + offset);
-    const blend =
-      project.loop && project.loop.on ? Math.min(project.loop.blend || 0, project.exportDuration / 2) : 0;
-    if (blend > 0 && position < blend) {
+    const loop = project.loop && project.loop.on;
+    const offset = loop ? 0 : cell.offset || 0;
+    const at = (now) => ({ t: Math.max(0, now + offset), cell: cell.seed });
+    const blend = loop ? Math.min(project.loop.blend || 0, project.exportDuration / 2) : 0;
+    if (blend > 0 && time >= 0 && time < blend) {
       // the loop point: where the cell would carry on after the end, fading into where it starts
-      this.paint(ctx, rect, gen, project, position + project.exportDuration, 1);
-      this.paint(ctx, rect, gen, project, position, position / blend);
-    } else this.paint(ctx, rect, gen, project, position, 1);
+      const end = time + project.exportDuration;
+      this.paint(ctx, rect, gen, project, end, at(end));
+      ctx.globalAlpha = time / blend;
+      if (time > 0) this.paint(ctx, rect, gen, project, time, at(time));
+    } else this.paint(ctx, rect, gen, project, time, at(time));
     ctx.globalAlpha = 1;
   },
 
-  paint(ctx, rect, gen, project, time, alpha) {
-    if (alpha <= 0) return;
+  /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
+  paint(ctx, rect, gen, project, now, look) {
     const gl = this.gl;
     const transform = ctx.getTransform();
     const scale = Math.hypot(transform.a, transform.b) * (Compositor.quality === 'low' ? 0.5 : 1);
@@ -691,7 +795,7 @@ const Generators = {
     const set = (name, value) => u[name] != null && gl.uniform1f(u[name], value);
     set('uAspect', ch / cw);
     set('uN', atlas.n);
-    for (const [name, value] of Object.entries(this.state(gen, project, time))) set(name, value);
+    for (const [name, value] of Object.entries(this.state(gen, project, now, look))) set(name, value);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // pass 2: the pixels
@@ -715,8 +819,6 @@ const Generators = {
     gl.activeTexture(gl.TEXTURE0);
 
     // the drawn corner (bottom-left in WebGL, so the canvas's bottom rows) into the cell
-    ctx.globalAlpha = alpha;
-    ctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(canvas, 0, canvas.height - h, w, h, rect.x, rect.y, rect.w, rect.h);
   },
 };

@@ -719,6 +719,7 @@ const Exporter = {
             (!!Matrix.groupOf(scene, layout, index) && !Matrix.follower(scene, cell)));
         const pictures = await Promise.all(
           layers.map(async (layer) => {
+            if (layer.clip.live) return Generators.picture(layer, scene, cell); // draws itself: no reader
             let reader = readers.get(layer.key);
             if (!reader) readers.set(layer.key, (reader = new ClipReader(reading.inputs)));
             const sample = await this.readLayer(reader, layer, spanning, scene);
