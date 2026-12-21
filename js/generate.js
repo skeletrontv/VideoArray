@@ -727,7 +727,11 @@ const Generator = {
       if (!records.length) return;
       Library.add(
         records.map((record) => ({
-          file: new File([record.blob], record.key.split('/').pop(), { type: 'video/mp4' }),
+          // with the date it was made: its kept proxy and its scores (Moments) are found by it
+          file: new File([record.blob], record.key.split('/').pop(), {
+            type: 'video/mp4',
+            lastModified: record.blob.lastModified || 0,
+          }),
           path: record.key,
         }))
       );
