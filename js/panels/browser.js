@@ -4,7 +4,7 @@
  *
  * Adds to UI: buildBrowser, binList, refreshBrowser, browserClips, usedClips, proxyState, browserRow, browserPick,
  *             binsRow, binDrop, newBin, deleteBin, editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer,
- *             tagClips, wallTag, removeBrowserClips, useBinInCells, crossButton, columnGrip, sizeTable,
+ *             tagClips, wallTag, removeBrowserClips, useBinInCells, crossButton, columnGrip, sizeTable, browserStep, browserDelete,
  *             toggleRename,
  *             refreshRename, applyNames
  *
@@ -454,6 +454,7 @@ Object.assign(UI, {
     ui.useIn.textContent = `Use in ${Preview.selected.size > 1 ? `${Preview.selected.size} cells` : 'selected cell'}`;
     ui.binRows.textContent = '';
     ui.binRows.append(...inBin.map((id, index) => this.browserRow(id, inBin, binsOf, index + 1)));
+    this.browserLists = { bin: inBin }; // the rows as shown, for the arrow keys (browserStep)
     ui.binEmpty.hidden = !bin || inBin.length > 0;
 
     // every file
@@ -493,6 +494,7 @@ Object.assign(UI, {
     }
     ui.rows.textContent = '';
     ui.rows.append(...order.map((id) => this.browserRow(id, order, binsOf)));
+    this.browserLists.all = order;
     ui.filters.textContent = '';
     ui.filters.append(
       ...[
@@ -622,9 +624,13 @@ Object.assign(UI, {
         {},
         clip && clip.live && !number
           ? null
-          : this.crossButton(number ? 'Take out of this folder' : 'Remove from the project', () =>
-              number ? this.takeOutOfBin([id]) : this.removeBrowserClips([id])
-            )
+          : this.crossButton(number ? 'Take out of this folder' : 'Remove from the project', () => {
+              // on a picked row: every picked file goes (the ones in this list); else just this one
+              const ids = picked ? b.sel.filter((x) => scope.includes(x)) : [id];
+              if (number) this.takeOutOfBin(ids);
+              else this.removeBrowserClips(ids);
+              if (picked) b.sel = b.sel.filter((x) => !ids.includes(x));
+            })
       )
     );
     const row = el(
@@ -665,6 +671,7 @@ Object.assign(UI, {
   /* a click on a file: just it, a run to it (Shift), or one more or less (Ctrl / ⌘) */
   browserPick(id, scope, event) {
     const b = this.browser;
+    b.list = scope === (this.browserLists || {}).bin ? 'bin' : 'all'; // where the keys work (browserStep, browserDelete)
     if (event.shiftKey && b.anchor && scope.includes(b.anchor)) {
       const [from, to] = [scope.indexOf(b.anchor), scope.indexOf(id)].sort((x, y) => x - y);
       b.sel = scope.slice(from, to + 1);
@@ -831,6 +838,46 @@ Object.assign(UI, {
   },
 
   /* the picked folder goes; its files stay in the library, the folders inside it move up a level */
+  /* ↑ ↓ in the Library view: pick the file above / below the last one picked, in the list it was picked in
+     (Shift: add to the run from the anchor). Nothing picked yet: the first file of All files. */
+  browserStep(dir, extend) {
+    const b = this.browser;
+    const lists = this.browserLists || {};
+    const list = (b.list === 'bin' ? lists.bin : lists.all) || [];
+    if (!list.length) return;
+    const last = b.sel.length ? b.sel[b.sel.length - 1] : null;
+    const at = list.indexOf(last);
+    const id = list[at < 0 ? (dir > 0 ? 0 : list.length - 1) : clamp(at + dir, 0, list.length - 1)];
+    if (extend && b.anchor && list.includes(b.anchor)) {
+      const [from, to] = [list.indexOf(b.anchor), list.indexOf(id)].sort((x, y) => x - y);
+      b.sel = list.slice(from, to + 1);
+      if (list.indexOf(id) < list.indexOf(b.anchor)) b.sel.reverse(); // the moving end stays last
+    } else {
+      b.sel = [id];
+      b.anchor = id;
+    }
+    if (b.sel.length === 1 && Media.clip(id)) this.loopClip = id;
+    if (this.refreshLoops) this.refreshLoops();
+    this.refreshBrowser();
+    const body = b.list === 'bin' ? this.browserUi.binRows : this.browserUi.rows;
+    const row = body.children[list.indexOf(id)];
+    if (row) row.scrollIntoView({ block: 'nearest' });
+  },
+
+  /* Delete in the Library view: the picked files leave the open folder (in its list) or the project (in All
+     files, asking first when cells use them, as the red ✕ does). */
+  browserDelete() {
+    const b = this.browser;
+    if (!b.sel.length) return false;
+    const list = (this.browserLists || {})[b.list === 'bin' ? 'bin' : 'all'] || [];
+    const ids = b.sel.filter((id) => list.includes(id));
+    if (!ids.length) return false;
+    if (b.list === 'bin') this.takeOutOfBin(ids);
+    else this.removeBrowserClips(ids);
+    b.sel = [];
+    this.refreshBrowser();
+  },
+
   deleteBin(id = this.browser.bin) {
     const bin = Media.bin(id);
     if (!bin) return;
