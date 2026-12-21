@@ -204,6 +204,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   with `black` (background cleared), `wide` (16:9, black added), or both. Reading: `Formatter.open` (ImageDecoder,
   or Mediabunny for videos). `clear` floods from the frame's edge within `tolerance` of the edge's commonest colour
   (read once, on the first frame, so it can't flicker), then `unmix` takes the old background out of the 2 px rim.
+  Transparency means already cut out (laid over black) only where `picture` finds no opaque rectangle filling the
+  frame or most of it: some GIFs have transparent bars beside a picture with a white background.
   `holes` is off by default: white highlights match a white background exactly. Not a subject detector: a real
   scene behind the subject can't be cleared. Images are listed in All files so they can be picked for this
   (`browserEntry` can return one), but folders (`bins`) and the wall take clips only.

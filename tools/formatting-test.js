@@ -34,6 +34,8 @@ function makeFiles() {
   const palette = ',split[a][b];[a]palettegen=reserve_transparent=1[p];[b][p]paletteuse';
   make('green.gif', scene('0x20c040') + palette);
   make('clear.gif', scene('0x000000@0') + palette);
+  // the green one with 25 px of transparency at each side
+  make('bars.gif', scene('0x20c040') + ',pad=250:300:25:0:color=0x00000000' + palette);
   make('wide.gif', 'color=c=white:s=400x100:r=10:d=1,drawbox=x=150:y=25:w=100:h=50:color=blue:t=fill');
   make(
     'green.mp4',
@@ -126,6 +128,19 @@ function makeFiles() {
   check(
     near(clear.pixels[1], BLACK) && near(clear.pixels[2], RED) && near(clear.pixels[3], BLACK),
     `a transparent GIF is laid over black (${JSON.stringify(clear.pixels)})`
+  );
+  const bars = await run('bars.gif', usual, [
+    [150, 150], // a transparent bar
+    [175, 20], //  the background beside it
+    [240, 120],
+    [266, 160],
+  ]);
+  check(
+    near(bars.pixels[0], BLACK) &&
+      near(bars.pixels[1], BLACK) &&
+      near(bars.pixels[2], RED) &&
+      near(bars.pixels[3], GREEN),
+    `transparent bars at the sides don't hide the background (${JSON.stringify(bars.pixels)})`
   );
   const wide = await run('wide.gif', { ...usual, height: 720 }, [
     [640, 20],

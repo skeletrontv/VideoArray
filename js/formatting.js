@@ -9,8 +9,9 @@
  * frame (background); what's within `tolerance` of it and connected to the frame's edge goes, so the same colour
  * inside the subject stays; `holes` also takes enclosed patches of exactly that colour (between an arm and a
  * body). The one or two pixels round the subject hold some of the old background: each is un-mixed against the
- * subject's own colour just inside it (unmix), so no light rim is left on black. A file with transparency needs none
- * of this and is laid over black. Only for an even background: this doesn't find a subject in a real scene.
+ * subject's own colour just inside it (unmix), so no light rim is left on black. A picture that is already cut
+ * out (transparent round it) needs none of this and is laid over black; transparent bars beside a picture with a
+ * background of its own don't count as that (picture). Only for an even background: this doesn't find a subject in a real scene.
  * wide: the picture keeps its height and black is added at the sides (place).
  *
  * Reading: ImageDecoder for pictures (each frame's own timing is kept), Mediabunny for videos (without the sound,
@@ -33,6 +34,7 @@ const Formatter = {
   FRAME: 0.1, //   seconds a frame lasts when the file doesn't say, as browsers play it
   EXACT: 6, //     how close (of 255) an enclosed patch must be to the background's colour to be a hole
   HOLE: 0.0002, // the smallest hole, as a share of the picture
+  BITRATE: 10e6, // the least a new clip gets, bits a second
   MAX_SIDE: 3840,
 
   extension(name) {
@@ -161,15 +163,40 @@ const Formatter = {
     }
   },
 
-  /* The background of a frame's pixels (RGBA), from the ones round its edge → { colour: [r, g, b], share }: the
-     commonest colour there and the share of the edge close to it (low: not a plain background). colour is null for
-     a picture whose edge is mostly transparent. */
-  background({ data, width, height }) {
+  /* The part of a frame that holds the picture: all of it, or without the transparent bars some GIFs have at the
+     sides (or above and below, or all round) → { x0, y0, x1, y1 } (inclusive), or null for a picture that is
+     itself cut out: what's opaque isn't a rectangle, or is a small one with nothing round it. */
+  picture({ data, width, height }) {
+    const opaque = (x, y) => data[(y * width + x) * 4 + 3] > 127;
+    let [x0, y0, x1, y1] = [width, height, -1, -1];
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++)
+        if (opaque(x, y)) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          y1 = y;
+        }
+    if (x1 < 0) return null;
+    const [w, h] = [x1 - x0 + 1, y1 - y0 + 1];
+    if (w < width && h < height && w * h < (width * height) / 2) return null;
+    let solid = 0;
+    for (let x = x0; x <= x1; x++) solid += opaque(x, y0) + opaque(x, y1);
+    for (let y = y0; y <= y1; y++) solid += opaque(x0, y) + opaque(x1, y);
+    return solid > (w + h) * 2 * 0.9 ? { x0, y0, x1, y1 } : null;
+  },
+
+  /* The background of a frame's pixels (RGBA), from the ones round the picture's edge → { colour: [r, g, b],
+     share }: the commonest colour there and the share of the edge close to it (low: not a plain background).
+     colour is null for a picture that is already cut out (transparent round it). */
+  background(image) {
+    const { data, width } = image;
+    const box = this.picture(image);
+    if (!box) return { colour: null, share: 1 };
     const edge = [];
-    for (let x = 0; x < width; x++) edge.push(x, (height - 1) * width + x);
-    for (let y = 1; y < height - 1; y++) edge.push(y * width, y * width + width - 1);
+    for (let x = box.x0; x <= box.x1; x++) edge.push(box.y0 * width + x, box.y1 * width + x);
+    for (let y = box.y0 + 1; y < box.y1; y++) edge.push(y * width + box.x0, y * width + box.x1);
     const solid = edge.filter((i) => data[i * 4 + 3] > 127);
-    if (solid.length < edge.length / 2) return { colour: null, share: 1 };
     const bins = new Map(); // colours to the nearest 16 → how many
     for (const i of solid) {
       const key = ((data[i * 4] >> 4) << 8) | ((data[i * 4 + 1] >> 4) << 4) | (data[i * 4 + 2] >> 4);
@@ -194,9 +221,12 @@ const Formatter = {
       this.work = { far: new Uint8Array(size), depth: new Uint8Array(size), stack: new Int32Array(size) };
     const { far, depth, stack } = this.work;
     const [r, g, b] = colour;
-    // how far each pixel is from the background's colour, its furthest channel
+    // how far each pixel is from the background's colour, its furthest channel (a transparent one is background)
     for (let i = 0, p = 0; i < size; i++, p += 4)
-      far[i] = Math.max(Math.abs(data[p] - r), Math.abs(data[p + 1] - g), Math.abs(data[p + 2] - b));
+      far[i] =
+        data[p + 3] < 128
+          ? 0
+          : Math.max(Math.abs(data[p] - r), Math.abs(data[p + 1] - g), Math.abs(data[p + 2] - b));
     // depth: 0 not looked at yet, BACK background, 1 and 2 the subject's first and second pixel in, KEPT the rest
     const BACK = 255;
     const KEPT = 3;
@@ -368,7 +398,8 @@ const Formatter = {
       });
       const source = new Mediabunny.CanvasSource(canvas, {
         codec,
-        bitrate: Mediabunny.QUALITY_VERY_HIGH,
+        // plenty: a GIF's dithered shading (dots) falls apart into blocks at an ordinary rate
+        bitrate: Math.max(this.BITRATE, place.w * place.h * 8),
         keyFrameInterval: 1,
       });
       output.addVideoTrack(source);
