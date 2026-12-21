@@ -694,23 +694,27 @@ const Generator = {
 
   /* Make a card, keep it, and add it to the library → its clip id */
   async add(recipe, progress) {
-    const made = await this.make(recipe, progress);
-    const path = await this.freePath(made.name);
+    return this.keep(await this.make(recipe, progress), recipe);
+  },
+
+  /* Keep a clip made in the app (a card, a formatted clip) in this browser and add it to an app folder → its id */
+  async keep(made, recipe, folder = this.FOLDER) {
+    const path = await this.freePath(made.name, folder);
     const file = new File([made], path.split('/').pop(), { type: 'video/mp4' });
     GeneratedStore.put({ key: path, blob: file, recipe }).catch((error) =>
-      console.warn('Could not keep the card', error)
+      console.warn('Could not keep the clip', error)
     );
     Library.add([{ file, path }]);
     return path;
   },
 
-  /* A card's path in the Generated folder, numbered so it never takes the place of one made before: name-001.mp4,
+  /* A card's path in the Generated folder (or `folder`), numbered so it never takes the place of one made before: name-001.mp4,
      name-002.mp4… (the first number no clip in the library or kept card has). */
-  async freePath(name) {
+  async freePath(name, folder = this.FOLDER) {
     const stem = name.replace(/\.mp4$/i, '');
     const kept = new Set((await GeneratedStore.all().catch(() => [])).map((record) => record.key));
     for (let n = 1; ; n++) {
-      const path = `${this.FOLDER}/${stem}-${String(n).padStart(3, '0')}.mp4`;
+      const path = `${folder}/${stem}-${String(n).padStart(3, '0')}.mp4`;
       if (!kept.has(path) && !Media.clip(path)) return path;
     }
   },
@@ -731,11 +735,11 @@ const Generator = {
     }
   },
 
-  /* A generated clip (or a loop made by the loop finder, kept in the same store) left the library: forget its
+  /* A generated clip (or a loop or a formatted clip, kept in the same store) left the library: forget its
      file too. */
   forget(clipIds) {
     for (const id of clipIds)
-      if (id.startsWith(`${this.FOLDER}/`) || id.startsWith(`${LoopFinder.FOLDER}/`))
+      if ([this.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER].includes(id.split('/')[0]))
         GeneratedStore.remove(id).catch(() => {});
   },
 };

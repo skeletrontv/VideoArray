@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), then
+  `tools/scenes-test.js` (quick, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -199,6 +199,14 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   wall clips out of their pools (in the swap / playlist cache keys); nothing rests; `Compositor.wallSplit` lifts
   the lead's wall layers (clips coming in or going out, transition clips) into passes `drawMatrix` paints over
   every member's own picture. The group canvas never takes the 16:9→4:3 crop (4:3 monitors are 4:3 screens).
+- Formatting (`js/formatting.js` → `Formatter`, panel `js/panels/formatting.js`, first in the Library view's right
+  panel): the files picked in All files → new MP4s in `Formatted/` (`Generator.keep`, shared with the test cards),
+  with `black` (background cleared), `wide` (16:9, black added), or both. Reading: `Formatter.open` (ImageDecoder,
+  or Mediabunny for videos). `clear` floods from the frame's edge within `tolerance` of the edge's commonest colour
+  (read once, on the first frame, so it can't flicker), then `unmix` takes the old background out of the 2 px rim.
+  `holes` is off by default: white highlights match a white background exactly. Not a subject detector: a real
+  scene behind the subject can't be cleared. Images are listed in All files so they can be picked for this
+  (`browserEntry` can return one), but folders (`bins`) and the wall take clips only.
 - Presets (`js/presets.js`) and remembered folders (`FolderStore`, IndexedDB `videoarray-folders`, in
   `media.js`) belong to the browser, not the project. `Chrome.load()` runs first in `UI.init`, so panels can read
   saved interface choices (`Chrome.state`) while they're built.

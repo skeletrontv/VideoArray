@@ -5,7 +5,7 @@
  * Adds to UI: VIEWS, buildViews, setView, refreshViews
  *
  * The Library view has no preview: the file browser (panels/browser.js) takes the middle; the right panel holds
- * the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards and later makers); its editor shows over the preview area (body.loop-editing), and
+ * Formatting (panels/formatting.js), the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards and later makers); its editor shows over the preview area (body.loop-editing), and
  * leaving the view closes it. Entering the view pauses playback, so the hidden cells don't decode.
  *
  * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the working setup (the open
@@ -16,7 +16,11 @@
 
 Object.assign(UI, {
   VIEWS: {
-    library: { label: 'Library', left: ['library', 'images', 'project'], right: ['loop', 'generate'] },
+    library: {
+      label: 'Library',
+      left: ['library', 'images', 'project'],
+      right: ['formatting', 'loop', 'generate'],
+    },
     wall: { label: 'Wall', left: ['wall'], right: [] },
     scenes: { label: 'Scenes', left: ['library', 'scenes', 'presets'], right: ['g-global', 'g-cell'] },
     sequencer: {

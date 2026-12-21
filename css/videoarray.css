@@ -1296,8 +1296,7 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background:
-    repeating-linear-gradient(
+  background: repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -2228,6 +2227,14 @@ body[data-view='scenes'] #drive-box {
   display: none;
 }
 
+/* Formatting: the preview frame, as wide as the panel */
+#formatting canvas {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+}
+
 /* Google Drive's linked folders */
 .drive-row {
   display: flex;
@@ -2728,7 +2735,8 @@ body.col-resizing * {
   border: 1px solid var(--line);
   display: flex;
 }
-.br-screen video {
+.br-screen video,
+.br-screen img {
   width: 100%;
   height: 100%;
   object-fit: contain;
