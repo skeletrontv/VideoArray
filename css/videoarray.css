@@ -1296,8 +1296,7 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background:
-    repeating-linear-gradient(
+  background: repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -2226,6 +2225,17 @@ body[data-view='scenes'] #proxy-box,
 body[data-view='scenes'] #generate-box,
 body[data-view='scenes'] #drive-box {
   display: none;
+}
+
+/* Black background (cutout.js): the frame cleared, as wide as the panel */
+#cutout-box canvas {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+}
+#cutout-box .row-controls > button:not(.info) {
+  flex: 1;
 }
 
 /* Google Drive's linked folders */

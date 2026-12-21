@@ -694,11 +694,15 @@ const Generator = {
 
   /* Make a card, keep it, and add it to the library → its clip id */
   async add(recipe, progress) {
-    const made = await this.make(recipe, progress);
+    return this.keep(await this.make(recipe, progress), recipe);
+  },
+
+  /* Keep a clip made in the app (a card, a cutout) in this browser and add it to the Generated folder → its id */
+  async keep(made, recipe) {
     const path = await this.freePath(made.name);
     const file = new File([made], path.split('/').pop(), { type: 'video/mp4' });
     GeneratedStore.put({ key: path, blob: file, recipe }).catch((error) =>
-      console.warn('Could not keep the card', error)
+      console.warn('Could not keep the clip', error)
     );
     Library.add([{ file, path }]);
     return path;
