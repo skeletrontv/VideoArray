@@ -903,6 +903,76 @@ async function fillOnePerCell(page) {
     !leftover.length,
     `TV transitions ignore what the cell before left set (${leftover.join(',') || 'all same'})`
   );
+  // Pixel sort's settings: the defaults draw what it drew without them, every setting changes the picture, they
+  // never touch the swap timelines, and its settings show under its row while it's in the list
+  const pixelSort = await page.evaluate(() => {
+    const picture = (seed) => {
+      const canvas = new OffscreenCanvas(160, 90);
+      const c = canvas.getContext('2d');
+      const random = seededRandom(seed);
+      c.fillStyle = '#204060'; // opaque, as cells are
+      c.fillRect(0, 0, 160, 90);
+      for (let i = 0; i < 120; i++) {
+        c.fillStyle = `hsl(${random() * 360},70%,${random() * 100}%)`;
+        c.fillRect(random() * 160, random() * 90, random() * 40, random() * 40);
+      }
+      return canvas;
+    };
+    const from = picture(1);
+    const to = picture(2);
+    const rect = { x: 0, y: 0, w: 160, h: 90 };
+    const ctx = new OffscreenCanvas(160, 90).getContext('2d');
+    const draw = (settings, amount = 0.42) => {
+      const project = settings && { swaps: { pixelsort: Object.assign(PIXEL_SORT.defaults(), settings) } };
+      Transitions.draw(ctx, 'pixelsort', from, to, 1, rect, amount, seededRandom(5), 'swap', project);
+      return Array.from(ctx.getImageData(0, 0, 160, 90).data).join();
+    };
+    const plain = draw(null);
+    const variants = {
+      direction: 'left',
+      sortBy: 'hue',
+      runs: 'dark',
+      reach: 0.3,
+      lines: 0.4,
+      steady: true,
+      maxLength: 0.1,
+      detail: 80,
+      shape: 'hold',
+      change: 'cut',
+    };
+    const same = Object.entries(variants)
+      .filter(([key, value]) => {
+        // Change shows past the middle; Same lines only where some lines stay as they are
+        const amount = key === 'change' ? 0.55 : 0.42;
+        const base = key === 'steady' ? { lines: 0.4 } : {};
+        return draw({ ...base, [key]: value }, amount) === draw(base, amount);
+      })
+      .map(([key]) => key);
+    const project = Project.data;
+    project.swaps.blends = ['pixelsort'];
+    Project.changed('swaps');
+    UI.refreshSettings();
+    const shown = !UI.pixelSortUi.item.hidden;
+    const cell = project.cells.find((one) => one.source);
+    const before = Schedule.timeline(cell, 30, project);
+    project.swaps.pixelsort.direction = 'up';
+    const after = Schedule.timeline(cell, 30, project);
+    project.swaps.pixelsort = PIXEL_SORT.defaults();
+    project.swaps.blends = ['crossfade'];
+    Project.changed('swaps');
+    UI.refreshSettings();
+    return {
+      defaults: plain === draw({}),
+      same,
+      shown,
+      hidden: UI.pixelSortUi.item.hidden,
+      cached: before === after,
+    };
+  });
+  check(
+    pixelSort.defaults && !pixelSort.same.length && pixelSort.shown && pixelSort.hidden && pixelSort.cached,
+    `Pixel sort's settings each change it, its defaults draw as before, and they never touch the swaps (${JSON.stringify(pixelSort)})`
+  );
   probe = await render(2, 'transitions.mp4');
   check(probe === '1920,1080,60', `render with TV transitions is 1920×1080, 60 frames (${probe})`);
 

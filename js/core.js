@@ -333,6 +333,7 @@ const Project = {
       transitionFolder: '', // library folder of transition clips, for the blend 'clip'
       transitionBlend: 'screen', // how a transition clip is drawn over the cut: a BLEND_MODES name
       clipEffects: false, // transition clips come in and go out with the other effects picked, not drawn over
+      pixelsort: PIXEL_SORT.defaults(), // how the Pixel sort transition draws (transitions.js)
       seed: newSeed(),
     };
   },
@@ -353,6 +354,10 @@ const Project = {
   normalise(data) {
     const project = Object.assign(this.defaults(), data);
     project.swaps = Object.assign(this.swapDefaults(), data && data.swaps);
+    project.swaps.pixelsort = Object.assign(
+      PIXEL_SORT.defaults(),
+      data && data.swaps && data.swaps.pixelsort
+    );
     project.loop = Object.assign({ on: false, blend: 1 }, data && data.loop);
     project.range = Object.assign({ on: false, start: 0, end: 0 }, data && data.range);
     project.look = Object.assign(this.lookDefaults(), data && data.look);

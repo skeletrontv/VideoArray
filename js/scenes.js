@@ -419,7 +419,8 @@ const Scenes = {
       { x: 0, y: 0, w: width, h: height },
       amount,
       random,
-      `scene${project.sceneItem}`
+      `scene${project.sceneItem}`,
+      project
     );
     ctx.restore();
   },

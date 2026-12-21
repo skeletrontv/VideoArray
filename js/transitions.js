@@ -1,6 +1,6 @@
 /* transitions.js: TV-style transitions between two clips in a cell, drawn instead of a blend mode.
  *
- * Defines: TRANSITIONS, Transitions
+ * Defines: TRANSITIONS, PIXEL_SORT, Transitions
  *
  * The Glitch group (heavy glitch, static storm, noise dissolve, waves, pixelate, pixel sort) works on small
  * copies of the pictures (Transitions.buffer) whose size comes from the output size, never the preview's, so
@@ -33,6 +33,60 @@ const TRANSITIONS = {
   pixelsort: ['Pixel sort', 'Glitch'],
 };
 
+/* Pixel sort's settings (a project's swaps.pixelsort, set in Transitions → Transition effects under Pixel sort):
+   the choices for each and the defaults, which draw the pixel sort as it was before it had settings. */
+const PIXEL_SORT = {
+  direction: [
+    ['down', 'Down'],
+    ['up', 'Up'],
+    ['right', 'Right'],
+    ['left', 'Left'],
+    ['mixed', 'Mixed'],
+  ],
+  sortBy: [
+    ['brightness', 'Brightness'],
+    ['hue', 'Hue'],
+    ['saturation', 'Saturation'],
+  ],
+  runs: [
+    ['bright', 'Bright parts'],
+    ['dark', 'Dark parts'],
+    ['edges', 'Between edges'],
+    ['random', 'Random lengths'],
+    ['all', 'Whole lines'],
+  ],
+  shape: [
+    ['peak', 'Peak at the cut'],
+    ['build', 'Build up, snap'],
+    ['melt', 'Snap, melt away'],
+    ['hold', 'Hold'],
+  ],
+  change: [
+    ['dissolve', 'Dissolve'],
+    ['cut', 'Cut'],
+  ],
+  detail: [
+    [80, 'Chunky'],
+    [160, 'Coarse'],
+    [320, 'Fine'],
+    [640, 'Finest'],
+  ],
+  defaults() {
+    return {
+      direction: 'down', // which way the streaks pour: down | up | right | left | mixed (one per swap)
+      sortBy: 'brightness', // what orders a run: brightness | hue | saturation
+      runs: 'bright', //    which pixels sort: bright | dark | edges (between them) | random (lengths) | all
+      reach: 0.9, //        0–1: how much of the picture joins the runs at full strength
+      lines: 1, //          0–1: how many lines sort (some always stay as they are)
+      steady: false, //     the same lines for the whole swap (else they flicker frame to frame)
+      maxLength: 1, //      0–1 of a line: longer runs are cut into pieces this long
+      detail: 320, //       pixels across the cell's shorter side that get sorted
+      shape: 'peak', //     how strong over the swap: peak (at the cut) | build | melt | hold
+      change: 'dissolve', // how the new clip comes in: dissolve | cut
+    };
+  },
+};
+
 const Transitions = {
   /* 'clip' is a hard cut at the midpoint; the transition clip itself is drawn as its own layer on top */
   isTransition(blend) {
@@ -40,8 +94,9 @@ const Transitions = {
   },
 
   /* from, to: canvases holding the two pictures at `scale` pixels per output pixel, the size of `rect`.
-     amount: 0 (all `from`) → 1 (all `to`). id: names this transition (the incoming layer's key). */
-  draw(ctx, name, from, to, scale, rect, amount, random, id) {
+     amount: 0 (all `from`) → 1 (all `to`). id: names this transition (the incoming layer's key). project: the
+     project drawn, for transitions with settings (Pixel sort); without it they draw with their defaults. */
+  draw(ctx, name, from, to, scale, rect, amount, random, id, project = null) {
     this.scale = scale; // for small(): the pictures hold rect.w × scale pixels
     const { x, y, w, h } = rect;
     // draw part of a picture: local output coordinates in, output coordinates out
@@ -64,13 +119,27 @@ const Transitions = {
     const paint = this.painters[name];
     if (paint) {
       const peak = amount < 0.5 ? amount * 2 : (1 - amount) * 2; // 0 → 1 → 0: strongest at the cut
-      paint.call(this, { ctx, rect, from, to, picture, amount, peak, random, id, img, whole, scale });
+      paint.call(this, {
+        ctx,
+        rect,
+        from,
+        to,
+        picture,
+        amount,
+        peak,
+        random,
+        id,
+        img,
+        whole,
+        scale,
+        project,
+      });
     } else whole(picture); // 'clip': a cut (the transition clip is its own layer on top)
     ctx.restore();
   },
 
   /* One function per transition. Each gets { ctx, rect, from, to, picture, amount, peak, random, id, img,
-     whole } (see draw) and draws inside `rect`, on black. */
+     whole, scale, project } (see draw) and draws inside `rect`, on black. */
   painters: {
     /* snow over the picture, strongest at the cut, with a flash */
     static({ ctx, rect, picture, peak, random, whole }) {
@@ -340,44 +409,104 @@ const Transitions = {
       ctx.drawImage(buffer.canvas, x, y, w, h);
     },
 
-    /* runs of bright pixels sorted down each column into streaks that pour over the cut */
-    pixelsort({ ctx, rect, from, to, amount, peak, random, whole }) {
+    /* runs of pixels sorted along each line into streaks that pour over the cut; how is up to the project's
+       swaps.pixelsort (PIXEL_SORT, Transitions.sortSettings). The defaults draw what it always drew. */
+    pixelsort({ ctx, rect, from, to, amount, peak, random, id, whole, project }) {
       const { x, y, w, h } = rect;
-      const mix = this.smooth(0.4, 0.6, amount);
-      if (peak < 0.02) return whole(mix < 0.5 ? from : to);
-      const { cols, rows } = this.grid(rect, 320);
+      const s = this.sortSettings(project);
+      const strength =
+        s.shape === 'build'
+          ? amount < 0.5
+            ? amount * 2
+            : 0
+          : s.shape === 'melt'
+            ? amount < 0.5
+              ? 0
+              : (1 - amount) * 2
+            : s.shape === 'hold'
+              ? 1
+              : peak;
+      const mix = s.change === 'cut' ? (amount < 0.5 ? 0 : 1) : this.smooth(0.4, 0.6, amount);
+      if (strength < 0.02) return whole(mix < 0.5 ? from : to);
+      const { cols, rows } = this.grid(rect, s.detail);
       const buffer = this.small('sort', from, rect, cols, rows, to, mix, true);
       const image = buffer.ctx.getImageData(0, 0, cols, rows);
       const px = new Uint32Array(image.data.buffer);
       const d = image.data;
-      const bright = new Uint8Array(cols * rows); // 0–255
+      const bright = new Uint8Array(cols * rows); // 0–255: picks the runs
       for (let i = 0; i < px.length; i++)
         bright[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
-      // the lower the threshold, the more of each column joins a run
-      const threshold = Math.round((1 - peak * 0.9) * 255);
-      // a run sorted without making garbage: each entry packs its brightness over its place in the run, so a
-      // plain numeric sort of the typed array orders them (ties keep their order)
-      const keys = new Uint32Array(rows);
-      const copy = new Uint32Array(rows);
-      const sortRun = (col, start, end) => {
-        const n = end - start;
-        if (n < 2) return;
-        for (let k = 0; k < n; k++) {
-          const i = (start + k) * cols + col;
-          keys[k] = (bright[i] << 20) | k;
-          copy[k] = px[i];
+      const key = s.sortBy === 'brightness' ? bright : this.sortKeys(d, px.length, s.sortBy); // orders them
+      // the direction the streaks pour: along columns (down, up) or rows (right, left); Mixed picks one per swap
+      const swap = this.hash(id || '');
+      const direction = s.direction === 'mixed' ? ['down', 'up', 'right', 'left'][swap % 4] : s.direction;
+      const across = direction === 'right' || direction === 'left';
+      const reverse = direction === 'up' || direction === 'left';
+      const lines = across ? rows : cols;
+      const length = across ? cols : rows;
+      const step = across ? 1 : cols;
+      const idx = new Int32Array(length); // the pixels of the line being sorted, in pouring order
+      // the lower the threshold, the more of each line joins a run
+      const reach = strength * s.reach;
+      const threshold = Math.round((1 - reach) * 255);
+      const dark = Math.round(reach * 255);
+      const edge = 4 + reach * 40; // a jump in brightness bigger than this ends a run
+      const longest = Math.max(2, Math.round(s.maxLength * length));
+      // a run sorted without making garbage: each entry packs its key over its place in the run, so a plain
+      // numeric sort of the typed array orders them (ties keep their order)
+      const keys = new Uint32Array(length);
+      const copy = new Uint32Array(length);
+      const sortRun = (start, end) => {
+        for (let a = start; a < end; a += longest) {
+          const n = Math.min(end, a + longest) - a;
+          if (n < 2) continue;
+          for (let k = 0; k < n; k++) {
+            const i = idx[a + k];
+            keys[k] = (key[i] << 20) | k;
+            copy[k] = px[i];
+          }
+          const sorted = keys.subarray(0, n).sort();
+          for (let k = 0; k < n; k++) px[idx[a + k]] = copy[sorted[k] & 0xfffff];
         }
-        const sorted = keys.subarray(0, n).sort();
-        for (let k = 0; k < n; k++) px[(start + k) * cols + col] = copy[sorted[k] & 0xfffff];
       };
-      for (let col = 0; col < cols; col++) {
-        if (random() > 0.35 + peak) continue; // some columns stay as they are
+      // a number in [0, 1) that stays put for this swap: Steady lines, Random runs
+      const fixed = (a, b) => (this.mixHash(swap, a, b) >>> 8) / 16777216;
+      const share = (0.35 + strength) * s.lines;
+      for (let line = 0; line < lines; line++) {
+        // some lines stay as they are
+        if ((s.steady ? fixed(line, 0) : random()) > share) continue;
+        const base = across ? line * cols : line;
+        for (let k = 0; k < length; k++) idx[k] = base + (reverse ? length - 1 - k : k) * step;
+        if (s.runs === 'all') {
+          sortRun(0, length);
+          continue;
+        }
+        if (s.runs === 'random') {
+          // runs of random lengths, longer as the transition peaks
+          for (let start = 0; start < length; ) {
+            const run = Math.max(2, Math.round(fixed(line, start + 1) * longest * strength));
+            sortRun(start, Math.min(length, start + run));
+            start += run;
+          }
+          continue;
+        }
+        if (s.runs === 'edges') {
+          // every pixel sorts, in runs that end where the brightness jumps
+          let start = 0;
+          for (let r = 1; r <= length; r++) {
+            if (r < length && Math.abs(bright[idx[r]] - bright[idx[r - 1]]) <= edge) continue;
+            sortRun(start, r);
+            start = r;
+          }
+          continue;
+        }
         let start = -1;
-        for (let r = 0; r <= rows; r++) {
-          const inside = r < rows && bright[r * cols + col] >= threshold;
+        for (let r = 0; r <= length; r++) {
+          const b = r < length ? bright[idx[r]] : -1;
+          const inside = r < length && (s.runs === 'dark' ? b <= dark : b >= threshold);
           if (inside && start < 0) start = r;
           else if (!inside && start >= 0) {
-            sortRun(col, start, r);
+            sortRun(start, r);
             start = -1;
           }
         }
@@ -385,6 +514,43 @@ const Transitions = {
       buffer.ctx.putImageData(image, 0, 0);
       ctx.drawImage(buffer.canvas, x, y, w, h);
     },
+  },
+
+  /* Pixel sort's settings for `project` (or the defaults), filled in from PIXEL_SORT, kept per settings object */
+  sortSettings(project) {
+    const own = project && project.swaps && project.swaps.pixelsort;
+    if (!own) return (this.sortDefaults ||= PIXEL_SORT.defaults());
+    this.sortCache ||= new WeakMap();
+    let settings = this.sortCache.get(own);
+    if (!settings) this.sortCache.set(own, (settings = Object.assign(PIXEL_SORT.defaults(), own)));
+    return settings;
+  },
+
+  /* hue or saturation (0–255) of each pixel of RGBA data, to sort by */
+  sortKeys(d, count, by) {
+    const out = new Uint8Array(count);
+    for (let i = 0; i < count; i++) {
+      const r = d[i * 4];
+      const g = d[i * 4 + 1];
+      const b = d[i * 4 + 2];
+      const max = Math.max(r, g, b);
+      const span = max - Math.min(r, g, b);
+      if (by === 'saturation') out[i] = max ? Math.round((span * 255) / max) : 0;
+      else if (span) {
+        const hue = max === r ? (g - b) / span : max === g ? 2 + (b - r) / span : 4 + (r - g) / span;
+        out[i] = Math.round((((hue + 6) % 6) * 255) / 6);
+      }
+    }
+    return out;
+  },
+
+  /* a well-mixed 32-bit number from three */
+  mixHash(a, b, c) {
+    let h =
+      Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 1, 0xc2b2ae35) ^ Math.imul(c + 7, 0x27d4eb2f);
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    return (h ^ (h >>> 16)) >>> 0;
   },
 
   /* ── helpers for the Glitch group ── */
