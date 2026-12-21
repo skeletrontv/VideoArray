@@ -62,14 +62,14 @@ and write video, which other browsers don't fully support yet.
    (on a row under the pointer) removes a clip or a whole folder from the library, and the same in Logos &
    images. The files on your computer stay as they are. Cells and settings that used it show "not loaded" until
    you add it again (you're asked first when something uses it).
-   **Your folders** (the Library view): the middle of the window is a file browser. Top left, _Your folders_:
+   **Your folders** (the Library view): the middle of the window is a file browser. Top right, _Your folders_:
    _+ New folder_, _+ New sub folder_ (a folder in the open one), rename, a colour, the red ✕ deletes one (what was inside moves up a level;
    the files stay). Under it, the open folder's files in their order (drag to reorder, _Take out_, _Use in
-   selected cells_). Top right, a player and the picked file's details (☆, tags, In/out, Loops, Remove); under
-   it _All files_, sortable by name, length, size, resolution or folders, with a find box and
+   selected cells_). Top left, _Details_: a player and the picked file's details (☆, tags, In/out, Loops, Remove); under
+   it _All files_, sortable by name, length, size, resolution or folders (drag the line between two column names to resize them, double click to reset), _Smart rename_ for shorter names of the picked files in the app (Tidy, Words, Shortest or back to the File name; the files on disk keep theirs), with a find box and
    filters (in no folder, unused). The red ✕ at the end of a row deletes a folder (its files stay), takes a
    file out of the open folder, or (in All files) removes the file from the project. Drag files (shift/ctrl-click for several) onto a folder, or
-   use _← Add_. A file can be in any number of folders; a folder is a source for cells, matrix groups and
+   use _Add →_. A file can be in any number of folders; a folder is a source for cells, matrix groups and
    takeovers like a folder from disk, and plays the folders inside it too (after its own files) (_Your folders_ in the pickers, or drag it onto a cell). _Remove_ in the
    browser takes the file out of the library and out of every folder.
    **Loop finder** (Library view, right panel): click a clip, then _⟲ Find loops_. It reads every frame of the

@@ -352,7 +352,7 @@ Object.assign(UI, {
           el(
             'optgroup',
             { label: folder.id },
-            folder.clipIds.map((id) => option(`clip:${id}`, Media.clip(id).name))
+            folder.clipIds.map((id) => option(`clip:${id}`, Media.label(Media.clip(id))))
           )
         ),
       Project.data.generators.length

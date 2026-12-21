@@ -231,7 +231,8 @@ const UI = {
     Bus.on('project', (what) => {
       this.refreshSettings();
       if (what === 'all' || what === 'bins' || what === 'generators') this.refreshLibrary();
-      if (what === 'all') this.refreshSourceLists();
+      if (what === 'labels') this.refreshLibrary();
+      if (what === 'all' || what === 'labels') this.refreshSourceLists();
       else if (what === 'generators' || what === 'bins') this.refreshCellSources();
       if (what === 'marks' || what === 'all') {
         this.refreshMarks();

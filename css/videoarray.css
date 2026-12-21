@@ -2402,7 +2402,7 @@ body.exporting #loop-editor {
   display: none;
   flex: 1;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); /* Details and All files | your folders */
   gap: 10px;
   padding: 10px;
 }
@@ -2568,6 +2568,76 @@ body[data-view='library']:not(.loop-editing) #transport {
   white-space: nowrap;
   padding: 4px 8px;
 }
+/* Smart rename's options, under All files' head (UI.refreshRename) */
+.br-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--fg) 4%, var(--panel));
+}
+.br-rename[hidden] {
+  display: none;
+}
+.br-rename-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.br-rename-row:last-child {
+  display: flex;
+  justify-content: flex-end;
+}
+.br-rename-row:last-child .gap {
+  flex: 1;
+}
+.br-rename-to {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.br-rename-to.faint {
+  color: var(--faint);
+}
+.br-rename-to .unit {
+  margin-left: 6px;
+}
+.br-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the line between two column heads, dragged to resize them (UI.columnGrip) */
+.br-table th .col-grip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+.br-table th .col-grip::after {
+  content: '';
+  position: absolute;
+  top: 25%;
+  right: 0;
+  width: 1px;
+  height: 50%;
+  background: var(--line);
+}
+.br-table th .col-grip:hover::after {
+  background: var(--fg);
+}
+body.col-resizing,
+body.col-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
 .br-table th button {
   max-width: 100%;
   overflow: hidden;
@@ -2629,7 +2699,9 @@ body[data-view='library']:not(.loop-editing) #transport {
   text-align: center;
 }
 .br-player {
-  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+  display: flex;
   gap: 10px;
   padding: 8px;
   overflow: hidden;
