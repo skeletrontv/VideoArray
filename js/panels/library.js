@@ -1,9 +1,9 @@
 /* panels/library.js: the Library section (left panel): adding clips and folders, the list of clips, proxies,
  * removing from the library, and the clip inspector (in/out points and favourites).
  *
- * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, refreshProxies, refreshProxyProgress,
- *             proxyNotices, refreshLibrary, binRows, treeRow, binRow, folderRow, liveRow, clipRow, dragSource,
- *             refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, inspectClip,
+ * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, saveProxies, refreshProxies,
+ *             refreshProxyProgress, proxyNotices, refreshLibrary, binRows, treeRow, binRow, folderRow, liveRow,
+ *             clipRow, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, inspectClip,
  *             closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
  *
  * The clips are Library's (media.js: adding and reading them) and Media's (core.js: what's loaded); proxies are
@@ -111,7 +111,7 @@ Object.assign(UI, {
         (value) => set((proxies) => (proxies.render = value))
       ),
       clear: this.button(
-        'Clear unused proxies',
+        'Clear unused',
         async () => {
           const removed = await ProxyMaker.clearUnused();
           controls.note = removed ? `cleared ${removed}` : 'none unused';
@@ -119,6 +119,7 @@ Object.assign(UI, {
         },
         '.reset'
       ),
+      save: this.button('Save to folders', () => this.saveProxies()),
       kept: el('span.proxy-kept'), // how many proxies are stored, and the space they take
       note: '', //                     shown once in its place (what Clear unused did)
       summary: el('span.fold-meta'), // on the folded head: "240p" or "off"
@@ -177,13 +178,42 @@ Object.assign(UI, {
           'Stored',
           controls.kept,
           this.info(
-            "How many proxies are kept in Chrome's storage, and the space they take. Clear unused proxies deletes the ones made from clips that aren't in the library now (they are made again if you add those clips back)."
+            'How many proxies are kept in Chrome\'s storage, and the space they take. Clear unused deletes the ones made from clips that aren\'t in the library now (they are made again if you add those clips back).\n\nSave to folders writes each proxy as an MP4 into a "proxies" folder beside its clip, so adding that folder again finds them straight away, in any browser or on another computer. Chrome asks once per folder to allow saving; for a folder added with the classic picker it asks you to pick that folder. Files already there are kept, and loose files are skipped.\n\nThey are small, silent H.264 copies made for smooth playback here (proxies of clips above 30 fps run at half the rate), not a general way to compress video.'
           )
         ),
-        el('div.buttons', {}, controls.clear)
+        el('div.buttons', {}, controls.save, controls.clear)
       )
     );
     return [controls.progress, controls.notes, controls.box];
+  },
+
+  /* Save to folders (ProxyMaker.saveToFolders): the Stored line shows how far it has got, then what it did. */
+  async saveProxies() {
+    const controls = this.proxyUi;
+    if (controls.saving) return;
+    controls.saving = true;
+    controls.save.disabled = true;
+    const show = (text) => (controls.kept.textContent = text);
+    const pick = async (name) => {
+      if (typeof window.showDirectoryPicker !== 'function') return null;
+      show(`pick the folder ${name}`);
+      try {
+        return await window.showDirectoryPicker({ id: 'videoarray-media', mode: 'readwrite' });
+      } catch {
+        return null;
+      }
+    };
+    try {
+      const { saved, kept, skipped } = await ProxyMaker.saveToFolders(pick, (done, total) =>
+        show(`saving ${done} / ${total}`)
+      );
+      const parts = [`saved ${saved}`, kept && `${kept} there`, skipped && `${skipped} skipped`];
+      controls.note = saved || kept || skipped ? parts.filter(Boolean).join(' · ') : 'none to save';
+    } finally {
+      controls.saving = false;
+      controls.save.disabled = false;
+      this.refreshProxies();
+    }
   },
 
   refreshProxies() {
@@ -198,8 +228,10 @@ Object.assign(UI, {
     controls.summary.textContent = proxies.make ? `${proxies.height}p` : 'off';
     const { count, bytes } = ProxyMaker.stored;
     const space = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
-    controls.kept.textContent = controls.note || `${count} ${count === 1 ? 'proxy' : 'proxies'} · ${space}`;
-    controls.note = '';
+    if (!controls.saving) {
+      controls.kept.textContent = controls.note || `${count} ${count === 1 ? 'proxy' : 'proxies'} · ${space}`;
+      controls.note = '';
+    }
 
     this.refreshProxyProgress();
     const notes = this.proxyNotices();
