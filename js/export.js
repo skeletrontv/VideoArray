@@ -656,8 +656,8 @@ const Exporter = {
           await this.fitReaders(reading, scene.cells.length);
         }
         const pictures = await this.readCells(reading, scene, layout, time);
-        Compositor.cells(base.ctx, scene, layout, (index) => pictures[index], true, time);
-        Compositor.finish(out.ctx, base.canvas, 1, scene, layout, time, mosh);
+        const cells = Compositor.cells(base.ctx, scene, layout, (index) => pictures[index], true, time);
+        Compositor.finish(out.ctx, cells, 1, scene, layout, time, mosh);
         if (step < first) continue;
         const count = this.view ? this.view.count + 1 : 1;
         const length = total / fps;
