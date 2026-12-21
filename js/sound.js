@@ -704,7 +704,8 @@ const Sound = {
           rect,
           strength / 2,
           random,
-          `react${index}`
+          `react${index}`,
+          project // Pixel sort follows its settings here too
         );
         return;
       }

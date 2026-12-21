@@ -281,7 +281,8 @@ const Schedule = {
     const beats = settings.when === 'beats' || !!sync;
     const wall = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // leave wall clips to the lead
     const key = `${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
-      settings
+      settings,
+      (name, value) => (name === 'pixelsort' ? undefined : value) // how it draws, not when cells swap
     )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
       settings.inPoint === 'lively' ? `m${Moments.version}` : ''
     }`;
