@@ -15,14 +15,15 @@ const Fill = {
   EACH: '*each', // the folder picker's "each folder": cell 1 from the first folder, cell 2 the second…
 
   /* The folders Fill offers, each once, as the Library lists them: your folders (a tree, `depth` deep), then the
-     folders from disk that none of yours stands for. `value` is the picker's ("bin:id", or a disk folder's id),
+     folders from disk that none of yours stands for. `value` is the picker's: the path on disk, or
+     "bin:id" for a folder made in the app (a path outlives the bin: delete yours and the disk folder has it);
      `own` the ids in the folder itself, `ids` those with the folders inside it (what a cell playing it plays). */
   folders() {
     const loaded = (ids) => ids.filter((id) => Media.clip(id) || Generators.find(Project.data, id));
     const covered = new Set(Project.data.bins.map((bin) => bin.path).filter(Boolean));
     return [
       ...UI.binList().map(([bin, depth]) => ({
-        value: `bin:${bin.id}`,
+        value: bin.path || `bin:${bin.id}`,
         source: { kind: 'bin', id: bin.id },
         label: `▦ ${bin.name}`,
         depth,
@@ -42,10 +43,9 @@ const Fill = {
     ];
   },
 
-  /* One of them by its value; a disk folder that one of yours stands for gives yours. */
-  folder(value, folders = this.folders()) {
-    const bin = Project.data.bins.find((one) => one.path && one.path === value);
-    return folders.find((one) => one.value === (bin ? `bin:${bin.id}` : value)) || null;
+  /* one of them by its value (null if it isn't there) */
+  folder(value) {
+    return this.folders().find((one) => one.value === value) || null;
   },
 
   /* what a cell plays for one id of a folder: a clip, or a live source */
@@ -338,11 +338,10 @@ Object.assign(UI, {
     );
     if (folders.filter((one) => one.own.length).length > 1)
       select.append(el('option', { value: Fill.EACH }, 'each folder'));
-    const wanted = keep || (Chrome.state.fill && Chrome.state.fill.folder);
-    const chosen = Fill.folder(wanted, folders);
-    const value = chosen ? chosen.value : wanted;
-    if ([...select.options].some((option) => option.value === value && !option.disabled))
-      select.value = value;
+    // the folder shown until now, else the one filled from last
+    const usable = (value) => [...select.options].some((one) => one.value === value && !one.disabled);
+    const wanted = [keep, Chrome.state.fill && Chrome.state.fill.folder].find((one) => one && usable(one));
+    if (wanted) select.value = wanted;
     $('#fill-box').classList.toggle('disabled', !folders.some((one) => one.ids.length));
     this.refreshFillClips();
   },
