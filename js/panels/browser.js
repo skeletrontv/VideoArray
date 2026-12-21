@@ -624,9 +624,13 @@ Object.assign(UI, {
         {},
         clip && clip.live && !number
           ? null
-          : this.crossButton(number ? 'Take out of this folder' : 'Remove from the project', () =>
-              number ? this.takeOutOfBin([id]) : this.removeBrowserClips([id])
-            )
+          : this.crossButton(number ? 'Take out of this folder' : 'Remove from the project', () => {
+              // on a picked row: every picked file goes (the ones in this list); else just this one
+              const ids = picked ? b.sel.filter((x) => scope.includes(x)) : [id];
+              if (number) this.takeOutOfBin(ids);
+              else this.removeBrowserClips(ids);
+              if (picked) b.sel = b.sel.filter((x) => !ids.includes(x));
+            })
       )
     );
     const row = el(
@@ -865,8 +869,11 @@ Object.assign(UI, {
   browserDelete() {
     const b = this.browser;
     if (!b.sel.length) return false;
-    if (b.list === 'bin') this.takeOutOfBin(b.sel);
-    else this.removeBrowserClips(b.sel);
+    const list = (this.browserLists || {})[b.list === 'bin' ? 'bin' : 'all'] || [];
+    const ids = b.sel.filter((id) => list.includes(id));
+    if (!ids.length) return false;
+    if (b.list === 'bin') this.takeOutOfBin(ids);
+    else this.removeBrowserClips(ids);
     b.sel = [];
     this.refreshBrowser();
   },
