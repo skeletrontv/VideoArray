@@ -218,7 +218,7 @@ Object.assign(UI, {
     if (run) {
       controls.count.textContent = `Proxies ${Math.min(run.done + 1, run.count)} / ${run.count}`;
       controls.stage.textContent = run.stage;
-      controls.name.show(run.clip ? run.clip.name : '');
+      controls.name.show(run.clip ? Media.label(run.clip) : '');
       controls.bar.textContent = this.asciiBar(run.fraction, 20);
       if (ProxyMaker.paused) controls.left.textContent = 'paused';
       else if (run.timeLeft === null) controls.left.textContent = 'estimating…';
@@ -401,7 +401,7 @@ Object.assign(UI, {
     const playable = clip.status === 'ready' || clip.status === 'probing';
     const fav = !!(Project.data.clipMarks[clip.id] || {}).fav;
     const title = playable
-      ? `${clip.name}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`
+      ? `${Media.label(clip)}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`
       : clip.problem;
     const thumb = el('img.clip-thumb', { alt: '', src: clip.thumb || undefined });
     if (!clip.thumb) Library.thumbnail(clip); // made in the background: Bus 'thumb' fills it in
@@ -416,7 +416,7 @@ Object.assign(UI, {
         onclick: (event) => playable && !event.target.closest('button') && this.inspectClip(clip.id),
       },
       thumb,
-      el('span.name', {}, clip.name),
+      el('span.name', {}, Media.label(clip)),
       playable ? '' : el('span.meta', {}, `✕ ${(clip.codecLabel || "can't play").replace(/ \(.*\)$/, '')}`),
       playable &&
         el(
@@ -429,7 +429,7 @@ Object.assign(UI, {
           fav ? '★' : '☆'
         ),
       this.removeButton('Remove this clip from the library (the file stays on your computer)', () =>
-        this.removeClips([clip.id], `"${clip.name}"`)
+        this.removeClips([clip.id], `"${Media.label(clip)}"`)
       )
     );
   },
@@ -623,7 +623,7 @@ Object.assign(UI, {
       el(
         'div.inspector-head',
         {},
-        el('span.name', {}, clip.name),
+        el('span.name', {}, Media.label(clip)),
         controls.fav,
         this.button('×', () => this.inspectClip(clip.id), '.small.quiet')
       ),

@@ -279,7 +279,7 @@ Object.assign(UI, {
       select.textContent = '';
       select.append(
         el('option', { value: '' }, 'Each a different clip'),
-        ...ids.map((id) => el('option', { value: id }, Media.clip(id).name))
+        ...ids.map((id) => el('option', { value: id }, Media.label(Media.clip(id))))
       );
     }
     select.value = state.clip && ids.includes(state.clip) ? state.clip : '';
