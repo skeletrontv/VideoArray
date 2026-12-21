@@ -330,7 +330,7 @@ const Project = {
       everyBeats: 4, //      when: 'beats': swap every this many beats (jitter halves or doubles it at random)
       sync: 'off', //        swaps land only on a 'beat' or a 'bass' | 'mid' | 'high' hit (Sound.syncTimes)
       syncSteps: 0xffff, //  …and only on beats at these count positions (a bit each)
-      transitionFolder: '', // library folder of transition clips, for the blend 'clip'
+      transitionFolder: '', // the folder of transition clips, for the blend 'clip' (Media.transitionSource)
       transitionBlend: 'screen', // how a transition clip is drawn over the cut: a BLEND_MODES name
       clipEffects: false, // transition clips come in and go out with the other effects picked, not drawn over
       pixelsort: PIXEL_SORT.defaults(), // how the Pixel sort transition draws (transitions.js)
@@ -832,6 +832,12 @@ const Media = {
     if (source.kind === 'bin') return !!this.bin(source.id);
     if (source.kind === 'gen') return !!Generators.find(Project.data, source.id);
     return source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id);
+  },
+
+  /* swaps.transitionFolder as a source: "bin:id" is one of your own folders, anything else a disk folder's id */
+  transitionSource(value) {
+    if (!value) return null;
+    return value.startsWith('bin:') ? { kind: 'bin', id: value.slice(4) } : { kind: 'folder', id: value };
   },
 
   /* one of your own folders (Library view), by id */

@@ -6,7 +6,8 @@
  * A preset is { id, name, parts: { look?, frame?, swaps?, mosh? } }: the parts ticked when it was saved, each a
  * copy of that section of the project (seeds included, so it looks the same wherever it's applied). Applying one
  * replaces those sections of the working setup, filled out with today's defaults for anything an older preset
- * lacks; Undo takes it back.
+ * lacks; Undo takes it back. A Clip folder that is one of your own folders belongs to its project: `clipPath` keeps
+ * the disk folder it came from, used where your folder isn't there.
  */
 'use strict';
 
@@ -58,6 +59,9 @@ const Presets = {
     preset.parts = {};
     for (const part of parts)
       if (PRESET_PARTS[part]) preset.parts[part] = structuredClone(Project.data[part]);
+    const from = preset.parts.swaps && Media.transitionSource(preset.parts.swaps.transitionFolder);
+    const bin = from && from.kind === 'bin' && Media.bin(from.id);
+    preset.clipPath = (bin && bin.path) || '';
   },
 
   /* Put a preset's settings on the working setup (one undo step). */
@@ -66,6 +70,9 @@ const Presets = {
     for (const [part, settings] of Object.entries(preset.parts)) {
       if (!PRESET_PARTS[part]) continue;
       project[part] = Object.assign(PRESET_PARTS[part][1](), structuredClone(settings));
+      const from = part === 'swaps' && Media.transitionSource(project.swaps.transitionFolder);
+      if (from && preset.clipPath && !Media.sourceExists(from))
+        project.swaps.transitionFolder = preset.clipPath;
     }
     Project.changed('preset', { apart: true });
   },

@@ -331,11 +331,7 @@ Object.assign(UI, {
     const keep = select.value;
     const folders = Fill.folders();
     select.textContent = '';
-    // (no-break spaces: an <option> drops ordinary ones at its start)
-    const label = (one) => `${'\u00a0\u00a0'.repeat(one.depth)}${one.label} (${one.ids.length})`;
-    select.append(
-      ...folders.map((one) => el('option', { value: one.value, disabled: !one.ids.length }, label(one)))
-    );
+    select.append(...this.folderOptions(folders, (one) => one.value));
     if (folders.filter((one) => one.own.length).length > 1)
       select.append(el('option', { value: Fill.EACH }, 'each folder'));
     // the folder shown until now, else the one filled from last

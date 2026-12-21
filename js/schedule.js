@@ -263,8 +263,13 @@ const Schedule = {
   /* The clips a swapping cell picks from. */
   swapPool(cell, settings) {
     if (settings.pool === 'library') {
+      const from = Media.transitionSource(settings.transitionFolder); // transition clips are never content
+      const own = new Set(from && from.kind === 'bin' ? Media.binClipIds(from.id) : []);
       return [...Media.clips.values()]
-        .filter((clip) => clip.status === 'ready' && clip.folderId !== settings.transitionFolder)
+        .filter(
+          (clip) =>
+            clip.status === 'ready' && clip.folderId !== settings.transitionFolder && !own.has(clip.id)
+        )
         .sort((a, b) => a.id.localeCompare(b.id))
         .map((clip) => Media.trimmed(clip));
     }
@@ -305,11 +310,9 @@ const Schedule = {
             ? Sound.syncTimes(project, sync || 'beat', settings.syncSteps)
             : null,
         snap: !!sync && settings.when !== 'beats', // other timings: each swap moves to the nearest of them
-        transitionPool: settings.transitionFolder
-          ? Media.playlistFor({ kind: 'folder', id: settings.transitionFolder }).filter(
-              (clip) => !wall || !wall.has(clip.id)
-            )
-          : [],
+        transitionPool: Media.playlistFor(Media.transitionSource(settings.transitionFolder)).filter(
+          (clip) => !wall || !wall.has(clip.id)
+        ),
         // loop mode: the last segment runs from before the end to past it, with no swap near the loop point
         loopAt: loop || null,
         loopEnd: loop ? loop + Math.min(Math.max(0, settings.transition), loop / 2) : null,

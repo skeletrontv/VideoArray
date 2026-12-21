@@ -545,7 +545,7 @@ Object.assign(UI, {
         (source.kind === 'folder' && inside(source.id)) ||
         (source.kind === 'clip' && gone.has(source.id)) ||
         (source.kind === 'bin' && bins.has(source.id)),
-      [...Media.folders.keys()].filter(inside)
+      [...[...Media.folders.keys()].filter(inside), ...[...bins].map((id) => `bin:${id}`)]
     );
     const what = `the folder "${folder.name}" (${plural(gone.size, 'clip')})`;
     if (!this.confirmRemoval(what, usage)) return;

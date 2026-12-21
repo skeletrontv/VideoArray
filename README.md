@@ -159,7 +159,7 @@ and write video, which other browsers don't fully support yet.
      _Detail_ (chunky to finest), _Shape_ (peak at the cut, build up and snap, snap and melt away, hold) and
      _Change_ (dissolve or cut). They apply to sequence changes with Pixel sort too.
    - _Transition clips_: your own transition footage (static, glitches, light leaks…). Add a folder of it to
-     the library and pick it as the _Clip folder_: the swap cuts under one of its clips, drawn with _Screen_
+     the library and pick it (or one of your own folders, ▦) as the _Clip folder_: the swap cuts under one of its clips, drawn with _Screen_
      (best for clips on black), _Add_, _Overlay_ or _Normal_. The transition lasts as long as the clip (up to
      4 s). That folder is never used as cell content. _In and out with effects_: instead of playing over the cut,
      the transition clip comes in over the old clip with one of your other transition effects, plays on its own,

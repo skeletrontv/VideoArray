@@ -501,7 +501,7 @@ const Bundle = {
     for (const bin of project.bins) bin.clipIds.forEach(clip);
     for (const data of [project, ...project.scenes.map((scene) => scene.data || {})]) {
       for (const cell of data.cells || []) source(cell.source);
-      if (data.swaps) folder(data.swaps.transitionFolder);
+      if (data.swaps) source(Media.transitionSource(data.swaps.transitionFolder)); // (a bin's clips: above)
       if (data.logos) source(data.logos.source);
     }
     for (const bar of project.timeline.bars) if (bar.rule) source(bar.rule.source);
