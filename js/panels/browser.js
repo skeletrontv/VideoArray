@@ -1,6 +1,6 @@
 /* panels/browser.js: the Library view's file browser, in the middle in place of the preview. Split down the
- * middle: on the left your own folders (top third) and the files in the one you picked (below); on the right
- * the picked file playing with its details (top third) and every file in the project (below).
+ * middle: on the left Details, the picked file playing with its details (top third), and every file in the
+ * project (below); on the right your own folders (top third) and the files in the one you picked (below).
  *
  * Adds to UI: buildBrowser, binList, refreshBrowser, browserClips, usedClips, proxyState, browserRow, browserPick,
  *             binsRow, binDrop, newBin, deleteBin, editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer,
@@ -32,7 +32,7 @@ Object.assign(UI, {
   buildBrowser() {
     const ui = (this.browserUi = {});
     const half = (...children) => el('div.br-half', {}, ...children);
-    // left top: the folders
+    // right top: the folders
     ui.tree = el('div.br-tree');
     ui.name = el('input', {
       type: 'text',
@@ -58,7 +58,7 @@ Object.assign(UI, {
       ui.tree,
       el('div.br-foot', {}, ui.name, ui.swatches)
     );
-    // left bottom: the open folder's files
+    // right bottom: the open folder's files
     ui.binTitle = el('b');
     ui.binMeta = el('span.unit');
     ui.takeOut = this.button('Take out', () => this.takeOutOfBin(), '.small');
@@ -95,12 +95,17 @@ Object.assign(UI, {
       ),
       ui.binList
     );
-    // right top: the picked file
+    // left top: Details, the picked file
     ui.player = el('video', { muted: true, loop: true, playsInline: true, controls: true });
     ui.player.muted = true;
     ui.details = el('div.br-details');
-    const player = el('div.br-pane.br-player', {}, el('div.br-screen', {}, ui.player), ui.details);
-    // right bottom: every file
+    const player = el(
+      'div.br-pane',
+      {},
+      el('div.br-head', {}, el('span.lab', {}, 'Details')),
+      el('div.br-player', {}, el('div.br-screen', {}, ui.player), ui.details)
+    );
+    // left bottom: every file
     ui.find = el('input', {
       type: 'search',
       placeholder: 'find…',
@@ -114,7 +119,7 @@ Object.assign(UI, {
     ui.count = el('span.unit');
     ui.rows = el('tbody');
     ui.add = this.button(
-      '← Add to folder',
+      'Add to folder →',
       () => this.addToBin(this.browser.bin, this.browser.sel),
       '.small.primary'
     );
@@ -130,8 +135,8 @@ Object.assign(UI, {
     const box = el(
       'div',
       { id: 'browser' },
-      el('div.br-col', {}, half(folders), el('div.br-half.tall', {}, contents)),
-      el('div.br-col', {}, half(player), el('div.br-half.tall', {}, all))
+      el('div.br-col', {}, half(player), el('div.br-half.tall', {}, all)),
+      el('div.br-col', {}, half(folders), el('div.br-half.tall', {}, contents))
     );
     $('#preview-area').before(box);
     Bus.on('media', () => this.view === 'library' && this.nextFrame('browser', () => this.refreshBrowser()));
@@ -354,7 +359,7 @@ Object.assign(UI, {
     ui.selInfo.textContent = b.sel.length
       ? `${plural(b.sel.length, 'file')} picked · drag onto a folder`
       : 'Shift / Ctrl + click picks several';
-    ui.add.textContent = bin ? `← Add to ${bin.name}` : '← Add to folder';
+    ui.add.textContent = bin ? `Add to ${bin.name} →` : 'Add to folder →';
     ui.add.disabled = !bin || !b.sel.length;
     this.refreshPlayer(binsOf);
   },
@@ -573,7 +578,7 @@ Object.assign(UI, {
       const total = b.sel.reduce((sum, id) => sum + ((Media.clip(id) || {}).duration || 0), 0);
       ui.details.append(
         el('div.lab', {}, `${b.sel.length} files`),
-        el('div.unit', {}, `${fmtTime(total)} in all. Drag them onto a folder, or ← Add.`),
+        el('div.unit', {}, `${fmtTime(total)} in all. Drag them onto a folder, or Add →.`),
         swatches,
         el('div.buttons', {}, wall, remove)
       );
