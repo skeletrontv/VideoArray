@@ -186,6 +186,7 @@ const UI = {
     this.buildComposition();
     this.buildFill();
     this.buildSwaps();
+    this.buildPixelSort();
     this.buildLogos();
     this.buildAudio();
     this.buildMosh();
@@ -272,6 +273,7 @@ const UI = {
   refreshSettings() {
     this.refreshComposition();
     this.refreshSwaps();
+    this.refreshPixelSort();
     this.refreshLook();
     this.refreshLive();
     this.refreshCountdown();

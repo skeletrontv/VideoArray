@@ -63,7 +63,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   with `overlay: true`; with `swaps.clipEffects` it is an ordinary layer instead, coming in with `segment.clipIn`
   and the next clip coming in over it with `clipOut`, both picked from `line.effectRandom`, a stream of their own,
   so the main seeded order is untouched). Layer `paint` functions take the target context first, because transitions paint the
-  two sides into scratch canvases.
+  two sides into scratch canvases. A transition with settings reads them from the project `Transitions.draw`
+  is handed (Pixel sort: `swaps.pixelsort`, `PIXEL_SORT`, panel `js/panels/pixelsort.js`); they stay out of the
+  swap cache key, and their defaults must draw what the transition drew before it had them.
 - Sound is analysed once into bands and beats at 100 values a second (`Sound.analysis`); reactions and beat
   timing read that, never the live analyser, so renders match the preview. Live input only drives the preview.
   Anything that depends on beats goes into the swap cache key (`Sound.version` + `project.audio`).
