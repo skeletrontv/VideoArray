@@ -225,7 +225,7 @@ Object.assign(UI, {
     controls.rangeClear.hidden = !marked;
     controls.rangeText.textContent = marked
       ? `${fmtTime(range.start, 1)} → ${fmtTime(range.end, 1)} (${fmtTime(range.end - range.start, 1)})`
-      : 'whole length (I / O to mark)';
+      : 'I / O to mark';
     controls.rangeText.classList.toggle('error', range.on && marked && !part);
     if (range.on && marked && !part) controls.rangeText.textContent += ': past the end';
     const what = png ? 'PNG frames…' : helper ? 'with ffmpeg' : 'MP4…';

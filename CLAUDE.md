@@ -82,7 +82,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   of 200 ms stretches across the build-up (`Countdown.visible`); `fourThree` fits them to the middle 4:3. `Countdown.offset` (the Demo) belongs to the browser.
 - Mosh (`mosh.js`) is the one stateful effect: it keeps per-cell history and the last frame in a `Mosh.state()`
   owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
-  the moshed copy before anything else draws. Its events come from seeded time slots, never from frame counts
+  the moshed copy before anything else draws. It works on two whole pictures (`cur`, `prev`): the source copied
+  once, each cell's events drawn into its part, the trails one draw of `prev` clipped to the cells (per-cell
+  canvases cost four draws a cell); the small past-frame ring is kept only for stutter / rewind. Its events come from seeded time slots, never from frame counts
   of the renderer; the export renders from frame 0 (in loop mode after `Mosh.preroll` frames from the end).
 - With the timeline on, `Scenes.at(project, time)` is the project to draw (a cached copy built from the
   scene playing then, with `sceneItem` set). The preview and the export call it every frame and draw with what
@@ -146,7 +148,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - No scroll bars (CSS hides them): `ScrollHints` (`js/scrollhints.js`) draws animated noise bands on one canvas over
   the window at the edges of panes that can scroll further. Its `SCROLLERS` lists every selector that sets
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
-  and `npm test` fails if one is missing.
+  and `npm test` fails if one is missing. It reads the layout (`measure`) only on scroll, resize and its
+  `SCAN_MS` scan, never per animation frame, clears only its bands, and draws nothing in full screen.
 - Keys 1–6 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
@@ -257,16 +260,15 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 
 - Preview draws at screen resolution (`Preview.scale`, × `settings.size`), never the full output size, and only
   when `Preview.due` says so: once per frame of `Preview.rate()` while playing (the composition's fps, or the
-  Preview cap if lower; never capped with Mosh on, which needs every frame), on `dirty` (set by Bus events) or
-  `PAUSED_RATE` while paused. Something that changes the picture while paused without a Bus event should set
-  `Preview.dirty`. `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
+  Preview cap if lower; never capped with Mosh on, which needs every frame), on `dirty` (set by Bus events), and
+  while paused `PAUSED_RATE` only until every cell has its picture (`CellPlayer.settled`; live input and the live
+  countdown keep it up), then `IDLE_RATE` (1 a second). Something that changes the picture while paused without a
+  Bus event must set `Preview.dirty`. `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
   frames from each deck's `quality()`) for the transport's readout.
 - Quality Low (`Preview.settings.quality`, `Q`), for live shows on slow machines (the user's: 8th-gen Core i3, Intel
   graphics): `Preview.draw` sets `Compositor.quality = 'low'` for that frame only and puts back `'high'` (the
   render never changes it). Low: size at most half (`Preview.size()`), `imageSmoothingQuality` from
-  `Compositor.smoothing()`, `Compositor.cells` draws unfiltered and lists the cells' filters and tints in
-  `Compositor.deferred` for `filterCells` (one clipped filtered draw per distinct filter into `Preview.filtered`,
-  which `finish` reads; the base stays unfiltered because seeking cells keep their picture there),
+  `Compositor.smoothing()`, every cell's colour filter deferred to `filterCells` (below, also for blends),
   `Transitions.grid` half as fine and never finer than the preview's pixels, and the fps cap counts with Mosh on.
   It's the one place the preview may differ from the render. `node tools/bench-preview.js` times High against
   Low (busy 4×4, full screen 1080p: 39 → 17 ms a draw here). Glitch buffers are `willReadFrequently` only when
@@ -288,7 +290,12 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   without a clip each layer of each filtered cell filtered the whole canvas. `Compositor.cells` clips a filtered
   cell to its rect (`clipToCell`): a busy 4×4 1080p render went from 453 to 126 ms a frame here (cell drawing 384 →
   60 ms). Keep a clip around anything drawn with a filter. Frames stay the same up to rounding (a few pixels a
-  level or two, where a filter chain pushes values hard).
+  level or two, where a filter chain pushes values hard). A cell showing one opaque clip that fills it
+  (`Compositor.plain`: no blend, no overlay, not 'contain', not an image or live source) draws unfiltered and
+  lists its filter and tint in `Compositor.deferred`; `cells()` then returns a copy from `filterCells` (one
+  clipped filtered draw per distinct filter, one pass instead of one per cell on a graphics card) and the caller
+  finishes from what it returns. The base keeps those cells unfiltered (a seeking cell keeps its picture there;
+  `Compositor.unfiltered` remembers which, per canvas).
 - Drawing state: every drawing function sets the `globalAlpha`, `globalCompositeOperation` and `fillStyle` it
   needs instead of trusting what the last cell left (a TV transition once inherited an overlay's alpha and drew
   at 34%; `npm test` checks this).
