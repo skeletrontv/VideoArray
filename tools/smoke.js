@@ -2595,6 +2595,92 @@ async function fillOnePerCell(page) {
       again.found === '360,360,360' && again.made === 0 && again.cleared === 1 && again.left === 3,
       `after a reload the kept proxies are found, not made again; Clear unused forgets the rest (${JSON.stringify(again)})`
     );
+    // Save to folders writes each kept proxy into "proxies" beside its clips; that folder brings them back
+    const saved = await proxyPage.evaluate(async () => {
+      // a folder on the user's disk, in memory: the parts of a FileSystemDirectoryHandle Save to folders uses
+      const missing = () => new DOMException('not there', 'NotFoundError');
+      const fakeFile = (name) => {
+        const file = { kind: 'file', name, data: null };
+        file.getFile = async () => file.data;
+        file.createWritable = async () => {
+          const parts = [];
+          return {
+            write: async (part) => parts.push(part),
+            close: async () => (file.data = new File(parts, name)),
+          };
+        };
+        return file;
+      };
+      const fakeDir = (name) => {
+        const children = new Map();
+        const make = (child, kind, create, build) => {
+          if (!children.has(child)) {
+            if (!create) throw missing();
+            children.set(child, build(child));
+          }
+          const found = children.get(child);
+          if (found.kind !== kind) throw missing();
+          return found;
+        };
+        return {
+          kind: 'directory',
+          name,
+          queryPermission: async () => 'granted',
+          requestPermission: async () => 'granted',
+          getDirectoryHandle: async (child, { create } = {}) => make(child, 'directory', create, fakeDir),
+          getFileHandle: async (child, { create } = {}) => make(child, 'file', create, fakeFile),
+          values: async function* () {
+            yield* children.values();
+          },
+        };
+      };
+      const disk = fakeDir('');
+      const asked = [];
+      const pick = async (name) => {
+        asked.push(name);
+        return disk.getDirectoryHandle(name, { create: true }); // a top folder added without a handle
+      };
+      const first = await ProxyMaker.saveToFolders(pick);
+      const second = await ProxyMaker.saveToFolders(pick);
+      const folder = await disk.getDirectoryHandle('Set B');
+      const files = [];
+      for await (const handle of (await folder.getDirectoryHandle('proxies')).values())
+        files.push([handle.name, (await handle.getFile()).size]);
+      const sizes = [...Media.clips.values()]
+        .map((clip) => Media.proxyFor(clip).file.size)
+        .sort()
+        .join();
+      // the clips and their saved proxies read back as a folder (as adding it again does)
+      Library.add(await Library.readHandle(folder));
+      return {
+        first,
+        second,
+        asked: asked.join(),
+        files: files
+          .map((f) => f[1])
+          .sort()
+          .join(),
+        sizes,
+      };
+    });
+    await proxyPage
+      .waitForFunction(
+        () => [...Media.clips.values()].every((c) => Media.proxyFor(c) && !Media.proxyFor(c).inApp),
+        null,
+        { timeout: 20000 }
+      )
+      .catch(() => {});
+    const readBack = await proxyPage.evaluate(() =>
+      [...Media.clips.values()].map((c) => (Media.proxyFor(c) || {}).inApp === undefined).join()
+    );
+    check(
+      saved.first.saved === 3 &&
+        saved.second.saved === 0 &&
+        saved.second.kept === 3 &&
+        saved.files === saved.sizes &&
+        readBack === 'true,true,true',
+      `Save to folders writes the proxies into a "proxies" folder beside their clips, and adding it finds them (${JSON.stringify(saved)}, ${readBack})`
+    );
     // clips above 30 fps get proxies at half the rate; a 60 fps render reads the full-size clip instead
     await proxyPage
       .locator('#library-actions input[webkitdirectory]')

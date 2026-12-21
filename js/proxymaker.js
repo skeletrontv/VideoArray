@@ -7,7 +7,8 @@
  * Clips Chrome can't decode (ProRes, DVCPRO HD…) are sent to the ffmpeg helper, which makes theirs; until the
  * helper runs they wait. Finished proxies are kept in the browser's own storage (IndexedDB), so adding the same
  * folder again later finds them at once. They become ordinary proxies (Media.proxies), as if they had been
- * found in a "proxies" folder; a real "proxies" folder always wins.
+ * found in a "proxies" folder; a real "proxies" folder always wins. Save to folders (saveToFolders) writes them
+ * out as such a folder beside their clips.
  */
 'use strict';
 
@@ -546,6 +547,76 @@ const ProxyMaker = {
     if (unused.length) await ProxyStore.remove(unused);
     await this.measure();
     return unused.length;
+  },
+
+  /* Save the proxies made here as files in a "proxies" folder beside their clips ("Holiday/sub/a.mov" →
+     "Holiday/sub/proxies/a.mp4", as make-proxies.bat does), where adding the folder again finds them, in any
+     browser or on another computer. Top folders added with Chrome's picker or by dropping are written through
+     their remembered handles (write permission asked once each, all before writing, while the click still counts);
+     `pick(name)` → a handle for one with none (the folder of that name or the one holding it), or null to skip it.
+     Loose files are skipped; files already there are kept. `report(done, total)` while writing.
+     → { saved, kept, skipped } */
+  async saveToFolders(pick, report = () => {}) {
+    const byRoot = new Map(); // top folder → [clip, proxy] pairs
+    for (const clip of Media.clips.values()) {
+      const proxy = Media.proxyFor(clip);
+      if (clip.removed || clip.folderId === Media.LOOSE || !proxy || !proxy.inApp) continue;
+      const root = clip.folderId.split('/')[0];
+      if (!byRoot.has(root)) byRoot.set(root, []);
+      byRoot.get(root).push([clip, proxy]);
+    }
+    const remembered = new Map();
+    try {
+      for (const record of await FolderStore.all())
+        if (record.kind === 'clips') remembered.set(record.name, record.handle);
+    } catch {}
+    const result = { saved: 0, kept: 0, skipped: 0 };
+    const roots = [];
+    for (const [root, pairs] of byRoot) {
+      let handle = remembered.get(root) || null;
+      try {
+        if (!handle) handle = await pick(root);
+        // picked the folder that holds it: go in; any other folder isn't written into
+        if (handle && handle.name !== root) handle = await handle.getDirectoryHandle(root).catch(() => null);
+        const allowed =
+          handle &&
+          ((await handle.queryPermission({ mode: 'readwrite' })) === 'granted' ||
+            (await handle.requestPermission({ mode: 'readwrite' })) === 'granted');
+        if (allowed) roots.push([handle, pairs]);
+        else result.skipped += pairs.length;
+      } catch (error) {
+        console.warn(`Could not save proxies into ${root}`, error);
+        result.skipped += pairs.length;
+      }
+    }
+    const total = roots.reduce((sum, [, pairs]) => sum + pairs.length, 0);
+    let done = 0;
+    for (const [handle, pairs] of roots) {
+      for (const [clip, proxy] of pairs) {
+        report(done++, total);
+        try {
+          let folder = handle;
+          for (const part of clip.folderId.split('/').slice(1))
+            folder = await folder.getDirectoryHandle(part);
+          const proxies = await folder.getDirectoryHandle('proxies', { create: true });
+          const name = clip.name.replace(/\.[^.]*$/, '') + '.mp4';
+          const there = await proxies.getFileHandle(name).catch(() => null);
+          if (there) {
+            result.kept++;
+            continue;
+          }
+          const writable = await (await proxies.getFileHandle(name, { create: true })).createWritable();
+          await writable.write(proxy.file);
+          await writable.close();
+          result.saved++;
+        } catch (error) {
+          console.warn(`Could not save the proxy of ${clip.id}`, error);
+          result.skipped++;
+        }
+      }
+    }
+    report(total, total);
+    return result;
   },
 
   changed() {

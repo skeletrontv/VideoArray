@@ -46,8 +46,10 @@ and write video, which other browsers don't fully support yet.
    below are folded under _Proxy settings_ (click to open; it stays open next time). Chrome decodes every frame at
    full size before anything can scale it, so small copies are the way to lighten the load. Nothing is written
    beside your clips: the proxies are kept in Chrome's own storage for this page, so adding the same folder
-   again later (same files, unchanged) finds them straight away. _Stored_ says how many are kept and the space they take; _Clear unused proxies_ deletes the ones made from
-   clips that aren't in the library now. Clips Chrome can't play (ProRes, DVCPRO HD…) are sent to the
+   again later (same files, unchanged) finds them straight away. _Stored_ says how many are kept and the space they take; _Clear unused_ deletes the ones made from
+   clips that aren't in the library now, and _Save to folders_ writes them as MP4s into a `proxies` folder beside
+   their clips, so that folder brings them along to another browser or computer (they're small and silent, made
+   for playback here, not a general way to compress video). Clips Chrome can't play (ProRes, DVCPRO HD…) are sent to the
    [ffmpeg helper](#the-ffmpeg-helper-one-click-prores-ffv1-dnxhr-h264) when it's running, which makes their
    proxies with ffmpeg; until then the Library says how many are waiting for it. Such a clip then plays from its
    proxy everywhere. Clips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones
