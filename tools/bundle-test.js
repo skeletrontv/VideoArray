@@ -2,7 +2,7 @@
  * transition folder, a logo, a track, a wall photo, a preset and a made proxy is saved to one zip, which opens in
  * a second, empty browser: the project must be the same, everything loaded, and still there after a reload. Also:
  * the zip is a valid one (Python reads it), saving over the zip being played from, a cancelled save, a cut-off
- * zip, and what a plain .json says is missing.
+ * zip, what a plain .json says is missing, and that the proxy of a clip made in the app lasts past a restart.
  *
  * node tools/bundle-test.js (npm test runs it). Needs Playwright (with Chromium), ffmpeg and Python 3.
  */
@@ -350,6 +350,36 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
     return Bundle.missing().join();
   });
   check(gone === 'red.mp4', `one clip missing from a loaded folder is named itself (${gone})`);
+
+  // a clip made in the app keeps its date, so its proxy is found again at the next start, not made again
+  const madeId = await other.evaluate(
+    (base64) =>
+      Generator.keep(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], 'made.mp4'), {}),
+    red64
+  );
+  const proxied = () =>
+    other
+      .waitForFunction((id) => Media.clip(id) && Media.proxyFor(Media.clip(id)) && !ProxyMaker.busy, madeId, {
+        timeout: 15000,
+      })
+      .then(() =>
+        other.evaluate(
+          async (id) => ({
+            date: Media.clip(id).file.lastModified,
+            stored: (await ProxyStore.all()).length,
+            made: ProxyMaker.made,
+          }),
+          madeId
+        )
+      );
+  const madeFirst = await proxied();
+  await other.reload();
+  await other.waitForFunction(() => typeof UI !== 'undefined' && Project.data);
+  const madeNext = await proxied();
+  check(
+    madeNext.date === madeFirst.date && madeNext.stored === madeFirst.stored && madeNext.made === 0,
+    `the proxy of a clip made in the app is found again after a restart (${JSON.stringify([madeFirst, madeNext])})`
+  );
 
   // past 4 GB: the sizes and places need the zip64 fields (one piece repeated by reference: no disk needed)
   const big = await other.evaluate(async () => {

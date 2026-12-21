@@ -382,7 +382,7 @@ const Bundle = {
       if (!entry) continue;
       const name = (line.path || line.entry).split('/').pop();
       const options = { type: line.type || '' };
-      if (line.modified) options.lastModified = line.modified;
+      if (Number.isFinite(line.modified)) options.lastModified = line.modified;
       files.push({ ...line, file: await ZipReader.file(zip, entry, name, options) });
     }
     return { project: await json('project.json'), list, files };
