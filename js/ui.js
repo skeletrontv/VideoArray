@@ -234,11 +234,7 @@ const UI = {
       this.refreshSettings();
       if (what === 'all' || what === 'bins' || what === 'generators') this.refreshLibrary();
       if (what === 'labels') this.refreshLibrary();
-      if (what === 'all' || what === 'labels') this.refreshSourceLists();
-      else if (what === 'generators' || what === 'bins') {
-        this.refreshFillFolders();
-        this.refreshCellSources();
-      }
+      if (['all', 'labels', 'generators', 'bins'].includes(what)) this.refreshSourceLists();
       if (what === 'marks' || what === 'all') {
         this.refreshMarks();
         this.refreshInspector();
@@ -676,6 +672,18 @@ const UI = {
   /* An <option> for a folder from disk: its path and how many clips it has. */
   folderOption(folder) {
     return el('option', { value: folder.id }, `${folder.id} (${Media.folderClipIds(folder.id).length})`);
+  },
+
+  /* The <option>s for Fill.folders, in Fill and the transitions' Clip folder: nested ones indented (no-break
+     spaces: an <option> drops ordinary ones at its start), empty ones off. `value(one)`: what picking it gives. */
+  folderOptions(folders, value) {
+    return folders.map((one) =>
+      el(
+        'option',
+        { value: value(one), disabled: !one.ids.length },
+        `${'\u00a0\u00a0'.repeat(one.depth)}${one.label} (${one.ids.length})`
+      )
+    );
   },
 
   /* The [i] text of each section, by its data-key in index.html: each panel file adds its own. */

@@ -296,12 +296,13 @@ Object.assign(UI, {
     controls.blendRow.hidden = !swaps.blends.length; // a cut has no length
     controls.clipBox.hidden = !swaps.blends.includes('clip');
     controls.clipFolder.value = swaps.transitionFolder;
+    if (controls.clipFolder.value !== swaps.transitionFolder) this.refreshTransitionFolders(); // not listed yet
     controls.clipBlend.value = swaps.transitionBlend;
     controls.clipEffects.checked = !!swaps.clipEffects;
     controls.clipBlendRow.hidden = !!swaps.clipEffects;
     controls.clipFolder.classList.toggle(
       'error',
-      swaps.blends.includes('clip') && !Media.folder(swaps.transitionFolder)
+      swaps.blends.includes('clip') && !Media.sourceExists(Media.transitionSource(swaps.transitionFolder))
     );
     controls.everyRow.hidden = swaps.when === 'end' || swaps.when === 'beats';
     controls.beatsRow.hidden = swaps.when !== 'beats';
@@ -329,15 +330,24 @@ Object.assign(UI, {
     if (progress) node.textContent = `Reading clips: ${progress.done} of ${progress.total}`;
   },
 
-  /* The transition folder picker: the loaded folders, and the chosen one even while it isn't loaded. */
+  /* The transition folder picker: Fill.folders ("bin:id" for yours, else the disk folder's id), and the chosen one
+     when it isn't among them: a disk folder one of yours stands for (chosen before yours could be: it plays on as
+     it did), one that isn't loaded, or one of yours since deleted. */
   refreshTransitionFolders() {
     const select = $('#transition-folder');
     const chosen = Project.data.swaps.transitionFolder;
     select.textContent = '';
     select.append(el('option', { value: '' }, '— pick a folder —'));
-    select.append(...Media.folderList().map((folder) => this.folderOption(folder)));
-    if (chosen && !Media.folder(chosen))
-      select.append(el('option', { value: chosen }, `${chosen} (not loaded)`));
+    select.append(
+      ...this.folderOptions(Fill.folders(), ({ source }) =>
+        source.kind === 'bin' ? `bin:${source.id}` : source.id
+      )
+    );
+    if (chosen && ![...select.options].some((option) => option.value === chosen)) {
+      const missing = chosen.startsWith('bin:') ? 'deleted folder' : `${chosen} (not loaded)`;
+      const folder = Media.folder(chosen);
+      select.append(folder ? this.folderOption(folder) : el('option', { value: chosen }, missing));
+    }
     select.value = chosen;
   },
 });

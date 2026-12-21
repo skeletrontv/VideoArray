@@ -870,6 +870,54 @@ async function fillOnePerCell(page) {
     transitionCheck.overlays > 0 && transitionCheck.transitionClipsInPool === 0,
     `transition clips play over cuts and never as content (${transitionCheck.overlays} cell-frames)`
   );
+  // the Clip folder can be one of your own folders, one holding only folders too
+  const binTransitions = await page.evaluate(() => {
+    const swaps = Project.data.swaps;
+    const kept = JSON.stringify([Project.data.bins, swaps]);
+    const ids = [...Media.folder('Transitions').clipIds];
+    const bin = (id, name, parent, clipIds) => ({ id, name, colour: 'none', parent, clipIds });
+    Project.data.bins = [bin('tr-top', 'Cuts', '', []), bin('tr-in', 'Bars', 'tr-top', ids)];
+    Project.changed('bins');
+    const select = $('#transition-folder');
+    const before = select.value; // the disk folder, still chosen
+    const options = [...select.options].map((option) => option.textContent);
+    select.value = 'bin:tr-top';
+    select.dispatchEvent(new Event('change'));
+    let overlays = 0;
+    let content = 0;
+    for (let frame = 0; frame < 30 * 20; frame++)
+      for (const cell of Project.data.cells)
+        for (const layer of Schedule.at(cell, frame / 30).layers)
+          if (ids.includes(layer.clip.id)) layer.overlay ? overlays++ : content++;
+    const chosen = Project.data.swaps.transitionFolder;
+    const error = select.classList.contains('error');
+    const missing = Bundle.missing(Project.data).filter((name) => /bin:|tr-/.test(name)).length;
+    // a preset taken to a project without that folder goes back to the one on disk
+    Project.data.bins[0].path = 'Transitions';
+    const preset = Presets.add('bin test', ['swaps']);
+    Project.data.bins = [];
+    Project.changed('bins');
+    const deleted = select.selectedOptions[0].textContent;
+    Presets.apply(preset);
+    const elsewhere = `${Project.data.swaps.transitionFolder} ${select.value}`;
+    Presets.remove(preset);
+    [Project.data.bins, Project.data.swaps] = JSON.parse(kept);
+    Project.changed('bins');
+    return { before, options, chosen, overlays, content, error, missing, deleted, elsewhere };
+  });
+  check(
+    binTransitions.before === 'Transitions' &&
+      binTransitions.options.includes('▦ Cuts (2)') &&
+      binTransitions.options.includes('\u00a0\u00a0▦ Bars (2)') &&
+      binTransitions.chosen === 'bin:tr-top' &&
+      binTransitions.overlays > 0 &&
+      binTransitions.content === 0 &&
+      !binTransitions.error &&
+      !binTransitions.missing &&
+      binTransitions.deleted === 'deleted folder' &&
+      binTransitions.elsewhere === 'Transitions Transitions',
+    `transition clips can come from your own folders, a folder of folders too (${JSON.stringify(binTransitions)})`
+  );
   // a TV transition draws the same whatever the cell before it left set (it once kept an overlay's alpha)
   const leftover = await page.evaluate(() => {
     const solid = (colour) => {
