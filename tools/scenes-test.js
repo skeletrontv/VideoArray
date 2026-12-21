@@ -1,7 +1,7 @@
 /* Scenes test: each scene is its own copy, changed only by editing it while it is open in Scenes, and the
  * sequence only ever plays scenes (never the setup being edited). Replays mason's steps (a green scene over a
  * black & white one, removing the base bar, recolouring in the Scenes view) and the other ways a scene could
- * change by accident. Opens the app in headless Chromium; needs no clips.
+ * change by accident. Also the wall laid out as a cross of 7 and a Wall outline card drawn round it. Opens the app in headless Chromium; needs no clips.
  *
  * node tools/scenes-test.js (npm test runs it before the smoke test)
  */
@@ -240,6 +240,359 @@ function check(ok, message) {
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.scenesUi && Project.data);
   const after = JSON.stringify(await at(1));
   check(after === before, `after a reload the sequence plays the same scenes (${before} / ${after})`);
+
+  // 10. the wall laid out as a cross of 7 (no photo) and a Wall outline card drawn round it: one line round the
+  // whole shape, just inside the glass, nothing where two screens meet
+  const cross = await page.evaluate(() => {
+    const wall = Wall.plan('cross', 9);
+    const cells = Array.from({ length: 9 }, () => ({ matrix: '' }));
+    const outline = Wall.outline(wall, Wall.outlineScreens(wall, cells));
+    const { w, h } = Generator.size({ kind: 'outline', outline });
+    const canvas = new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext('2d');
+    OutlineCard.draw(ctx, w, h, 0.25, { kind: 'outline', style: 'pulse', colour: '#00ff00', outline });
+    const green = (u, v) => ctx.getImageData(Math.round(u * w), Math.round(v * h), 1, 1).data[1];
+    const box = (s) => {
+      const x0 = Math.min(...wall.screens.map((t) => t.x));
+      const y0 = Math.min(...wall.screens.map((t) => t.y));
+      const W = Math.max(...wall.screens.map((t) => t.x + t.w)) - x0;
+      const H = Math.max(...wall.screens.map((t) => t.y + t.h)) - y0;
+      return { u: (s.x - x0) / W, v: (s.y - y0) / H, w: s.w / W, h: s.h / H };
+    };
+    const [left, middle, below] = [1, 2, 4].map((i) => box(wall.screens[i]));
+    return {
+      cells: wall.screens.map((s) => s.cell).join(),
+      corners: outline.loops.map((loop) => loop.length).join(),
+      shape: Math.abs(w / h - outline.aspect) < 0.01,
+      edge: green(left.u + left.w * 0.03, left.v + left.h / 2), // just inside the left arm's outer edge
+      shared: green(middle.u + middle.w / 2, below.v), // where the middle screen meets the one below
+      inside: green(middle.u + middle.w / 2, middle.v + middle.h / 2),
+      // Infinity recedes towards the centre screen (the 3rd), and a flowing one ends where it starts
+      hub:
+        Math.abs(outline.centres[0][0] - (middle.u + middle.w / 2)) < 1e-6 &&
+        Math.abs(outline.centres[0][1] - (middle.v + middle.h / 2)) < 1e-6,
+      // Inset: every side of the cross moves in by the same distance; a big inset uses the shape up
+      even: (() => {
+        const [base] = OutlineCard.paths(outline, w, h, 0);
+        const [inner] = OutlineCard.inset([base], 30, 30);
+        let worst = 0;
+        base.points.forEach(([ax, ay], i) => {
+          const [bx, by] = base.points[(i + 1) % base.points.length];
+          const [cx, cy] = inner.points[i];
+          // distance from the inset corner's side to the original side, along the side's normal
+          const d = Math.abs(ax === bx ? cx - ax : cy - ay);
+          worst = Math.max(worst, Math.abs(d - 30));
+        });
+        return worst < 1e-6 && OutlineCard.inset([base], h, h) === null;
+      })(),
+      seam: (() => {
+        const recipe = {
+          steps: 'inset',
+          offsetX: 3,
+          chasers: 3,
+          stagger: 100,
+          seed: 5,
+          style: 'chase',
+          colour: '#00ff00',
+          outline,
+          copies: 8,
+          gap: 20,
+          fade: 20,
+          flow: true,
+        };
+        const [a, b] = [0, 1].map((t) => {
+          const c = new OffscreenCanvas(w, h);
+          OutlineCard.draw(c.getContext('2d'), w, h, t, recipe);
+          return c.getContext('2d').getImageData(0, 0, w, h).data;
+        });
+        let most = 0;
+        for (let i = 0; i < a.length; i += 4) most = Math.max(most, Math.abs(a[i + 1] - b[i + 1]));
+        return most;
+      })(),
+    };
+  });
+  check(
+    cross.cells === '0,1,2,3,4,5,6',
+    `the cross plan feeds its 7 screens from cells 1-7 (${cross.cells})`
+  );
+  check(
+    cross.hub && cross.seam <= 2,
+    `Infinity copies recede to the centre screen and a flowing loop is seamless (off by ${cross.seam})`
+  );
+  check(
+    cross.even,
+    `Inset steps keep the lines an even distance from the edge and stop when the shape runs out`
+  );
+  check(cross.corners === '12' && cross.shape, `its outline is one 12-corner loop, the card in its shape`);
+  check(
+    cross.edge > 120 && cross.shared < 30 && cross.inside < 30,
+    `the outline card lights the outer glass edges only (edge ${cross.edge}, shared ${cross.shared}, inside ${cross.inside})`
+  );
+
+  // 11. wall clips: once a clip is tagged 'wall', a matrix group is one picture only while its lead plays one;
+  // no other cell picks a wall clip, every cell plays its own, and Compositor.wallSplit spreads the lead's wall
+  // layers (a wall clip coming in at 30% → spread at 30% over the others' own pictures)
+  const walls = await page.evaluate(() => {
+    const p = Project.data;
+    p.timeline.on = false;
+    p.cols = 3;
+    p.rows = 3;
+    Project.resizeCells(p);
+    p.wall = Object.assign(Wall.defaults(), Wall.plan('cross', 9));
+    const ids = ['a', 'b', 'c', 'w'].map((n) => `Fake/${n}.mp4`);
+    for (const id of ids)
+      Media.clips.set(id, {
+        id,
+        name: id,
+        folderId: 'Fake',
+        duration: 3,
+        status: 'ready',
+        width: 1280,
+        height: 720,
+      });
+    p.bins.push({ id: 'binfake', name: 'Fake', colour: 'none', parent: '', clipIds: ids });
+    p.wallClips['Fake/w.mp4'] = true;
+    Object.assign(p.swaps, {
+      on: true,
+      every: 1.2,
+      jitter: 0.3,
+      when: 'random',
+      transition: 0.4,
+      blends: ['crossfade'],
+    });
+    p.cells.forEach((c, i) => {
+      c.source = { kind: 'bin', id: 'binfake' };
+      c.matrix = i < 7 ? 'A' : '';
+    });
+    Schedule.mediaChanged(); // (no Project.changed: the preview mustn't try to play the made-up clips)
+    let lead = 0;
+    let others = 0;
+    for (let t = 0; t < 60; t += 0.1) {
+      p.cells.forEach((c, i) => {
+        const state = Schedule.at(c, t, p);
+        const wall = state && state.layers.some((layer) => layer.wall);
+        if (wall && i === 0) lead++;
+        if (wall && i > 0) others++;
+      });
+    }
+    const pic = (wall, alpha = 1) => ({ width: 16, height: 9, paint() {}, alpha, blend: 'crossfade', wall });
+    const split = Compositor.wallSplit([pic(false), pic(true, 0.3)], 'test');
+    const fourThree = Wall.plan('cross', 9, { fourThree: true });
+    const s0 = fourThree.screens[0];
+    const result = {
+      mode: Matrix.wallMode(p),
+      resting: Matrix.resting(p, Layout.compute(p)).size,
+      lead,
+      others,
+      split: `${split.own.length}/${split.spread.length}/${split.spread[0].alpha}`,
+      shape: Math.round(((s0.w * fourThree.aspect) / s0.h) * 1000) / 1000,
+    };
+    for (const id of ids) Media.clips.delete(id);
+    p.cells.forEach((c) => (c.source = null));
+    p.bins = p.bins.filter((bin) => bin.id !== 'binfake');
+    p.wallClips = {};
+    Schedule.mediaChanged();
+    return result;
+  });
+  check(
+    walls.mode && walls.resting === 0 && walls.lead > 0 && walls.others === 0,
+    `with a wall clip, only the group's lead plays it and every cell plays its own (lead ${walls.lead}, others ${walls.others}, resting ${walls.resting})`
+  );
+  check(
+    walls.split === '1/1/0.3',
+    `a wall clip coming in spreads over the group at its own alpha (${walls.split})`
+  );
+  check(walls.shape === 1.333, `Lay out with 4:3 monitors makes 4:3 screens (${walls.shape})`);
+
+  // 12. transition clips with effects (swaps.clipEffects): the clip comes in over the outgoing clip with one of
+  // the other effects, plays alone, then the next clip comes in over it; off, the timeline is as it was
+  const tclips = await page.evaluate(() => {
+    const p = Project.data;
+    const ids = ['a', 'b', 'c'].map((n) => `Fake/${n}.mp4`);
+    const clip = (id, duration) =>
+      Media.clips.set(id, {
+        id,
+        name: id,
+        folderId: id.split('/')[0],
+        duration,
+        status: 'ready',
+        width: 1280,
+        height: 720,
+      });
+    for (const id of ids) clip(id, 5);
+    clip('FakeT/t.mp4', 2);
+    Media.folders.set('FakeT', { id: 'FakeT', name: 'FakeT', clipIds: ['FakeT/t.mp4'] });
+    p.bins.push({ id: 'binfake', name: 'Fake', colour: 'none', parent: '', clipIds: ids });
+    p.cells.forEach((c) => (c.source = { kind: 'bin', id: 'binfake' }));
+    Object.assign(p.swaps, {
+      on: true,
+      every: 3,
+      jitter: 0.2,
+      when: 'random',
+      transition: 0.5,
+      blends: ['crossfade', 'channel', 'clip'],
+      transitionFolder: 'FakeT',
+      clipEffects: false,
+    });
+    Schedule.mediaChanged();
+    const cell = p.cells[0];
+    const run = () => {
+      const seen = [];
+      for (let t = 0; t < 120; t += 0.05) {
+        const state = Schedule.at(cell, t, p);
+        seen.push(
+          state.layers
+            .map((l) => `${l.key}${l.overlay ? '^' : ''}:${l.blend}:${Math.round(l.alpha * 10)}`)
+            .join(' ')
+        );
+      }
+      return seen;
+    };
+    const keys = (seen) =>
+      seen.map((line) =>
+        line
+          .split(' ')
+          .map((l) => l.split(':')[0].replace('^', ''))
+          .join(' ')
+      );
+    const off = run();
+    p.swaps.clipEffects = true;
+    const on = run();
+    // a transition clip as the top layer coming in (not an overlay), then alone, then under the next clip
+    const clipIn = on.some((line) => /^s\d+:\S+ t\d+:(crossfade|channel):[1-9]$/.test(line));
+    const alone = on.some((line) => /^t\d+:crossfade:10$/.test(line));
+    const under = on.some((line) => /^t\d+:crossfade:10 s\d+:(crossfade|channel):[1-9]$/.test(line));
+    // outside the transition clips, the same clips at the same moments as with the setting off
+    let same = true;
+    const [ko, kn] = [keys(off), keys(on)];
+    for (let i = 0; i < ko.length; i++)
+      if (!/t/.test(ko[i]) && !/t/.test(kn[i]) && ko[i] !== kn[i]) same = false;
+    delete p.swaps.clipEffects;
+    p.swaps.transitionFolder = '';
+    p.swaps.blends = ['crossfade'];
+    p.swaps.on = false;
+    for (const id of [...ids, 'FakeT/t.mp4']) Media.clips.delete(id);
+    Media.folders.delete('FakeT');
+    p.cells.forEach((c) => (c.source = null));
+    p.bins = p.bins.filter((bin) => bin.id !== 'binfake');
+    Schedule.mediaChanged();
+    return { clipIn, alone, under, same, overlays: off.some((line) => line.includes('^')) };
+  });
+  check(
+    tclips.overlays && tclips.clipIn && tclips.alone && tclips.under && tclips.same,
+    `transition clips come in and go out with the other effects, the rest of the timeline unchanged (${JSON.stringify(tclips)})`
+  );
+
+  // the New Year countdown: the time across screens 1–4, the year at midnight, flashes only near midnight
+  // and the same every time, and the Live view on key 6
+  const countdown = await page.evaluate(() => {
+    const c = Object.assign(Countdown.defaults(), { at: '00:00', seed: 42, buildup: 10, hold: 10 });
+    const midnight = new Date(2026, 11, 31, 0, 0, 0, 0).getTime() + Countdown.DAY; // 1 January 2027
+    const at = (ms) => Countdown.state(c, midnight + ms);
+    const texts = (ms) => Countdown.texts(c, at(ms)).join(':');
+    const flashes = (from, to) => {
+      let n = 0;
+      for (let ms = from; ms < to; ms += Countdown.SLOT) n += Countdown.glitchAt(c, at(ms), 0) ? 1 : 0;
+      return n;
+    };
+    const left = texts(-3661230);
+    const tick = Countdown.glitchAt(c, at(-4950));
+    const project = Project.normalise(JSON.parse(JSON.stringify(Project.data)));
+    project.countdown.lead = 5;
+    Countdown.live = false;
+    const clock = Countdown.clockAt(project, 5) - Countdown.nextMidnight(Date.now(), project.countdown.at);
+    return {
+      before: texts(-1230),
+      tick: tick && TRANSITIONS[tick.name] && tick.amount > 0 && tick.amount < 1,
+      after: texts(500),
+      back: texts(10 * 60000 + 1000).slice(0, 5),
+      left,
+      quiet: flashes(-30 * 60000, -20 * 60000),
+      early: flashes(-9 * 60000, -8 * 60000),
+      late: flashes(-60000, 0),
+      same: flashes(-60000, 0) === flashes(-60000, 0),
+      clock,
+      cells: Countdown.cells(project).join(),
+      views: Object.keys(UI.VIEWS)[5],
+      // appearing: never before the build-up, about half the time halfway, nearly always at the end, the year always
+      shown: [-11 * 60000, -5 * 60000, -10000, 500].map((from) => {
+        let n = 0;
+        for (let k = 0; k < 200; k++) n += Countdown.visible(c, at(from + k * Countdown.STRETCH), 0) ? 1 : 0;
+        return n / 200;
+      }),
+      wide: JSON.stringify(Countdown.fourThree({ x: 0, y: 0, w: 1920, h: 1080 })),
+      year: Countdown.newYear(new Date(2026, 11, 21).getTime()),
+    };
+  });
+  check(
+    countdown.before === '00:00:01:23' &&
+      countdown.tick &&
+      countdown.after === '2:0:2:7' &&
+      countdown.back === '23:49' &&
+      countdown.left === '01:01:01:23' &&
+      countdown.quiet === 0 &&
+      countdown.early < countdown.late &&
+      countdown.same &&
+      Math.abs(countdown.clock) < 1 &&
+      countdown.cells === '0,1,2,3' &&
+      countdown.views === 'live' &&
+      countdown.shown[0] === 0 &&
+      countdown.shown[1] > 0.3 &&
+      countdown.shown[1] < 0.7 &&
+      countdown.shown[2] > 0.9 &&
+      countdown.shown[3] === 1 &&
+      countdown.wide === '{"x":240,"y":0,"w":1440,"h":1080}' &&
+      countdown.year === '2027',
+    `the countdown shows the time left on screens 1–4, the year at midnight, and glitches more and more near midnight (${JSON.stringify(countdown)})`
+  );
+
+  /* The wall clips are worked out once per project copy: the sequence draws from its scene copy while the panels
+     read the working setup, and taking turns must not work them out again (it bumped the swap timelines' cache
+     key, so every cell's timeline was made again from 0 on each frame and the preview crawled). */
+  const wallCache = await page.evaluate(() => {
+    Project.data.wallClips = { 'Clips/a.mp4': true };
+    Project.changed('bins', { apart: true });
+    const timeline = Project.data.timeline;
+    const on = timeline.on;
+    timeline.on = true;
+    const copy = Scenes.at(Project.data, 0.5);
+    timeline.on = on;
+    const first = [Media.wallIds(Project.data), Media.wallIds(copy)];
+    for (let i = 0; i < 50; i++) Media.wallIds(i % 2 ? copy : Project.data);
+    const again = [Media.wallIds(Project.data), Media.wallIds(copy)];
+    const result = {
+      copied: copy !== Project.data && copy.wallClips !== Project.data.wallClips,
+      kept: first[0] === again[0] && first[1] === again[1],
+      sameKey: first[0].key === first[1].key,
+    };
+    Project.data.wallClips = {};
+    Project.changed('bins', { apart: true });
+    return result;
+  });
+  check(
+    wallCache.copied && wallCache.kept && wallCache.sameKey,
+    `wall clips are worked out once per project copy, with one cache key for the same clips (${JSON.stringify(wallCache)})`
+  );
+
+  /* A project saved before a reaction was added opens with that reaction at its default (mason's older project
+     lacked one, the Audio panel threw while the app started, and the proxy maker never started). */
+  const oldAudio = await page.evaluate(() => {
+    const saved = JSON.parse(JSON.stringify(Project.data));
+    delete saved.audio.react.invert;
+    saved.audio.react.pulse = { amount: 0.4, input: 'bass' };
+    const opened = Project.normalise(saved);
+    return {
+      filled: JSON.stringify(opened.audio.react.invert),
+      kept: JSON.stringify(opened.audio.react.pulse),
+      apart: opened.audio.react !== Project.audioDefaults().react,
+    };
+  });
+  check(
+    oldAudio.filled === '{"amount":0,"input":"beat"}' &&
+      oldAudio.kept === '{"amount":0.4,"input":"bass"}' &&
+      oldAudio.apart,
+    `an older project gets the reactions added since, keeping its own (${JSON.stringify(oldAudio)})`
+  );
 
   check(!errors.length, `no page errors (${errors.join(' | ')})`);
   await browser.close();

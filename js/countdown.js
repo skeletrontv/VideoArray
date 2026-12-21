@@ -1,0 +1,409 @@
+/* countdown.js: the New Year countdown. The time left until midnight, HH:MM:SS:cc, across screens 1–4 (hours,
+ * minutes, seconds, hundredths), each pair drawn as glowing seven-segment digits over its cell. Glitch
+ * transitions (transitions.js) break up the screens more and more often as midnight nears, every screen on each
+ * of the last ten seconds; at midnight a glitch carries 00 over to the year (2 · 0 · 2 · 7), which stays up for
+ * a while with a glitch now and then, then the countdown to the next midnight comes back. With `appear` the
+ * digits come in with the build-up: hidden before it, then shown more and more often until always at midnight.
+ * `fourThree` keeps them inside the middle 4:3 of each screen, for 4:3 monitors that crop the 16:9 cell.
+ *
+ * Defines: Countdown
+ *
+ * Settings: Project.data.countdown (Countdown.defaults). Drawn by Compositor.finish → Countdown.draw, after the
+ * Frame and the logos, so the preview and the render both get it. The time it counts from:
+ *   - Clock 'live' in the preview: the computer's clock (plus Countdown.offset, the Demo's jump, which belongs
+ *     to this browser and is never saved). The preview sets Countdown.live only while it draws a frame.
+ *   - Otherwise (Clock 'timeline', and every render): the composition time, starting `lead` seconds before
+ *     midnight, so a render hits midnight `lead` seconds in, whatever the time is when it's made.
+ * Glitches are a pure function of that time and `seed` (40 ms slots, hashed), never Math.random(), so a
+ * timeline preview and its render glitch alike. A glitch is a transition painter given the screen's own picture
+ * as both sides (like the sound's glitch reactions), its amount running 0 → 1 across the glitch.
+ *
+ * Screens 1–4 are the wall's screens labelled 1–4 that a cell feeds (panels/wall.js), else cells 1–4.
+ */
+'use strict';
+
+const Countdown = {
+  live: false, //  true only while the preview draws a frame (see above)
+  offset: 0, //    ms added to the computer's clock by the Demo buttons (this browser only)
+  DAY: 86400000,
+  SLOT: 40, //     ms per glitch slot
+  FINAL: 10000, // the last ten seconds glitch every screen on each second
+  STRETCH: 200, // ms the digits stay shown or hidden at a time while they appear (see visible)
+  TICK: 280, //    ms a glitch on the second lasts
+  TURN: 1200, //   ms of the glitch from 00 to the year at midnight
+  GLITCHES: [
+    'glitch',
+    'storm',
+    'pixelate',
+    'pixelsort',
+    'waves',
+    'vhs',
+    'static',
+    'channel',
+    'roll',
+    'noise',
+  ],
+
+  defaults() {
+    return {
+      on: false,
+      clock: 'live', //  'live' (the computer's clock, in the preview) | 'timeline' (composition time)
+      at: '00:00', //    midnight: HH:MM, local time (any time, to try it out)
+      year: '', //       shown from midnight: '' = the year that starts then
+      buildup: 10, //    minutes before midnight the glitches start
+      hold: 10, //       minutes the year stays up after midnight
+      glitches: 0.4, //  0–1: how often the screens glitch
+      glitch: 'mix', //  a TRANSITIONS name, or 'mix': a different one each time (GLITCHES)
+      appear: true, //   the digits show more and more often across the build-up, always from midnight
+      fourThree: false, // keep the digits inside the middle 4:3 of each screen (for 4:3 monitors)
+      backdrop: 0.6, //  0–1: darkens each screen behind its digits
+      colour: '#ffffff',
+      lead: 30, //       a render (and Clock: timeline) starts this many seconds before midnight
+      seed: newSeed(),
+    };
+  },
+
+  /* Today's midnight (the `at` time) for a timestamp: a local Date's milliseconds. */
+  midnightOn(ms, at) {
+    const [h, m] = String(at || '00:00')
+      .split(':')
+      .map((n) => parseInt(n, 10) || 0);
+    const day = new Date(ms);
+    day.setHours(clamp(h, 0, 23), clamp(m, 0, 59), 0, 0);
+    return day.getTime();
+  },
+
+  /* The next midnight after a timestamp. */
+  nextMidnight(ms, at) {
+    let t = this.midnightOn(ms, at);
+    while (t <= ms) t += this.DAY;
+    return t;
+  },
+
+  /* The clock's timestamp (ms) at composition time `time`. */
+  clockAt(project, time) {
+    const c = project.countdown;
+    if (this.live && c.clock === 'live') return Date.now() + this.offset;
+    // a fixed midnight (the next one when first asked) so a long render doesn't jump
+    if (!this.anchor || this.anchor.at !== c.at)
+      this.anchor = { at: c.at, ms: this.nextMidnight(Date.now(), c.at) };
+    const midnight = this.anchor.ms;
+    return midnight - c.lead * 1000 + time * 1000;
+  },
+
+  /* Where the clock stands: { ms, left (ms to the next midnight), since (ms after the last, or -1),
+     midnight (the one counted to or celebrated) }. */
+  state(c, ms) {
+    const hold = Math.max(0, c.hold) * 60000;
+    const today = this.midnightOn(ms, c.at);
+    for (const t of [today - this.DAY, today]) {
+      if (ms >= t && ms < t + Math.max(hold, 1)) return { ms, since: ms - t, left: 0, midnight: t };
+    }
+    const next = this.nextMidnight(ms, c.at);
+    return { ms, since: -1, left: next - ms, midnight: next };
+  },
+
+  /* The year a midnight brings in: the one starting next (so a demo on 20 December shows next year too). */
+  newYear(midnight) {
+    return String(new Date(midnight - 1000).getFullYear() + 1);
+  },
+
+  /* The text of each of the four screens. */
+  texts(c, s) {
+    if (s.since >= 0) {
+      const year = String(c.year || '').trim() || this.newYear(s.midnight);
+      // one digit a screen for a four-digit year; otherwise shared out as evenly as it goes
+      const parts = [];
+      for (let i = 0, from = 0; i < 4; i++) {
+        const to = Math.round(((i + 1) * year.length) / 4);
+        parts.push(year.slice(from, to));
+        from = to;
+      }
+      return parts;
+    }
+    const two = (n) => String(Math.floor(n)).padStart(2, '0');
+    const left = Math.ceil(s.left / 10) * 10; // hundredths, rounded up: 00:00:00:00 only at midnight
+    return [two(left / 3600000), two((left / 60000) % 60), two((left / 1000) % 60), two((left / 10) % 100)];
+  },
+
+  /* 0–1 for slot k of screen i (a hash: the same answer every time). */
+  hash(seed, i, k, salt = 0) {
+    let h = (seed ^ Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(salt + 7, 0x85ebca6b)) >>> 0;
+    h = Math.imul(h ^ (k >>> 0), 0xcc9e2d51);
+    h = Math.imul(h ^ (h >>> 15), 0x1b873593);
+    h ^= Math.floor(k / 4294967296);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  },
+
+  /* Glitches a second on one screen with `left` ms to midnight: none before the build-up, then more and more
+     (about 1 every 20 s ten minutes out, 1 a second at 25 s, 5 a second in the last second). */
+  rate(c, left) {
+    if (left > Math.max(0.05, c.buildup) * 60000) return 0;
+    return (6 / (left / 5000 + 1)) * (0.2 + 1.6 * c.glitches);
+  },
+
+  /* The transition a glitch uses: the chosen one, or one of GLITCHES picked by the hash. */
+  glitchName(c, h) {
+    if (c.glitch !== 'mix' && TRANSITIONS[c.glitch]) return c.glitch;
+    return this.GLITCHES[Math.floor(h * this.GLITCHES.length) % this.GLITCHES.length];
+  },
+
+  /* Screen i's glitch at this moment → { name, amount (0 → 1 across it), key } or null. A glitch starts in a
+     40 ms slot with the chance its rate gives and lasts 3–8 slots; the last ten seconds glitch every screen on
+     each second, and the first seconds of the new year (after the turn) break up often, then now and then. */
+  glitchAt(c, s, i) {
+    const seed = c.seed >>> 0;
+    if (s.since < 0 && s.left <= this.FINAL) {
+      const into = 1000 - (s.left % 1000 || 1000); // ms since the second ticked over
+      if (into < this.TICK) {
+        const second = Math.floor(s.left / 1000);
+        return {
+          name: this.glitchName(c, this.hash(seed, i, second, 5)),
+          amount: into / this.TICK,
+          key: `t${second}`,
+        };
+      }
+    }
+    const slot = Math.floor(s.ms / this.SLOT);
+    for (let back = 0; back < 8; back++) {
+      const k = slot - back;
+      let chance;
+      if (s.since < 0) chance = this.rate(c, s.left + back * this.SLOT) * (this.SLOT / 1000);
+      else {
+        const since = s.since - back * this.SLOT;
+        if (since < this.TURN) continue; // the turn to the year is its own glitch
+        chance = (since < 6000 ? 0.5 : 0.04) * (0.2 + 1.6 * c.glitches) * (this.SLOT / 1000) * 4;
+      }
+      if (!chance || this.hash(seed, i, k) >= chance) continue;
+      const length = 3 + Math.floor(this.hash(seed, i, k, 1) * 6);
+      if (back >= length) continue;
+      return {
+        name: this.glitchName(c, this.hash(seed, i, k, 2)),
+        amount: (back + (s.ms % this.SLOT) / this.SLOT) / length,
+        key: `g${k}`,
+      };
+    }
+    return null;
+  },
+
+  /* The cells showing screens 1–4: the wall's screens labelled 1–4 that a cell feeds, else cells 1–4. */
+  cells(project) {
+    const count = project.cells.length;
+    const screens = (project.wall && project.wall.screens) || [];
+    return [1, 2, 3, 4].map((n) => {
+      const screen = screens.find(
+        (s) => String(s.label).trim() === String(n) && s.cell >= 0 && s.cell < count
+      );
+      return screen ? screen.cell : n - 1 < count ? n - 1 : -1;
+    });
+  },
+
+  /* A short line for the panel: the clock now and what comes next. */
+  status(project) {
+    const c = project.countdown;
+    const was = this.live;
+    this.live = true;
+    const s = this.state(c, this.clockAt(project, 0));
+    this.live = was;
+    const texts = this.texts(c, s);
+    if (s.since >= 0)
+      return `${texts.join('')} · back to the clock in ${fmtTime((c.hold * 60000 - s.since) / 1000, 0)}`;
+    return `${texts.join(':')} to midnight`;
+  },
+
+  /* Draw the four screens over the finished picture (Compositor.finish). ctx draws in output pixels. */
+  draw(ctx, project, layout, time) {
+    const c = project.countdown;
+    if (!c || !c.on) return;
+    const s = this.state(c, this.clockAt(project, time));
+    const texts = this.texts(c, s);
+    const m = ctx.getTransform();
+    const scale = Math.abs(m.a) || 1; // shadowBlur is in device pixels; scratch canvases hold rect × scale
+    this.cells(project).forEach((index, i) => {
+      const rect = index >= 0 && layout.rects[index];
+      if (!rect) return;
+      if (s.since >= 0 && s.since < this.TURN) {
+        // midnight: a glitch from 00 to the year
+        const under = this.copy(ctx, rect, m, 3);
+        const from = this.copy(ctx, rect, m, 4);
+        this.screen(from.getContext('2d'), rect, scale, c, '00', true);
+        const to = under; // reuse: the year over the picture underneath
+        this.screen(to.getContext('2d'), rect, scale, c, texts[i], true);
+        const name = this.glitchName(c, this.hash(c.seed >>> 0, i, Math.floor(s.midnight / 1000), 6));
+        const random = seededRandom((c.seed ^ Math.floor(s.ms / this.SLOT) ^ (i * 7919)) >>> 0);
+        Transitions.draw(ctx, name, from, to, scale, rect, s.since / this.TURN, random, `countdown${i}`);
+        return;
+      }
+      if (this.visible(c, s, i)) this.screen(ctx, rect, scale, c, texts[i], false);
+      const glitch = this.glitchAt(c, s, i);
+      if (!glitch) return;
+      const picture = this.copy(ctx, rect, m, 3);
+      const random = seededRandom((c.seed ^ Math.floor(s.ms / this.SLOT) ^ (i * 7919)) >>> 0);
+      Transitions.draw(
+        ctx,
+        glitch.name,
+        picture,
+        picture,
+        scale,
+        rect,
+        glitch.amount,
+        random,
+        `countdown${i}`
+      );
+    });
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  },
+
+  /* Copy rect of what's on ctx so far into scratch canvas `which` (rect × scale pixels, from its top left). */
+  copy(ctx, rect, m, which) {
+    const scale = Math.abs(m.a) || 1;
+    const canvas = Compositor.scratch(which, rect, scale);
+    const c = canvas.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'copy';
+    c.filter = 'none';
+    c.drawImage(
+      ctx.canvas,
+      rect.x * m.a + m.e,
+      rect.y * m.d + m.f,
+      rect.w * scale,
+      rect.h * scale,
+      0,
+      0,
+      rect.w * scale,
+      rect.h * scale
+    );
+    c.globalCompositeOperation = 'source-over';
+    return canvas;
+  },
+
+  /* The middle 4:3 of a rect (all of it if it's narrower), where a 4:3 monitor's crop leaves the digits whole. */
+  fourThree(rect) {
+    const w = Math.min(rect.w, (rect.h * 4) / 3);
+    return { x: rect.x + (rect.w - w) / 2, y: rect.y, w, h: rect.h };
+  },
+
+  /* Does screen i show the countdown now? With `appear` the digits come and go in 200 ms stretches across the
+     build-up, shown in a share of them that grows from none when it starts to all of them at midnight; before
+     the build-up they don't show at all. The year always shows. */
+  visible(c, s, i) {
+    if (!c.appear || s.since >= 0) return true;
+    const window = Math.max(0.05, c.buildup) * 60000;
+    if (s.left >= window) return false;
+    return this.hash(c.seed >>> 0, i, Math.floor(s.ms / this.STRETCH), 9) < 1 - s.left / window;
+  },
+
+  /* One screen: the backdrop and the digits over rect. `local`: ctx is a scratch canvas holding rect at `scale`
+     from its top left. */
+  screen(ctx, rect, scale, c, text, local) {
+    ctx.save();
+    if (local) ctx.setTransform(scale, 0, 0, scale, -rect.x * scale, -rect.y * scale);
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.clip();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = clamp(c.backdrop, 0, 1);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.globalAlpha = 1;
+    this.digits(ctx, c.fourThree ? this.fourThree(rect) : rect, text, c.colour, true, scale);
+    ctx.restore();
+  },
+
+  /* Segments a b c d e f g (top, top right, bottom right, bottom, bottom left, top left, middle) per digit. */
+  SEGMENTS: {
+    0: 'abcdef',
+    1: 'bc',
+    2: 'abged',
+    3: 'abgcd',
+    4: 'fgbc',
+    5: 'afgcd',
+    6: 'afgedc',
+    7: 'abc',
+    8: 'abcdefg',
+    9: 'abcdfg',
+    '-': 'g',
+    ' ': '',
+  },
+
+  /* `text` centred in rect as seven-segment digits; glow and faint unlit segments when `glow`. */
+  digits(ctx, rect, text, colour, glow, scale) {
+    if (!text) return;
+    const n = text.length;
+    let h = rect.h * (n === 1 ? 0.8 : 0.7);
+    const ratio = 0.56; // digit width ÷ height
+    const gap = 0.22; //   between digits, × height
+    const fit = (rect.w * 0.88) / (n * ratio + (n - 1) * gap);
+    h = Math.min(h, fit);
+    const w = h * ratio;
+    const total = n * w + (n - 1) * gap * h;
+    let x = rect.x + (rect.w - total) / 2;
+    const y = rect.y + (rect.h - h) / 2;
+    ctx.fillStyle = colour;
+    for (const ch of text) {
+      const lit = this.SEGMENTS[ch];
+      if (lit === undefined) {
+        x += w + gap * h;
+        continue;
+      }
+      if (glow) {
+        ctx.globalAlpha = 0.07;
+        ctx.shadowBlur = 0;
+        this.segments(ctx, x, y, w, h, 'abcdefg');
+      }
+      ctx.globalAlpha = 1;
+      ctx.shadowColor = colour;
+      ctx.shadowBlur = glow ? h * 0.08 * scale : 0;
+      this.segments(ctx, x, y, w, h, lit);
+      x += w + gap * h;
+    }
+    ctx.shadowBlur = 0;
+  },
+
+  /* Fill the named segments of one digit (box x, y, w, h) as six-sided bars. */
+  segments(ctx, x, y, w, h, names) {
+    const t = h * 0.13; //  thickness
+    const g = t * 0.12; //  the gap where segments meet
+    const half = t / 2;
+    const mid = y + h / 2;
+    const bar = (x0, y0, x1, y1) => {
+      // a bar from (x0, y0) to (x1, y1) along one axis, pointed at both ends
+      ctx.beginPath();
+      if (y0 === y1) {
+        ctx.moveTo(x0 + g, y0);
+        ctx.lineTo(x0 + g + half, y0 - half);
+        ctx.lineTo(x1 - g - half, y0 - half);
+        ctx.lineTo(x1 - g, y0);
+        ctx.lineTo(x1 - g - half, y0 + half);
+        ctx.lineTo(x0 + g + half, y0 + half);
+      } else {
+        ctx.moveTo(x0, y0 + g);
+        ctx.lineTo(x0 + half, y0 + g + half);
+        ctx.lineTo(x0 + half, y1 - g - half);
+        ctx.lineTo(x0, y1 - g);
+        ctx.lineTo(x0 - half, y1 - g - half);
+        ctx.lineTo(x0 - half, y0 + g + half);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+    const left = x + half;
+    const right = x + w - half;
+    const top = y + half;
+    const bottom = y + h - half;
+    for (const name of names) {
+      if (name === 'a') bar(left, top, right, top);
+      else if (name === 'b') bar(right, top, right, mid);
+      else if (name === 'c') bar(right, mid, right, bottom);
+      else if (name === 'd') bar(left, bottom, right, bottom);
+      else if (name === 'e') bar(left, mid, left, bottom);
+      else if (name === 'f') bar(left, top, left, mid);
+      else if (name === 'g') bar(left, mid, right, mid);
+    }
+  },
+};

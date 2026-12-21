@@ -1,11 +1,11 @@
-/* panels/views.js: the bar along the top and the five views it switches between: Library, Wall, Scenes,
- * Sequencer and Render. Each view shows only the sections it needs in the side panels (VIEWS: data-keys of the
+/* panels/views.js: the bar along the top and the six views it switches between: Library, Wall, Scenes,
+ * Sequencer, Render and Live (the show: the New Year countdown, panels/countdown.js, and the Global settings). Each view shows only the sections it needs in the side panels (VIEWS: data-keys of the
  * sections and groups); the preview and the transport stay in the middle of every view.
  *
  * Adds to UI: VIEWS, buildViews, setView, refreshViews
  *
  * The Library view has no preview: the file browser (panels/browser.js) takes the middle; the right panel holds
- * the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards and later makers); its editor shows over the preview area (body.loop-editing), and
+ * Formatting (panels/formatting.js), the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards and later makers); its editor shows over the preview area (body.loop-editing), and
  * leaving the view closes it. Entering the view pauses playback, so the hidden cells don't decode.
  *
  * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the working setup (the open
@@ -16,7 +16,11 @@
 
 Object.assign(UI, {
   VIEWS: {
-    library: { label: 'Library', left: ['library', 'images', 'project'], right: ['loop', 'generate'] },
+    library: {
+      label: 'Library',
+      left: ['library', 'images', 'project'],
+      right: ['formatting', 'loop', 'generate'],
+    },
     wall: { label: 'Wall', left: ['wall'], right: [] },
     scenes: { label: 'Scenes', left: ['library', 'scenes', 'presets'], right: ['g-global', 'g-cell'] },
     sequencer: {
@@ -26,6 +30,7 @@ Object.assign(UI, {
       sequencer: true,
     },
     render: { label: 'Render', left: ['project', 'preview'], right: ['g-output'] },
+    live: { label: 'Live', left: ['countdown', 'preview'], right: ['g-global'] },
   },
 
   buildViews() {

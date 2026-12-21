@@ -19,7 +19,12 @@
  *   at a random speed, held until it ends and/or for a random time, and blended into the next with a random blend mode or TV transition
  *   (TRANSITIONS, drawn by transitions.js). The blend 'clip' cuts at the middle of the transition under a clip
  *   from the transition folder; that clip is a third layer with `overlay: true`, drawn with
- *   swaps.transitionBlend.
+ *   swaps.transitionBlend. With swaps.clipEffects the transition clip is an ordinary layer instead: it comes in
+ *   over the outgoing clip with one of the other effects picked (segment.clipIn), plays on its own, and the next
+ *   clip comes in over it with another (clipOut), each over the Length (at most half the clip).
+ *
+ * Wall clips (Matrix.wallMode): at() marks each layer showing a wall clip `wall: true`; a cell that isn't a matrix
+ * group's lead (Matrix.follower) leaves the wall clips out of its pools and transition clips.
  *
  * Everything comes from seeds stored in the project, so the preview, the export and a reloaded project all get
  * the same sequence. Change the project's swap seed ("Reroll") for a new one.
@@ -64,16 +69,40 @@ const Schedule = {
      or an image cell. In loop mode, near time 0 the cell's state at time + duration blends into its state at
      `time` (see loopBlend). */
   at(cell, time, project = Project.data) {
-    if (!cell.source || Logos.isImageSource(cell.source)) return null; // image cells: see Logos.drawCell
+    const state = this.stateAt(cell, time, project);
+    // wall clips mode: mark the layers showing a wall clip (Compositor.cells spreads a group lead's over the group)
+    if (state && Matrix.wallMode(project))
+      for (const layer of state.layers) layer.wall = Media.isWall(layer.clip, project);
+    return state;
+  },
+
+  /* a live source from a folder draws itself at the composition time: its layers carry `now` (Generators.picture) */
+  liveNow(state, moment) {
+    if (!state || !state.layers.some((layer) => layer.clip.live)) return state;
+    return {
+      ...state,
+      layers: state.layers.map((layer) => (layer.clip.live ? { ...layer, now: moment } : layer)),
+    };
+  },
+
+  stateAt(cell, time, project) {
+    // image cells and live sources draw themselves: see Logos.drawCell, Generators.drawCell
+    if (!cell.source || Logos.isImageSource(cell.source) || Generators.isSource(cell.source)) return null;
+    const skip = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // not a lead: no wall clips
     const plain = (moment) =>
-      this.swapsOn(cell, project) ? this.swapAt(cell, moment, project) : this.playlistAt(cell, moment);
+      this.liveNow(
+        this.swapsOn(cell, project)
+          ? this.swapAt(cell, moment, project)
+          : this.playlistAt(cell, moment, skip),
+        moment
+      );
     const blend = this.loopBlend(cell, project);
     if (!blend || time < 0) return plain(time);
     if (time >= blend.length) {
       const state = plain(time);
       if (!state || time < project.exportDuration - this.LOOKAHEAD) return state;
       // nearly at the end: get the start's clips loaded for the loop point
-      const atStart = this.at(cell, 0, project);
+      const atStart = this.stateAt(cell, 0, project);
       const known = new Set(state.layers.map((layer) => layer.key));
       const extra = atStart.layers.filter((layer) => !known.has(layer.key));
       return {
@@ -124,34 +153,38 @@ const Schedule = {
       // (a transition clip needs its own layer, which the loop point doesn't have: crossfade instead)
       return last && length > 0 ? { length, mode: last.blend === 'clip' ? 'crossfade' : last.blend } : null;
     }
-    if (this.repeatsWithin(cell, duration, project.fps)) return null;
+    const skip = Matrix.follower(project, cell) ? Media.wallIds(project) : null;
+    if (this.repeatsWithin(cell, duration, project.fps, skip)) return null;
     const length = Math.min(loop.blend, duration / 2);
     return length > 0 ? { length, mode: 'crossfade' } : null;
   },
 
   /* True when the cell shows exactly the same thing at t and t + duration (to within half a frame). */
-  repeatsWithin(cell, duration, fps) {
-    const clips = Media.playlistFor(cell.source);
+  repeatsWithin(cell, duration, fps, skip = null) {
+    const clips = this.pass(cell, 0, skip).clips;
     if (!clips.length) return false;
     if (clips.length > 1 && cell.order === 'shuffle' && ['folder', 'bin'].includes(cell.source.kind))
       return false;
-    const period = this.cycleLength(cell);
+    const period = this.cycleLength(cell, skip);
     const cycles = Math.round(duration / period);
     return cycles >= 1 && Math.abs(duration - cycles * period) < 0.5 / fps;
   },
 
   /* ── playlists ── */
 
-  /* The playlist for one pass. `pass` only matters for shuffle. */
-  pass(cell, pass) {
+  /* The playlist for one pass. `pass` only matters for shuffle; `skip`: the wall clips to leave out (a Set from
+     Media.wallIds, for a Matrix.follower), or null. */
+  pass(cell, pass, skip = null) {
     const shuffle = cell.order === 'shuffle' && cell.source && ['folder', 'bin'].includes(cell.source.kind);
+    const wall = skip;
     const key = `${this.mediaVersion}|${cell.source ? cell.source.kind + ':' + cell.source.id : ''}|${
       shuffle ? cell.seed + ':' + pass : 'seq'
-    }`;
+    }${wall ? `|w${wall.key}` : ''}`;
     let entry = this.cache.get(key);
     if (entry) return entry;
 
     let clips = Media.playlistFor(cell.source);
+    if (wall) clips = clips.filter((clip) => !wall.has(clip.id));
     if (shuffle) clips = shuffled(clips, cell.seed + pass * 7919);
     const ends = [];
     let total = 0;
@@ -166,18 +199,18 @@ const Schedule = {
   },
 
   /* Length of one pass through the cell's playlist (the same for every pass, shuffled or not). */
-  cycleLength(cell) {
-    return this.pass(cell, 0).total;
+  cycleLength(cell, skip = null) {
+    return this.pass(cell, 0, skip).total;
   },
 
   /* A playlist cell: the clip playing at `time` (one clip on repeat, or a folder pass after pass), and the
      next one once it's near. */
-  playlistAt(cell, time) {
-    const first = this.pass(cell, 0);
+  playlistAt(cell, time, skip = null) {
+    const first = this.pass(cell, 0, skip);
     if (!first.clips.length) return null;
     const position = time + (cell.offset || 0);
     const passIndex = Math.floor(position / first.total);
-    const entry = this.pass(cell, passIndex);
+    const entry = this.pass(cell, passIndex, skip);
     let local = position - passIndex * first.total;
 
     // binary search for the clip whose span holds `local`
@@ -198,7 +231,7 @@ const Schedule = {
     }
     const nextPass = low + 1 < entry.clips.length ? passIndex : passIndex + 1;
     const nextIndex = low + 1 < entry.clips.length ? low + 1 : 0;
-    const next = nextPass === passIndex ? entry.clips[nextIndex] : this.pass(cell, nextPass).clips[0];
+    const next = nextPass === passIndex ? entry.clips[nextIndex] : this.pass(cell, nextPass, skip).clips[0];
     const untilNext = Math.max(this.MIN_CLIP, clip.duration) - local;
     return {
       layers: [this.layer(`${passIndex}:${low}`, clip, local, 1, false)],
@@ -244,8 +277,10 @@ const Schedule = {
   timeline(cell, time, project) {
     const settings = project.swaps;
     const loop = project.loop && project.loop.on ? project.exportDuration : 0;
-    const beats = settings.when === 'beats';
-    const key = `${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
+    const sync = settings.sync && settings.sync !== 'off' ? settings.sync : null;
+    const beats = settings.when === 'beats' || !!sync;
+    const wall = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // leave wall clips to the lead
+    const key = `${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
       settings,
       (name, value) => (name === 'pixelsort' ? undefined : value) // how it draws, not when cells swap
     )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
@@ -253,18 +288,27 @@ const Schedule = {
     }`;
     let line = this.swapCache.get(key);
     if (!line) {
-      const pool = this.swapPool(cell, settings);
+      let pool = this.swapPool(cell, settings);
+      if (wall) pool = pool.filter((clip) => !wall.has(clip.id));
       if (!pool.length) return null;
       line = {
         pool,
         settings,
         random: seededRandom((cell.seed ^ settings.seed) >>> 0),
+        effectRandom: seededRandom((cell.seed ^ settings.seed ^ 0x2545f491) >>> 0), // swaps.clipEffects' picks
         // "all cells at once": the swap times come from the shared seed, so every cell cuts together
         timing: seededRandom(settings.together ? settings.seed : (cell.seed ^ settings.seed) >>> 0),
         segments: [],
-        beats: beats && Sound.active(project) ? Sound.beats(project) : null,
+        // the beats (or hits) swaps count or land on: Sound.syncTimes
+        beats:
+          beats && Sound.tempoOn(project)
+            ? Sound.syncTimes(project, sync || 'beat', settings.syncSteps)
+            : null,
+        snap: !!sync && settings.when !== 'beats', // other timings: each swap moves to the nearest of them
         transitionPool: settings.transitionFolder
-          ? Media.playlistFor({ kind: 'folder', id: settings.transitionFolder })
+          ? Media.playlistFor({ kind: 'folder', id: settings.transitionFolder }).filter(
+              (clip) => !wall || !wall.has(clip.id)
+            )
           : [],
         // loop mode: the last segment runs from before the end to past it, with no swap near the loop point
         loopAt: loop || null,
@@ -333,6 +377,7 @@ const Schedule = {
       transition * 2,
       previousFade + Math.max(transition, this.MIN_SEGMENT)
     );
+    if (line.snap) length = this.snapLength(line, start, length, transition, previousFade);
 
     let final = false;
     if (line.loopAt) {
@@ -356,6 +401,18 @@ const Schedule = {
       overlayClip = line.transitionPool[Math.floor(random() * line.transitionPool.length)];
       fade = Math.min(Math.max(overlayClip.duration, this.MIN_SEGMENT), 4, length / 2);
     }
+    // swaps.clipEffects: the transition clip comes in over the outgoing clip with one of the other effects and
+    // goes out to the next with another. Picked from a stream of their own, so the rest of the timeline (and
+    // every project without the setting) rolls as before
+    let clipIn = null;
+    let clipOut = null;
+    if (blend === 'clip' && settings.clipEffects) {
+      const others = modes.filter((mode) => mode !== 'clip');
+      const pick = () =>
+        others.length ? others[Math.floor(line.effectRandom() * others.length)] : 'crossfade';
+      clipIn = pick();
+      clipOut = pick();
+    }
     line.segments.push({
       index: line.segments.length,
       clip,
@@ -366,6 +423,8 @@ const Schedule = {
       fade, // how long this segment blends into the next
       blend, // how the NEXT segment blends in over this one
       overlayClip, // blend 'clip': the transition clip played over the cut
+      clipIn, // swaps.clipEffects: how the transition clip comes in, and how the next clip comes in over it
+      clipOut,
       loop: inPoint + length * speed > duration + 0.001, // plays past its end (random timing), so it wraps
       final, // loop mode: the segment that crosses the loop point
     });
@@ -393,6 +452,30 @@ const Schedule = {
     }
     const index = low + count - 1;
     if (index >= beats.length) return count * 0.5;
+    return beats[index] + half - start;
+  },
+
+  /* Sync (swaps.sync, with Every / When the clip ends): the swap moves to the beat or hit nearest where it
+     would have been, never so early that the segment is shorter than its transitions need. Draws no random
+     numbers, so the rest of the timeline rolls as before. */
+  snapLength(line, start, length, transition, previousFade) {
+    const beats = line.beats;
+    if (!beats || !beats.length) return length;
+    const half = transition / 2;
+    const shortest = Math.max(
+      this.MIN_SEGMENT,
+      transition * 2,
+      previousFade + Math.max(transition, this.MIN_SEGMENT)
+    );
+    const earliest = start + shortest - half; // the transition is centred on the beat
+    const want = start + length - half;
+    let index = Sound.beatBefore(beats, want);
+    if (index < 0 || beats[index] < earliest) index++;
+    while (index < beats.length && beats[index] < earliest) index++;
+    if (index >= beats.length) return length;
+    // the one after may be nearer
+    if (index + 1 < beats.length && beats[index] < want && beats[index + 1] - want < want - beats[index])
+      index++;
     return beats[index] + half - start;
   },
 
@@ -434,7 +517,32 @@ const Schedule = {
     const current = segments[low];
     const before = low > 0 ? segments[low - 1] : null;
     const layers = [];
-    if (before && position < before.end && before.fade > 0) {
+    if (before && position < before.end && before.fade > 0 && before.clipIn) {
+      // a transition clip brought in and out with effects (swaps.clipEffects): it comes in over the outgoing
+      // clip, plays on its own, and the incoming clip comes in over it, each over a Length (at most half of it)
+      const elapsed = position - current.start;
+      const edge = this.clipEdge(before, line.settings);
+      const clip = this.overlayLayer(before, elapsed, line.settings);
+      clip.overlay = false;
+      if (elapsed < edge) {
+        layers.push(this.segmentLayer(before, position, line.settings, true));
+        clip.alpha = clamp(elapsed / edge, 0, 1);
+        clip.blend = before.clipIn;
+        layers.push(clip);
+      } else if (elapsed < before.fade - edge) {
+        clip.alpha = 1;
+        clip.blend = 'crossfade';
+        layers.push(clip);
+      } else {
+        clip.alpha = 1;
+        clip.blend = 'crossfade';
+        layers.push(clip);
+        const incoming = this.segmentLayer(current, position, line.settings, false);
+        incoming.alpha = clamp((elapsed - (before.fade - edge)) / edge, 0, 1);
+        incoming.blend = before.clipOut;
+        layers.push(incoming);
+      }
+    } else if (before && position < before.end && before.fade > 0) {
       // mid-transition: the previous segment underneath, this one blending in
       layers.push(this.segmentLayer(before, position, line.settings, true));
       const incoming = this.segmentLayer(current, position, line.settings, false);
@@ -447,6 +555,15 @@ const Schedule = {
     }
 
     const upcoming = [];
+    if (before && before.clipIn && position < before.end) {
+      // the incoming clip is hidden behind the transition clip until it comes in over it: have it ready then
+      const edge = this.clipEdge(before, line.settings);
+      const shows = before.fade - edge - (position - current.start);
+      if (shows > 0) {
+        const layer = this.segmentLayer(current, current.start + before.fade - edge, line.settings, false);
+        upcoming.push({ key: layer.key, clip: current.clip, time: layer.time, in: shows });
+      }
+    }
     const next = segments[low + 1];
     if (next && next.start - position < this.LOOKAHEAD) {
       upcoming.push({
@@ -469,7 +586,8 @@ const Schedule = {
   /* The latest swap at or before `time` → { index, time } (the moment the new clip started coming in), or null
      before the first swap or for a cell that doesn't swap. Used by logos timed to swaps. */
   lastSwap(cell, time, project = Project.data) {
-    if (!cell.source || Logos.isImageSource(cell.source) || !this.swapsOn(cell, project)) return null;
+    if (!cell.source || Logos.isImageSource(cell.source) || Generators.isSource(cell.source)) return null;
+    if (!this.swapsOn(cell, project)) return null;
     const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
     const position = Math.max(0, time + offset);
     const line = this.timeline(cell, position, project);
@@ -480,6 +598,11 @@ const Schedule = {
       if (segment.index > 0) found = segment;
     }
     return found ? { index: found.index, time: found.start - offset } : null;
+  },
+
+  /* swaps.clipEffects: how long a transition clip takes to come in, and the next clip to come in over it */
+  clipEdge(segment, settings) {
+    return Math.max(0.001, Math.min(Math.max(settings.transition, this.MIN_SEGMENT), segment.fade / 2));
   },
 
   /* the transition clip over the cut from `segment` to the next, `elapsed` seconds into the transition */

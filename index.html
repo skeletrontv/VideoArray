@@ -16,7 +16,7 @@
         >
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
-          <div class="brand-version" title="Version: the date of the latest change">v2026.12.16.3</div>
+          <div class="brand-version" title="Version: the date of the latest change">v2026.12.21.14</div>
           <div class="themes" id="themes"></div>
         </div>
       </header>
@@ -48,6 +48,10 @@
         <h2>Scenes to place</h2>
         <div id="sequence"></div>
       </section>
+      <section data-key="countdown">
+        <h2>Countdown</h2>
+        <div id="countdown"></div>
+      </section>
       <section data-key="presets">
         <h2>Presets</h2>
         <div id="presets"></div>
@@ -55,6 +59,7 @@
       <section data-key="project">
         <h2>Project</h2>
         <div id="project-actions" class="buttons"></div>
+        <div id="project-status" class="note"></div>
       </section>
       <section data-key="preview">
         <h2>Preview</h2>
@@ -101,6 +106,13 @@
           </button>
           <div id="readout"><span id="time">00:00:00:00</span><span id="length"></span></div>
           <span id="transport-status"></span>
+          <button
+            id="beat"
+            type="button"
+            title="Tempo and count (the beat playing now lit). Click along on the beat to tap the tempo (T): the first tap is the 1. Shift+click: this beat is the 1"
+          >
+            <span id="bpm">TAP</span><span id="count"></span>
+          </button>
           <span id="fps" title="Frame rate">– fps</span>
           <span id="rec" title="Pulses while a render runs">REC</span>
           <button id="keys" type="button" title="Keyboard shortcuts (?)">?</button>
@@ -115,6 +127,10 @@
     </main>
 
     <aside id="right" class="panel">
+      <section data-key="formatting">
+        <h2>Formatting</h2>
+        <div id="formatting"></div>
+      </section>
       <section data-key="loop">
         <h2>Loop finder</h2>
         <div id="loop"></div>
@@ -144,13 +160,13 @@
             <h2>Fill</h2>
             <div id="fill"></div>
           </section>
+          <section data-key="live">
+            <h2>Live sources</h2>
+            <div id="live"></div>
+          </section>
           <section data-key="swaps">
             <h2>Transitions</h2>
             <div id="swaps"></div>
-          </section>
-          <section data-key="logos">
-            <h2>Logos</h2>
-            <div id="logos"></div>
           </section>
           <section data-key="audio">
             <h2>Audio</h2>
@@ -163,6 +179,10 @@
           <section data-key="frame">
             <h2>Frame</h2>
             <div id="frame"></div>
+          </section>
+          <section data-key="logos">
+            <h2>Logos</h2>
+            <div id="logos"></div>
           </section>
         </div>
       </div>
@@ -209,6 +229,7 @@
     <script src="js/schedule.js"></script>
     <script src="js/composite.js"></script>
     <script src="js/effects.js"></script>
+    <script src="js/countdown.js"></script>
     <script src="js/transitions.js"></script>
     <script src="js/mosh.js"></script>
     <script src="js/scenes.js"></script>
@@ -218,12 +239,15 @@
     <script src="js/images.js"></script>
     <script src="js/logos.js"></script>
     <script src="js/sound.js"></script>
+    <script src="js/generators.js"></script>
     <script src="js/media.js"></script>
     <script src="js/generate.js"></script>
+    <script src="js/formatting.js"></script>
     <script src="js/drive.js"></script>
     <script src="js/loops.js"></script>
     <script src="js/proxymaker.js"></script>
     <script src="js/moments.js"></script>
+    <script src="js/bundle.js"></script>
     <script src="js/preview.js"></script>
     <script src="js/export.js"></script>
     <script src="js/batch.js"></script>
@@ -232,6 +256,7 @@
     <script src="js/ui.js"></script>
     <script src="js/panels/library.js"></script>
     <script src="js/panels/generate.js"></script>
+    <script src="js/panels/formatting.js"></script>
     <script src="js/panels/drive.js"></script>
     <script src="js/panels/loops.js"></script>
     <script src="js/panels/browser.js"></script>
@@ -249,6 +274,8 @@
     <script src="js/panels/audio.js"></script>
     <script src="js/panels/mosh.js"></script>
     <script src="js/panels/look.js"></script>
+    <script src="js/panels/live.js"></script>
+    <script src="js/panels/countdown.js"></script>
     <script src="js/panels/cell.js"></script>
     <script src="js/panels/export.js"></script>
     <script src="js/panels/sequencer.js"></script>

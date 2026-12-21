@@ -6,7 +6,7 @@
  * Each section of the side panels has its own file in js/panels/, which adds its build… and refresh… functions
  * to UI (with Object.assign) and its [i] text to UI.SECTION_INFO:
  *   along the top: views.js (Library, Wall, Scenes, Sequencer, Render: which sections each view shows)
- *   left panel:    library.js (and generate.js: test cards; drive.js: Google Drive; loops.js: the loop finder, in the Library view's right panel), images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js, project.js, preview.js
+ *   left panel:    library.js (and generate.js: test cards; formatting.js: Formatting; drive.js: Google Drive; loops.js: the loop finder, in the Library view's right panel), images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js, project.js, preview.js
  *   Sequencer:     sequencer.js (scenes to place on the left, the lanes under the preview, the bar and settings on the right)
  *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
  *   Global group:  composition.js (with Fill), swaps.js (Transitions), logos.js, audio.js, mosh.js,
@@ -177,6 +177,7 @@ const UI = {
     // each panel once, from js/panels/
     this.buildLibrary();
     this.buildGenerate();
+    this.buildFormatting();
     this.buildDrive();
     this.buildLoops();
     this.buildBrowser();
@@ -194,6 +195,8 @@ const UI = {
     this.buildPresets();
     this.buildLook();
     this.buildFrame();
+    this.buildLive();
+    this.buildCountdown();
     this.buildCell();
     this.buildExport();
     this.buildProject();
@@ -229,14 +232,19 @@ const UI = {
     // the project changed: an edit, undo / redo, or ('all') a project opened
     Bus.on('project', (what) => {
       this.refreshSettings();
-      if (what === 'all' || what === 'bins') this.refreshLibrary();
-      if (what === 'all') this.refreshSourceLists();
+      if (what === 'all' || what === 'bins' || what === 'generators') this.refreshLibrary();
+      if (what === 'labels') this.refreshLibrary();
+      if (what === 'all' || what === 'labels') this.refreshSourceLists();
+      else if (what === 'generators' || what === 'bins') this.refreshCellSources();
       if (what === 'marks' || what === 'all') {
         this.refreshMarks();
         this.refreshInspector();
       }
     });
-    Bus.on('selection', () => this.refreshCell());
+    Bus.on('selection', () => {
+      this.refreshCell();
+      this.refreshLive();
+    });
     Bus.on('thumb', (id) => {
       const img = document.querySelector(`#library-list [data-clip="${CSS.escape(id)}"] img`);
       const clip = Media.clip(id);
@@ -264,6 +272,8 @@ const UI = {
     this.refreshSwaps();
     this.refreshPixelSort();
     this.refreshLook();
+    this.refreshLive();
+    this.refreshCountdown();
     this.refreshMosh();
     this.refreshScenes();
     if (this.view === 'sequencer') this.refreshSequencer();
@@ -583,6 +593,64 @@ const UI = {
     return node;
   },
 
+  /* Step boxes: one small box per beat of the count (Sound.count), lit where an effect fires (a bit each of a
+     16-bit mask); the box of the beat playing now is outlined while it plays (UI.followSteps). get() reads the
+     mask, set(mask) stores it. In a div.row with a ÷ button in the end slot that cycles every beat → every
+     other → every 4th → only the 1. node.refresh() shows the project's mask and count. */
+  stepRow(label, get, set) {
+    const PATTERNS = [0xffff, 0x5555, 0x1111, 0x0001];
+    const boxes = [...Array(16)].map((_, i) =>
+      el(
+        'button.step',
+        {
+          type: 'button',
+          title: `Beat ${i + 1} of the count`,
+          onclick: () => set(get() ^ (1 << i)),
+        },
+        String(i + 1)
+      )
+    );
+    const strip = el('span.steps', {}, ...boxes);
+    const cycle = this.button(
+      '÷',
+      () => {
+        const mask = Sound.mask(Project.data, get());
+        const at = PATTERNS.findIndex((p) => Sound.mask(Project.data, p) === mask);
+        set(PATTERNS[(at + 1) % PATTERNS.length]);
+      },
+      '.icon'
+    );
+    cycle.title = 'Every beat → every other beat → every 4th → only the 1';
+    const node = el(
+      'div.row.step-row',
+      {},
+      el('span.row-label', {}, label),
+      el('span.row-controls', {}, strip, cycle)
+    );
+    node.refresh = () => {
+      const count = Sound.count(Project.data);
+      const mask = Sound.mask(Project.data, get());
+      boxes.forEach((box, i) => {
+        box.hidden = i >= count;
+        box.classList.toggle('on', !!((mask >> i) & 1));
+      });
+      strip.dataset.count = count;
+    };
+    node.boxes = boxes;
+    (this.stepRows ||= []).push(node);
+    return node;
+  },
+
+  /* Every frame: outline the box of the beat playing now in every step row on screen, and pulse it on a beat. */
+  followSteps(count) {
+    const position = count ? count.position : -1;
+    const key = count ? `${count.index}` : '-';
+    if (key === this.stepsShown) return;
+    this.stepsShown = key;
+    for (const row of this.stepRows || [])
+      row.boxes.forEach((box, i) => box.classList.toggle('now', i === position));
+  },
+
   /* A row for toggles: like row, but a <div>. */
   toggleRow(label, toggles) {
     return el('div.row', {}, el('span.row-label', {}, label), el('span.row-controls', {}, toggles));
@@ -643,7 +711,15 @@ const UI = {
       document.body.classList.remove('dropping');
       if (!external(event)) return;
       event.preventDefault();
-      const { entries, handles } = await Library.fromDrop(event.dataTransfer);
+      const { entries, handles, fileHandles } = await Library.fromDrop(event.dataTransfer);
+      // a saved project (Save project, Save with clips) opens first; folders dropped with it are added to it
+      const saved = entries.findIndex((entry) => /^[^/]+\.(json|zip)$/i.test(entry.path));
+      if (saved >= 0) {
+        const [{ file }] = entries.splice(saved, 1);
+        const handle = fileHandles.find((other) => other.name === file.name);
+        if (!Exporter.running) await this.openProjectFile(file, handle);
+        if (!entries.length) return;
+      }
       Library.add(entries, { asFolders: true });
       for (const handle of handles) Library.remember(handle, 'clips'); // next time they reconnect
     });

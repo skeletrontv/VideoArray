@@ -223,8 +223,11 @@ Object.assign(UI, {
     const spans = Layout.validSpans(project);
     const spanAt = (index) => spans.find((s) => s.row * project.cols + s.col === index);
     controls.title.textContent = this.cellTitle(indices, spanAt);
-    controls.merge.hidden = cells.length < 2;
     controls.split.hidden = !indices.some((index) => spanAt(index));
+    // one cell: Merge waits, faded, for shift-clicked cells (a span shows Split instead)
+    controls.merge.disabled = cells.length < 2;
+    controls.merge.hidden = cells.length < 2 && !controls.split.hidden;
+    controls.merge.title = cells.length < 2 ? 'Shift-click more cells to merge them' : '';
     const copied = this.cellClipboard;
     controls.paste.disabled = !copied;
     controls.paste.title = copied
@@ -320,8 +323,8 @@ Object.assign(UI, {
     };
   },
 
-  /* The cell's source picker: empty, ★ Favourites or a whole folder, any one clip (grouped by folder), or an
-     image folder or image. Values are "kind:id", as the picker's handler and refreshCell read them. */
+  /* The cell's source picker: empty, ★ Favourites or a whole folder, any one clip (grouped by folder), a live
+     source, or an image folder or image. Values are "kind:id", as the picker's handler and refreshCell read them. */
   refreshCellSources() {
     const option = (value, label) => el('option', { value }, label);
     const folders = Media.folderList();
@@ -349,9 +352,16 @@ Object.assign(UI, {
           el(
             'optgroup',
             { label: folder.id },
-            folder.clipIds.map((id) => option(`clip:${id}`, Media.clip(id).name))
+            folder.clipIds.map((id) => option(`clip:${id}`, Media.label(Media.clip(id))))
           )
         ),
+      Project.data.generators.length
+        ? el(
+            'optgroup',
+            { label: 'Live sources' },
+            Project.data.generators.map((gen) => option(`gen:${gen.id}`, `≋ ${gen.name}`))
+          )
+        : '',
       ...Images.folderList().map((folder) =>
         el(
           'optgroup',

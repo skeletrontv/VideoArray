@@ -1396,7 +1396,7 @@ async function fillOnePerCell(page) {
     return out;
   });
   check(
-    views.library.shown === 'library,images,project,loop,generate' &&
+    views.library.shown === 'library,images,project,formatting,loop,generate' &&
       views.browser &&
       views.wall.shown === 'wall' &&
       views.scenes.shown.startsWith('library,scenes,presets') &&
@@ -1786,7 +1786,7 @@ async function fillOnePerCell(page) {
     return { id, duration: clip && clip.duration, size: clip && `${clip.width}x${clip.height}`, kept, left };
   });
   check(
-    card.id === 'Generated/countdown-4s.mp4' &&
+    card.id === 'Generated/countdown-4s-001.mp4' &&
       Math.abs(card.duration - 4) < 0.1 &&
       card.size === '1280x720' &&
       card.kept.includes(card.id) &&
@@ -2665,6 +2665,92 @@ async function fillOnePerCell(page) {
       again.found === '360,360,360' && again.made === 0 && again.cleared === 1 && again.left === 3,
       `after a reload the kept proxies are found, not made again; Clear unused forgets the rest (${JSON.stringify(again)})`
     );
+    // Save to folders writes each kept proxy into "proxies" beside its clips; that folder brings them back
+    const saved = await proxyPage.evaluate(async () => {
+      // a folder on the user's disk, in memory: the parts of a FileSystemDirectoryHandle Save to folders uses
+      const missing = () => new DOMException('not there', 'NotFoundError');
+      const fakeFile = (name) => {
+        const file = { kind: 'file', name, data: null };
+        file.getFile = async () => file.data;
+        file.createWritable = async () => {
+          const parts = [];
+          return {
+            write: async (part) => parts.push(part),
+            close: async () => (file.data = new File(parts, name)),
+          };
+        };
+        return file;
+      };
+      const fakeDir = (name) => {
+        const children = new Map();
+        const make = (child, kind, create, build) => {
+          if (!children.has(child)) {
+            if (!create) throw missing();
+            children.set(child, build(child));
+          }
+          const found = children.get(child);
+          if (found.kind !== kind) throw missing();
+          return found;
+        };
+        return {
+          kind: 'directory',
+          name,
+          queryPermission: async () => 'granted',
+          requestPermission: async () => 'granted',
+          getDirectoryHandle: async (child, { create } = {}) => make(child, 'directory', create, fakeDir),
+          getFileHandle: async (child, { create } = {}) => make(child, 'file', create, fakeFile),
+          values: async function* () {
+            yield* children.values();
+          },
+        };
+      };
+      const disk = fakeDir('');
+      const asked = [];
+      const pick = async (name) => {
+        asked.push(name);
+        return disk.getDirectoryHandle(name, { create: true }); // a top folder added without a handle
+      };
+      const first = await ProxyMaker.saveToFolders(pick);
+      const second = await ProxyMaker.saveToFolders(pick);
+      const folder = await disk.getDirectoryHandle('Set B');
+      const files = [];
+      for await (const handle of (await folder.getDirectoryHandle('proxies')).values())
+        files.push([handle.name, (await handle.getFile()).size]);
+      const sizes = [...Media.clips.values()]
+        .map((clip) => Media.proxyFor(clip).file.size)
+        .sort()
+        .join();
+      // the clips and their saved proxies read back as a folder (as adding it again does)
+      Library.add(await Library.readHandle(folder));
+      return {
+        first,
+        second,
+        asked: asked.join(),
+        files: files
+          .map((f) => f[1])
+          .sort()
+          .join(),
+        sizes,
+      };
+    });
+    await proxyPage
+      .waitForFunction(
+        () => [...Media.clips.values()].every((c) => Media.proxyFor(c) && !Media.proxyFor(c).inApp),
+        null,
+        { timeout: 20000 }
+      )
+      .catch(() => {});
+    const readBack = await proxyPage.evaluate(() =>
+      [...Media.clips.values()].map((c) => (Media.proxyFor(c) || {}).inApp === undefined).join()
+    );
+    check(
+      saved.first.saved === 3 &&
+        saved.second.saved === 0 &&
+        saved.second.kept === 3 &&
+        saved.files === saved.sizes &&
+        readBack === 'true,true,true',
+      `Save to folders writes the proxies into a "proxies" folder beside their clips, and adding it finds them (${JSON.stringify(saved)}, ${readBack})`
+    );
     // clips above 30 fps get proxies at half the rate; a 60 fps render reads the full-size clip instead
     await proxyPage
       .locator('#library-actions input[webkitdirectory]')
@@ -2875,6 +2961,55 @@ async function fillOnePerCell(page) {
       monitors.saved === 'monitors' &&
       !monitors.project,
     `monitor view squeezes each cell to 4:3 with black sides, kept with the computer (${monitors.band} / ${monitors.middle})`
+  );
+
+  // Quality Low (Q): half size at most, the colour filters applied over the finished cells, kept with the computer
+  const quality = await qol.evaluate(async () => {
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 300));
+    const look = { ...Project.data.look };
+    Project.data.look.filter = 'red';
+    Project.changed('look');
+    await wait();
+    const cell = Preview.layout.rects[0];
+    const at = () => {
+      const s = Preview.scale;
+      const data = $('#preview-canvas')
+        .getContext('2d')
+        .getImageData(
+          Math.round((cell.x + cell.w / 2) * s),
+          Math.round((cell.y + cell.h / 2) * s),
+          8,
+          8
+        ).data;
+      let r = 0;
+      let gb = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i];
+        gb += data[i + 1] + data[i + 2];
+      }
+      return { r, gb };
+    };
+    const high = { width: Preview.canvas.width, tint: at() };
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ', bubbles: true }));
+    await wait();
+    const low = {
+      width: Preview.canvas.width,
+      tint: at(),
+      saved: JSON.parse(localStorage.getItem('videoarray.preview')).quality,
+      reset: Compositor.quality,
+    };
+    Preview.setSetting('quality', 'high');
+    Object.assign(Project.data.look, look);
+    Project.changed('look');
+    return { high, low };
+  });
+  check(
+    quality.low.width <= Math.ceil(quality.high.width / 2) + 1 &&
+      quality.low.saved === 'low' &&
+      quality.low.reset === 'high' &&
+      quality.low.tint.r > 2 * quality.low.tint.gb &&
+      quality.high.tint.r > 2 * quality.high.tint.gb,
+    `Quality Low (Q) halves the preview and keeps the colour filter, kept with the computer (width ${quality.high.width} → ${quality.low.width}, red ${quality.high.tint.r} vs ${quality.high.tint.gb} → ${quality.low.tint.r} vs ${quality.low.tint.gb})`
   );
 
   // a range and a still are exactly the frames of the whole render (captured losslessly, with swaps on)

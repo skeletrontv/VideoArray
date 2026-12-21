@@ -31,7 +31,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/moments-test.js` (one generated clip), then `tools/smoke.js`.
+  `tools/scenes-test.js` (quick, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
   compositions. Refactor around them, and compare rendered frames before and after.
@@ -59,16 +60,33 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   never `Math.random()`. The preview draws cells into a base canvas because a seeking cell keeps its last picture
   ('keep'); never draw overlays into that base or they stack up frame after frame.
 - A swap's `blend` is a `BLEND_MODES` name, a `TRANSITIONS` name or `'clip'` (a transition clip: a third layer
-  with `overlay: true`). Layer `paint` functions take the target context first, because transitions paint the
+  with `overlay: true`; with `swaps.clipEffects` it is an ordinary layer instead, coming in with `segment.clipIn`
+  and the next clip coming in over it with `clipOut`, both picked from `line.effectRandom`, a stream of their own,
+  so the main seeded order is untouched). Layer `paint` functions take the target context first, because transitions paint the
   two sides into scratch canvases. A transition with settings reads them from the project `Transitions.draw`
   is handed (Pixel sort: `swaps.pixelsort`, `PIXEL_SORT`, panel `js/panels/pixelsort.js`); they stay out of the
   swap cache key, and their defaults must draw what the transition drew before it had them.
 - Sound is analysed once into bands and beats at 100 values a second (`Sound.analysis`); reactions and beat
   timing read that, never the live analyser, so renders match the preview. Live input only drives the preview.
   Anything that depends on beats goes into the swap cache key (`Sound.version` + `project.audio`).
+- Beats and the count (`sound.js`): `Sound.beats` comes from the track, or from a typed / tapped BPM with no
+  track (`tempoOn`; anchored on `audio.downbeat`, the beat counted as 1). `Sound.countAt` places a time in the
+  count (`audio.count`); a reaction's `steps` and `swaps.syncSteps` are 16-bit masks of count positions
+  (`stepOn`, `mask`). `swaps.sync` ('beat' | 'bass' | 'mid' | 'high') makes `Schedule.snapLength` move each swap
+  onto `Sound.syncTimes` without drawing random numbers (unset = as before). The glitch reactions
+  (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
+- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Live view, key 6): `project.countdown` draws
+  the time left to midnight, HH:MM:SS:hundredths, on screens 1–4 (`Countdown.cells`: wall screens labelled 1–4, else cells 1–4) in
+  `Compositor.finish`, last. The one effect that may read the computer's clock: only while `Countdown.live` (set by
+  `Preview.draw` for its frame) and Clock 'live'; renders and Clock 'timeline' count from `lead` s before midnight.
+  Glitches (transition painters with the screen's own picture as both sides, `Countdown.glitchAt`) hash 40 ms
+  slots with `countdown.seed`; scratch canvases 3 and 4 are its own. `appear` shows the digits in a growing share
+  of 200 ms stretches across the build-up (`Countdown.visible`); `fourThree` fits them to the middle 4:3. `Countdown.offset` (the Demo) belongs to the browser.
 - Mosh (`mosh.js`) is the one stateful effect: it keeps per-cell history and the last frame in a `Mosh.state()`
   owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
-  the moshed copy before anything else draws. Its events come from seeded time slots, never from frame counts
+  the moshed copy before anything else draws. It works on two whole pictures (`cur`, `prev`): the source copied
+  once, each cell's events drawn into its part, the trails one draw of `prev` clipped to the cells (per-cell
+  canvases cost four draws a cell); the small past-frame ring is kept only for stutter / rewind. Its events come from seeded time slots, never from frame counts
   of the renderer; the export renders from frame 0 (in loop mode after `Mosh.preroll` frames from the end).
 - With the timeline on, `Scenes.at(project, time)` is the project to draw (a cached copy built from the
   scene playing then, with `sceneItem` set). The preview and the export call it every frame and draw with what
@@ -80,6 +98,22 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   in it) to the working setup or another scene without a deep copy; `tools/scenes-test.js` checks all of this.
   A whole-picture bar draws with its own scene's SCENE_KEYS; a 'groups' bar's cells carry their scene's 'auto'
   choices (`Scenes.ownCell`).
+- Live sources (`generators.js`, panel `js/panels/live.js`, Global group): `project.generators` are recipes; a cell
+  plays one as a source `{ kind: 'gen', id }`. `Schedule.at` gives it no layers (no deck, no `ClipReader`) and
+  `Compositor.cells` / `drawMatrix` draw it with `Generators.drawCell` (`drawsItself` / `drawSelf`, like image
+  cells). One shared WebGL OffscreenCanvas: pass 1 per character (cols × rows from the cell's size in output
+  pixels and `rows`, so preview and render share the grid), pass 2 per pixel from a glyph atlas, then `drawImage`.
+  What it draws is `Generators.state(gen, project, time)`: `Sound.values` / `Sound.lastBeat` (a 120 BPM grid
+  without a track or BPM), hits and auto patterns hashed from `gen.seed` and the beat's number, never
+  `Math.random()`. `GEN_PATTERNS`' order is the shader's pattern numbers: add new ones at the end. Loop mode draws
+  the state at time + duration under the start, fading over the loop's blend. Per cell (`gen.vary`,
+  `Generators.variation`): a hash of `cell.seed` offsets time, the beat number and the auto-change phase ('offset')
+  and the seed ('own'); the sound is always read at the composition time (`state(gen, project, now, { t, cell })`).
+  In folders: a recipe id can sit in `bin.clipIds`; `Media.playlistFor` hands the schedule
+  `Generators.clipFor(project, id)`, a stand-in clip (`clip.live`, `LENGTH` s). `Schedule.stateAt` gives its layers
+  `now` (`liveNow`); the preview's `CellPlayer` and `Exporter.readCells` open no deck or reader for a `clip.live`
+  layer and draw it with `Generators.picture` (a 1920 × 1080 picture whose `paint` draws the recipe, cropped like
+  a clip). `tools/live-test.js` checks all this.
 - Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
   `null` rects everywhere.
 - In/out points: `Media.playlistFor` and the swap pools hand the schedule `Media.trimmed(clip)` views whose
@@ -98,6 +132,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   shows for a few seconds after. The preview's `CellPlayer` reopens a deck in place when `Media.forPreview`
   names a different file (or hands it to a deck of the other kind), so a proxy arriving swaps in without
   restarting the cells. It pauses (and restarts the clip later) while `Exporter.running`.
+- Clip names: what the app shows is `Media.label(clip)` (Smart rename's `Project.data.labels`, clip id → name,
+  `Media.smartNames`), else `clip.name`. `clip.name` stays the file's name: ids, proxy keys and files use it.
 - Removing from the libraries (`Library.remove` / `removeFolder`, `Images.remove`) never edits the project:
   cells and settings keep the name and show "not loaded", as after reopening the app. It marks the clip objects
   `removed` (queues and `ProxyMaker` drop them) and revokes their blob URLs a little later.
@@ -116,8 +152,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - No scroll bars (CSS hides them): `ScrollHints` (`js/scrollhints.js`) draws animated noise bands on one canvas over
   the window at the edges of panes that can scroll further. Its `SCROLLERS` lists every selector that sets
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
-  and `npm test` fails if one is missing.
-- Keys 1–5 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+  and `npm test` fails if one is missing. It reads the layout (`measure`) only on scroll, resize and its
+  `SCAN_MS` scan, never per animation frame, clears only its bands, and draws nothing in full screen.
+- Keys 1–6 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
   (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its
@@ -139,6 +176,18 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `corners`, 0–1 each way, `aspect` = width ÷ height), each fed by one grid cell. Wall view
   (`Preview.settings.view === 'wall'`) is drawn by `Wall.drawView` after `Compositor.finish`, in the preview only,
   like the monitor view. The photo and saved walls live in IndexedDB (`WallStore`), not in the project.
+  A wall without a photo comes from a plan (`Wall.PLANS`, `Wall.plan`: screens in rows and columns, numbered).
+  A Wall outline card (`OutlineCard` in `generate.js`) is drawn from `Wall.outline` (one clockwise loop round
+  screens that sit in a grid, `traceGrid`, else one per screen) at that shape's aspect, so it fills a matrix group
+  over those screens (`Wall.outlineScreens`) exactly; the recipe keeps the outline. Infinity draws the outline
+  again at depths z: `steps: 'inset'` (the panel's default) sets each side in by z × gap % of a screen's height
+  (`OutlineCard.inset`: sides along their normals, corners where they meet, null once a side turns over; copies
+  fade out before that) and moves it by z / copies of the offset; unset / 'shrink' (older recipes) scales
+  1 / (1 + z × gap) across, `gapY` down, towards `outline.centres`, the hub screen, moved by `offsetX` /
+  `offsetY`. `OutlineCard.alpha`
+  carrying each depth's fade; flowing copies fade in at z 0 and out at z = copies, so t 0 and 1 match. Chase:
+  `chasers` a line (2 when unset), each moved by `stagger` % of the spacing from `OutlineCard.stagger` (hashed
+  from `recipe.seed`, per path and chaser, random at whole depths and eased between, so flowing stays seamless).
   Detect (`Wall.detect`: `squareUpPhoto` (`edges` → `upright`: level and plumb straight edges, level ones only
   round the screens found; `squareUp` from screens as a fallback) → `findScreens` on the straightened picture, on
   the stack cropped from it, and on the photo carried into wall space → `number`) works on brightness alone; `npm test` checks it on a synthetic wall photographed at an angle.
@@ -147,6 +196,29 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   shape of the group's screens, then crops each member's screen into its cell (turned back by `screen.rotate`).
   The other members are `Matrix.resting`: the preview and the export don't decode them; the lead reads the
   full-size clip in the render (like a span).
+  Wall clips mode (`Matrix.wallMode`: any clip in `project.wallClips` or a bin with `wall: true`,
+  `Media.wallIds`): `Schedule.at` marks layers `wall`; cells that aren't a group lead (`Matrix.follower`) leave
+  wall clips out of their pools (in the swap / playlist cache keys); nothing rests; `Compositor.wallSplit` lifts
+  the lead's wall layers (clips coming in or going out, transition clips) into passes `drawMatrix` paints over
+  every member's own picture. The group canvas never takes the 16:9→4:3 crop (4:3 monitors are 4:3 screens).
+- Formatting (`js/formatting.js` → `Formatter`, panel `js/panels/formatting.js`, first in the Library view's right
+  panel): the files picked in All files → new MP4s in `Formatted/` (`Generator.keep`, shared with the test cards),
+  with `black` (background cleared), `wide` (16:9, black added), or both. Reading: `Formatter.open` (ImageDecoder,
+  or Mediabunny for videos). `clear` floods from the frame's edge within `tolerance` of the edge's commonest colour
+  (read once, on the first frame, so it can't flicker), then `unmix` takes the old background out of the 2 px rim.
+  Transparency means already cut out (laid over black) only where `picture` finds no opaque rectangle filling the
+  frame or most of it: some GIFs have transparent bars beside a picture with a white background.
+  `holes` is off by default: white highlights match a white background exactly. Not a subject detector: a real
+  scene behind the subject can't be cleared. Images are listed in All files so they can be picked for this
+  (`browserEntry` can return one), but folders (`bins`) and the wall take clips only.
+- Save with clips (`js/bundle.js` → `Bundle`, buttons in `js/panels/project.js`): one stored (uncompressed) zip,
+  `project.json` + `videoarray.json` (the list of files, presets, saved walls) + `media/<library path>` +
+  soundtrack, wall photos, in-app proxies. Opened clips are `Blob.slice`s of the zip under their old ids, with
+  their old `lastModified` (proxy and moment keys depend on it). The zip's handle is a `FolderStore` record of kind
+  'bundle'. Anything new that a project needs but keeps outside `Project.data` (IndexedDB, a loaded file) must go in
+  `Bundle.contents` and come back in `open`; a new `Project.data` field that names media, in `Bundle.missing`.
+  `Project.normalise` rebuilds `bins` field by field: a new bin field must be added there or opening, reloading
+  and undo drop it.
 - Presets (`js/presets.js`) and remembered folders (`FolderStore`, IndexedDB `videoarray-folders`, in
   `media.js`) belong to the browser, not the project. `Chrome.load()` runs first in `UI.init`, so panels can read
   saved interface choices (`Chrome.state`) while they're built.
@@ -210,11 +282,21 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 
 - Preview draws at screen resolution (`Preview.scale`, × `settings.size`), never the full output size, and only
   when `Preview.due` says so: once per frame of `Preview.rate()` while playing (the composition's fps, or the
-  Preview cap if lower; never capped with Mosh on, which needs every frame), on `dirty` (set by Bus events) or
-  `PAUSED_RATE` while paused. Something that changes the picture while paused without a Bus event should set
-  `Preview.dirty`. `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
+  Preview cap if lower; never capped with Mosh on, which needs every frame), on `dirty` (set by Bus events), and
+  while paused `PAUSED_RATE` only until every cell has its picture (`CellPlayer.settled`; live input and the live
+  countdown keep it up), then `IDLE_RATE` (1 a second). Something that changes the picture while paused without a
+  Bus event must set `Preview.dirty`. `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
   frames from each deck's `quality()`) for the transport's readout.
-- `Preview.settings` (decode, fpsCap, size) belong to the computer, not the project: kept in localStorage
+- Quality Low (`Preview.settings.quality`, `Q`), for live shows on slow machines (the user's: 8th-gen Core i3, Intel
+  graphics): `Preview.draw` sets `Compositor.quality = 'low'` for that frame only and puts back `'high'` (the
+  render never changes it). Low: size at most half (`Preview.size()`), `imageSmoothingQuality` from
+  `Compositor.smoothing()`, every cell's colour filter deferred to `filterCells` (below, also for blends),
+  `Transitions.grid` half as fine and never finer than the preview's pixels, and the fps cap counts with Mosh on.
+  It's the one place the preview may differ from the render. `node tools/bench-preview.js` times High against
+  Low (busy 4×4, full screen 1080p: 39 → 17 ms a draw here). Glitch buffers are `willReadFrequently` only when
+  read back (`buffer(name, w, h, read)`: pixel sort); otherwise every draw into them copies from the graphics
+  card to the processor.
+- `Preview.settings` (decode, fpsCap, size, quality) belong to the computer, not the project: kept in localStorage
   (`videoarray.preview`, with `SETTINGS_VERSION`), changed with `Preview.setSetting`, never in `Project.data` or
   the render. Decode defaults to `'cpu'` (Processor): on the user's machine a 4×4 grid of 240p proxies
   had the GPU's Video Decode engine at 91% and the preview at 28 fps with `'gpu'`; with `'cpu'` decoding left the
@@ -230,7 +312,12 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   without a clip each layer of each filtered cell filtered the whole canvas. `Compositor.cells` clips a filtered
   cell to its rect (`clipToCell`): a busy 4×4 1080p render went from 453 to 126 ms a frame here (cell drawing 384 →
   60 ms). Keep a clip around anything drawn with a filter. Frames stay the same up to rounding (a few pixels a
-  level or two, where a filter chain pushes values hard).
+  level or two, where a filter chain pushes values hard). A cell showing one opaque clip that fills it
+  (`Compositor.plain`: no blend, no overlay, not 'contain', not an image or live source) draws unfiltered and
+  lists its filter and tint in `Compositor.deferred`; `cells()` then returns a copy from `filterCells` (one
+  clipped filtered draw per distinct filter, one pass instead of one per cell on a graphics card) and the caller
+  finishes from what it returns. The base keeps those cells unfiltered (a seeking cell keeps its picture there;
+  `Compositor.unfiltered` remembers which, per canvas).
 - Drawing state: every drawing function sets the `globalAlpha`, `globalCompositeOperation` and `fillStyle` it
   needs instead of trusting what the last cell left (a TV transition once inherited an overlay's alpha and drew
   at 34%; `npm test` checks this).

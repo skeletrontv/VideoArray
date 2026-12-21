@@ -4,7 +4,10 @@
  *
  * The Glitch group (heavy glitch, static storm, noise dissolve, waves, pixelate, pixel sort) works on small
  * copies of the pictures (Transitions.buffer) whose size comes from the output size, never the preview's, so
- * the blocks, strips and sorted streaks fall in the same places in the preview and the render.
+ * the blocks, strips and sorted streaks fall in the same places in the preview and the render (except at the
+ * preview's Quality Low, which works them out on fewer pixels: see grid). Only pixel sort reads its buffer back;
+ * the others stay where the graphics card draws (a buffer made for reading makes every draw into it a copy
+ * from the graphics card to the processor).
  *
  * A swap's blend can be a canvas blend mode (BLEND_MODES in schedule.js), one of these, or 'clip': a clip from
  * the transition folder played over a cut (Schedule.addSegment). Compositor.cells paints what's under the
@@ -250,12 +253,15 @@ const Transitions = {
       const lift = h * 0.01 * peak * (random() - 0.5);
       ctx.fillRect(x, y, w, h);
       ctx.globalCompositeOperation = 'lighter';
+      const small = this.small('channels', picture, rect, cols, rows); // shrunk once, for all three
       for (const [colour, dx, dy] of [
         ['#f00', -shift, lift],
         ['#0f0', 0, 0],
         ['#00f', shift, -lift],
       ]) {
-        const channel = this.small('channel', picture, rect, cols, rows);
+        const channel = this.buffer('channel', cols, rows);
+        channel.ctx.globalCompositeOperation = 'copy';
+        channel.ctx.drawImage(small.canvas, 0, 0);
         channel.ctx.globalCompositeOperation = 'multiply';
         channel.ctx.fillStyle = colour;
         channel.ctx.fillRect(0, 0, cols, rows);
@@ -423,7 +429,7 @@ const Transitions = {
       const mix = s.change === 'cut' ? (amount < 0.5 ? 0 : 1) : this.smooth(0.4, 0.6, amount);
       if (strength < 0.02) return whole(mix < 0.5 ? from : to);
       const { cols, rows } = this.grid(rect, s.detail);
-      const buffer = this.small('sort', from, rect, cols, rows, to, mix);
+      const buffer = this.small('sort', from, rect, cols, rows, to, mix, true);
       const image = buffer.ctx.getImageData(0, 0, cols, rows);
       const px = new Uint32Array(image.data.buffer);
       const d = image.data;
@@ -549,8 +555,9 @@ const Transitions = {
 
   /* ── helpers for the Glitch group ── */
 
-  /* A canvas kept for `name`, exactly w × h: { canvas, ctx } (willReadFrequently: some are read back). */
-  buffer(name, w, h) {
+  /* A canvas kept for `name`, exactly w × h: { canvas, ctx }. `read`: its pixels are read back (getImageData),
+     so it is kept on the processor (willReadFrequently); the others stay on the graphics card. */
+  buffer(name, w, h, read = false) {
     this.buffers ||= {};
     let buffer = this.buffers[name];
     if (!buffer) {
@@ -558,7 +565,7 @@ const Transitions = {
         typeof OffscreenCanvas === 'function'
           ? new OffscreenCanvas(w, h)
           : el('canvas', { width: w, height: h });
-      buffer = this.buffers[name] = { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }) };
+      buffer = this.buffers[name] = { canvas, ctx: canvas.getContext('2d', { willReadFrequently: read }) };
     }
     if (buffer.canvas.width !== w || buffer.canvas.height !== h) {
       buffer.canvas.width = w;
@@ -574,9 +581,9 @@ const Transitions = {
   },
 
   /* `picture` (a scratch canvas, rect.w × scale wide) shrunk into buffer `name`, cols × rows; with `other` and
-     `mix` > 0, `other` faded in over it */
-  small(name, picture, rect, cols, rows, other = null, mix = 0) {
-    const buffer = this.buffer(name, cols, rows);
+     `mix` > 0, `other` faded in over it; `read`: see buffer */
+  small(name, picture, rect, cols, rows, other = null, mix = 0, read = false) {
+    const buffer = this.buffer(name, cols, rows, read);
     const sw = rect.w * this.scale;
     const sh = rect.h * this.scale;
     buffer.ctx.drawImage(picture, 0, 0, sw, sh, 0, 0, cols, rows);
@@ -588,9 +595,12 @@ const Transitions = {
     return buffer;
   },
 
-  /* the processing grid: about `across` blocks along the rect's shorter side, from the output size alone */
+  /* the processing grid: about `across` blocks along the rect's shorter side, from the output size alone; at the
+     preview's Quality Low half as many, and never more than the preview has pixels there */
   grid(rect, across) {
-    const block = Math.max(1, Math.min(rect.w, rect.h) / across);
+    const short = Math.min(rect.w, rect.h);
+    if (Compositor.quality === 'low') across = Math.min(across / 2, short * this.scale);
+    const block = Math.max(1, short / across);
     return { cols: Math.max(1, Math.round(rect.w / block)), rows: Math.max(1, Math.round(rect.h / block)) };
   },
 

@@ -13,6 +13,10 @@
  *
  * It lives in the project (cells and the wall), so scenes can switch a group on and off and the render matches the
  * preview: both draw through Compositor.cells, and both decode only the lead (Matrix.resting).
+ *
+ * Wall clips mode (Matrix.wallMode: any clip or folder tagged 'wall'): the group is one picture only while its
+ * lead plays a wall clip; the rest of the time each member plays its own source, and only the leads ever pick
+ * wall clips (see wallMode, follower).
  */
 'use strict';
 
@@ -58,9 +62,40 @@ const Matrix = {
     return JSON.stringify([project.cells.map((cell) => cell.matrix || ''), wall.aspect, wall.screens]);
   },
 
-  /* The cells that don't play their own source: members of a group other than its lead. → Set of indices */
+  /* Wall clips mode: once any clip or folder is tagged 'wall' (Media.wallIds), a group shows one picture only
+     while its lead plays a wall clip (as a clip, or as a transition clip over a cut); otherwise every member,
+     the lead too, plays its own source. Compositor.cells lifts the lead's wall layers off its cell and spreads
+     them over the group (wallSplit); no other cell picks wall clips itself (follower). */
+  wallMode(project) {
+    return Media.wallIds(project).size > 0;
+  },
+
+  /* In wall clips mode, any cell that isn't a group's lead (its lowest-numbered member feeding a screen): it
+     leaves the wall clips in its pools to the leads, so a wall clip only ever plays across the wall. Worked out
+     from the cells and the wall alone, so Schedule.at stays a function of the project (a span covering a member
+     doesn't change it). */
+  followerCache: { project: null, key: '', leads: null },
+  follower(project, cell) {
+    if (!this.wallMode(project)) return false;
+    const cache = this.followerCache;
+    const key = this.key(project);
+    if (cache.project !== project || cache.key !== key) {
+      const screens = (project.wall && project.wall.screens) || [];
+      const fed = new Set(screens.filter((s) => s.w > 0 && s.h > 0).map((s) => s.cell));
+      const byGroup = new Map();
+      project.cells.forEach((c, index) => {
+        if (c.matrix && fed.has(index) && !byGroup.has(c.matrix)) byGroup.set(c.matrix, c);
+      });
+      Object.assign(cache, { project, key, leads: new Set(byGroup.values()) });
+    }
+    return !cache.leads.has(cell);
+  },
+
+  /* The cells that don't play their own source: members of a group other than its lead (none in wall clips
+     mode, where every member plays its own until the lead plays a wall clip). → Set of indices */
   resting(project, layout) {
     const out = new Set();
+    if (this.wallMode(project)) return out;
     for (const group of this.groups(project, layout))
       for (const member of group.members) if (member.index !== group.lead) out.add(member.index);
     return out;
@@ -107,10 +142,10 @@ const Matrix = {
   /* Copy a member's part of the group canvas into its cell, turned back by the monitor's turn: a monitor turned
      90° clockwise shows its signal's left edge at the top, so the signal holds the picture turned 90° the other
      way. */
-  drawMember(ctx, canvas, crop, rect, rotate) {
+  drawMember(ctx, canvas, crop, rect, rotate, alpha = 1, operation = 'source-over') {
     ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = alpha;
+    ctx.globalCompositeOperation = operation;
     ctx.filter = 'none';
     ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
     ctx.rotate((-rotate * Math.PI) / 180);

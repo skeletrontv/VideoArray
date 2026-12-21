@@ -62,11 +62,18 @@ Object.assign(UI, {
       run: () => Exporter.saveStill(),
     },
     {
+      group: 'Playback',
+      keys: 'T  Shift+T',
+      does: 'tap the tempo (the first tap is the 1) / this beat is the 1',
+      match: (event, key, command) => !command && !event.altKey && key === 't',
+      run: (event) => (event.shiftKey ? Sound.setOne() : Sound.tap()),
+    },
+    {
       group: 'View',
-      keys: '1 – 5',
-      does: 'Library, Wall, Scenes, Sequencer, Render (the numbers on the tabs)',
+      keys: '1 – 6',
+      does: 'Library, Wall, Scenes, Sequencer, Render, Live (the numbers on the tabs)',
       match: (event, key, command) =>
-        !command && !event.altKey && !event.shiftKey && /^(Digit|Numpad)[1-5]$/.test(event.code),
+        !command && !event.altKey && !event.shiftKey && /^(Digit|Numpad)[1-6]$/.test(event.code),
       run: (event) => UI.setView(Object.keys(UI.VIEWS)[Number(event.code.slice(-1)) - 1]),
     },
     {
@@ -139,6 +146,14 @@ Object.assign(UI, {
       does: 'wall view (each cell on its screen in the wall photo)',
       match: (event, key, command) => !command && !event.altKey && key === 'w',
       run: () => UI.toggleWallView(),
+      rendering: true,
+    },
+    {
+      group: 'View',
+      keys: 'Q',
+      does: 'preview quality Low / High (Low: lighter for live shows on slow computers)',
+      match: (event, key, command) => !command && !event.altKey && key === 'q',
+      run: () => UI.toggleQuality(),
       rendering: true,
     },
     {

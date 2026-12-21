@@ -25,29 +25,45 @@ and write video, which other browsers don't fully support yet.
    `pwsh tools/make-playable.ps1 <folder>`, or convert with ffmpeg yourself).
    **Test cards** (Library view, the Generate section in the right panel): make placeholder clips right in the
    app: a film-leader countdown (4, 3, 2, 1 with the sweeping hand), colour bars, a solid colour, TV snow, a
-   text card or an alignment grid. Each is a seamless 1280 × 720 loop in the library's _Generated_ folder,
-   kept in this browser for next time.
+   text card or an alignment grid. Each is a seamless 1280 × 720 loop in the library's _Generated_ folder, numbered (name-001, -002…) so a new
+   one never replaces an older one,
+   kept in this browser for next time. _Wall outline_ is a border effect round the shape of your wall's screens
+   (chase with any number of lights, evenly spaced or staggered at random, pulse, trace, dashes, scan, neon flicker; round the whole shape or each screen; a width scale; a scale across and down that stretches or squashes it from the
+   centre screen;
+   _Infinity_: copies receding into depth, each _Inset_ from the one in front by an even gap (or _Shrink_ towards
+   the centre screen), with a gap across and down, an offset and a fade, still or flowing), made in the shape of
+   the screens (up to 1920 a side). _Put it on the wall_ (on by default) puts the screens' cells in one video
+   matrix group and plays the card from its first cell, so it is cut up over them.
+   **Formatting** (Library view, top of the right panel): makes new clips of any files, clips, pictures or GIFs.
+   Import them, click one in All files (Shift / Ctrl + click for several), tick _Black background_, _Make 16:9_ or
+   both, check a frame, _Make clip_. Black background clears an even background of any colour (or a transparent
+   one); _Tolerance_ is how far from its colour still counts, _Clear holes too_ also takes patches seen through
+   the subject. Make 16:9 keeps the picture's height and adds black at the sides. The new clips (without sound; a
+   still picture makes 4 s) join the library's _Formatted_ folder and are kept in this browser; your files stay
+   as they are.
    **Google Drive** (Library view, folded too): paste the link of a folder shared with "anyone with the link"
    and its videos (and logos, subfolders included) download into the library under the folder's name. It needs
    a free Google API key of your own (the [i] there says how to make one), kept in this browser only. Nothing
    stays on disk: ↻ loads a linked folder again after reopening the app.
    **Proxies** keep the preview smooth, and are made for you: as soon as clips are added, the app makes a
-   small H.264 copy (240p; _Proxy size_ for 360p, 480p or 720p) of every clip taller than 1.5 × that size,
+   small H.264 copy (240p; the size beside _Make proxies_ for 360p, 480p or 720p) of every clip taller than 1.5 × that size,
    one at a time. While they're made, a box under the Library's status line shows the clip being made (a long
    name scrolls), a bar for the whole batch, the time left once it can tell (measured in seconds of video, so a
    long clip counts for more), and _Pause_ / _Resume_; then "N proxies made" for a few seconds. The settings
    below are folded under _Proxy settings_ (click to open; it stays open next time). Chrome decodes every frame at
    full size before anything can scale it, so small copies are the way to lighten the load. Nothing is written
    beside your clips: the proxies are kept in Chrome's own storage for this page, so adding the same folder
-   again later (same files, unchanged) finds them straight away. _Clear unused_ forgets the ones made from
-   clips that aren't in the library now. Clips Chrome can't play (ProRes, DVCPRO HD…) are sent to the
+   again later (same files, unchanged) finds them straight away. _Stored_ says how many are kept and the space they take; _Clear unused_ deletes the ones made from
+   clips that aren't in the library now, and _Save to folders_ writes them as MP4s into a `proxies` folder beside
+   their clips, so that folder brings them along to another browser or computer (they're small and silent, made
+   for playback here, not a general way to compress video). Clips Chrome can't play (ProRes, DVCPRO HD…) are sent to the
    [ffmpeg helper](#the-ffmpeg-helper-one-click-prores-ffv1-dnxhr-h264) when it's running, which makes their
    proxies with ffmpeg; until then the Library says how many are waiting for it. Such a clip then plays from its
    proxy everywhere. Clips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones
    a third or less), keeping every second frame: the preview draws at most 30 a second by default, and every
-   frame a proxy has costs a decode. The preview plays proxies (_Preview with proxies_); renders use them in
+   frame a proxy has costs a decode. _Preview with_ picks proxies or full-resolution clips for the preview. _Render with_ Proxies uses them in
    single cells and the full-size clip where a clip spans several cells or where the render's frame rate is
-   higher than the proxy's (_Render with_: or proxies everywhere, or never). A folder's own `proxies` folder
+   higher than the proxy's; Full resolution never uses them. A folder's own `proxies` folder
    (made by dragging it onto `make-proxies.bat`) still works and is used instead.
    Open a folder to see its clips with thumbnails. Click a clip to set its **in and out points** (type them,
    or play to a spot and _Set_): the clip then plays and loops only between them, everywhere it's used. **☆**
@@ -55,14 +71,14 @@ and write video, which other browsers don't fully support yet.
    (on a row under the pointer) removes a clip or a whole folder from the library, and the same in Logos &
    images. The files on your computer stay as they are. Cells and settings that used it show "not loaded" until
    you add it again (you're asked first when something uses it).
-   **Your folders** (the Library view): the middle of the window is a file browser. Top left, _Your folders_:
+   **Your folders** (the Library view): the middle of the window is a file browser. Top right, _Your folders_:
    _+ New folder_, _+ New sub folder_ (a folder in the open one), rename, a colour, the red ✕ deletes one (what was inside moves up a level;
    the files stay). Under it, the open folder's files in their order (drag to reorder, _Take out_, _Use in
-   selected cells_). Top right, a player and the picked file's details (☆, tags, In/out, Loops, Remove); under
-   it _All files_, sortable by name, length, size, resolution or folders, with a find box and
+   selected cells_). Top left, _Details_: a player and the picked file's details (☆, tags, In/out, Loops, Remove); under
+   it _All files_, sortable by name, length, size, resolution or folders (drag the line at a column name's right to resize that column, the ones after it move along; double click to reset), _Smart rename_ for shorter names of the picked files in the app (Tidy, Words, Shortest or back to the File name; the files on disk keep theirs), with a find box and
    filters (in no folder, unused). The red ✕ at the end of a row deletes a folder (its files stay), takes a
    file out of the open folder, or (in All files) removes the file from the project. Drag files (shift/ctrl-click for several) onto a folder, or
-   use _← Add_. A file can be in any number of folders; a folder is a source for cells, matrix groups and
+   use _Add →_. A file can be in any number of folders; a folder is a source for cells, matrix groups and
    takeovers like a folder from disk, and plays the folders inside it too (after its own files) (_Your folders_ in the pickers, or drag it onto a cell). _Remove_ in the
    browser takes the file out of the library and out of every folder.
    **Loop finder** (Library view, right panel): click a clip, then _⟲ Find loops_. It reads every frame of the
@@ -144,7 +160,9 @@ and write video, which other browsers don't fully support yet.
    - _Transition clips_: your own transition footage (static, glitches, light leaks…). Add a folder of it to
      the library and pick it as the _Clip folder_: the swap cuts under one of its clips, drawn with _Screen_
      (best for clips on black), _Add_, _Overlay_ or _Normal_. The transition lasts as long as the clip (up to
-     4 s). That folder is never used as cell content.
+     4 s). That folder is never used as cell content. _In and out with effects_: instead of playing over the cut,
+     the transition clip comes in over the old clip with one of your other transition effects, plays on its own,
+     and the next clip comes in over it with another (each over the Length).
    - _Freeze the outgoing clip_: the old clip stops on its last frame while the new one blends over it.
    - _All cells swap at the same moments_ (random times only).
    - _Reroll_: a new random sequence. The sequence comes from a stored seed, so the same settings always give
@@ -191,21 +209,35 @@ and write video, which other browsers don't fully support yet.
 11. **Spans:** select a block of cells (shift-click) and _Merge into a span_: one clip plays across the whole
     block, like a video wall. _Gaps cut through spans_ (Composition) keeps the gaps between cells as bars over
     the span, as the bezels between real monitors would. _Split span_ undoes it.
-12. **Audio:** a soundtrack and what the picture does with it. _Sound_ starts at **Off**; **File** or **Input**
-    shows only what that needs, and the track's settings and the reactions appear once there's a track.
+12. **Audio:** a soundtrack and what the picture does with it. _Sound_ starts at **Off**; **File**, **Input**
+    or **BPM** (beats alone, no sound) shows only what that needs, and the reactions appear once there's
+    something to react to.
     - _File_: _Load track_ (MP3, WAV, M4A, OGG, FLAC…), or record an input: _Listen_ to the default microphone, a
-      sound device (on Windows, a loopback input such as _Stereo Mix_ hears what the computer plays) or _Tab or
-      screen sound_ (tick _Share audio_ in Chrome's dialog), then _● Record_. Recording starts the preview from
+      sound device (on Windows, a loopback input such as _Stereo Mix_ hears what the computer plays) or _Computer
+      sound_ (choose the tab that plays, or _Entire screen_, and tick _Share audio_ in Chrome's dialog; with
+      headphones too), then _● Record_. Recording starts the preview from
       the top, so what you record lines up with the picture.
-    - _React to live input_: the preview reacts to what the input hears right now (renders use the track).
+    - _React to live input_ (on once an input opens): the preview reacts to what the input hears right now
+      (renders use the track).
     - _Beats_: a steady grid at a BPM (0 = the detected tempo) or the hits detected in the track, with an
       _Offset_ to line the track up.
-    - _Reactions_ start empty: _+ Add_ puts one in, ✕ takes it out. Zoom pulse, flash, VHS glitch, grain and shake, each following the beat, bass, mid, high
-      or overall level, on all cells or one cell per beat. Swaps can land on the beat (_Swap: On the beat_,
-      every N beats), and logos can flash on it.
+    - _BPM_ and _Tap_: pick a tempo from the list, type one, or tap along (_Tap_, the beat readout in the transport, or **T**): from the
+      second tap the BPM is the taps' average and the first tap is the 1. A typed or tapped BPM is a steady grid,
+      with a track or without one, and with live input it keeps the count steady (Auto = the track's or what the input
+      hears). Untick _Use this BPM_ to switch it off and keep the number; picking, typing or tapping ticks it again.
+    - _Count_: beats are counted 1 to 4, 8 or 16; the transport shows the BPM over the count, the beat playing
+      now lit. _1_ (or **Shift+T**, or Shift+click the readout) makes the beat playing now the 1.
+    - _Reactions_ start empty: _+ Add_ puts one in, ✕ takes it out. Zoom pulse, flash, VHS glitch, grain, shake,
+      pixel sort, heavy glitch, RGB split, waves, pixelate, static and invert, each following the beat, bass,
+      mid, high or overall level, on all cells or one cell per beat. Under each reaction, a box per beat of the
+      count: it fires only on the lit ones (÷ cycles every beat, every other, every 4th, only the 1).
+    - Swaps can land on the beat (_Swap: On the beat_, every N beats), and logos can flash on it.
+      Transitions → _Sync_ makes swaps land only on beats or on bass, mid or high hits (and only in the lit
+      beats of the count); with Every or Clip end each swap moves to the nearest one.
     - The track goes into the render: in the MP4 (AAC, or Opus where Chrome has no AAC encoder), as
       `audio.wav` beside PNG frames (the convert scripts add it), and through the ffmpeg helper (PCM in MOV,
-      FLAC in MKV, AAC in MP4). The track isn't saved in the project: load it again after reopening.
+      FLAC in MKV, AAC in MP4). Only _Save with clips_ keeps the track: otherwise load it again after
+      reopening.
 13. **Mosh:** datamosh-style breakups, added from the bottom of Transitions → _Transition effects_ → _+ Add_
     (its settings show under it; it runs on its own timer, whether cells swap or not). _Trails_ keep some of each frame in the next (feedback; _Lighten_ and
     _Screen_ leave bright streaks). _Events_ break a cell up for a moment: _Freeze_ (hold a frame), _Stutter_
@@ -216,10 +248,10 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Views, scenes and the sequencer.** The bar along the top switches between five views (or the keys 1 to 5, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
+14. **Views, scenes and the sequencer.** The bar along the top switches between six views (or the keys 1 to 6, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
     screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
-    Global and Cell settings on the right), **Sequencer** (scenes arranged over time) and **Render** (the
-    export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
+    Global and Cell settings on the right), **Sequencer** (scenes arranged over time) **Render** (the
+    export) and **Live** (the show: the New Year countdown and the Global settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
@@ -262,7 +294,9 @@ and write video, which other browsers don't fully support yet.
     and gives screen N cell N. **Wall view** (_▦ Wall_ under the preview, or W) shows each cell on its screen in
     the photo, so you see the wall before you render; the render itself is unchanged (still the grid signal, one
     cell per monitor). _Save wall_ keeps the wall with a thumbnail in this browser, to load into any project; the
-    photo stays in this browser too, not in the project file.
+    photo stays in this browser too, not in the project file. No photo? _Plan_ and _Lay out_ put the screens down
+    in rows and columns with even bezels (a cross of 7: five high with one each side of the second; a plus, a T,
+    a column, a row or the grid; _Wide_ or _Tall_ monitors), numbered screen N, cell N.
 17. **Video matrix** (Cell panel, needs the Wall set up): put cells in the same group (A–D) and they show one
     picture together, spread over their monitors as they really sit on the wall. Each monitor shows only the part
     behind its screen, so the picture lines up across bezels and screens of different sizes, and a turned monitor
@@ -270,6 +304,12 @@ and write video, which other browsers don't fully support yet.
     (transitions, filter, fit…); the other cells' own sources rest while they're in the group, and only that one
     clip is decoded. To switch between the grid and the matrix during a piece, save a scene with the group on and
     one with it off, and play them on the timeline.
+    **Wall clips:** tag files, or one of your folders, _▦ Wall_ (Library view, the file browser). Once anything
+    is tagged, a matrix group is one picture only while its first cell plays a wall clip, as a clip or as a
+    transition clip over a cut: it spreads over the group, over each cell's own picture (blending in and out with
+    the transition). The rest of the time every cell plays its own source, and no cell but a group's first ever
+    picks a wall clip. So: give every cell the same folder, tag a few clips in it (or your transition clips)
+    Wall, and the wall lights up now and then. For 16:9→4:3 mode, lay the wall out with _4:3_ monitors.
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
 title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
@@ -293,22 +333,30 @@ a strip above the ticks shows which scene plays when. **⛶ Full** shows the pre
 | `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                              |
 | `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells             |
 | Sequencer: `Ctrl+C` `Ctrl+V` · `Ctrl+D` · `B`    | copy / paste a bar · duplicate it · cut it at the playhead |
-| `F` · `M`                                        | full screen · monitor view                                 |
+| `F` · `M` · `Q`                                  | full screen · monitor view · preview quality Low / High    |
 | `Ctrl+Z` · `Ctrl+Shift+Z` or `Ctrl+Y` · `Ctrl+S` | undo · redo · save the project file                        |
 
 On a Mac, `Cmd` works for `Ctrl`. Quick edits of the same kind, like dragging a slider, make one undo step. Keys
-don't act while you type in a field (except `Ctrl+S`), and while a render runs only `F`, `M` and `?` do.
+don't act while you type in a field (except `Ctrl+S`), and while a render runs only `F`, `M`, `W`, `Q` and `?` do.
 
 **Frame rate:** the end of the transport bar shows how many frames a second the preview draws while playing
 (never more than the composition's frame rate or the Preview cap; while rendering, how many frames a second the
 render makes), and what share of the clips' frames the
 video decoders dropped because they came too late. Hover it for the clips' own frame rate and how many videos
-are open; click it for the Preview settings. Red means the preview can't keep up: make proxies, try the other
-_Decode_, use fewer cells or fewer blends at once.
+are open; click it for the Preview settings. Red means the preview can't keep up: set _Quality_ to Low (`Q`),
+make proxies, try the other _Decode_, use fewer cells or fewer blends at once. It says `low` while Quality is Low.
 
 **Preview settings** (left panel, kept in this browser for this computer; they don't change the project or the
 render):
 
+- _Quality_ (`Q`): **Low** is for live shows on slow computers (an Intel Core i3 with its own graphics, say). It
+  draws the preview at half size at most, scales clips the quick way, applies the colour filters once over the
+  finished cells instead of to every clip as it's drawn (one filtered pass per filter instead of one per clip),
+  works the glitch transitions and glitch reactions out on fewer pixels (coarser blocks, falling a little
+  differently from the render), and keeps the frame-rate cap with Mosh on (trails then fade a little faster).
+  On a busy 4×4 grid (glitch transitions every 0.7 s, B&W hard, VHS, grain, scanlines, Mosh trails) full screen
+  at 1080p, a draw took 39 ms at High and 17 ms at Low here (no graphics card), 10 → 28 frames a second
+  (`node tools/bench-preview.js`). **High** (default) draws as the render does. The render always draws High.
 - _Decode_: **Processor** (default) decodes proxies and other clips of 480p or less on the processor (WebCodecs
   in software mode). The graphics card's video decoder costs nearly as much per frame for a small video as for a
   big one, so many small videos tie it up, while the processor gets through a 240p frame in a fraction of a
@@ -320,6 +368,33 @@ render):
   With Mosh on it draws every frame, because Mosh builds each frame from the last ones.
 - _Size_: **Half** draws the preview at half resolution: softer, but a third of the drawing work here.
 
+### Live sources
+
+A cell can play a **live source** instead of clips: glitch patterns drawn as ASCII characters, made fresh every
+frame. Make one in **Live sources** (Global group, Scenes and Live views) with **+**, then pick it in a cell's
+source picker (under Live sources) or select cells and press **Use in selected cells**.
+
+- _Pattern_: 25 of them, from noise, tear, VHS, datamosh, pixel sort and bytes to the line patterns (wireframe,
+  line bundles, contours, stretch, dust, collage), drawn with `| - / \` where their lines run. **Auto** picks a
+  new one every few beats (_Auto change_). _Layer B_ mixes in a second pattern (lighten, add, difference, XOR,
+  multiply, cut out).
+- _Glitch_ tears rows sideways after each beat; _Hits_ flash moments of high contrast (invert, threshold,
+  blackout, a white flash, corruption, a freeze) for a fraction of a second on some beats.
+- _Highlights_: only small patches, just after a beat, go bright by default; everything else stays at the _Base
+  level_. _Solid highs_ fills the brightest characters so they read as white.
+- _Characters_, _Colour_ and _Rows_ (characters down a cell) set the look.
+- _Cells_: how cells playing the same live source differ. **Same**: all alike. **Offset**: each cell at its own
+  moment, with its own hits and its auto changes on a different beat. **Own** (the default): each also picks its
+  own patterns and noise. Every cell still hits on the beat.
+- _Folder_ puts it in one of your folders next to clips (or drag it from All files onto a folder in the Library
+  view). Swaps and playlists then pick it like a clip, so one folder can mix clips and live sources; as a clip it
+  lasts 30 s in a playlist, and transitions, blends and matrix groups work on it as on any clip.
+
+They react to the track's analysis (bass, mid, high and the beats), or to a typed BPM; with neither they follow a
+steady 120 BPM. Nothing is decoded, so a live cell costs the graphics card no video decoding, and the render
+draws exactly what the preview shows. Filters, the Look, the Frame and video matrix groups work on them as on
+clips.
+
 ### 16:9 → 4:3 mode
 
 For 4:3 monitors fed by devices that only send 16:9: each clip's centre 4:3 is cropped and stretched across the
@@ -328,10 +403,19 @@ on for the whole composition, or per cell.
 
 ### Saving
 
-The composition is kept in the browser between visits, and _Save project_ / _Open project_ use a `.json` file.
-Clips are never saved: cells refer to clips by their path inside the folder you added
-(`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them. Cells whose clips aren't loaded show
-hatched.
+The composition is kept in the browser between visits. To move it to another browser or computer, or keep a copy:
+
+- **Save with clips** writes one `.zip` with everything: the project, every clip and picture in the library (the
+  ones made in the app too), your folders, the soundtrack, the wall photo, the proxies, your presets and saved
+  walls. On the other computer use _Open project_, or drop the zip on the page. Nothing is unpacked: the clips
+  play from inside the zip, so keep it where it is; it is remembered like a folder. It's as big as your clips
+  together (over 4 GB needs a drive that isn't FAT32).
+- **Save project** (`Ctrl+S`) writes only a small `.json`. Cells refer to clips by their path inside the folder you
+  added (`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them; after opening one, the panel
+  names the folders still to add. Cells whose clips aren't loaded show hatched.
+
+Opening either replaces the composition (Undo brings it back) and adds to the clips already loaded. Preview
+settings and the theme belong to each computer and aren't saved.
 
 Folders added with _Add folder_ or dropped on the page are **remembered** in this browser: next time they're read
 again by themselves. When Chrome wants your say-so first, a line under the Library names them with
@@ -396,13 +480,16 @@ js/wall.js            WallStore (photos and saved walls in IndexedDB), Wall: the
 js/matrix.js          MATRIX_GROUPS, Matrix: video matrix groups (one picture cropped to each member's screen)
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
+js/generators.js      GEN_PATTERNS, Generators: live sources (ASCII glitch patterns drawn with WebGL, a cell source)
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/generate.js        CARDS, GeneratedStore, Generator: test cards made in the app
+js/formatting.js      Formatter: new clips of picked files, on a black background, made 16:9
 js/drive.js           Drive: a shared Google Drive folder into the library, with the user's API key
 js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes proxies after clips are added)
 js/preview.js         Clock, VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to
                       four decks per cell), Preview (canvas, overlay, frame loop, Preview settings)
+js/bundle.js          ZipWriter, ZipReader, Bundle: Save with clips (the project and its media in one zip), opening it
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
                       Exporter (the frame-by-frame render loop)
 js/batch.js           Batch: the variations of a batch render (Exporter.startBatch renders them)
@@ -410,7 +497,7 @@ js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "ffm
 js/ui.js              start-up of the panels, the shared form helpers, [i] popovers (Tip), theme and folding
                       (Chrome), drag and drop, keys
 js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequencer view); one file per side-panel
-                      section: library (+ generate: test cards; browser.js: the Library view's file browser and your folders), images, wall (+ the wall editor), scenes, project, preview, composition
+                      section: library (+ generate: test cards; formatting; browser.js: the Library view's file browser and your folders), images, wall (+ the wall editor), scenes, project, preview, composition
                       (+ Fill), swaps (Transitions; + pixelsort: its settings), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)

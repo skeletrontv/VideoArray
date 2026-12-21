@@ -656,8 +656,8 @@ const Exporter = {
           await this.fitReaders(reading, scene.cells.length);
         }
         const pictures = await this.readCells(reading, scene, layout, time);
-        Compositor.cells(base.ctx, scene, layout, (index) => pictures[index], true, time);
-        Compositor.finish(out.ctx, base.canvas, 1, scene, layout, time, mosh);
+        const cells = Compositor.cells(base.ctx, scene, layout, (index) => pictures[index], true, time);
+        Compositor.finish(out.ctx, cells, 1, scene, layout, time, mosh);
         if (step < first) continue;
         const count = this.view ? this.view.count + 1 : 1;
         const length = total / fps;
@@ -714,9 +714,12 @@ const Exporter = {
         // sharp enough
         const spanning =
           !!rect &&
-          (rect.w > layout.cellW + 1 || rect.h > layout.cellH + 1 || !!Matrix.groupOf(scene, layout, index));
+          (rect.w > layout.cellW + 1 ||
+            rect.h > layout.cellH + 1 ||
+            (!!Matrix.groupOf(scene, layout, index) && !Matrix.follower(scene, cell)));
         const pictures = await Promise.all(
           layers.map(async (layer) => {
+            if (layer.clip.live) return Generators.picture(layer, scene, cell); // draws itself: no reader
             let reader = readers.get(layer.key);
             if (!reader) readers.set(layer.key, (reader = new ClipReader(reading.inputs)));
             const sample = await this.readLayer(reader, layer, spanning, scene);
@@ -754,6 +757,7 @@ const Exporter = {
       blend: layer.blend,
       overlay: layer.overlay,
       id: layer.key,
+      wall: !!layer.wall,
     };
   },
 

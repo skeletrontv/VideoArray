@@ -371,7 +371,7 @@ Object.assign(UI, {
     const s = LoopFinder.settings;
     const clip = this.loopClip && Media.clip(this.loopClip);
     const analysis = LoopFinder.analysis;
-    ui.clip.textContent = clip ? clip.name : 'Click a clip in the Library, then ⟲ Find loops.';
+    ui.clip.textContent = clip ? Media.label(clip) : 'Click a clip in the Library, then ⟲ Find loops.';
     const field = (input, value) => {
       if (document.activeElement !== input) input.value = value;
     };
@@ -406,7 +406,7 @@ Object.assign(UI, {
     } else ui.blendNote.textContent = '';
     this.refreshLoopList();
     if (this.loopEdit) {
-      this.loopEdit.box.querySelector('.loop-name').textContent = clip ? clip.name : '';
+      this.loopEdit.box.querySelector('.loop-name').textContent = clip ? Media.label(clip) : '';
       this.drawLoopPair();
     }
   },

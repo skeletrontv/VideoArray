@@ -2,7 +2,7 @@
  * stack, straightened, with a box for each monitor's screen, its label and the cell that feeds it; saved walls.
  *
  * Adds to UI: buildWall, buildWallEditor, refreshWall, wallScreenRow, refreshWallSetups, loadWallPhoto,
- *             detectWall, squareUpWall, wallHint, openWallEditor, closeWallEditor, setWallMode, drawWallEditor,
+ *             detectWall, squareUpWall, layOutWall, wallHint, openWallEditor, closeWallEditor, setWallMode, drawWallEditor,
  *             wallBoxCorners, wallPointer, numberWallScreens, clearWall, saveWallSetup
  *
  * The wall is Project.data.wall (Wall, wall.js); its photo and the saved walls are kept in this browser
@@ -39,6 +39,18 @@ Object.assign(UI, {
       setups: el('div.scene-list'),
       number: this.button('Number', () => this.numberWallScreens(), '.small'),
       clear: this.button('Clear', () => this.clearWall(), '.small.quiet.reset'),
+      plan: this.select(
+        Object.entries(Wall.PLANS).map(([name, [label]]) => [name, label]),
+        () => {}
+      ),
+      planTurn: this.toggles(
+        [
+          ['wide', 'Wide'],
+          ['tall', 'Tall'],
+          ['43', '4:3'],
+        ],
+        () => {}
+      ),
     });
     $('#wall').append(
       el(
@@ -53,6 +65,19 @@ Object.assign(UI, {
       ),
       controls.note,
       this.row('Shape', aspect, el('span.unit', {}, 'W÷H')),
+      this.row(
+        'Plan',
+        controls.plan,
+        this.info(
+          "No photo? Lay out puts the screens down in a plan instead: monitors in rows and columns with even bezels, numbered in reading order (screen N, cell N). Wide: 16:9 monitors as usual; Tall: turned on their side (Turn 90°); 4:3: 4:3 monitors fed a 16:9 signal, for 16:9→4:3 mode (the matrix stretches each screen's part across its cell and the monitor squeezes it back, so a Wall outline card made after Lay out fits the glass).\n\nCross: five high, with one monitor each side of the second from the top: seven screens, cells 1 to 7 of a 3 × 3 grid. The grid grows if it has fewer cells than screens.\n\nThen put the cells in one video matrix group (select them, Cell → Video matrix) and give the group's first cell a Wall outline card (Library → Generate) or any clip: it is cut up across the screens."
+        )
+      ),
+      this.toggleRow('Monitors', controls.planTurn),
+      el(
+        'div.buttons',
+        {},
+        this.button('Lay out', () => this.layOutWall())
+      ),
       controls.screens,
       el('div.subhead', {}, 'Saved walls'),
       controls.setups,
@@ -62,6 +87,7 @@ Object.assign(UI, {
         this.button('Save wall', () => this.saveWallSetup())
       )
     );
+    controls.planTurn.show('wide');
     this.buildWallEditor();
     Bus.on('wall', () => {
       this.refreshWall();
@@ -556,6 +582,32 @@ Object.assign(UI, {
     const wall = Project.data.wall;
     if (!wall.screens.length) return;
     Wall.number(wall, Project.data.cells.length);
+    Project.changed('wall', { apart: true });
+  },
+
+  /* Lay out the Plan's screens on a wall with no photo (replaces the screens; Undo brings them back). The grid
+     grows to one cell per screen if it has fewer. */
+  layOutWall() {
+    const project = Project.data;
+    const { plan, planTurn } = this.wallUi;
+    if (Exporter.running) return;
+    if (project.wall.screens.length && !confirm('Replace the wall with the plan? Undo brings it back.'))
+      return;
+    const options = {
+      cols: project.cols,
+      rows: project.rows,
+      portrait: planTurn.value === 'tall',
+      fourThree: planTurn.value === '43',
+    };
+    let laid = Wall.plan(plan.value, project.cells.length, options);
+    if (laid.screens.length > project.cells.length) {
+      project.cols = Math.ceil(Math.sqrt(laid.screens.length));
+      project.rows = Math.ceil(laid.screens.length / project.cols);
+      Project.resizeCells(project);
+      laid = Wall.plan(plan.value, project.cells.length, options);
+    }
+    project.wall = Object.assign(Wall.defaults(), laid);
+    this.wallEdit.selected = null;
     Project.changed('wall', { apart: true });
   },
 

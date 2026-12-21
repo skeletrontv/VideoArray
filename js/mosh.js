@@ -34,10 +34,11 @@ const Mosh = {
   HISTORY_SECONDS: 1,
 
   /* One per renderer (the preview has one, each export makes one). `key`: the settings it was built for (a
-     change starts it afresh); `time`, `frameNo`: the last frame drawn; `seq` counts the frames drawn; `cells`:
-     each cell's memory (see cellMemory); `out`: the moshed copy of the picture. */
+     change starts it afresh); `time`, `frameNo`: the last frame drawn; `seq` counts the frames drawn; `cur`, `prev`:
+     the moshed picture being made and the last one, whole (see apply); `curSeq`: the frame `cur` holds;
+     `cells`: each cell's memory (see cellMemory). */
   state() {
-    return { key: '', time: null, frameNo: null, seq: -1, cells: [], out: null, outCtx: null };
+    return { key: '', time: null, frameNo: null, seq: -1, curSeq: -1, cur: null, prev: null, cells: [] };
   },
 
   on(project) {
@@ -80,7 +81,7 @@ const Mosh = {
   /* the time slot `time` falls in: fixed seconds, or every N beats of the track → { index, start, end } */
   slot(project, time) {
     const mosh = project.mosh;
-    if (mosh.trigger === 'beats' && typeof Sound !== 'undefined' && Sound.active(project)) {
+    if (mosh.trigger === 'beats' && typeof Sound !== 'undefined' && Sound.tempoOn(project)) {
       const beats = Sound.beats(project);
       const every = Math.max(1, Math.round(mosh.everyBeats));
       if (beats.length > every) {
@@ -128,7 +129,10 @@ const Mosh = {
     return { canvas, ctx };
   },
 
-  /* → the picture to use from here on: `source` itself, or a copy with the cells moshed */
+  /* → the picture to use from here on: `source` itself, or a copy with the cells moshed.
+     The whole picture is copied once into `cur`, each cell's events are drawn into its part of it, and the trails
+     of every cell are one draw of the last picture (`prev`), clipped to the cells: a few draws a frame, not a few
+     per cell. */
   apply(state, source, sourceScale, project, layout, time) {
     if (!state || !this.on(project)) {
       if (state) state.time = null;
@@ -140,7 +144,7 @@ const Mosh = {
       source.width,
       source.height,
       sourceScale,
-      layout.rects.length,
+      layout.rects.map((rect) => (rect ? `${rect.x},${rect.y},${rect.w},${rect.h}` : '')).join(';'),
       project.sceneItem === undefined ? -1 : project.sceneItem,
       fps,
       JSON.stringify(project.mosh),
@@ -160,29 +164,40 @@ const Mosh = {
       state.seq++;
       state.frameNo = frameNo;
     }
-    if (!state.out || state.out.width !== source.width || state.out.height !== source.height) {
-      const made = this.canvas(source.width, source.height);
-      state.out = made.canvas;
-      state.outCtx = made.ctx;
+    const seq = state.seq;
+    if (!state.cur) {
+      state.cur = this.canvas(source.width, source.height);
+      state.prev = this.canvas(source.width, source.height);
     }
-    const out = state.outCtx;
-    out.globalAlpha = 1;
-    out.globalCompositeOperation = 'source-over';
-    out.drawImage(source, 0, 0);
+    // a new frame: the last picture becomes `prev` (drawing the same frame again starts from the same `prev`)
+    if (state.curSeq !== seq) {
+      if (state.curSeq === seq - 1) [state.prev, state.cur] = [state.cur, state.prev];
+      else state.prev.ctx.clearRect(0, 0, source.width, source.height);
+      state.curSeq = seq;
+    }
+    const ctx = state.cur.ctx;
+    ctx.imageSmoothingQuality = Compositor.smoothing();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(source, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
     const history = this.historyFrames(project);
+    const trailing = []; // the cells whose trails draw this frame
     layout.rects.forEach((rect, index) => {
-      const cell = project.cells[index];
-      if (!rect || !this.cellOn(cell)) {
+      if (!rect || !this.cellOn(project.cells[index])) {
         state.cells[index] = null;
         return;
       }
-      this.cell(state, index, source, sourceScale, rect, project, time, frameNo, history);
+      const area = this.cell(state, index, source, sourceScale, rect, project, time, frameNo, history);
+      if (area) trailing.push(area);
     });
-    return state.out;
+    if (project.mosh.trails > 0 && trailing.length) this.trails(state, trailing, project.mosh);
+    return state.cur.canvas;
   },
 
-  /* One cell's picture for this frame, drawn into `state.out`: the cell as drawn (or a past frame, during a
-     freeze, stutter or rewind), then the smear or the bleed, then the trails. */
+  /* One cell's events for this frame, drawn into its part of `state.cur` (which holds the cell as drawn): a past
+     frame (during a freeze, stutter or rewind), then the smear or the bleed. → the cell's area in the picture
+     when the last frame is there for its trails, else null. */
   cell(state, index, source, sourceScale, rect, project, time, frameNo, history) {
     // where the cell is in `source` (the preview draws at screen size, so `source` can be smaller than the output)
     const area = {
@@ -192,59 +207,56 @@ const Mosh = {
       h: Math.max(1, Math.round(rect.h * sourceScale)),
     };
     const seq = state.seq;
-    const memory = this.cellMemory(state, index, area, history);
-    this.nextFrame(memory, seq);
-    this.remember(memory, source, area, seq);
+    const memory = this.cellMemory(state, index, area, history, this.ringNeeded(project));
+    if (memory.seq !== seq) {
+      memory.prevValid = memory.seq === seq - 1; // the cell was moshed the frame before too
+      memory.seq = seq;
+    }
+    if (memory.ring.length) this.remember(memory, source, area, seq);
     const event = this.follow(memory, project, index, time, seq);
-
-    const ctx = memory.cur.ctx;
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-    const past = event && this.pastPicture(memory, event, project, source, area, seq);
-    if (past) ctx.drawImage(past, 0, 0, area.w, area.h);
-    else ctx.drawImage(source, area.x, area.y, area.w, area.h, 0, 0, area.w, area.h);
-    if (event && event.type === 'smear') this.smear(ctx, source, area, event.random);
-    if (event && event.type === 'bleed' && memory.prevValid)
-      this.bleed(ctx, memory, area, event, project, index, time, frameNo);
-    if (project.mosh.trails > 0 && memory.prevValid) this.trails(ctx, memory, project.mosh);
-
-    state.outCtx.drawImage(memory.cur.canvas, area.x, area.y);
+    if (event) {
+      const ctx = state.cur.ctx;
+      const past = this.pastPicture(memory, event, project, source, area, seq);
+      if (past) ctx.drawImage(past, area.x, area.y, area.w, area.h);
+      if (event.type === 'smear') this.smear(ctx, source, area, event.random);
+      if (event.type === 'bleed' && memory.prevValid)
+        this.bleed(ctx, state.prev.canvas, area, event, project, index, time, frameNo);
+    }
+    return memory.prevValid ? area : null;
   },
 
-  /* what a cell keeps between frames; made afresh when its size or the length of its history changes */
-  cellMemory(state, index, area, history) {
+  /* what a cell keeps between frames; made afresh when its size or the length of its history changes. The ring
+     of small past frames is only kept when stutter or rewind can read it. */
+  cellMemory(state, index, area, history, ring) {
     const kept = state.cells[index];
     if (kept && kept.w === area.w && kept.h === area.h && kept.history === history) return kept;
     const smallW = Math.min(area.w, this.MAX_WIDTH);
     const smallH = Math.max(1, Math.round((area.h * smallW) / area.w));
+    const length = ring ? history : 0;
     return (state.cells[index] = {
       w: area.w,
       h: area.h,
       history,
-      ring: Array.from({ length: history }, () => this.canvas(smallW, smallH)), // the last frames, small
-      ringSeq: new Array(history).fill(-1), // the frame (state.seq) each of them holds
-      prev: this.canvas(area.w, area.h), //    the picture this cell showed last frame
-      cur: this.canvas(area.w, area.h), //     the picture being made now
-      curSeq: -1,
-      prevValid: false, //                     `prev` is the frame just before this one
-      event: null, //                          the event playing: { slot, startSeq, held }
-      hold: null, //                           freeze: the frame it holds, at full size
+      ring: Array.from({ length }, () => this.canvas(smallW, smallH)), // the last frames, small
+      ringSeq: new Array(length).fill(-1), // the frame (state.seq) each of them holds
+      seq: -1, //                            the frame it was last drawn in
+      prevValid: false, //                   `state.prev` holds this cell's frame just before this one
+      event: null, //                        the event playing: { slot, startSeq, held }
+      hold: null, //                         freeze: the frame it holds, at full size
     });
   },
 
-  /* a new frame: the last picture becomes `prev` (drawing the same frame again starts from the same `prev`) */
-  nextFrame(memory, seq) {
-    if (memory.curSeq === seq) return;
-    if (memory.curSeq === seq - 1) [memory.prev, memory.cur] = [memory.cur, memory.prev];
-    else memory.prev.ctx.clearRect(0, 0, memory.w, memory.h);
-    memory.prevValid = memory.curSeq === seq - 1;
-    memory.curSeq = seq;
+  /* stutter and rewind play kept past frames (a freeze keeps its own) */
+  ringNeeded(project) {
+    const mosh = project.mosh;
+    return mosh.chance > 0 && (mosh.events.includes('stutter') || mosh.events.includes('rewind'));
   },
 
-  /* keep a small copy of this frame, for freeze, stutter and rewind */
+  /* keep a small copy of this frame, for stutter and rewind */
   remember(memory, source, area, seq) {
     const slot = seq % memory.history;
     const copy = memory.ring[slot];
+    copy.ctx.imageSmoothingQuality = Compositor.smoothing();
     copy.ctx.drawImage(source, area.x, area.y, area.w, area.h, 0, 0, copy.canvas.width, copy.canvas.height);
     memory.ringSeq[slot] = seq;
   },
@@ -302,19 +314,19 @@ const Mosh = {
     const forward = random() < 0.5;
     if (vertical) {
       const y = Math.floor(h * at);
-      if (forward) ctx.drawImage(source, sx, sy + y, w, 1, 0, y, w, h - y);
-      else ctx.drawImage(source, sx, sy + y, w, 1, 0, 0, w, y + 1);
+      if (forward) ctx.drawImage(source, sx, sy + y, w, 1, sx, sy + y, w, h - y);
+      else ctx.drawImage(source, sx, sy + y, w, 1, sx, sy, w, y + 1);
     } else {
       const x = Math.floor(w * at);
-      if (forward) ctx.drawImage(source, sx + x, sy, 1, h, x, 0, w - x, h);
-      else ctx.drawImage(source, sx + x, sy, 1, h, 0, 0, x + 1, h);
+      if (forward) ctx.drawImage(source, sx + x, sy, 1, h, sx + x, sy, w - x, h);
+      else ctx.drawImage(source, sx + x, sy, 1, h, sx, sy, x + 1, h);
     }
   },
 
   /* block bleed: blocks of the last frame drift over this one, like a broken P-frame. More blocks join as the
      event runs, and as each frame starts from the last, they build on each other. */
-  bleed(ctx, memory, area, event, project, index, time, frameNo) {
-    const { w, h } = area;
+  bleed(ctx, prev, area, event, project, index, time, frameNo) {
+    const { x: ax, y: ay, w, h } = area;
     const random = event.random; // the same for the whole event: the direction and the speed of the drift
     const angle = random() * Math.PI * 2;
     const drift = (0.004 + 0.012 * random()) * w;
@@ -332,17 +344,21 @@ const Mosh = {
         const bh = Math.min(size, h - y);
         const fromX = clamp(x - dx, 0, w - bw);
         const fromY = clamp(y - dy, 0, h - bh);
-        ctx.drawImage(memory.prev.canvas, fromX, fromY, bw, bh, x, y, bw, bh);
+        ctx.drawImage(prev, ax + fromX, ay + fromY, bw, bh, ax + x, ay + y, bw, bh);
       }
     }
   },
 
-  /* trails: some of the last picture stays on (feedback) */
-  trails(ctx, memory, mosh) {
+  /* trails: some of the last picture stays on (feedback), over every cell in `areas` at once */
+  trails(state, areas, mosh) {
+    const ctx = state.cur.ctx;
+    ctx.save();
+    ctx.beginPath();
+    for (const { x, y, w, h } of areas) ctx.rect(x, y, w, h);
+    ctx.clip();
     ctx.globalAlpha = clamp(mosh.trails, 0, 0.97);
     ctx.globalCompositeOperation = (TRAIL_BLENDS[mosh.trailBlend] || TRAIL_BLENDS.normal)[1];
-    ctx.drawImage(memory.prev.canvas, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(state.prev.canvas, 0, 0);
+    ctx.restore();
   },
 };

@@ -1,11 +1,11 @@
 /* panels/transport.js: the transport under the preview: back to the start, play, full screen, the monitor view,
- * the time, the frame-rate readout with its REC box, and the ruler: a measuring-tape timeline over the render
+ * the time, the beat readout (BPM over the count; click to tap the tempo), the frame-rate readout with its REC box, and the ruler: a measuring-tape timeline over the render
  * length. Click or drag the ruler to move the playhead; with the timeline on, a strip along its top shows which
  * scene plays when; a marked range (I and O) is shaded between brackets.
  *
  * Adds to UI: buildTransport, refreshTransport, placePlayhead, rulerWindow, followTransport, bindRuler, timeAtRuler, frameTime,
  *             drawRuler, drawRange, drawSceneStrip, rulerScale, rulerColours, markRange, clearRange, refreshFps,
- *             fpsTooltip, showRendering, toggleFullscreen, bindFullscreen
+ *             fpsTooltip, showRendering, toggleFullscreen, bindFullscreen, refreshBeat
  *
  * While a render runs (body.exporting) the transport follows the render instead of the preview: the playhead and
  * the ruler's fill show the frame being rendered (Exporter.view), the time and the frame rate are the render's,
@@ -57,6 +57,9 @@ Object.assign(UI, {
     this.rulerCanvas = $('#ruler-canvas');
     this.playhead = $('#playhead');
     this.rulerFill = $('#ruler-fill');
+    this.bpmLabel = $('#bpm');
+    this.countBoxes = $('#count');
+    $('#beat').onclick = (event) => (event.shiftKey ? Sound.setOne() : Sound.tap());
     this.bindRuler();
     this.bindFullscreen();
     new ResizeObserver(() => this.drawRuler()).observe(this.ruler);
@@ -73,6 +76,7 @@ Object.assign(UI, {
     requestAnimationFrame(() => this.followTransport());
     const view = Exporter.running ? Exporter.view : null;
     const time = view ? view.time : Clock.time;
+    this.refreshBeat(time);
     if (time === this.shownTime && !this.transportDirty) return;
     this.shownTime = time;
     this.transportDirty = false;
@@ -373,6 +377,31 @@ Object.assign(UI, {
     Project.changed('export', { apart: true });
   },
 
+  /* ── the beat readout: the tempo over the count (the beat playing now lit); clicking it taps the tempo ── */
+
+  /* Every frame: the BPM and the count at `time`, touching the DOM only when they change; the step boxes in the
+     panels follow the same count. */
+  refreshBeat(time) {
+    const project = Project.data;
+    const reacting = Sound.reacting(project);
+    const count = reacting ? Sound.countAt(project, time) : null;
+    this.followSteps(count);
+    const bpm = reacting ? Sound.bpmNow(project) : 0;
+    const size = Sound.count(project);
+    const key = `${bpm}|${size}|${count ? count.position : -1}`;
+    if (key === this.beatShown) return;
+    this.beatShown = key;
+    this.bpmLabel.textContent = bpm > 0 ? `${Math.round(bpm)} BPM` : 'TAP'; // (exact in Audio → BPM)
+    if (this.countBoxes.children.length !== size) {
+      this.countBoxes.textContent = '';
+      this.countBoxes.append(...[...Array(size)].map(() => el('i')));
+      this.countBoxes.classList.toggle('small', size > 8);
+    }
+    [...this.countBoxes.children].forEach((box, i) =>
+      box.classList.toggle('now', !!count && i === count.position)
+    );
+  },
+
   /* ── the frame-rate readout ── */
 
   /* "30 fps", or "24 fps · 4% dropped" in red when the preview can't keep up (Preview.measure, once a second).
@@ -393,7 +422,8 @@ Object.assign(UI, {
       return;
     }
     const dropped = Math.round(stats.dropped * 100);
-    label.textContent = `${Math.round(stats.fps)} fps${dropped ? ` · ${dropped}% dropped` : ''}`;
+    const low = Preview.low() ? ' · low' : '';
+    label.textContent = `${Math.round(stats.fps)} fps${low}${dropped ? ` · ${dropped}% dropped` : ''}`;
     label.classList.toggle('warn', stats.fps < stats.target * 0.9 || stats.dropped > 0.05);
     label.title = this.fpsTooltip(stats);
   },
@@ -410,8 +440,8 @@ Object.assign(UI, {
         `videos (${stats.open} open${decoding}).`,
       `Dropped: ${(stats.dropped * 100).toFixed(1)}% of their frames came too late to show.`,
       '',
-      'If the preview falls short or frames drop: make proxies, try the other Decode in the Preview settings ' +
-        '(click here), use fewer cells or fewer blends at once, or turn off textures in the Look.',
+      'If the preview falls short or frames drop: set Quality to Low (Q), make proxies, try the other Decode in ' +
+        'the Preview settings (click here), use fewer cells or fewer blends at once, or turn off textures in the Look.',
     ].join('\n');
   },
 

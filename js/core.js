@@ -99,8 +99,18 @@ const Bus = {
   on(name, handler) {
     (this.handlers[name] ||= []).push(handler);
   },
+  /* One listener failing never stops the rest (once, a panel's error kept the proxy maker from hearing about new
+     clips): its error is thrown again a moment later, so it still shows in the console (and fails the tests). */
   emit(name, detail) {
-    for (const handler of this.handlers[name] || []) handler(detail);
+    for (const handler of this.handlers[name] || []) {
+      try {
+        handler(detail);
+      } catch (error) {
+        setTimeout(() => {
+          throw error;
+        });
+      }
+    }
   },
 };
 
@@ -157,6 +167,7 @@ const Project = {
       logos: Project.logoDefaults(),
       audio: Project.audioDefaults(),
       mosh: Project.moshDefaults(),
+      countdown: Countdown.defaults(), // the New Year countdown on screens 1–4 (countdown.js, the Live view)
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
       openScene: null, //    the scene the Scenes view edits (every edit is copied into it), or null
       timeline: Project.timelineDefaults(),
@@ -164,7 +175,10 @@ const Project = {
       // see Media.forPreview / forRender (render: 'cells' | 'all' | 'never') and ProxyMaker (make, height)
       proxies: { preview: true, render: 'cells', make: true, height: 240 },
       bins: [], //           your own folders (Library view): { id, name, colour, parent, path, clipIds }; a source kind 'bin'
+      generators: [], //     live sources: recipes cells play as a source of kind 'gen' (see Generators, generators.js)
       tags: {}, //           clip id → a tag colour's name (BIN_COLOURS)
+      labels: {}, //         clip id → the name it shows in the app (Smart rename; Media.label), else the file's
+      wallClips: {}, //      clip id → true: a wall clip (so is every file of a bin with `wall: true`): see Media.isWall
       clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
@@ -219,7 +233,10 @@ const Project = {
       monitor: true, //     play it with the preview
       export: true, //      put it in the render
       beatSource: 'grid', // 'grid' (steady beats at the BPM) | 'hits' (detected hits)
-      bpm: 0, //            0 = the detected tempo
+      bpm: 0, //            0 = the detected tempo (typed or tapped: a steady grid, with or without a track)
+      bpmOn: true, //       the BPM above is used (off: the track's or the input's own beats; none in the BPM mode)
+      downbeat: null, //    composition time of a beat counted as 1 (Tap, Set 1); with a BPM it places the grid
+      count: 8, //          beats in the count (4, 8 or 16): the step boxes of reactions and swaps
       sensitivity: 0.5, //  0–1: more hits / live beats
       spread: 'all', //     reactions on 'all' cells | 'one' random cell per beat
       flashColour: '#ffffff',
@@ -229,7 +246,14 @@ const Project = {
         glitch: { amount: 0, input: 'bass' },
         grain: { amount: 0, input: 'level' },
         shake: { amount: 0, input: 'beat' },
-      },
+        sort: { amount: 0, input: 'beat' },
+        heavy: { amount: 0, input: 'beat' },
+        rgb: { amount: 0, input: 'beat' },
+        waves: { amount: 0, input: 'beat' },
+        pixelate: { amount: 0, input: 'beat' },
+        static: { amount: 0, input: 'beat' },
+        invert: { amount: 0, input: 'beat' },
+      }, // each may also have steps: a bit per count position it fires on (unset = every beat; Sound.STEPS_ALL)
     };
   },
 
@@ -304,8 +328,11 @@ const Project = {
       freeze: false, //      the outgoing clip freezes on its last frame while the next blends over it
       together: false, //    every cell swaps at the same moments (random timing only)
       everyBeats: 4, //      when: 'beats': swap every this many beats (jitter halves or doubles it at random)
+      sync: 'off', //        swaps land only on a 'beat' or a 'bass' | 'mid' | 'high' hit (Sound.syncTimes)
+      syncSteps: 0xffff, //  …and only on beats at these count positions (a bit each)
       transitionFolder: '', // library folder of transition clips, for the blend 'clip'
       transitionBlend: 'screen', // how a transition clip is drawn over the cut: a BLEND_MODES name
+      clipEffects: false, // transition clips come in and go out with the other effects picked, not drawn over
       pixelsort: PIXEL_SORT.defaults(), // how the Pixel sort transition draws (transitions.js)
       seed: newSeed(),
     };
@@ -337,6 +364,7 @@ const Project = {
     project.frame = Object.assign(this.frameDefaults(), data && data.frame);
     project.logos = Object.assign(this.logoDefaults(), data && data.logos);
     project.mosh = Object.assign(this.moshDefaults(), data && data.mosh);
+    project.countdown = Object.assign(Countdown.defaults(), data && data.countdown);
     project.timeline = Object.assign(this.timelineDefaults(), data && data.timeline);
     // a timeline saved before the sequencer: its items one after another on the base layer
     const timeline = project.timeline;
@@ -386,10 +414,15 @@ const Project = {
         clipIds: Array.isArray(bin.clipIds)
           ? [...new Set(bin.clipIds.filter((id) => typeof id === 'string'))]
           : [],
+        ...(bin.wall ? { wall: true } : {}), // its files are wall clips (Media.wallIds)
       }));
+    project.generators = Generators.normalise(project.generators);
     const ids = new Set(project.bins.map((bin) => bin.id));
     for (const bin of project.bins) if (!ids.has(bin.parent) || bin.parent === bin.id) bin.parent = '';
     project.tags = project.tags && typeof project.tags === 'object' ? project.tags : {};
+    project.labels = project.labels && typeof project.labels === 'object' ? project.labels : {};
+    for (const id of Object.keys(project.labels))
+      if (typeof project.labels[id] !== 'string' || !project.labels[id].trim()) delete project.labels[id];
     for (const id of Object.keys(project.tags))
       if (!BIN_COLOURS[project.tags[id]] || project.tags[id] === 'none') delete project.tags[id];
     project.proxies = Object.assign(
@@ -398,7 +431,14 @@ const Project = {
     );
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
-    project.audio.react = Object.assign(audio.react, data && data.audio && data.audio.react);
+    // every reaction an object with its defaults filled in: a project saved before a reaction was added lacks it
+    // (the Object.assign above has already put the saved reactions in place of the defaults)
+    const saved = (data && data.audio && data.audio.react) || {};
+    const defaults = this.audioDefaults().react;
+    project.audio.react = { ...saved, ...defaults };
+    for (const [name, base] of Object.entries(defaults))
+      if (saved[name] && typeof saved[name] === 'object')
+        project.audio.react[name] = { ...base, ...saved[name] };
     project.wall = Wall.normalise(data && data.wall);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
@@ -506,6 +546,94 @@ const Media = {
     return this.folders.get(id) || null;
   },
 
+  /* ── the name a clip shows in the app: its own (Smart rename, Project.data.labels) or the file's. The file name
+     stays the clip's id, key and proxy name; only what's shown changes. ── */
+  label(clip, project = Project.data) {
+    if (!clip) return '';
+    return (project.labels && project.labels[clip.id]) || clip.name;
+  },
+
+  SMART_STYLES: ['tidy', 'spaced', 'short'],
+  SEP: /[_\s.\-]+/,
+
+  /* Shorter names for `clips` in one of SMART_STYLES (id → name): 'tidy' drops the extension, what every file of
+     the set starts with (downloaders' "Site.to_YouTube_Media_"), video ids (11 letters and digits, mixed case)
+     and a downloader's leftovers; 'spaced' is that with spaces between the words; 'short' keeps only the words
+     that tell the files apart, with the last shared word before them ("Loop 11 001"). A single file is
+     compared with the rest of its folder. Two that come out the same get " 2", " 3"… */
+  smartNames(clips, style) {
+    const base = (clip) => clip.name.replace(/\.[^.]{1,5}$/, '');
+    let set = clips;
+    if (clips.length < 2 && clips[0]) {
+      const folder = this.folder(clips[0].folderId);
+      const others = folder ? folder.clipIds.map((id) => this.clip(id)).filter(Boolean) : [];
+      if (others.length > 1) set = others;
+    }
+    // what every name in the set starts with, cut back to a separator
+    const bases = set.map(base);
+    let prefix =
+      bases.length > 1
+        ? bases.reduce((a, b) => {
+            let i = 0;
+            while (i < a.length && i < b.length && a[i] === b[i]) i++;
+            return a.slice(0, i);
+          })
+        : '';
+    const cut = Math.max(...['_', ' ', '.', '-'].map((c) => prefix.lastIndexOf(c)));
+    prefix = cut >= 0 ? prefix.slice(0, cut + 1) : '';
+    const isId = (word) =>
+      word.length === 11 && /[A-Z]/.test(word) && /[a-z]/.test(word) && /[0-9]/.test(word);
+    const LEFTOVER = /^(ytsave|y2mate|ssyoutube|savefrom|snapgram|youtube|yt|media|video|download(ed)?)$/i;
+    const tidy = (clip) => {
+      let name = base(clip);
+      if (prefix && name.startsWith(prefix) && name.length > prefix.length) name = name.slice(prefix.length);
+      name = name.replace(/^[\w-]+\.(com|to|io|net|org|cc|me|app|ws|tv)(?=[_\s.\-])/i, ''); // a site's name
+      // words with what follows them; drop ids anywhere and leftovers at the start
+      const parts = name.split(/([_\s.\-]+)/);
+      const words = [];
+      for (let i = 0; i < parts.length; i += 2) if (parts[i]) words.push([parts[i], parts[i + 1] || '']);
+      let kept = words.filter(([word]) => !isId(word));
+      while (kept.length > 1 && LEFTOVER.test(kept[0][0])) kept.shift();
+      if (!kept.length) kept = words;
+      return kept
+        .map(([word, sep], i) => word + (i < kept.length - 1 ? sep : ''))
+        .join('')
+        .trim();
+    };
+    const words = (name) => name.split(this.SEP).filter(Boolean);
+    const out = new Map();
+    if (style === 'short') {
+      const all = set.map((clip) => words(tidy(clip)));
+      const lead = all.length > 1 ? this.sharedRun(all) : 0;
+      const tail = all.length > 1 ? this.sharedRun(all.map((w) => [...w].reverse())) : 0;
+      for (const clip of clips) {
+        const w = words(tidy(clip));
+        const from = Math.max(0, lead - 1);
+        const to = Math.max(from + 1, w.length - tail);
+        let pick = w.slice(from, Math.min(w.length, to));
+        if (pick.length === 1 && lead === 0) pick = w; // nothing in common: keep it all
+        out.set(clip.id, pick.join(' '));
+      }
+    } else
+      for (const clip of clips)
+        out.set(clip.id, style === 'spaced' ? words(tidy(clip)).join(' ') : tidy(clip));
+    // never two the same
+    const seen = new Map();
+    for (const [id, name] of out) {
+      const n = (seen.get(name) || 0) + 1;
+      seen.set(name, n);
+      if (n > 1) out.set(id, `${name} ${n}`);
+    }
+    return out;
+  },
+
+  /* how many words at the start every list shares */
+  sharedRun(lists) {
+    let n = 0;
+    while (lists.every((w) => n < w.length - 1 && w[n].toLowerCase() === lists[0][n].toLowerCase())) n++;
+    return n;
+  },
+
   /* ── proxies: small copies (made by make-proxies.bat) that the preview, and the render where they're
      sharp enough, play instead of the clip. "Holiday/proxies/a.mp4" is the proxy of "Holiday/a.<any>". ── */
   proxyKey(folderId, fileName) {
@@ -568,7 +696,7 @@ const Media = {
     if (source.kind === 'bin') {
       return this.bin(source.id)
         ? this.binClipIds(source.id)
-            .map((id) => this.clips.get(id))
+            .map((id) => this.clips.get(id) || Generators.clipFor(Project.data, id))
             .filter((clip) => clip && clip.status === 'ready')
             .map((clip) => this.trimmed(clip))
         : [];
@@ -614,6 +742,40 @@ const Media = {
     return [...out];
   },
 
+  /* ── wall clips: a video matrix group shows one picture only while its lead plays one (Matrix.wallMode) ── */
+
+  /* Worked out once per wallClips object (the working setup's, and each scene copy's: Scenes.at deep-copies the
+     project, so the preview's copy and the panels' Project.data each keep theirs instead of throwing the other's
+     away on every call). Each set carries `key`, the same number for the same clips, for the schedule's cache
+     keys: a scene copy with the same wall clips reuses the swap timelines already made. */
+  wallCache: new WeakMap(), // project.wallClips → { version, bins, ids }
+  wallKeys: new Map(), //      the ids, sorted and joined → key
+  wallKeyCount: 0,
+  noWallClips: {},
+
+  /* the ids of every wall clip: tagged themselves, or in a bin tagged 'wall' (or one inside it) → Set (+ .key) */
+  wallIds(project = Project.data) {
+    const wallClips = project.wallClips || this.noWallClips;
+    const c = this.wallCache.get(wallClips);
+    if (c && c.version === Schedule.mediaVersion && c.bins === project.bins) return c.ids;
+    const ids = new Set(Object.keys(wallClips));
+    for (const bin of project.bins)
+      if (bin.wall) for (const id of this.binClipIds(bin.id, project)) ids.add(id);
+    const content = [...ids].sort().join('\n');
+    if (!this.wallKeys.has(content)) {
+      if (this.wallKeys.size > 200) this.wallKeys.clear(); // keys keep counting up, so none is ever reused
+      this.wallKeys.set(content, ++this.wallKeyCount);
+    }
+    ids.key = this.wallKeys.get(content);
+    this.wallCache.set(wallClips, { version: Schedule.mediaVersion, bins: project.bins, ids });
+    return ids;
+  },
+
+  /* a clip (or its trimmed view) is a wall clip */
+  isWall(clip, project = Project.data) {
+    return !!clip && this.wallIds(project).has(clip.id);
+  },
+
   /* every ready favourite clip, in library order */
   favourites() {
     const marks = Project.data.clipMarks;
@@ -654,6 +816,10 @@ const Media = {
     if (source.kind === 'favourites') return '★ Favourites';
     if (source.kind === 'bin') return `▦ ${(this.bin(source.id) || { name: source.id }).name}`;
     if (source.kind === 'images') return `${source.id.split('/').pop()} (images)`;
+    if (source.kind === 'gen')
+      return `≋ ${(Generators.find(Project.data, source.id) || { name: 'live source' }).name}`;
+    if (source.kind === 'clip' && Project.data.labels && Project.data.labels[source.id])
+      return Project.data.labels[source.id]; // Smart rename
     const parts = source.id.split('/');
     return parts[parts.length - 1] || source.id;
   },
@@ -664,6 +830,7 @@ const Media = {
     if (source.kind === 'images') return Images.folders.has(source.id);
     if (source.kind === 'favourites') return true;
     if (source.kind === 'bin') return !!this.bin(source.id);
+    if (source.kind === 'gen') return !!Generators.find(Project.data, source.id);
     return source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id);
   },
 

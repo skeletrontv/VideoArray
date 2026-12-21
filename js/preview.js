@@ -14,7 +14,8 @@
  *
  * Preview draws the frame through the same Compositor as the export, at screen resolution (not the full output
  * size) and only as often as needed; the grid overlay above the canvas handles clicking, selecting and dropping
- * clips onto cells. Preview.settings (decode, frame-rate cap, size) are this computer's, kept in the browser.
+ * clips onto cells. Preview.settings (decode, frame-rate cap, size, quality) are this computer's, kept in the
+ * browser.
  * While a render runs the players are closed (the export needs the decoders) and the canvas shows the render's
  * frames instead (showRender).
  */
@@ -245,13 +246,13 @@ class FrameDeck {
     this.late = 0;
   }
 
-  /* Show `file` (the clip or its proxy) from `time`: open the file (shared with other decks) and start
-     decoding there. */
   /* whether the deck has `file` open (the decoders read the File itself, which stays readable after a removal) */
   opened(file) {
     return this.fileId === file.id;
   }
 
+  /* Show `file` (the clip or its proxy) from `time`: open the file (shared with other decks) and start
+     decoding there. */
   open(file, time) {
     if (!this.opened(file)) {
       this.closeFile();
@@ -380,7 +381,8 @@ class FrameDeck {
       const start = file.start || 0;
       let at = from;
       while (gen === this.gen) {
-        const ahead = this.frames.filter((frame) => frame.u > this.u + FrameDeck.EPS).length;
+        let ahead = 0;
+        for (const frame of this.frames) if (frame.u > this.u + FrameDeck.EPS) ahead++;
         if (this.ended || (this.frames.length && ahead >= (this.paused ? 1 : FrameDeck.AHEAD))) {
           await this.sleep(); // follow() or a restart wakes it
           continue;
@@ -442,13 +444,11 @@ class FrameDeck {
 }
 
 /* ── CellPlayer: the decks of one cell ──
-   Each deck holds one stretch of a clip (a schedule `key`). Up to three are in use: the clip on screen, the one
-   blending in over it, and the next one loading in the background so a switch has no gap. A deck is a <video>
-   element (VideoDeck) or, with Decode set to Processor, a FrameDeck for proxies and small files. */
-/* ── CellPlayer: the decks of one cell ──
-   Each frame, update() takes the cell's state from the schedule (the layers it shows now, and the clips coming up)
-   and makes sure a deck plays each layer, opens a coming clip shortly before it starts, and pauses or lets go of
-   the rest. pictures() then hands the compositor what the decks show. */
+   Each deck holds one stretch of a clip (a schedule `key`): a <video> element (VideoDeck) or, with Decode set to
+   Processor, a FrameDeck for proxies and small files. Each frame, update() takes the cell's state from the schedule
+   (the layers it shows now, and the clips coming up) and makes sure a deck plays each layer, opens a coming clip
+   shortly before it starts, and pauses or lets go of the rest. pictures() then hands the compositor what the decks
+   show. */
 class CellPlayer {
   static MAX_DECKS = 4; // the clip on screen, one blending in, a transition clip, the next one loading
   /* How early a coming clip is opened (seconds): a proxy seeks in a blink, a full-size clip may need longer. Until
@@ -525,9 +525,11 @@ class CellPlayer {
   }
 
   /* One frame: `state` is Schedule.at's { layers, upcoming } for this cell (null for an empty cell). */
-  update(state, playing) {
+  update(state, playing, project, cell) {
     const busy = new Set(); // decks in use this frame
     this.layers = [];
+    this.project = project;
+    this.cell = cell;
     if (!state) {
       // an empty cell (or one whose clips were removed): its decks pause, then let go of their files
       this.held = null;
@@ -536,6 +538,10 @@ class CellPlayer {
     }
 
     for (const layer of state.layers) {
+      if (layer.clip.live) {
+        this.layers.push({ deck: null, layer }); // a live source draws itself (Generators.picture)
+        continue;
+      }
       const deck = this.deckFor(layer.key, layer.clip, layer.time, busy);
       if (!deck) continue;
       busy.add(deck);
@@ -543,7 +549,8 @@ class CellPlayer {
       this.layers.push({ deck, layer });
     }
     const bottom = this.layers[0];
-    if (bottom && bottom.deck.ready) this.held = bottom.deck;
+    if (bottom && !bottom.deck) this.held = null;
+    else if (bottom && bottom.deck.ready) this.held = bottom.deck;
     if (this.held) {
       // only a stand-in picture while the new clip loads: it stops on its frame rather than decode on
       if (!busy.has(this.held)) this.held.hold();
@@ -552,6 +559,7 @@ class CellPlayer {
 
     // load what's coming next, paused on its first frame, shortly before it's needed
     for (const next of state.upcoming) {
+      if (next.clip.live) continue;
       const lead = Media.forPreview(next.clip).isProxy ? CellPlayer.LEAD_PROXY : CellPlayer.LEAD_FULL;
       if (next.in !== undefined && next.in > lead) continue;
       const deck = this.deckFor(next.key, next.clip, next.time, busy);
@@ -583,12 +591,23 @@ class CellPlayer {
       deck.paint(ctx, sx, sy, sw, sh, dx, dy, dw, dh);
     const out = [];
     const bottom = this.layers[0];
-    const base = bottom && bottom.deck.ready ? bottom.deck : this.held;
-    if (!base) return out;
-    // mid-seek a deck has no picture: leave the cell's last frame on the canvas
-    if (!base.ready) return 'keep';
-    out.push({ width: base.width, height: base.height, paint: paintFrom(base), alpha: 1 });
+    const live = (layer) => Generators.picture(layer, this.project, this.cell);
+    if (bottom && !bottom.deck) {
+      // a live source underneath: always ready
+      out.push({ ...live(bottom.layer), alpha: 1, blend: undefined, overlay: undefined, id: undefined });
+    } else {
+      const base = bottom && bottom.deck.ready ? bottom.deck : this.held;
+      if (!base) return out;
+      // mid-seek a deck has no picture: leave the cell's last frame on the canvas
+      if (!base.ready) return 'keep';
+      const wall = !!(bottom && bottom.deck.ready && bottom.layer.wall); // a wall clip (Compositor.wallSplit)
+      out.push({ width: base.width, height: base.height, paint: paintFrom(base), alpha: 1, wall });
+    }
     for (const { deck, layer } of this.layers.slice(1)) {
+      if (!deck) {
+        out.push(live(layer));
+        continue;
+      }
       if (!deck.ready) continue; // not loaded yet: the clip underneath carries on alone
       out.push({
         width: deck.width,
@@ -598,9 +617,15 @@ class CellPlayer {
         blend: layer.blend,
         overlay: layer.overlay,
         id: layer.key,
+        wall: !!layer.wall,
       });
     }
     return out;
+  }
+
+  /* every layer it shows has its picture: nothing seeking or loading */
+  get settled() {
+    return this.layers.every(({ deck }) => !deck || deck.ready);
   }
 
   /* let go of every file (the export needs the decoders) */
@@ -635,12 +660,6 @@ const Preview = {
   holder: null,
   players: [],
   layout: null,
-
-  /* see CellPlayer.dropReleased */
-  dropReleased() {
-    for (const player of this.players) player.dropReleased();
-    this.dirty = true;
-  },
   scale: 1,
   selected: new Set([0]),
   suspended: false,
@@ -649,7 +668,9 @@ const Preview = {
   lastDraw: 0,
   lastFrameNo: -1,
   MARGIN: 16, // px around the picture (none in full screen)
-  PAUSED_RATE: 15, // draws a second while paused (seeking cells settle, live input shows)
+  PAUSED_RATE: 15, // draws a second while paused and something still moves (seeking cells, live input)
+  IDLE_RATE: 1, //   draws a second while paused and nothing moves (anything changed without a Bus event)
+  settled: false, // every cell had its picture at the last draw (see due)
   RENDER_VIEW_RATE: 30, // most frames a second shown while a render runs (see showRender)
   stats: null, //     { fps, target, clipFps, dropped, playing, open, cpu } over the last second (see measure)
 
@@ -661,6 +682,9 @@ const Preview = {
     decode: 'cpu', // 'cpu': proxies decoded on the processor | 'gpu': <video> elements (the graphics card's decoder)
     fpsCap: 30, //   most frames a second the preview draws (0: the composition's frame rate)
     size: 1, //      1: the canvas at screen resolution | 0.5: half (the picture is scaled up)
+    // 'high': as the render draws | 'low': for live shows on slow computers (see Compositor.quality): at most
+    // half size, quicker scaling, glitches worked out on fewer pixels, the frame-rate cap kept with Mosh on
+    quality: 'high',
     // 'signal': the picture as rendered | 'monitors': each cell as a 4:3 monitor shows it | 'wall': each cell on
     // its screen in the photo of the wall (Wall.drawView)
     view: 'signal',
@@ -679,6 +703,7 @@ const Preview = {
       decode: chosen ? saved.decode : d.decode,
       fpsCap: [0, 12, 15, 20, 24, 25, 30, 50, 60].includes(saved.fpsCap) ? saved.fpsCap : d.fpsCap,
       size: saved.size === 0.5 ? 0.5 : d.size,
+      quality: saved.quality === 'low' ? 'low' : d.quality,
       view: ['monitors', 'wall'].includes(saved.view) ? saved.view : d.view,
     };
   },
@@ -692,7 +717,7 @@ const Preview = {
         JSON.stringify({ ...this.settings, version: this.SETTINGS_VERSION })
       );
     } catch {}
-    if (name === 'size') this.resize();
+    if (name === 'size' || name === 'quality') this.resize();
     this.dirty = true;
     this.lastFrameNo = -1;
     Bus.emit('preview-settings');
@@ -700,11 +725,22 @@ const Preview = {
 
   /* Frames a second the preview draws while playing: the composition's, or the cap if that's lower. Not with Mosh
      on: it builds each frame from the last ones (trails, freezes, rewinds), so it needs every frame to look as the
-     render will. */
+     render will; at Quality Low the cap counts anyway (trails fade a little faster than in the render). */
   rate() {
     const project = this.shown || Project.data;
     const cap = this.settings.fpsCap;
-    return cap > 0 && !Mosh.on(project) ? Math.min(project.fps, cap) : project.fps;
+    const capped = cap > 0 && (!Mosh.on(project) || this.low());
+    return capped ? Math.min(project.fps, cap) : project.fps;
+  },
+
+  /* Quality Low (for live shows on slow computers) */
+  low() {
+    return this.settings.quality === 'low';
+  },
+
+  /* the Size setting, at most half at Quality Low */
+  size() {
+    return this.low() ? Math.min(this.settings.size, 0.5) : this.settings.size;
   },
 
   /* Find the preview canvas and its parts, follow the events that change the picture, and start drawing. */
@@ -770,7 +806,7 @@ const Preview = {
     );
     const cssW = Math.max(1, Math.floor(project.width * fit));
     const cssH = Math.max(1, Math.floor(project.height * fit));
-    this.scale = Math.min(1, fit * ratio) * this.settings.size;
+    this.scale = Math.min(1, fit * ratio) * this.size();
     this.clearAll = true;
     this.canvas.width = this.base.width = Math.max(1, Math.round(project.width * this.scale));
     this.canvas.height = this.base.height = Math.max(1, Math.round(project.height * this.scale));
@@ -807,8 +843,9 @@ const Preview = {
 
   /* Draw only when there's something new: playing, once per frame of the composition's frame rate, or of the
      Preview frame-rate cap if that's lower (the clips change no faster, and a 144 Hz screen would otherwise draw
-     everything 144 times a second); paused, when something changed, and a few times a second so seeking cells
-     settle. */
+     everything 144 times a second); paused, when something changed, PAUSED_RATE times a second while cells are
+     still seeking, live input plays or the countdown ticks, else IDLE_RATE (a still picture costs next to nothing
+     while you edit). */
   due(now) {
     if (Clock.playing) {
       const frameNo = Math.floor(Clock.time * this.rate() + 1e-6);
@@ -817,7 +854,11 @@ const Preview = {
       return true;
     }
     this.lastFrameNo = -1;
-    return this.dirty || now - this.lastDraw >= 1000 / this.PAUSED_RATE;
+    // a live countdown runs with the computer's clock, played or not
+    const countdown = Project.data.countdown;
+    const ticking = countdown && countdown.on && countdown.clock === 'live';
+    const rate = ticking ? this.rate() : !this.settled || Sound.liveOn() ? this.PAUSED_RATE : this.IDLE_RATE;
+    return this.dirty || now - this.lastDraw >= 1000 / rate;
   },
 
   /* Once a second: how many frames the preview drew, how fast the playing clips delivered theirs, and how many
@@ -872,6 +913,17 @@ const Preview = {
   /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
      picture), then the base onto the screen with mosh, logos, the Look and the Frame (Compositor.finish). */
   draw() {
+    Compositor.quality = this.settings.quality; // only while this frame draws: the render always draws 'high'
+    Countdown.live = true; // the countdown reads the computer's clock here, never in the render
+    try {
+      this.drawFrame();
+    } finally {
+      Compositor.quality = 'high';
+      Countdown.live = false;
+    }
+  },
+
+  drawFrame() {
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
     const project = Scenes.at(Project.data, Clock.time, Clock.lap);
     if (project !== this.shown) {
@@ -884,19 +936,30 @@ const Preview = {
     const layout = this.drawLayout;
     const cells = project.cells;
     const resting = Matrix.resting(project, layout); // video matrix members show their group's lead
+    let settled = true;
     for (let i = 0; i < this.players.length; i++) {
       const shown = i < cells.length && layout.rects[i] && !resting.has(i);
-      this.players[i].update(shown ? Schedule.at(cells[i], Clock.time, project) : null, Clock.playing);
+      const player = this.players[i];
+      player.update(
+        shown ? Schedule.at(cells[i], Clock.time, project) : null,
+        Clock.playing,
+        project,
+        cells[i]
+      );
+      if (!player.settled) settled = false;
     }
+    this.settled = settled;
     const base = this.baseCtx;
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    base.imageSmoothingQuality = 'high';
-    Compositor.cells(base, project, layout, (i) => this.players[i].pictures(), this.clearAll, Clock.time);
+    base.imageSmoothingQuality = Compositor.smoothing();
+    // the base, or a copy with the colour filters the cells left for afterwards (the base keeps those unfiltered)
+    const pictures = (i) => this.players[i].pictures();
+    const source = Compositor.cells(base, project, layout, pictures, this.clearAll, Clock.time);
     this.clearAll = false;
     const ctx = this.ctx;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    ctx.imageSmoothingQuality = 'high';
-    Compositor.finish(ctx, this.base, this.scale, project, layout, Clock.time, this.mosh);
+    ctx.imageSmoothingQuality = Compositor.smoothing();
+    Compositor.finish(ctx, source, this.scale, project, layout, Clock.time, this.mosh);
     this.drawView(ctx, layout, this.scale);
   },
 
@@ -926,7 +989,7 @@ const Preview = {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = Compositor.smoothing();
     ctx.fillStyle = '#000';
     for (const rect of layout.grid) {
       const x = Math.round(rect.x * scale);
@@ -940,6 +1003,12 @@ const Preview = {
       ctx.drawImage(copy, x, y, w, h, x + (w - screenW) / 2, y + (h - screenH) / 2, screenW, screenH);
     }
     ctx.restore();
+  },
+
+  /* see CellPlayer.dropReleased */
+  dropReleased() {
+    for (const player of this.players) player.dropReleased();
+    this.dirty = true;
   },
 
   /* Stop playing and drawing, and let go of every file (the export needs the decoders). */
@@ -1039,7 +1108,9 @@ const Preview = {
       node.classList.toggle('empty', !cell.source);
       const label = node.firstChild;
       // a video matrix member other than its lead shows the lead's picture, not its own source
-      const group = cell.matrix && Matrix.groupOf(Project.data, this.layout, index);
+      // (in wall clips mode every member plays its own until the lead plays a wall clip)
+      const group =
+        cell.matrix && !Matrix.wallMode(Project.data) && Matrix.groupOf(Project.data, this.layout, index);
       const what =
         group && group.lead !== index
           ? ` · cell ${group.lead + 1}'s picture`

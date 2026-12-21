@@ -10,11 +10,24 @@
       '<p class="unsupported">VideoArray needs a recent Chrome or Edge (it uses WebCodecs to read and write video).</p>';
     return;
   }
-  Project.load();
-  Preview.init();
-  UI.init();
-  ProxyMaker.init();
-  Moments.init();
-  Library.restoreFolders(); // the folders added last time, where Chrome still allows reading them
-  Generator.restore(); // the test cards made last time
+  // each step runs even if one before it fails (a panel's error with a saved project once kept the proxy maker
+  // from starting); the error is thrown again a moment later, so it still shows in the console
+  const steps = [
+    () => Project.load(),
+    () => Preview.init(),
+    () => UI.init(),
+    () => ProxyMaker.init(),
+    () => Moments.init(),
+    () => Library.restoreFolders(), // the folders and saved zips added last time, where Chrome still allows reading them
+    () => Generator.restore(), // the test cards made last time
+  ];
+  for (const step of steps) {
+    try {
+      step();
+    } catch (error) {
+      setTimeout(() => {
+        throw error;
+      });
+    }
+  }
 })();

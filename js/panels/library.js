@@ -1,9 +1,9 @@
 /* panels/library.js: the Library section (left panel): adding clips and folders, the list of clips, proxies,
  * removing from the library, and the clip inspector (in/out points and favourites).
  *
- * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, refreshProxies, refreshProxyProgress,
- *             proxyNotices, refreshLibrary, binRows, treeRow, binRow, folderRow, clipRow, dragSource,
- *             refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, inspectClip,
+ * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, saveProxies, refreshProxies,
+ *             refreshProxyProgress, proxyNotices, refreshLibrary, binRows, treeRow, binRow, folderRow, liveRow,
+ *             clipRow, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, inspectClip,
  *             closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
  *
  * The clips are Library's (media.js: adding and reading them) and Media's (core.js: what's loaded); proxies are
@@ -32,7 +32,9 @@ Object.assign(UI, {
         },
       });
     const folderInput = picker({ webkitdirectory: true });
-    const fileInput = picker({ accept: VIDEO_EXTENSIONS.map((extension) => '.' + extension).join(',') });
+    const fileInput = picker({
+      accept: [...VIDEO_EXTENSIONS, ...IMAGE_EXTENSIONS].map((extension) => '.' + extension).join(','),
+    });
     $('#library-actions').append(
       folderInput,
       fileInput,
@@ -95,15 +97,18 @@ Object.assign(UI, {
         [240, 360, 480, 720].map((height) => [String(height), `${height}p`]),
         (value) => set((proxies) => (proxies.height = Number(value)))
       ),
-      preview: el('input', {
-        type: 'checkbox',
-        onchange: (event) => set((proxies) => (proxies.preview = event.target.checked)),
-      }),
+      preview: this.select(
+        [
+          ['proxy', 'Proxies'],
+          ['full', 'Full resolution'],
+        ],
+        (value) => set((proxies) => (proxies.preview = value === 'proxy'))
+      ),
+      // a project saved with 'all' (proxies even where a clip fills several cells) shows as Proxies
       render: this.select(
         [
-          ['cells', 'Proxy, not spans'],
-          ['all', 'Proxy everywhere'],
-          ['never', 'Full-size clips'],
+          ['cells', 'Proxies'],
+          ['never', 'Full resolution'],
         ],
         (value) => set((proxies) => (proxies.render = value))
       ),
@@ -111,13 +116,14 @@ Object.assign(UI, {
         'Clear unused',
         async () => {
           const removed = await ProxyMaker.clearUnused();
-          controls.note = removed ? `cleared ${removed}` : 'nothing unused';
+          controls.note = removed ? `cleared ${removed}` : 'none unused';
           this.refreshProxies();
         },
         '.reset'
       ),
-      kept: el('span.unit'), // how many proxies are stored, and the space they take
-      note: '', //             shown once before that (what Clear unused did)
+      save: this.button('Save to folders', () => this.saveProxies()),
+      kept: el('span.proxy-kept'), // how many proxies are stored, and the space they take
+      note: '', //                     shown once in its place (what Clear unused did)
       summary: el('span.fold-meta'), // on the folded head: "240p" or "off"
       // the progress box
       count: el('span'), //   "Proxies 3 / 10"
@@ -143,18 +149,73 @@ Object.assign(UI, {
       el(
         'div.fold-body',
         {},
-        this.check(
-          controls.make,
-          'Make proxies',
-          "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away. Clear unused forgets the ones made from clips that aren't in the library now.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones less), since the preview draws at most 30 a second by default. A render at a higher frame rate reads the full-size clip instead.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips."
+        el(
+          'div.row.proxy-make',
+          {},
+          el('label.check', {}, controls.make, el('span', {}, 'Make proxies')),
+          el(
+            'span.row-controls',
+            {},
+            controls.height,
+            this.info(
+              "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip. The size beside the box is how tall they are made.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones less), since the preview draws at most 30 a second by default.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here."
+            )
+          )
         ),
-        this.row('Proxy size', controls.height),
-        this.check(controls.preview, 'Preview with proxies'),
-        this.row('Render with', controls.render),
-        el('div.row-controls.proxy-actions', {}, controls.clear, controls.kept)
+        this.row(
+          'Preview with',
+          controls.preview,
+          this.info(
+            "What the preview plays: the proxies (smooth with many cells) or the full-size clips. Clips Chrome can't play always use their proxy."
+          )
+        ),
+        this.row(
+          'Render with',
+          controls.render,
+          this.info(
+            "Proxies: the render reads the proxy in a single cell, and still reads the full-size clip where one clip fills several cells (a span or a video matrix) or where the proxy has a lower frame rate than the render. Fast, and sharp where it shows.\n\nFull resolution: the full-size clips everywhere. Slower, sharpest.\n\nClips Chrome can't play always use their proxy."
+          )
+        ),
+        this.row(
+          'Stored',
+          controls.kept,
+          this.info(
+            'How many proxies are kept in Chrome\'s storage, and the space they take. Clear unused deletes the ones made from clips that aren\'t in the library now (they are made again if you add those clips back).\n\nSave to folders writes each proxy as an MP4 into a "proxies" folder beside its clip, so adding that folder again finds them straight away, in any browser or on another computer. Chrome asks once per folder to allow saving; for a folder added with the classic picker it asks you to pick that folder. Files already there are kept, and loose files are skipped.\n\nThey are small, silent H.264 copies made for smooth playback here (proxies of clips above 30 fps run at half the rate), not a general way to compress video.'
+          )
+        ),
+        el('div.buttons', {}, controls.save, controls.clear)
       )
     );
     return [controls.progress, controls.notes, controls.box];
+  },
+
+  /* Save to folders (ProxyMaker.saveToFolders): the Stored line shows how far it has got, then what it did. */
+  async saveProxies() {
+    const controls = this.proxyUi;
+    if (controls.saving) return;
+    controls.saving = true;
+    controls.save.disabled = true;
+    const show = (text) => (controls.kept.textContent = text);
+    const pick = async (name) => {
+      if (typeof window.showDirectoryPicker !== 'function') return null;
+      show(`pick the folder ${name}`);
+      try {
+        return await window.showDirectoryPicker({ id: 'videoarray-media', mode: 'readwrite' });
+      } catch {
+        return null;
+      }
+    };
+    try {
+      const { saved, kept, skipped } = await ProxyMaker.saveToFolders(pick, (done, total) =>
+        show(`saving ${done} / ${total}`)
+      );
+      const parts = [`saved ${saved}`, kept && `${kept} there`, skipped && `${skipped} skipped`];
+      controls.note = saved || kept || skipped ? parts.filter(Boolean).join(' · ') : 'none to save';
+    } finally {
+      controls.saving = false;
+      controls.save.disabled = false;
+      this.refreshProxies();
+    }
   },
 
   refreshProxies() {
@@ -164,13 +225,15 @@ Object.assign(UI, {
     controls.make.checked = proxies.make;
     controls.height.value = String(proxies.height);
     controls.height.disabled = !proxies.make;
-    controls.preview.checked = proxies.preview;
-    controls.render.value = proxies.render;
+    controls.preview.value = proxies.preview ? 'proxy' : 'full';
+    controls.render.value = proxies.render === 'never' ? 'never' : 'cells';
     controls.summary.textContent = proxies.make ? `${proxies.height}p` : 'off';
     const { count, bytes } = ProxyMaker.stored;
     const space = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
-    controls.kept.textContent = `${controls.note ? `${controls.note} · ` : ''}kept ${count} · ${space}`;
-    controls.note = '';
+    if (!controls.saving) {
+      controls.kept.textContent = controls.note || `${count} ${count === 1 ? 'proxy' : 'proxies'} · ${space}`;
+      controls.note = '';
+    }
 
     this.refreshProxyProgress();
     const notes = this.proxyNotices();
@@ -189,7 +252,7 @@ Object.assign(UI, {
     if (run) {
       controls.count.textContent = `Proxies ${Math.min(run.done + 1, run.count)} / ${run.count}`;
       controls.stage.textContent = run.stage;
-      controls.name.show(run.clip ? run.clip.name : '');
+      controls.name.show(run.clip ? Media.label(run.clip) : '');
       controls.bar.textContent = this.asciiBar(run.fraction, 20);
       if (ProxyMaker.paused) controls.left.textContent = 'paused';
       else if (run.timeLeft === null) controls.left.textContent = 'estimating…';
@@ -228,7 +291,7 @@ Object.assign(UI, {
 
   /* Every folder once, as a tree you open and close: your folders first (the ones you added, with their sub
      folders inside, and the ones made in the Library view, tagged "made"), then the folders from disk that none of
-     yours stands for (the app's own Generated and Loops, tagged "app"; Loose files; one whose folder you deleted).
+     yours stands for (the app's own Generated, Loops and Formatted, tagged "app"; Loose files; one whose folder you deleted).
      An open folder shows its clips, then the folders inside it. Just names: no counts or times. */
   refreshLibrary() {
     const folders = Media.folderList();
@@ -277,12 +340,11 @@ Object.assign(UI, {
       const open = this.openFolders.has(`bin:${bin.id}`);
       rows.push(this.binRow(bin, depth, open));
       if (!open) continue;
-      rows.push(
-        ...bin.clipIds
-          .map((id) => Media.clip(id))
-          .filter(Boolean)
-          .map((clip) => this.clipRow(clip, depth + 1))
-      );
+      for (const id of bin.clipIds) {
+        const clip = Media.clip(id);
+        if (clip) rows.push(this.clipRow(clip, depth + 1));
+        else if (Generators.find(Project.data, id)) rows.push(this.liveRow(id, depth + 1));
+      }
       if (depth < 20) rows.push(...this.binRows(bin.id, depth + 1));
     }
     return rows;
@@ -334,9 +396,9 @@ Object.assign(UI, {
     });
   },
 
-  /* A folder from disk that none of yours stands for; the app's own (Generated, Loops) are tagged "app". */
+  /* A folder from disk that none of yours stands for; the app's own (Generated, Loops, Formatted) are tagged "app". */
   folderRow(folder, depth, open) {
-    const app = [Generator.FOLDER, LoopFinder.FOLDER].includes(folder.id.split('/')[0]);
+    const app = [Generator.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER].includes(folder.id.split('/')[0]);
     return this.treeRow({
       key: folder.id,
       depth,
@@ -351,13 +413,29 @@ Object.assign(UI, {
     });
   },
 
+  /* A live source in one of your folders: its name; drag it onto a cell to play it there. */
+  liveRow(id, depth) {
+    const gen = Generators.find(Project.data, id);
+    return el(
+      'div.clip',
+      {
+        draggable: true,
+        title: `${gen.name}: a live source\nDrag onto a cell; change it in Live sources`,
+        style: `padding-left: ${8 + depth * 14}px`,
+        ondragstart: this.dragSource({ kind: 'gen', id }),
+      },
+      el('span.clip-thumb.live-thumb', {}, '≋'),
+      el('span.name', {}, gen.name)
+    );
+  },
+
   /* A clip row: thumbnail, name, ☆ and ✕. A clip that can't play shows in red with its codec, and hovering says
      why. Clicking opens the inspector. */
   clipRow(clip, depth = 1) {
     const playable = clip.status === 'ready' || clip.status === 'probing';
     const fav = !!(Project.data.clipMarks[clip.id] || {}).fav;
     const title = playable
-      ? `${clip.name}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`
+      ? `${Media.label(clip)}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`
       : clip.problem;
     const thumb = el('img.clip-thumb', { alt: '', src: clip.thumb || undefined });
     if (!clip.thumb) Library.thumbnail(clip); // made in the background: Bus 'thumb' fills it in
@@ -372,7 +450,7 @@ Object.assign(UI, {
         onclick: (event) => playable && !event.target.closest('button') && this.inspectClip(clip.id),
       },
       thumb,
-      el('span.name', {}, clip.name),
+      el('span.name', {}, Media.label(clip)),
       playable ? '' : el('span.meta', {}, `✕ ${(clip.codecLabel || "can't play").replace(/ \(.*\)$/, '')}`),
       playable &&
         el(
@@ -385,7 +463,7 @@ Object.assign(UI, {
           fav ? '★' : '☆'
         ),
       this.removeButton('Remove this clip from the library (the file stays on your computer)', () =>
-        this.removeClips([clip.id], `"${clip.name}"`)
+        this.removeClips([clip.id], `"${Media.label(clip)}"`)
       )
     );
   },
@@ -513,9 +591,11 @@ Object.assign(UI, {
       if (video) video.pause();
       return;
     }
+    const shown = box.hidden;
     box.hidden = false;
     if (!this.inspector || this.inspector.id !== clip.id) this.buildInspector(box, clip);
     const controls = this.inspector;
+    if (shown && controls.video.paused) controls.video.play().catch(() => {}); // shown again: plays on
     const mark = Project.data.clipMarks[clip.id] || { in: 0, out: 0, fav: false };
     if (document.activeElement !== controls.in) controls.in.value = mark.in || 0;
     if (document.activeElement !== controls.out) controls.out.value = mark.out > 0 ? mark.out : '';
@@ -540,7 +620,21 @@ Object.assign(UI, {
       controls: true,
       muted: true,
       loop: true,
+      autoplay: true,
+      playsInline: true,
       preload: 'auto',
+    });
+    video.muted = true; // the property, so the browser lets it play by itself
+    // plays and loops: from the in point, and back to it at the out point (or the end)
+    video.addEventListener('loadedmetadata', () => {
+      const mark = Project.data.clipMarks[clip.id];
+      if (mark && mark.in > 0) video.currentTime = mark.in;
+      video.play().catch(() => {});
+    });
+    video.addEventListener('ended', () => {
+      const mark = Project.data.clipMarks[clip.id];
+      video.currentTime = (mark && mark.in) || 0;
+      video.play().catch(() => {});
     });
     const here = () => Math.round(video.currentTime * 100) / 100;
     const controls = (this.inspector = {
@@ -563,7 +657,7 @@ Object.assign(UI, {
       el(
         'div.inspector-head',
         {},
-        el('span.name', {}, clip.name),
+        el('span.name', {}, Media.label(clip)),
         controls.fav,
         this.button('×', () => this.inspectClip(clip.id), '.small.quiet')
       ),

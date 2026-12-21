@@ -19,7 +19,8 @@
 'use strict';
 
 /* ── FolderStore: the handles of remembered folders, in IndexedDB ──
-   A record: { key: "clips:Name" | "images:Name", kind: 'clips' | 'images', name, handle, added } */
+   A record: { key: "clips:Name" | "images:Name", kind: 'clips' | 'images', name, handle, added },
+   or { key: "bundle:Show.zip", kind: 'bundle', … } for a project saved with its clips (Bundle) */
 const FolderStore = {
   NAME: 'videoarray-folders',
   STORE: 'folders',
@@ -220,6 +221,7 @@ const Library = {
       }
     // a remembered folder with nothing of it left in the library is forgotten
     this.forgetEmptied('clips', folders, Media.folders);
+    Bundle.forgetEmptied();
     this.queue = this.queue.filter((item) => !item.removed);
     this.thumbQueue = this.thumbQueue.filter((item) => !item.removed);
     ProxyMaker.forget();
@@ -455,7 +457,8 @@ const Library = {
 
   /* ── reading dropped folders ── */
 
-  /* A drop → { entries: [{ file, path }], handles: the dropped folders' handles, to remember them }. Read through
+  /* A drop → { entries: [{ file, path }], handles: the dropped folders' handles, to remember them, and
+     fileHandles: the loose files' }. Read through
      Chrome's handles where it gives them, the older entries API otherwise. Everything is asked for before the
      first await: a drop's items can't be read once its event is over. */
   async fromDrop(dataTransfer) {
@@ -467,18 +470,19 @@ const Library = {
     const files = [...dataTransfer.files];
     const handles = await Promise.all(asking);
     const folders = handles.filter((handle) => handle && handle.kind === 'directory');
+    const fileHandles = handles.filter((handle) => handle && handle.kind === 'file');
     const entries = [];
     if (handles.length && handles.every(Boolean)) {
       try {
         for (const handle of handles) await this.readHandle(handle, '', entries);
-        return { entries, handles: folders };
+        return { entries, handles: folders, fileHandles };
       } catch {
         entries.length = 0; // read them the older way instead
       }
     }
     for (const root of roots.filter(Boolean)) await this.walk(root, '', entries);
     if (!entries.length) for (const file of files) entries.push({ file, path: file.name });
-    return { entries, handles: folders };
+    return { entries, handles: folders, fileHandles };
   },
 
   /* Every file in a dropped folder and its subfolders (the older entries API), with its path, added to `out`. */
@@ -539,6 +543,7 @@ const Library = {
      images only, as the Logos & images section's Add folder does), and remember it. `asFolders`: picked now
      (not reconnected), so it also becomes your own folders (see add). → how many files */
   async addHandle(handle, kind, asFolders = false) {
+    if (kind === 'bundle') return Bundle.reconnect(handle);
     const entries = await this.readHandle(handle);
     if (kind === 'images') Images.add(entries);
     else this.add(entries, { asFolders });
