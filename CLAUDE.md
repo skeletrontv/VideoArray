@@ -134,6 +134,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   restarting the cells. It pauses (and restarts the clip later) while `Exporter.running`.
 - Clip names: what the app shows is `Media.label(clip)` (Smart rename's `Project.data.labels`, clip id → name,
   `Media.smartNames`), else `clip.name`. `clip.name` stays the file's name: ids, proxy keys and files use it.
+- Fill's folders are `Fill.folders()`: `binList`, then the disk folders no `bin.path` names (as the Library list);
+  a picker value is the folder's path on disk (`bin.path` or the disk folder's id), or `bin:<id>` for one made in
+  the app, so the choice survives a bin being deleted.
 - Removing from the libraries (`Library.remove` / `removeFolder`, `Images.remove`) never edits the project:
   cells and settings keep the name and show "not loaded", as after reopening the app. It marks the clip objects
   `removed` (queues and `ProxyMaker` drop them) and revokes their blob URLs a little later.

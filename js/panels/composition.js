@@ -14,33 +14,69 @@
 const Fill = {
   EACH: '*each', // the folder picker's "each folder": cell 1 from the first folder, cell 2 the second…
 
-  /* Every cell from `folder` (a folder id, or Fill.EACH: the folders that hold clips themselves, one per cell,
-     repeating). `each`: 'folder' (the cell plays the folder, pass after pass) or 'clip' (one of its clips, on
+  /* The folders Fill offers, each once, as the Library lists them: your folders (a tree, `depth` deep), then the
+     folders from disk that none of yours stands for. `value` is the picker's: the path on disk, or
+     "bin:id" for a folder made in the app (a path outlives the bin: delete yours and the disk folder has it);
+     `own` the ids in the folder itself, `ids` those with the folders inside it (what a cell playing it plays). */
+  folders() {
+    const loaded = (ids) => ids.filter((id) => Media.clip(id) || Generators.find(Project.data, id));
+    const covered = new Set(Project.data.bins.map((bin) => bin.path).filter(Boolean));
+    return [
+      ...UI.binList().map(([bin, depth]) => ({
+        value: bin.path || `bin:${bin.id}`,
+        source: { kind: 'bin', id: bin.id },
+        label: `▦ ${bin.name}`,
+        depth,
+        own: loaded(bin.clipIds),
+        ids: loaded(Media.binClipIds(bin.id)),
+      })),
+      ...Media.folderList()
+        .filter((folder) => !covered.has(folder.id))
+        .map((folder) => ({
+          value: folder.id,
+          source: { kind: 'folder', id: folder.id },
+          label: folder.id,
+          depth: 0,
+          own: folder.clipIds,
+          ids: Media.folderClipIds(folder.id),
+        })),
+    ];
+  },
+
+  /* one of them by its value (null if it isn't there) */
+  folder(value) {
+    return this.folders().find((one) => one.value === value) || null;
+  },
+
+  /* what a cell plays for one id of a folder: a clip, or a live source */
+  sourceOf(id) {
+    return { kind: Generators.find(Project.data, id) ? 'gen' : 'clip', id };
+  },
+
+  /* Every cell from `folder` (a value of Fill.folders, or Fill.EACH: the folders that hold clips themselves, one
+     per cell, repeating). `each`: 'folder' (the cell plays the folder, pass after pass) or 'clip' (one of its clips, on
      repeat; `clip`, a clip id, puts that one clip in every cell). `start`: 'staggered' (each cell further through what it plays, cell 1 from the start) or 'synced'
      (all from their start). `order`: 'sequence' | 'shuffle' (a shuffled folder plays in its cell's seeded order;
      shuffled clips are dealt out in a new random order, kept in the cells). */
   apply({ folder, each = 'folder', clip = '', start = 'staggered', order = 'sequence' }) {
     const folders =
       folder === this.EACH
-        ? Media.folderList().filter((one) => one.clipIds.length)
-        : [Media.folder(folder)].filter(Boolean);
+        ? this.folders().filter((one) => one.own.length)
+        : [this.folder(folder)].filter((one) => one && one.ids.length);
     if (!folders.length) return false;
     const cells = Project.data.cells;
-    if (each === 'clip' && clip && Media.clip(clip)) {
-      for (const cell of cells) cell.source = { kind: 'clip', id: clip };
+    if (each === 'clip' && clip && (Media.clip(clip) || Generators.find(Project.data, clip))) {
+      for (const cell of cells) cell.source = this.sourceOf(clip);
     } else if (each === 'clip') {
-      let lists = folders.map((one) =>
-        folder === this.EACH ? one.clipIds.slice() : Media.folderClipIds(one.id)
-      );
-      if (lists.some((ids) => !ids.length)) return false;
+      let lists = folders.map((one) => (folder === this.EACH ? one.own : one.ids));
       if (order === 'shuffle') lists = lists.map((ids) => shuffled(ids, newSeed()));
       cells.forEach((cell, index) => {
         const ids = lists[index % lists.length];
-        cell.source = { kind: 'clip', id: ids[Math.floor(index / lists.length) % ids.length] };
+        cell.source = this.sourceOf(ids[Math.floor(index / lists.length) % ids.length]);
       });
     } else {
       cells.forEach((cell, index) => {
-        cell.source = { kind: 'folder', id: folders[index % folders.length].id };
+        cell.source = { ...folders[index % folders.length].source };
         cell.order = order;
       });
     }
@@ -76,7 +112,7 @@ const Fill = {
 UI.SECTION_INFO.composition =
   "Output size, grid and frame rate for the whole composition.\n\nCells are 16:9 (4:3 when the output is 4:3), or with Cells: Fill the output split evenly (1080 × 1920 for Reels, Shorts and TikTok picks Fill: a 1 × 1 grid is one picture filling the frame, 1 × 3 three stacked, 3 × 3 nine 9:16 cells, each clip cropped to fill its cell). With 16:9 cells, if the grid's shape doesn't match the output, the grid is centred and bars fill the rest: Bars sets their colour, and Fit height to grid sizes the output to fit.";
 UI.SECTION_INFO.fill =
-  'Fills every cell as soon as you pick (pick again to fill again).\n\nFolder: every cell plays the whole folder. Clip: each cell plays one of its clips (a folder of 9 on a 3×3 grid: a different clip in each cell), or pick one clip under it to play that clip in every cell.\n\nStaggered: each cell starts further through. Synced: all start together.\n\nFolder "each folder": cell 1 plays the first folder, cell 2 the second, and so on.';
+  'Fills every cell as soon as you pick (pick again to fill again).\n\nFolder: every cell plays the whole folder, with the folders inside it (▦ marks your own folders). Clip: each cell plays one of its clips (a folder of 9 on a 3×3 grid: a different clip in each cell), or pick one clip under it to play that clip in every cell.\n\nStaggered: each cell starts further through. Synced: all start together.\n\nFolder "each folder": cell 1 plays the first folder, cell 2 the second, and so on.';
 
 Object.assign(UI, {
   OUTPUT_PRESETS: [
@@ -271,15 +307,15 @@ Object.assign(UI, {
     const select = $('#fill-clip');
     if (!select) return;
     const folderId = $('#fill-folder').value;
-    const ids =
-      folderId && folderId !== Fill.EACH && Media.folder(folderId) ? Media.folderClipIds(folderId) : [];
+    const chosen = folderId && folderId !== Fill.EACH ? Fill.folder(folderId) : null;
+    const ids = chosen ? chosen.ids : [];
     const version = `${folderId}|${ids.join(',')}`;
     if (select.dataset.options !== version) {
       select.dataset.options = version;
       select.textContent = '';
       select.append(
         el('option', { value: '' }, 'Each a different clip'),
-        ...ids.map((id) => el('option', { value: id }, Media.label(Media.clip(id))))
+        ...ids.map((id) => el('option', { value: id }, Media.label(this.browserEntry(id))))
       );
     }
     select.value = state.clip && ids.includes(state.clip) ? state.clip : '';
@@ -288,22 +324,25 @@ Object.assign(UI, {
     this.fillClipRow.classList.toggle('dimmed', off);
   },
 
-  /* Fill's folder picker: the loaded folders (it keeps its choice while that folder is still there). */
+  /* Fill's folder picker: Fill.folders, nested ones indented, empty ones off (it keeps its choice while that
+     folder is still there). */
   refreshFillFolders() {
     const select = $('#fill-folder');
     const keep = select.value;
-    const folders = Media.folderList();
+    const folders = Fill.folders();
     select.textContent = '';
-    select.append(...folders.map((folder) => this.folderOption(folder)));
-    if (folders.filter((folder) => folder.clipIds.length).length > 1)
+    // (no-break spaces: an <option> drops ordinary ones at its start)
+    const label = (one) => `${'\u00a0\u00a0'.repeat(one.depth)}${one.label} (${one.ids.length})`;
+    select.append(
+      ...folders.map((one) => el('option', { value: one.value, disabled: !one.ids.length }, label(one)))
+    );
+    if (folders.filter((one) => one.own.length).length > 1)
       select.append(el('option', { value: Fill.EACH }, 'each folder'));
-    const wanted = keep || (Chrome.state.fill && Chrome.state.fill.folder);
-    if (
-      wanted &&
-      (wanted === Fill.EACH ? select.querySelector(`option[value="${Fill.EACH}"]`) : Media.folder(wanted))
-    )
-      select.value = wanted;
-    $('#fill-box').classList.toggle('disabled', !folders.length);
+    // the folder shown until now, else the one filled from last
+    const usable = (value) => [...select.options].some((one) => one.value === value && !one.disabled);
+    const wanted = [keep, Chrome.state.fill && Chrome.state.fill.folder].find((one) => one && usable(one));
+    if (wanted) select.value = wanted;
+    $('#fill-box').classList.toggle('disabled', !folders.some((one) => one.ids.length));
     this.refreshFillClips();
   },
 });

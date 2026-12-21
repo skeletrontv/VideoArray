@@ -118,7 +118,8 @@ and write video, which other browsers don't fully support yet.
    Cells are always 16:9 (4:3 when the output is 4:3): a grid that doesn't divide the output evenly gets bars
    around it (_Bars_ sets their colour), and _Fit height to grid_ sizes the output to fit it exactly (a 3×2
    grid at 1920 wide → 1920 × 720).
-3. **Fill** (spread clips over the grid). Pick a folder and three toggles; every pick fills the grid at once
+3. **Fill** (spread clips over the grid). Pick a folder (your own folders, ▦, nested as in the Library, then the
+   app's; each plays the folders inside it too) and three toggles; every pick fills the grid at once
    (pick a lit one again to fill again).
    - _Each cell_: **Folder** (every cell plays the whole folder) or **Clip** (each cell its own clip: a folder of
      9 on a 3×3 grid gives each cell a different one; clips repeat if there are fewer than cells).
