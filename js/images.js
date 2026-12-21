@@ -117,6 +117,7 @@ const Images = {
     }
     if (!count) return 0;
     Library.forgetEmptied('images', emptied, this.folders);
+    Bundle.forgetEmptied();
     this.tintCache.clear();
     this.version++;
     Bus.emit('images');

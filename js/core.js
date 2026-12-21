@@ -409,6 +409,7 @@ const Project = {
         clipIds: Array.isArray(bin.clipIds)
           ? [...new Set(bin.clipIds.filter((id) => typeof id === 'string'))]
           : [],
+        ...(bin.wall ? { wall: true } : {}), // its files are wall clips (Media.wallIds)
       }));
     project.generators = Generators.normalise(project.generators);
     const ids = new Set(project.bins.map((bin) => bin.id));

@@ -709,7 +709,15 @@ const UI = {
       document.body.classList.remove('dropping');
       if (!external(event)) return;
       event.preventDefault();
-      const { entries, handles } = await Library.fromDrop(event.dataTransfer);
+      const { entries, handles, fileHandles } = await Library.fromDrop(event.dataTransfer);
+      // a saved project (Save project, Save with clips) opens first; folders dropped with it are added to it
+      const saved = entries.findIndex((entry) => /^[^/]+\.(json|zip)$/i.test(entry.path));
+      if (saved >= 0) {
+        const [{ file }] = entries.splice(saved, 1);
+        const handle = fileHandles.find((other) => other.name === file.name);
+        if (!Exporter.running) await this.openProjectFile(file, handle);
+        if (!entries.length) return;
+      }
       Library.add(entries, { asFolders: true });
       for (const handle of handles) Library.remember(handle, 'clips'); // next time they reconnect
     });

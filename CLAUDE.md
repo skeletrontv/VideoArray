@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), then
+  `tools/scenes-test.js` (quick, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -207,6 +207,14 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `holes` is off by default: white highlights match a white background exactly. Not a subject detector: a real
   scene behind the subject can't be cleared. Images are listed in All files so they can be picked for this
   (`browserEntry` can return one), but folders (`bins`) and the wall take clips only.
+- Save with clips (`js/bundle.js` → `Bundle`, buttons in `js/panels/project.js`): one stored (uncompressed) zip,
+  `project.json` + `videoarray.json` (the list of files, presets, saved walls) + `media/<library path>` +
+  soundtrack, wall photos, in-app proxies. Opened clips are `Blob.slice`s of the zip under their old ids, with
+  their old `lastModified` (proxy and moment keys depend on it). The zip's handle is a `FolderStore` record of kind
+  'bundle'. Anything new that a project needs but keeps outside `Project.data` (IndexedDB, a loaded file) must go in
+  `Bundle.contents` and come back in `open`; a new `Project.data` field that names media, in `Bundle.missing`.
+  `Project.normalise` rebuilds `bins` field by field: a new bin field must be added there or opening, reloading
+  and undo drop it.
 - Presets (`js/presets.js`) and remembered folders (`FolderStore`, IndexedDB `videoarray-folders`, in
   `media.js`) belong to the browser, not the project. `Chrome.load()` runs first in `UI.init`, so panels can read
   saved interface choices (`Chrome.state`) while they're built.

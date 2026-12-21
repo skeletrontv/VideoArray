@@ -18,7 +18,7 @@
     () => UI.init(),
     () => ProxyMaker.init(),
     () => Moments.init(),
-    () => Library.restoreFolders(), // the folders added last time, where Chrome still allows reading them
+    () => Library.restoreFolders(), // the folders and saved zips added last time, where Chrome still allows reading them
     () => Generator.restore(), // the test cards made last time
   ];
   for (const step of steps) {

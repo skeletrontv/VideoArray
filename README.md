@@ -229,7 +229,8 @@ and write video, which other browsers don't fully support yet.
       beats of the count); with Every or Clip end each swap moves to the nearest one.
     - The track goes into the render: in the MP4 (AAC, or Opus where Chrome has no AAC encoder), as
       `audio.wav` beside PNG frames (the convert scripts add it), and through the ffmpeg helper (PCM in MOV,
-      FLAC in MKV, AAC in MP4). The track isn't saved in the project: load it again after reopening.
+      FLAC in MKV, AAC in MP4). Only _Save with clips_ keeps the track: otherwise load it again after
+      reopening.
 13. **Mosh:** datamosh-style breakups, added from the bottom of Transitions → _Transition effects_ → _+ Add_
     (its settings show under it; it runs on its own timer, whether cells swap or not). _Trails_ keep some of each frame in the next (feedback; _Lighten_ and
     _Screen_ leave bright streaks). _Events_ break a cell up for a moment: _Freeze_ (hold a frame), _Stutter_
@@ -395,10 +396,19 @@ on for the whole composition, or per cell.
 
 ### Saving
 
-The composition is kept in the browser between visits, and _Save project_ / _Open project_ use a `.json` file.
-Clips are never saved: cells refer to clips by their path inside the folder you added
-(`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them. Cells whose clips aren't loaded show
-hatched.
+The composition is kept in the browser between visits. To move it to another browser or computer, or keep a copy:
+
+- **Save with clips** writes one `.zip` with everything: the project, every clip and picture in the library (the
+  ones made in the app too), your folders, the soundtrack, the wall photo, the proxies, your presets and saved
+  walls. On the other computer use _Open project_, or drop the zip on the page. Nothing is unpacked: the clips
+  play from inside the zip, so keep it where it is; it is remembered like a folder. It's as big as your clips
+  together (over 4 GB needs a drive that isn't FAT32).
+- **Save project** (`Ctrl+S`) writes only a small `.json`. Cells refer to clips by their path inside the folder you
+  added (`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them; after opening one, the panel
+  names the folders still to add. Cells whose clips aren't loaded show hatched.
+
+Opening either replaces the composition (Undo brings it back) and adds to the clips already loaded. Preview
+settings and the theme belong to each computer and aren't saved.
 
 Folders added with _Add folder_ or dropped on the page are **remembered** in this browser: next time they're read
 again by themselves. When Chrome wants your say-so first, a line under the Library names them with
@@ -472,6 +482,7 @@ js/drive.js           Drive: a shared Google Drive folder into the library, with
 js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes proxies after clips are added)
 js/preview.js         Clock, VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to
                       four decks per cell), Preview (canvas, overlay, frame loop, Preview settings)
+js/bundle.js          ZipWriter, ZipReader, Bundle: Save with clips (the project and its media in one zip), opening it
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
                       Exporter (the frame-by-frame render loop)
 js/batch.js           Batch: the variations of a batch render (Exporter.startBatch renders them)

@@ -722,7 +722,8 @@ const Generator = {
   /* Start-up: the cards made before go back into the library. */
   async restore() {
     try {
-      const records = await GeneratedStore.all();
+      // not over a clip of the same name playing from a saved zip: the project was made with that one
+      const records = (await GeneratedStore.all()).filter((record) => !Bundle.holds(record.key));
       if (!records.length) return;
       Library.add(
         records.map((record) => ({

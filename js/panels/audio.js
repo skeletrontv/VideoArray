@@ -13,12 +13,13 @@
  * to the browser (Chrome.state.audioMode); Off is the project's audio.on.
  *
  * The settings are Project.data.audio (Project.audioDefaults in core.js); the track, its analysis and the live
- * input are Sound's (sound.js). The track itself isn't saved with the project, only its name.
+ * input are Sound's (sound.js). The track itself isn't saved with the project, only its name (Save with
+ * clips keeps it: bundle.js).
  */
 'use strict';
 
 UI.SECTION_INFO.audio =
-  "A soundtrack for the render, and what the picture does with it.\n\nLoad an audio file, or record an input: a microphone, a sound device (on Windows, a loopback input such as Stereo Mix records what the computer plays), or the computer's own sound: pick Computer sound, then in Chrome's dialog choose the tab that plays (a YouTube tab) or Entire screen, and tick Share audio. Headphones are fine: the app hears the sound before it reaches them.\n\nOnce an input is open the preview reacts to it right away (add a reaction or set swaps to the beat).\n\nThe track is analysed for bass, mid, high and beats. The preview and the render read the same analysis, so they match. The track isn't saved with the project: load it again after reopening.";
+  "A soundtrack for the render, and what the picture does with it.\n\nLoad an audio file, or record an input: a microphone, a sound device (on Windows, a loopback input such as Stereo Mix records what the computer plays), or the computer's own sound: pick Computer sound, then in Chrome's dialog choose the tab that plays (a YouTube tab) or Entire screen, and tick Share audio. Headphones are fine: the app hears the sound before it reaches them.\n\nOnce an input is open the preview reacts to it right away (add a reaction or set swaps to the beat).\n\nThe track is analysed for bass, mid, high and beats. The preview and the render read the same analysis, so they match. Only Save with clips keeps the track: otherwise load it again after reopening.";
 
 Object.assign(UI, {
   BPM_PRESETS: [
