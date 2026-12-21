@@ -2227,15 +2227,12 @@ body[data-view='scenes'] #drive-box {
   display: none;
 }
 
-/* Black background (cutout.js): the frame cleared, as wide as the panel */
-#cutout-box canvas {
+/* Formatting: the preview frame, as wide as the panel */
+#formatting canvas {
   display: block;
   width: 100%;
   margin: 4px 0;
   border: 1px solid var(--line);
-}
-#cutout-box .row-controls > button:not(.info) {
-  flex: 1;
 }
 
 /* Google Drive's linked folders */
@@ -2738,7 +2735,8 @@ body.col-resizing * {
   border: 1px solid var(--line);
   display: flex;
 }
-.br-screen video {
+.br-screen video,
+.br-screen img {
   width: 100%;
   height: 100%;
   object-fit: contain;

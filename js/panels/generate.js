@@ -9,7 +9,7 @@
 'use strict';
 
 UI.SECTION_INFO.generate =
-  "Makers of new clips, right here in the app. Test cards: placeholder loops (a countdown, colour bars, snow, a text card…) that join the library's Generated folder. Black background: a GIF with a plain background becomes a 16:9 clip on black.";
+  "Makers of new clips, right here in the app. Test cards: placeholder loops (a countdown, colour bars, snow, a text card…) that join the library's Generated folder.";
 
 Object.assign(UI, {
   buildGenerate() {

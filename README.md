@@ -34,12 +34,13 @@ and write video, which other browsers don't fully support yet.
    the centre screen), with a gap across and down, an offset and a fade, still or flowing), made in the shape of
    the screens (up to 1920 a side). _Put it on the wall_ (on by default) puts the screens' cells in one video
    matrix group and plays the card from its first cell, so it is cut up over them.
-   **Black background** (Library view, the Generate section): turns a GIF with a plain background into a 16:9 clip
-   on black. Choose files or drop them on the box, check a frame, _Make clip_: the background is cleared (any one
-   even colour, or transparent), the picture keeps its height and black fills the sides. _Tolerance_ is how far
-   from the background's colour still counts as background; _Clear holes too_ also takes patches seen through the
-   subject. Also for WebP, PNG, JPEG (a 4 s clip) and videos (without sound). The clip joins the _Generated_
-   folder and is kept in this browser.
+   **Formatting** (Library view, top of the right panel): makes new clips of any files, clips, pictures or GIFs.
+   Import them, click one in All files (Shift / Ctrl + click for several), tick _Black background_, _Make 16:9_ or
+   both, check a frame, _Make clip_. Black background clears an even background of any colour (or a transparent
+   one); _Tolerance_ is how far from its colour still counts, _Clear holes too_ also takes patches seen through
+   the subject. Make 16:9 keeps the picture's height and adds black at the sides. The new clips (without sound; a
+   still picture makes 4 s) join the library's _Formatted_ folder and are kept in this browser; your files stay
+   as they are.
    **Google Drive** (Library view, folded too): paste the link of a folder shared with "anyone with the link"
    and its videos (and logos, subfolders included) download into the library under the folder's name. It needs
    a free Google API key of your own (the [i] there says how to make one), kept in this browser only. Nothing
@@ -466,7 +467,7 @@ js/generators.js      GEN_PATTERNS, Generators: live sources (ASCII glitch patte
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/generate.js        CARDS, GeneratedStore, Generator: test cards made in the app
-js/cutout.js          Cutout: a GIF with a plain background → a 16:9 clip on black
+js/formatting.js      Formatter: new clips of picked files, on a black background, made 16:9
 js/drive.js           Drive: a shared Google Drive folder into the library, with the user's API key
 js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes proxies after clips are added)
 js/preview.js         Clock, VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to
@@ -478,7 +479,7 @@ js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "ffm
 js/ui.js              start-up of the panels, the shared form helpers, [i] popovers (Tip), theme and folding
                       (Chrome), drag and drop, keys
 js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequencer view); one file per side-panel
-                      section: library (+ generate: test cards; cutout: Black background; browser.js: the Library view's file browser and your folders), images, wall (+ the wall editor), scenes, project, preview, composition
+                      section: library (+ generate: test cards; formatting; browser.js: the Library view's file browser and your folders), images, wall (+ the wall editor), scenes, project, preview, composition
                       (+ Fill), swaps (Transitions), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)

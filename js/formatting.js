@@ -1,22 +1,34 @@
-/* cutout.js: Black background: turns a GIF (or an animated WebP, a picture, a video) with a plain background into a
- * 16:9 clip on black. The background colour is cleared, the picture keeps its height and black is added at the
- * sides, and the MP4 joins the library's Generated folder like a test card (Generator.keep).
+/* formatting.js: Formatting: makes new clips of the files picked in the Library (any clip, picture or GIF), with
+ * the background turned black, the picture widened to 16:9, or both. The files themselves stay as they are: each
+ * new MP4 joins the library's Formatted folder and is kept in this browser like a test card (Generator.keep).
  *
- * Defines: Cutout
+ * Defines: Formatter
  *
- * A frame is cleared in steps (Cutout.clear): the background's colour is read once, from the edge of the first
+ * settings: { black, tolerance, holes, wide, height }.
+ * black: a frame's background is cleared in steps (clear). Its colour is read once, from the edge of the first
  * frame (background); what's within `tolerance` of it and connected to the frame's edge goes, so the same colour
  * inside the subject stays; `holes` also takes enclosed patches of exactly that colour (between an arm and a
  * body). The one or two pixels round the subject hold some of the old background: each is un-mixed against the
  * subject's own colour just inside it (unmix), so no light rim is left on black. A file with transparency needs none
- * of this and is laid over black.
+ * of this and is laid over black. Only for an even background: this doesn't find a subject in a real scene.
+ * wide: the picture keeps its height and black is added at the sides (place).
  *
- * Reading: ImageDecoder for pictures (each frame's own timing is kept), Mediabunny for videos (without the sound).
+ * Reading: ImageDecoder for pictures (each frame's own timing is kept), Mediabunny for videos (without the sound,
+ * which the app never plays).
  */
 'use strict';
 
-const Cutout = {
-  PICTURES: { gif: 'image/gif', webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' },
+const Formatter = {
+  FOLDER: 'Formatted',
+  PICTURES: {
+    gif: 'image/gif',
+    webp: 'image/webp',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    bmp: 'image/bmp',
+    avif: 'image/avif',
+  },
   STILL: 4, //     seconds a single picture lasts
   FRAME: 0.1, //   seconds a frame lasts when the file doesn't say, as browsers play it
   EXACT: 6, //     how close (of 255) an enclosed patch must be to the background's colour to be a hole
@@ -26,20 +38,46 @@ const Cutout = {
   extension(name) {
     return name.split('.').pop().toLowerCase();
   },
-  accepts(name) {
-    return this.extension(name) in this.PICTURES || Library.isVideo(name);
+
+  /* a picked file by its id: a clip or an image that has been read, or null */
+  item(id) {
+    const item = Media.clip(id) || Images.image(id);
+    return item && (item.status === 'ready' || item.proxyOnly) ? item : null;
   },
 
-  /* Open a file → { width, height, duration, at(seconds), frames(), close() }. at() gives one frame, frames() each
-     in turn, as { draw(ctx), time, duration, close() }; close each one. */
-  open(file) {
-    return this.extension(file.name) in this.PICTURES ? this.openPicture(file) : this.openVideo(file);
+  /* Open a clip or an image → { width, height, duration, at(seconds), frames(), close() }. at() gives one frame,
+     frames() each in turn, as { draw(ctx), time, duration, close() }; close each one. */
+  open(item) {
+    const extension = this.extension(item.name);
+    if (extension === 'svg') return this.openBitmap(item.bitmap);
+    if (extension in this.PICTURES) return this.openPicture(item.file, this.PICTURES[extension]);
+    return this.openVideo(LoopFinder.fileFor(item).file);
   },
 
-  async openPicture(file) {
+  /* an SVG, drawn once by the image library */
+  openBitmap(bitmap) {
+    const frame = {
+      draw: (ctx) => ctx.drawImage(bitmap, 0, 0),
+      time: 0,
+      duration: this.STILL,
+      close: () => {},
+    };
+    return {
+      width: bitmap.width,
+      height: bitmap.height,
+      duration: this.STILL,
+      at: async () => frame,
+      frames: async function* () {
+        yield frame;
+      },
+      close: () => {},
+    };
+  },
+
+  async openPicture(file, type) {
     const decoder = new ImageDecoder({
       data: await file.arrayBuffer(),
-      type: this.PICTURES[this.extension(file.name)],
+      type,
     });
     try {
       await decoder.tracks.ready;
@@ -260,14 +298,16 @@ const Cutout = {
     }
   },
 
-  /* Where a picture goes in its 16:9 frame: as tall as the frame, black at the sides (a picture wider than 16:9 as
-     wide as the frame, black above and below). height: the clip's, 0 for the picture's own. Even sizes, for the
-     encoder. */
-  place(width, height, wanted = 0) {
+  /* Where a picture goes in its frame. wide: a 16:9 frame, the picture as tall as it with black at the sides (one
+     wider than 16:9 as wide as the frame, black above and below); else a frame of the picture's own shape.
+     wanted: the frame's height, 0 for the picture's own. Even sizes, for the encoder. */
+  place(width, height, { wide = true, height: wanted = 0 } = {}) {
     const even = (value) => Math.max(16, Math.round(value / 2) * 2);
-    let h = wanted || Math.max(height, (width * 9) / 16);
-    h = even(Math.min(h, (this.MAX_SIDE * 9) / 16));
-    const w = even((h * 16) / 9);
+    const aspect = wide ? 16 / 9 : width / height;
+    const tallest = Math.min(this.MAX_SIDE, this.MAX_SIDE / aspect);
+    const h = even(Math.min(wanted || Math.max(height, width / aspect), tallest));
+    const w = even(h * aspect);
+    if (!wide) return { w, h, x: 0, y: 0, dw: w, dh: h };
     const fit = Math.min(w / width, h / height);
     const [dw, dh] = [Math.round(width * fit), Math.round(height * fit)];
     return { w, h, x: Math.round((w - dw) / 2), y: Math.round((h - dh) / 2), dw, dh };
@@ -277,38 +317,43 @@ const Cutout = {
      `painter.share`: how much of the first frame's edge is the background's colour. */
   async painter(open, settings) {
     const canvas = new OffscreenCanvas(open.width, open.height);
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const pixels = (frame) => {
+    const ctx = canvas.getContext('2d', { willReadFrequently: settings.black });
+    const draw = (frame) => {
       ctx.clearRect(0, 0, open.width, open.height);
       frame.draw(ctx);
-      return ctx.getImageData(0, 0, open.width, open.height);
     };
-    const first = await open.at(0);
-    const { colour, share } = this.background(pixels(first));
-    first.close();
+    const pixels = () => ctx.getImageData(0, 0, open.width, open.height);
+    let colour = null;
+    let share = 1;
+    if (settings.black) {
+      const first = await open.at(0);
+      draw(first);
+      first.close();
+      ({ colour, share } = this.background(pixels()));
+    }
     return {
-      colour,
       share,
       paint: (frame, out, place) => {
-        const image = pixels(frame);
+        draw(frame);
         if (colour) {
+          const image = pixels();
           this.clear(image, colour, settings);
           ctx.putImageData(image, 0, 0);
         }
         out.fillStyle = '#000';
-        out.fillRect(0, 0, place.w, place.h);
+        out.fillRect(0, 0, out.canvas.width, out.canvas.height);
         out.imageSmoothingQuality = 'high';
         out.drawImage(canvas, place.x, place.y, place.dw, place.dh);
       },
     };
   },
 
-  /* A file → its clip on black, an MP4 File. settings: { tolerance, holes, height } */
-  async make(file, settings, progress = () => {}) {
-    const open = await this.open(file);
+  /* A clip or an image → its new clip, an MP4 File; null when `run.cancel` was set meanwhile. */
+  async make(item, settings, progress = () => {}, run = {}) {
+    const open = await this.open(item);
     try {
       const painter = await this.painter(open, settings);
-      const place = this.place(open.width, open.height, settings.height);
+      const place = this.place(open.width, open.height, settings);
       const canvas = new OffscreenCanvas(place.w, place.h);
       const ctx = canvas.getContext('2d');
       const codec = await Mediabunny.getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], {
@@ -331,20 +376,26 @@ const Cutout = {
       for await (const frame of open.frames()) {
         painter.paint(frame, ctx, place);
         frame.close();
+        if (run.cancel) {
+          await output.cancel();
+          return null;
+        }
         await source.add(frame.time, frame.duration);
         progress(Math.min(1, frame.time / open.duration));
       }
       source.close();
       await output.finalize();
-      const stem = file.name.replace(/\.[^.]*$/, '');
-      return new File([target.buffer], `${stem}-black.mp4`, { type: 'video/mp4' });
+      const stem = item.name.replace(/\.[^.]*$/, '');
+      const what = `${settings.black ? '-black' : ''}${settings.wide ? '-16x9' : ''}`;
+      return new File([target.buffer], `${stem}${what}.mp4`, { type: 'video/mp4' });
     } finally {
       open.close();
     }
   },
 
-  /* Make a file's clip, keep it and add it to the library → its clip id */
-  async add(file, settings, progress) {
-    return Generator.keep(await this.make(file, settings, progress), { kind: 'cutout', ...settings });
+  /* Make an item's new clip, keep it and add it to the library → its clip id, or null when cancelled */
+  async add(item, settings, progress, run) {
+    const made = await this.make(item, settings, progress, run);
+    return made && Generator.keep(made, { kind: 'formatted', ...settings }, this.FOLDER);
   },
 };

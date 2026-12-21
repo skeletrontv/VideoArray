@@ -100,12 +100,13 @@ Object.assign(UI, {
     // left top: Details, the picked file
     ui.player = el('video', { muted: true, loop: true, playsInline: true, controls: true });
     ui.player.muted = true;
+    ui.picture = el('img', { alt: '', hidden: true }); // a picked image (a GIF plays)
     ui.details = el('div.br-details');
     const player = el(
       'div.br-pane',
       {},
       el('div.br-head', {}, el('span.lab', {}, 'Details')),
-      el('div.br-player', {}, el('div.br-screen', {}, ui.player), ui.details)
+      el('div.br-player', {}, el('div.br-screen', {}, ui.player, ui.picture), ui.details)
     );
     // left bottom: every file
     ui.find = el('input', {
@@ -358,14 +359,17 @@ Object.assign(UI, {
   },
 
   /* every clip in the library (videos), and the ones the project plays somewhere */
-  /* every file, and every live source (a recipe can go in folders too: Generators.clipFor) */
+  /* every file, every live source (a recipe can go in folders too: Generators.clipFor), and every image (to
+     be formatted into a clip: images don't go in folders) */
   browserClips() {
-    return [...Media.clips.values()].filter((clip) => !clip.removed).concat(Generators.allClips());
+    return [...Media.clips.values()]
+      .filter((clip) => !clip.removed)
+      .concat(Generators.allClips(), [...Images.images.values()]);
   },
 
-  /* a file or a live source by id */
+  /* a file, a live source or an image by id */
   browserEntry(id) {
-    return Media.clip(id) || Generators.clipFor(Project.data, id);
+    return Media.clip(id) || Generators.clipFor(Project.data, id) || Images.image(id);
   },
 
   usedClips(project = Project.data) {
@@ -463,6 +467,7 @@ Object.assign(UI, {
         )
       )
         return false;
+      if (b.filter !== 'all' && Images.image(clip.id)) return false; // (they're about clips)
       if (b.filter === 'unfiled') return !binsOf.has(clip.id);
       if (b.filter === 'unused') return !used.has(clip.id);
       return true;
@@ -509,12 +514,13 @@ Object.assign(UI, {
       ? `${plural(b.sel.length, 'file')} picked · drag onto a folder`
       : 'Shift / Ctrl + click picks several';
     ui.add.textContent = bin ? `Add to ${bin.name} →` : 'Add to folder →';
-    ui.add.disabled = !bin || !b.sel.length;
+    ui.add.disabled = !bin || !b.sel.some((id) => !Images.image(id));
     ui.rename.disabled = !b.sel.some((id) => Media.clip(id));
     if (ui.rename.disabled) ui.renameBox.hidden = true;
     ui.rename.classList.toggle('on', !ui.renameBox.hidden);
     if (!ui.renameBox.hidden) this.refreshRename();
     this.refreshPlayer(binsOf);
+    this.refreshFormatting();
     for (const table of document.querySelectorAll('#browser .br-table')) this.sizeTable(table);
   },
 
@@ -598,7 +604,11 @@ Object.assign(UI, {
           : '';
       cells = [
         el('td', { title: clip.id }, dot, `${Media.isWall(clip) ? '▦ ' : ''}${Media.label(clip)}`),
-        el('td', {}, clip.live ? 'live' : clip.duration ? fmtTime(clip.duration) : '…'),
+        el(
+          'td',
+          {},
+          clip.live ? 'live' : Images.image(id) ? 'image' : clip.duration ? fmtTime(clip.duration) : '…'
+        ),
         el('td', {}, size),
         number ? null : el('td', {}, clip.live ? '' : clip.height ? `${clip.width}×${clip.height}` : ''),
         number ? null : el('td.unit', {}, (binsOf.get(id) || []).join(', ')),
@@ -691,6 +701,9 @@ Object.assign(UI, {
       }
     }
     ui.player.hidden = !url;
+    const image = b.sel.length === 1 ? Images.image(b.sel[0]) : null;
+    ui.picture.hidden = !image || !image.url;
+    if (!ui.picture.hidden && ui.picture.src !== image.url) ui.picture.src = image.url;
     ui.details.textContent = '';
     if (!b.sel.length) {
       ui.details.append(
@@ -725,6 +738,21 @@ Object.assign(UI, {
           'Live source: drawn as it plays, never a file. Drag it onto a folder to mix it with clips; change it in Live sources.'
         ),
         swatches
+      );
+      return;
+    }
+    if (image) {
+      ui.details.append(
+        el('div.br-name', { title: image.id }, image.name),
+        el(
+          'div.unit',
+          {},
+          image.height
+            ? `Image, ${image.width}×${image.height}. Formatting (on the right) makes a clip of it.`
+            : image.problem || 'reading…'
+        ),
+        swatches,
+        el('div.buttons', {}, remove)
       );
       return;
     }
@@ -815,7 +843,7 @@ Object.assign(UI, {
   addToBin(binId, ids) {
     const bin = Media.bin(binId);
     if (!bin || !ids.length) return;
-    const fresh = ids.filter((id) => !bin.clipIds.includes(id));
+    const fresh = ids.filter((id) => !bin.clipIds.includes(id) && !Images.image(id)); // folders play clips
     if (!fresh.length) return;
     this.editBins(() => bin.clipIds.push(...fresh));
   },
@@ -861,6 +889,7 @@ Object.assign(UI, {
   wallTag(ids, on) {
     const wallClips = Project.data.wallClips;
     for (const id of ids) {
+      if (Images.image(id)) continue; // only clips play on the wall
       if (on) wallClips[id] = true;
       else delete wallClips[id];
     }
@@ -881,13 +910,16 @@ Object.assign(UI, {
     ids = ids.filter((id) => !Generators.clipFor(Project.data, id)); // live sources stay
     if (!ids.length) return;
     const gone = new Set(ids);
-    const usage = Library.usage((source) => source.kind === 'clip' && gone.has(source.id));
+    const usage = Library.usage(
+      (source) => (source.kind === 'clip' || source.kind === 'image') && gone.has(source.id)
+    );
     if (!this.confirmRemoval(plural(ids.length, 'file'), usage)) return;
     for (const bin of Project.data.bins) bin.clipIds = bin.clipIds.filter((id) => !gone.has(id));
     Project.changed('bins', { apart: true });
     if (gone.has(this.inspecting)) this.closeInspector();
     this.browser.sel = [];
     Library.remove(ids);
+    Images.remove(ids);
   },
 
   /* the open folder becomes the source of the cells picked in the preview (Scenes view) */

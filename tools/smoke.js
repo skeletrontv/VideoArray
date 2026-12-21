@@ -1326,7 +1326,7 @@ async function fillOnePerCell(page) {
     return out;
   });
   check(
-    views.library.shown === 'library,images,project,loop,generate' &&
+    views.library.shown === 'library,images,project,formatting,loop,generate' &&
       views.browser &&
       views.wall.shown === 'wall' &&
       views.scenes.shown.startsWith('library,scenes,presets') &&

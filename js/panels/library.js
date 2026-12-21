@@ -32,7 +32,9 @@ Object.assign(UI, {
         },
       });
     const folderInput = picker({ webkitdirectory: true });
-    const fileInput = picker({ accept: VIDEO_EXTENSIONS.map((extension) => '.' + extension).join(',') });
+    const fileInput = picker({
+      accept: [...VIDEO_EXTENSIONS, ...IMAGE_EXTENSIONS].map((extension) => '.' + extension).join(','),
+    });
     $('#library-actions').append(
       folderInput,
       fileInput,
@@ -289,7 +291,7 @@ Object.assign(UI, {
 
   /* Every folder once, as a tree you open and close: your folders first (the ones you added, with their sub
      folders inside, and the ones made in the Library view, tagged "made"), then the folders from disk that none of
-     yours stands for (the app's own Generated and Loops, tagged "app"; Loose files; one whose folder you deleted).
+     yours stands for (the app's own Generated, Loops and Formatted, tagged "app"; Loose files; one whose folder you deleted).
      An open folder shows its clips, then the folders inside it. Just names: no counts or times. */
   refreshLibrary() {
     const folders = Media.folderList();
@@ -394,9 +396,9 @@ Object.assign(UI, {
     });
   },
 
-  /* A folder from disk that none of yours stands for; the app's own (Generated, Loops) are tagged "app". */
+  /* A folder from disk that none of yours stands for; the app's own (Generated, Loops, Formatted) are tagged "app". */
   folderRow(folder, depth, open) {
-    const app = [Generator.FOLDER, LoopFinder.FOLDER].includes(folder.id.split('/')[0]);
+    const app = [Generator.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER].includes(folder.id.split('/')[0]);
     return this.treeRow({
       key: folder.id,
       depth,

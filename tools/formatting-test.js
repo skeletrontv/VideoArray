@@ -1,9 +1,9 @@
-/* Black background test (cutout.js): files with a plain background become 16:9 clips on black. A GIF on green
+/* Formatting test (formatting.js): new clips of any picked file, on black, made 16:9, or both. A GIF on green
  * with a red box that has a green patch inside, the same as a video, a transparent GIF and a wide one: the
  * background must go black, the subject keep its colour and place, the patch stay unless holes are cleared, and
- * the timing be the file's. Then the panel: a file dropped on the box is previewed and made into a clip.
+ * the timing be the file's. Then the way the user does it: files imported, picked in All files, Make pressed.
  *
- * node tools/cutout-test.js (npm test runs it). Needs Playwright (with Chromium) and ffmpeg.
+ * node tools/formatting-test.js (npm test runs it). Needs Playwright (with Chromium) and ffmpeg.
  */
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const dir = path.join(root, 'test-output', 'cutout');
+const dir = path.join(root, 'test-output', 'formatting');
 const failures = [];
 function check(ok, message) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
@@ -66,8 +66,8 @@ function makeFiles() {
   const run = (name, settings, points) =>
     page.evaluate(
       async ([name, base64, settings, points]) => {
-        const made = await Cutout.make(fileFrom(name, base64), settings);
-        const open = await Cutout.open(made);
+        const made = await Formatter.make({ name, file: fileFrom(name, base64) }, settings);
+        const open = await Formatter.open({ name: made.name, file: made });
         const canvas = new OffscreenCanvas(open.width, open.height);
         const ctx = canvas.getContext('2d');
         const frame = await open.at(open.duration / 2);
@@ -84,7 +84,7 @@ function makeFiles() {
   const BLACK = [0, 0, 0];
   const RED = [208, 32, 32];
   const GREEN = [32, 192, 64];
-  const usual = { tolerance: 4, holes: false, height: 0 };
+  const usual = { black: true, tolerance: 4, holes: false, wide: true, height: 0 };
   // the picture is 200 wide in a 534 × 300 frame: it starts at x 167
   const points = [
     [5, 150], //   the black added at the side
@@ -109,6 +109,19 @@ function makeFiles() {
       `${name}: Clear holes takes the patch inside too (${JSON.stringify(holes.pixels)})`
     );
   }
+  const widened = await run('green.mp4', { ...usual, black: false }, points);
+  check(
+    widened.size === '534x300' && near(widened.pixels[0], BLACK) && near(widened.pixels[1], GREEN),
+    `Make 16:9 alone adds black at the sides and keeps the background (${JSON.stringify(widened)})`
+  );
+  const shaped = await run('green.gif', { ...usual, wide: false }, [
+    [10, 20],
+    [73, 120],
+  ]);
+  check(
+    shaped.size === '200x300' && near(shaped.pixels[0], BLACK) && near(shaped.pixels[1], RED),
+    `Black background alone keeps the file's own shape (${JSON.stringify(shaped)})`
+  );
   const clear = await run('clear.gif', usual, points);
   check(
     near(clear.pixels[1], BLACK) && near(clear.pixels[2], RED) && near(clear.pixels[3], BLACK),
@@ -136,7 +149,7 @@ function makeFiles() {
         const value = x === 4 ? 175 : 95; // 175: halfway between 95 and 255
         data.set([value, value, value, 255], (y * width + x) * 4);
       }
-    Cutout.clear({ data, width, height }, [255, 255, 255], { tolerance: 4, holes: false });
+    Formatter.clear({ data, width, height }, [255, 255, 255], { tolerance: 4, holes: false });
     return [3, 4, 5, 8].map((x) => data[(2 * width + x) * 4]);
   });
   check(
@@ -144,40 +157,61 @@ function makeFiles() {
     `no light rim is left round the subject (${rim})`
   );
 
-  // the panel: dropped on the box, previewed, made, in the library
-  const panel = await page.evaluate(
-    async ([base64]) => {
-      const until = async (done) => {
-        for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
-      };
-      UI.setView('library');
-      const transfer = new DataTransfer();
-      transfer.items.add(fileFrom('green.gif', base64));
-      const drop = new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true });
-      $('#cutout-box').dispatchEvent(drop);
-      const ui = UI.cutoutUi;
-      await until(() => ui.open && !ui.painting);
-      const previewed = [...ui.canvas.getContext('2d').getImageData(215, 108, 1, 1).data].slice(0, 3);
-      ui.make.click();
-      const id = 'Generated/green-black-001.mp4';
-      await until(() => Media.clip(id) && Media.clip(id).status === 'ready');
-      const clip = Media.clip(id);
-      return {
-        previewed,
-        status: ui.status.textContent,
-        size: clip && `${clip.width}x${clip.height}`,
-        kept: (await GeneratedStore.all()).map((record) => record.key),
-        images: Images.images.size,
-      };
-    },
-    [fs.readFileSync(path.join(dir, 'green.gif')).toString('base64')]
+  // the panel: a GIF and a video imported, both picked in All files, previewed, made, in the Formatted folder
+  await page.evaluate(() => UI.setView('library'));
+  await page.setInputFiles('#library-actions input[accept]', [
+    path.join(dir, 'green.gif'),
+    path.join(dir, 'green.mp4'),
+  ]);
+  await page.waitForFunction(() => {
+    const ready = (item) => item && item.status === 'ready';
+    return ready([...Images.images.values()][0]) && ready([...Media.clips.values()][0]);
+  });
+  const row = (name) => page.locator('.br-all tbody tr', { hasText: name });
+  await row('green.gif').click();
+  const drawn = () => page.waitForFunction(() => UI.formatUi.open && !UI.formatUi.painting);
+  await drawn();
+  const previewed = await page.evaluate(() => {
+    const { canvas } = UI.formatUi;
+    const at = (x, y) => [...canvas.getContext('2d').getImageData(x, y, 1, 1).data].slice(0, 3);
+    const [w, h] = [canvas.width, canvas.height];
+    return { back: at((w * 0.36) | 0, (h * 0.1) | 0), box: at((w * 0.45) | 0, (h * 0.4) | 0) };
+  });
+  check(
+    near(previewed.back, BLACK) &&
+      near(previewed.box, RED) &&
+      (await page.locator('.br-screen img').isVisible()),
+    `an imported GIF picked in All files is shown and previewed (${JSON.stringify(previewed)})`
+  );
+  await row('green.mp4').click({ modifiers: ['Control'] });
+  await drawn();
+  await page.click('#formatting button:has-text("Make 2 clips")');
+  await page.waitForFunction(() => !UI.formatUi.run && /made/.test(UI.formatUi.status.textContent));
+  const made = await page.evaluate(async () => {
+    const ids = ['Formatted/green-black-16x9-001.mp4', 'Formatted/green-black-16x9-002.mp4'];
+    for (let i = 0; i < 100 && !ids.every((id) => (Media.clip(id) || {}).status === 'ready'); i++)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    const sizes = ids.map((id) => Media.clip(id) && `${Media.clip(id).width}x${Media.clip(id).height}`);
+    const kept = (await GeneratedStore.all()).length;
+    // an image can be picked, but folders and the wall play clips only
+    const image = [...Images.images.keys()][0];
+    UI.newBin('');
+    UI.addToBin(UI.browser.bin, [image, ids[0]]);
+    UI.wallTag([image], true);
+    const filed = Media.bin(UI.browser.bin).clipIds.join();
+    const wall = Object.keys(Project.data.wallClips).length;
+    Library.remove(ids);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const left = (await GeneratedStore.all()).length;
+    return { status: UI.formatUi.status.textContent, sizes: sizes.join(), kept, filed, wall, left };
+  });
+  check(
+    made.sizes === '534x300,534x300' && made.kept === 2 && made.left === 0,
+    `both picked files become clips in Formatted, kept until removed (${JSON.stringify(made)})`
   );
   check(
-    near(panel.previewed, RED) &&
-      panel.size === '534x300' &&
-      panel.kept.includes('Generated/green-black-001.mp4') &&
-      panel.images === 0,
-    `a GIF dropped on the box is previewed, made and kept (${JSON.stringify(panel)})`
+    made.filed === 'Formatted/green-black-16x9-001.mp4' && made.wall === 0,
+    `images stay out of your folders and off the wall (${made.filed})`
   );
 
   check(!errors.length, `no page errors ${errors.join(' | ')}`);
