@@ -1296,7 +1296,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -2011,11 +2012,23 @@ button.star.on,
   padding-left: 5px;
   border-left: 1px dotted var(--line-strong);
 }
-#proxy-box .proxy-actions {
+/* "[x] Make proxies [240p]": the box and its words take the label's place, the size fills the rest */
+#proxy-box .row-label,
+#proxy-box .proxy-make > .check {
+  flex: 0 0 40%; /* "Preview with" and the box with "Make proxies" fit on one line */
+}
+#proxy-box .proxy-make > .check {
   display: flex;
-  gap: 6px;
   align-items: center;
-  flex-wrap: wrap;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#proxy-box .proxy-kept {
+  flex: 1;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 /* proxies being made: which clip, a bar for the whole run, the time left */

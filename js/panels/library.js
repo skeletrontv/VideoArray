@@ -95,29 +95,32 @@ Object.assign(UI, {
         [240, 360, 480, 720].map((height) => [String(height), `${height}p`]),
         (value) => set((proxies) => (proxies.height = Number(value)))
       ),
-      preview: el('input', {
-        type: 'checkbox',
-        onchange: (event) => set((proxies) => (proxies.preview = event.target.checked)),
-      }),
+      preview: this.select(
+        [
+          ['proxy', 'Proxies'],
+          ['full', 'Full resolution'],
+        ],
+        (value) => set((proxies) => (proxies.preview = value === 'proxy'))
+      ),
+      // a project saved with 'all' (proxies even where a clip fills several cells) shows as Proxies
       render: this.select(
         [
-          ['cells', 'Proxy, not spans'],
-          ['all', 'Proxy everywhere'],
-          ['never', 'Full-size clips'],
+          ['cells', 'Proxies'],
+          ['never', 'Full resolution'],
         ],
         (value) => set((proxies) => (proxies.render = value))
       ),
       clear: this.button(
-        'Clear unused',
+        'Clear unused proxies',
         async () => {
           const removed = await ProxyMaker.clearUnused();
-          controls.note = removed ? `cleared ${removed}` : 'nothing unused';
+          controls.note = removed ? `cleared ${removed}` : 'none unused';
           this.refreshProxies();
         },
         '.reset'
       ),
-      kept: el('span.unit'), // how many proxies are stored, and the space they take
-      note: '', //             shown once before that (what Clear unused did)
+      kept: el('span.proxy-kept'), // how many proxies are stored, and the space they take
+      note: '', //                     shown once in its place (what Clear unused did)
       summary: el('span.fold-meta'), // on the folded head: "240p" or "off"
       // the progress box
       count: el('span'), //   "Proxies 3 / 10"
@@ -143,15 +146,41 @@ Object.assign(UI, {
       el(
         'div.fold-body',
         {},
-        this.check(
-          controls.make,
-          'Make proxies',
-          "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away. Clear unused forgets the ones made from clips that aren't in the library now.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones less), since the preview draws at most 30 a second by default. A render at a higher frame rate reads the full-size clip instead.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here.\n\nRender with: proxies in single cells and the full-size clip where one clip spans several cells (the default), proxies everywhere (fastest), or always the full-size clips."
+        el(
+          'div.row.proxy-make',
+          {},
+          el('label.check', {}, controls.make, el('span', {}, 'Make proxies')),
+          el(
+            'span.row-controls',
+            {},
+            controls.height,
+            this.info(
+              "Proxies are small copies of your clips that the preview plays instead, so many cells stay smooth: decoding a 240p copy is a tiny fraction of the work of a full-size clip. The size beside the box is how tall they are made.\n\nThey are made here, one clip at a time, as soon as you add a folder: no files are written beside your clips. They are kept in Chrome's own storage, so adding the same folder again later finds them straight away.\n\nClips Chrome can't play (ProRes, DVCPRO HD, DNxHR…) need the ffmpeg helper running (start-ffmpeg-helper.bat): they are sent to it and come back as proxies that play everywhere.\n\nClips above 30 frames a second get proxies at half the rate (60 → 30, 50 → 25; faster ones less), since the preview draws at most 30 a second by default.\n\nClips already no taller than 1.5 × the proxy size don't need one. A \"proxies\" folder of your own (make-proxies.bat) still works and wins over the ones made here."
+            )
+          )
         ),
-        this.row('Proxy size', controls.height),
-        this.check(controls.preview, 'Preview with proxies'),
-        this.row('Render with', controls.render),
-        el('div.row-controls.proxy-actions', {}, controls.clear, controls.kept)
+        this.row(
+          'Preview with',
+          controls.preview,
+          this.info(
+            "What the preview plays: the proxies (smooth with many cells) or the full-size clips. Clips Chrome can't play always use their proxy."
+          )
+        ),
+        this.row(
+          'Render with',
+          controls.render,
+          this.info(
+            "Proxies: the render reads the proxy in a single cell, and still reads the full-size clip where one clip fills several cells (a span or a video matrix) or where the proxy has a lower frame rate than the render. Fast, and sharp where it shows.\n\nFull resolution: the full-size clips everywhere. Slower, sharpest.\n\nClips Chrome can't play always use their proxy."
+          )
+        ),
+        this.row(
+          'Stored',
+          controls.kept,
+          this.info(
+            "How many proxies are kept in Chrome's storage, and the space they take. Clear unused proxies deletes the ones made from clips that aren't in the library now (they are made again if you add those clips back)."
+          )
+        ),
+        el('div.buttons', {}, controls.clear)
       )
     );
     return [controls.progress, controls.notes, controls.box];
@@ -164,12 +193,12 @@ Object.assign(UI, {
     controls.make.checked = proxies.make;
     controls.height.value = String(proxies.height);
     controls.height.disabled = !proxies.make;
-    controls.preview.checked = proxies.preview;
-    controls.render.value = proxies.render;
+    controls.preview.value = proxies.preview ? 'proxy' : 'full';
+    controls.render.value = proxies.render === 'never' ? 'never' : 'cells';
     controls.summary.textContent = proxies.make ? `${proxies.height}p` : 'off';
     const { count, bytes } = ProxyMaker.stored;
     const space = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
-    controls.kept.textContent = `${controls.note ? `${controls.note} · ` : ''}kept ${count} · ${space}`;
+    controls.kept.textContent = controls.note || `${count} ${count === 1 ? 'proxy' : 'proxies'} · ${space}`;
     controls.note = '';
 
     this.refreshProxyProgress();
