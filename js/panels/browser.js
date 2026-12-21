@@ -4,7 +4,8 @@
  *
  * Adds to UI: buildBrowser, binList, refreshBrowser, browserClips, usedClips, proxyState, browserRow, browserPick,
  *             binsRow, binDrop, newBin, deleteBin, editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer,
- *             tagClips, wallTag, removeBrowserClips, useBinInCells, crossButton, columnGrip
+ *             tagClips, wallTag, removeBrowserClips, useBinInCells, crossButton, columnGrip, toggleRename,
+ *             refreshRename, applyNames
  *
  * Your folders are Project.data.bins: { id, name, colour, parent, clipIds }. They only list files (a file stays
  * where it is on disk, and can be in several folders), nest (parent), and are a source like a folder from disk:
@@ -24,7 +25,7 @@ UI.WALL_TAG_INFO =
   'Wall: a wall clip (or, on a folder, every file in it and the folders inside it). Once anything is tagged, a video matrix group is one picture only while its first cell plays a wall clip, as a clip or as a transition clip; the rest of the time every cell in the group plays its own source. No other cell ever picks a wall clip itself, so wall clips only play across the wall.';
 
 UI.BROWSER_INFO =
-  "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Drag the line between two column names to make a column wider or narrower; double click it to put them back. Shift + click picks a run of files, Ctrl + click adds or drops one.";
+  "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Drag the line between two column names to make a column wider or narrower; double click it to put them back.\n\nSmart rename (pick files first) gives them shorter names in the app; the files keep theirs. Shift + click picks a run of files, Ctrl + click adds or drops one.";
 
 Object.assign(UI, {
   browser: { bin: '', sel: [], anchor: '', sort: 'name', dir: 1, find: '', filter: 'all' },
@@ -125,10 +126,24 @@ Object.assign(UI, {
     );
     ui.selInfo = el('span.unit');
     ui.head = this.browserHead(true);
+    // Smart rename: shorter names for the picked files, as the app shows them (the files keep theirs)
+    ui.rename = this.button('Smart rename', () => this.toggleRename(), '.small');
+    ui.rename.title = 'Shorter names for the picked files, as the app shows them';
+    ui.renameBox = el('div.br-rename', { hidden: true });
     const all = el(
       'div.br-pane',
       {},
-      el('div.br-head', {}, el('span.lab', {}, 'All files'), ui.count, el('span.gap'), ui.find, ui.filters),
+      el(
+        'div.br-head',
+        {},
+        el('span.lab', {}, 'All files'),
+        ui.count,
+        el('span.gap'),
+        ui.rename,
+        ui.find,
+        ui.filters
+      ),
+      ui.renameBox,
       el('div.br-scroll', {}, el('table.br-table.br-all', {}, ui.head, ui.rows)),
       el('div.br-foot', {}, ui.selInfo, el('span.gap'), ui.add)
     );
@@ -197,6 +212,62 @@ Object.assign(UI, {
     // a grip on the right edge of every head but the last two (the ✕ column stays as it is)
     heads.slice(0, -2).forEach((th, i) => th.append(this.columnGrip(table, heads, i)));
     return el('thead', {}, el('tr', {}, heads));
+  },
+
+  /* Smart rename's options under All files' head: one row per style (Media.smartNames), showing what the first
+     picked file would be called, and File name to go back. Names go into Project.data.labels. */
+  toggleRename(open = this.browserUi.renameBox.hidden) {
+    this.browserUi.renameBox.hidden = !open;
+    this.refreshBrowser();
+  },
+
+  refreshRename() {
+    const box = this.browserUi.renameBox;
+    const clips = this.browser.sel.map((id) => Media.clip(id)).filter(Boolean);
+    box.textContent = '';
+    if (!clips.length) return;
+    const first = clips[0];
+    const more = clips.length > 1 ? ` (and ${clips.length - 1} more)` : '';
+    const option = (label, names) => {
+      const name = names.get(first.id);
+      return el(
+        'div.br-rename-row',
+        {},
+        this.button(label, () => this.applyNames(clips, names), '.small'),
+        el('span.br-rename-to', { title: name }, name, el('span.unit', {}, more))
+      );
+    };
+    const LABELS = { tidy: 'Tidy', spaced: 'Words', short: 'Shortest' };
+    box.append(
+      el(
+        'div.br-rename-row',
+        {},
+        el('span.unit', {}, `${plural(clips.length, 'file')}, now`),
+        el('span.br-rename-to.faint', { title: Media.label(first) }, Media.label(first))
+      ),
+      ...Media.SMART_STYLES.map((style) => option(LABELS[style], Media.smartNames(clips, style))),
+      option('File name', new Map(clips.map((clip) => [clip.id, clip.name]))),
+      el(
+        'div.br-rename-row',
+        {},
+        el('span.gap'),
+        this.button('Close', () => this.toggleRename(false), '.small.quiet'),
+        this.info(
+          'Smart rename gives the picked files shorter names in the app (lists, pickers, details). The files on disk keep theirs, and so does everything that uses them.\n\nTidy drops the extension, what all the files start with (a downloader\'s "Site_YouTube_Media_"), video ids and the like. Words is that with spaces. Shortest keeps only what tells them apart. File name puts the file\'s own name back.\n\nOne file picked is compared with the rest of its folder.'
+        )
+      )
+    );
+  },
+
+  applyNames(clips, names) {
+    const labels = Project.data.labels;
+    for (const clip of clips) {
+      const name = (names.get(clip.id) || '').trim();
+      if (!name || name === clip.name) delete labels[clip.id];
+      else labels[clip.id] = name;
+    }
+    this.browserUi.renameBox.hidden = true;
+    Project.changed('labels', { apart: true });
   },
 
   /* The line between heads[i] and heads[i + 1] follows the mouse, like a file explorer's: the column on its
@@ -379,7 +450,9 @@ Object.assign(UI, {
     let clips = this.browserClips().filter((clip) => {
       if (
         words.length &&
-        !words.every((word) => `${clip.name} ${clip.folderId}`.toLowerCase().includes(word))
+        !words.every((word) =>
+          `${Media.label(clip)} ${clip.name} ${clip.folderId}`.toLowerCase().includes(word)
+        )
       )
         return false;
       if (b.filter === 'unfiled') return !binsOf.has(clip.id);
@@ -387,7 +460,7 @@ Object.assign(UI, {
       return true;
     });
     const keys = {
-      name: (clip) => clip.name.toLowerCase(),
+      name: (clip) => Media.label(clip).toLowerCase(),
       duration: (clip) => clip.duration || 0,
       size: (clip) => (clip.file && clip.file.size) || 0,
       height: (clip) => clip.height || 0,
@@ -429,6 +502,10 @@ Object.assign(UI, {
       : 'Shift / Ctrl + click picks several';
     ui.add.textContent = bin ? `Add to ${bin.name} →` : 'Add to folder →';
     ui.add.disabled = !bin || !b.sel.length;
+    ui.rename.disabled = !b.sel.some((id) => Media.clip(id));
+    if (ui.rename.disabled) ui.renameBox.hidden = true;
+    ui.rename.classList.toggle('on', !ui.renameBox.hidden);
+    if (!ui.renameBox.hidden) this.refreshRename();
     this.refreshPlayer(binsOf);
   },
 
@@ -511,7 +588,7 @@ Object.assign(UI, {
           ? `${(clip.file.size / 1e6).toFixed(clip.file.size < 1e7 ? 1 : 0)} MB`
           : '';
       cells = [
-        el('td', { title: clip.id }, dot, `${Media.isWall(clip) ? '▦ ' : ''}${clip.name}`),
+        el('td', { title: clip.id }, dot, `${Media.isWall(clip) ? '▦ ' : ''}${Media.label(clip)}`),
         el('td', {}, clip.live ? 'live' : clip.duration ? fmtTime(clip.duration) : '…'),
         el('td', {}, size),
         number ? null : el('td', {}, clip.live ? '' : clip.height ? `${clip.width}×${clip.height}` : ''),
@@ -657,7 +734,8 @@ Object.assign(UI, {
     const line = (label, value, cls = '') => [el('span.unit', {}, label), el(`span${cls}`, {}, value)];
     const usedIn = Library.usage((source) => source.kind === 'clip' && source.id === clip.id).cells;
     ui.details.append(
-      el('div.br-name', { title: clip.id }, clip.name),
+      el('div.br-name', { title: clip.id }, Media.label(clip)),
+      Media.label(clip) !== clip.name ? el('div.unit.br-file', { title: clip.id }, clip.name) : null,
       el(
         'div.br-grid',
         {},

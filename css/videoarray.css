@@ -2568,6 +2568,49 @@ body[data-view='library']:not(.loop-editing) #transport {
   white-space: nowrap;
   padding: 4px 8px;
 }
+/* Smart rename's options, under All files' head (UI.refreshRename) */
+.br-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--fg) 4%, var(--panel));
+}
+.br-rename[hidden] {
+  display: none;
+}
+.br-rename-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.br-rename-row:last-child {
+  display: flex;
+  justify-content: flex-end;
+}
+.br-rename-row:last-child .gap {
+  flex: 1;
+}
+.br-rename-to {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.br-rename-to.faint {
+  color: var(--faint);
+}
+.br-rename-to .unit {
+  margin-left: 6px;
+}
+.br-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* the line between two column heads, dragged to resize them (UI.columnGrip) */
 .br-table th .col-grip {
   position: absolute;
