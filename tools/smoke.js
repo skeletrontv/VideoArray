@@ -1884,7 +1884,9 @@ async function fillOnePerCell(page) {
         Project.changed = () => {}; // as above
         Fill.folderPerCell('sequential');
         Project.changed = changed;
-        const ids = Project.data.cells.map((c) => c.source.id).filter((id) => id.startsWith('Nested'));
+        const ids = Project.data.cells
+          .map((c) => (c.source.kind === 'bin' ? Media.bin(c.source.id).path : c.source.id))
+          .filter((id) => id.startsWith('Nested'));
         Project.data.cells = JSON.parse(saved);
         return [...new Set(ids)].sort().join();
       })(),
@@ -1917,6 +1919,47 @@ async function fillOnePerCell(page) {
   check(
     tree.list === '0Nested,1a,1b,2c' && tree.bin === tree.top && tree.listed === 'Shoot,top.mp4,a,b',
     `an added folder becomes your own folders, nested as on disk, playing their insides, listed once (${tree.list}: ${tree.bin}; ${tree.listed})`
+  );
+  // Fill offers your own folders: one made in the Library that holds only folders fills the grid with their clips
+  const fillBins = await page.evaluate(() => {
+    const before = JSON.stringify([Project.data.cells, Project.data.bins, Chrome.state.fill]);
+    const changed = Project.changed;
+    Project.data.bins.push({ id: 'made-top', name: 'Clips', colour: 'none', parent: '', clipIds: [] });
+    Project.data.bins.push({ id: 'made-none', name: 'Empty', colour: 'none', parent: '', clipIds: [] });
+    Project.data.bins.find((bin) => bin.path === 'Nested').parent = 'made-top';
+    Project.changed('bins'); // the picker follows by itself
+    const select = $('#fill-folder');
+    const options = [...select.options].map((o) => `${o.textContent}${o.disabled ? ' off' : ''}`);
+    Project.changed = () => {}; // (as above: the preview would open these clips, removed below)
+    const pick = (each) => {
+      Chrome.state.fill.each = each;
+      select.value = 'bin:made-top';
+      select.onchange();
+      return [...new Set(Project.data.cells.map((c) => `${c.source.kind}:${c.source.id}`))].sort().join();
+    };
+    const whole = pick('folder');
+    const plays = Media.playlistFor(Project.data.cells[0].source).length;
+    const dealt = pick('clip');
+    const clipsListed = $('#fill-clip').options.length - 1;
+    Project.changed = changed;
+    const [cells, bins, fill] = JSON.parse(before);
+    Project.data.cells = cells;
+    Project.data.bins = bins;
+    Object.assign(Chrome.state.fill, { folder: '', clip: '' }, fill);
+    Chrome.save();
+    Project.changed('bins');
+    return { options, whole, plays, dealt, clipsListed };
+  });
+  check(
+    fillBins.options.includes('▦ Clips (4)') &&
+      fillBins.options.includes('\u00a0\u00a0▦ Shoot (4)') &&
+      fillBins.options.includes('▦ Empty (0) off') &&
+      !fillBins.options.some((label) => label.startsWith('Nested')) &&
+      fillBins.whole === 'bin:made-top' &&
+      fillBins.plays === 4 &&
+      fillBins.dealt === ['a/x', 'b/c/y', 'b/c/z', 'top'].map((name) => `clip:Nested/${name}.mp4`).join() &&
+      fillBins.clipsListed === 4,
+    `Fill takes your own folders, a folder of folders too (${JSON.stringify(fillBins)})`
   );
   fs.copyFileSync(path.join(clips, 'Set A', 'clip5.mp4'), path.join(nested, 'a', 'w.mp4'));
   await folderInput.setInputFiles(nested);

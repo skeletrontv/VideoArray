@@ -234,7 +234,10 @@ const UI = {
       if (what === 'all' || what === 'bins' || what === 'generators') this.refreshLibrary();
       if (what === 'labels') this.refreshLibrary();
       if (what === 'all' || what === 'labels') this.refreshSourceLists();
-      else if (what === 'generators' || what === 'bins') this.refreshCellSources();
+      else if (what === 'generators' || what === 'bins') {
+        this.refreshFillFolders();
+        this.refreshCellSources();
+      }
       if (what === 'marks' || what === 'all') {
         this.refreshMarks();
         this.refreshInspector();
@@ -296,7 +299,7 @@ const UI = {
     });
   },
 
-  /* The pickers that list the loaded folders and clips: Fill's folder, the swaps' transition folder
+  /* The pickers that list folders and clips: Fill's folder (yours too), the swaps' transition folder
      and the cell's source. */
   refreshSourceLists() {
     this.refreshFillFolders();
@@ -668,7 +671,7 @@ const UI = {
     return value ? { kind: value.slice(0, colon), id: value.slice(colon + 1) } : null;
   },
 
-  /* An <option> for a loaded folder: its path and how many clips it has. */
+  /* An <option> for a folder from disk: its path and how many clips it has. */
   folderOption(folder) {
     return el('option', { value: folder.id }, `${folder.id} (${Media.folderClipIds(folder.id).length})`);
   },
