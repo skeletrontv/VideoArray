@@ -23,7 +23,8 @@
  * Glitch reactions (pixel sort, heavy glitch, waves, pixelate, static) borrow the transition painters
  * (transitions.js) with the cell's own picture on both sides, at the reaction's strength.
  *
- * The track isn't saved with the project (only its name and settings); load it again after reopening.
+ * The track isn't saved with the project (only its name and settings), except by Save with clips (bundle.js);
+ * otherwise load it again after reopening.
  */
 'use strict';
 
@@ -61,6 +62,7 @@ const Sound = {
   ctx: null,
   buffer: null, //   the track (AudioBuffer)
   name: '',
+  file: null, //     the file it came from (a recording's own), for Save with clips
   analysis: null, // { level, bass, mid, high, onset (Float32Array), bpm, phase, duration }
   version: 0, //     bumped when the track changes: caches key on it
   rendering: false, // the export is reading: never use live values
@@ -77,27 +79,32 @@ const Sound = {
   },
 
   /* ── loading ── */
-  async loadFile(file) {
+  /* `restored`: the name of the project's own track, coming back from a saved project (Bundle) */
+  async loadFile(file, restored = '') {
     const data = await file.arrayBuffer();
     const buffer = await this.context().decodeAudioData(data);
-    await this.setTrack(buffer, file.name);
+    await this.setTrack(buffer, restored || file.name, file, !restored);
   },
 
-  /* Use a decoded track as the soundtrack. */
-  async setTrack(buffer, name) {
+  /* Use a decoded track as the soundtrack. `file`: what it was decoded from. `turnOn` false leaves the project's
+     sound settings alone. */
+  async setTrack(buffer, name, file, turnOn = true) {
     // analyse first: the rest of the app treats `buffer` as ready to use
     const analysis = await this.analyse(buffer);
     this.stopPlayback();
     this.buffer = buffer;
     this.name = name;
+    this.file = file;
     this.analysis = analysis;
     this.version++;
     this.beatCache = null;
     Schedule.mediaChanged(); // swaps timed to beats
-    const audio = Project.data.audio;
-    audio.name = name;
-    audio.on = true;
-    Project.changed('audio');
+    if (turnOn) {
+      const audio = Project.data.audio;
+      audio.name = name;
+      audio.on = true;
+      Project.changed('audio');
+    }
     Bus.emit('sound');
   },
 
@@ -105,6 +112,7 @@ const Sound = {
   clear() {
     this.stopPlayback();
     this.buffer = null;
+    this.file = null;
     this.analysis = null;
     this.name = '';
     this.version++;
@@ -932,7 +940,7 @@ const Sound = {
     const buffer = await this.context().decodeAudioData(await blob.arrayBuffer());
     const stamp = live.recordStarted.toTimeString().slice(0, 8);
     Project.data.audio.offset = 0;
-    await this.setTrack(buffer, `Recording ${stamp}`);
+    await this.setTrack(buffer, `Recording ${stamp}`, blob);
   },
 
   /* ── export: the part of the track the render covers ── */
