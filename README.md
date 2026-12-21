@@ -66,7 +66,7 @@ and write video, which other browsers don't fully support yet.
    _+ New folder_, _+ New sub folder_ (a folder in the open one), rename, a colour, the red ✕ deletes one (what was inside moves up a level;
    the files stay). Under it, the open folder's files in their order (drag to reorder, _Take out_, _Use in
    selected cells_). Top left, _Details_: a player and the picked file's details (☆, tags, In/out, Loops, Remove); under
-   it _All files_, sortable by name, length, size, resolution or folders (drag the line between two column names to resize them, double click to reset), _Smart rename_ for shorter names of the picked files in the app (Tidy, Words, Shortest or back to the File name; the files on disk keep theirs), with a find box and
+   it _All files_, sortable by name, length, size, resolution or folders (drag the line at a column name's right to resize that column, the ones after it move along; double click to reset), _Smart rename_ for shorter names of the picked files in the app (Tidy, Words, Shortest or back to the File name; the files on disk keep theirs), with a find box and
    filters (in no folder, unused). The red ✕ at the end of a row deletes a folder (its files stay), takes a
    file out of the open folder, or (in All files) removes the file from the project. Drag files (shift/ctrl-click for several) onto a folder, or
    use _Add →_. A file can be in any number of folders; a folder is a source for cells, matrix groups and
