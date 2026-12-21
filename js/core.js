@@ -177,6 +177,7 @@ const Project = {
       bins: [], //           your own folders (Library view): { id, name, colour, parent, path, clipIds }; a source kind 'bin'
       generators: [], //     live sources: recipes cells play as a source of kind 'gen' (see Generators, generators.js)
       tags: {}, //           clip id → a tag colour's name (BIN_COLOURS)
+      labels: {}, //         clip id → the name it shows in the app (Smart rename; Media.label), else the file's
       wallClips: {}, //      clip id → true: a wall clip (so is every file of a bin with `wall: true`): see Media.isWall
       clipMarks: {}, //      clip id → { in, out, fav }: in/out points (seconds) and favourites (see Media.trimmed)
       spans: [], //          merged blocks of cells: { col, row, cols, rows } (see Layout.compute)
@@ -413,6 +414,9 @@ const Project = {
     const ids = new Set(project.bins.map((bin) => bin.id));
     for (const bin of project.bins) if (!ids.has(bin.parent) || bin.parent === bin.id) bin.parent = '';
     project.tags = project.tags && typeof project.tags === 'object' ? project.tags : {};
+    project.labels = project.labels && typeof project.labels === 'object' ? project.labels : {};
+    for (const id of Object.keys(project.labels))
+      if (typeof project.labels[id] !== 'string' || !project.labels[id].trim()) delete project.labels[id];
     for (const id of Object.keys(project.tags))
       if (!BIN_COLOURS[project.tags[id]] || project.tags[id] === 'none') delete project.tags[id];
     project.proxies = Object.assign(
@@ -534,6 +538,94 @@ const Media = {
 
   folder(id) {
     return this.folders.get(id) || null;
+  },
+
+  /* ── the name a clip shows in the app: its own (Smart rename, Project.data.labels) or the file's. The file name
+     stays the clip's id, key and proxy name; only what's shown changes. ── */
+  label(clip, project = Project.data) {
+    if (!clip) return '';
+    return (project.labels && project.labels[clip.id]) || clip.name;
+  },
+
+  SMART_STYLES: ['tidy', 'spaced', 'short'],
+  SEP: /[_\s.\-]+/,
+
+  /* Shorter names for `clips` in one of SMART_STYLES (id → name): 'tidy' drops the extension, what every file of
+     the set starts with (downloaders' "Site.to_YouTube_Media_"), video ids (11 letters and digits, mixed case)
+     and a downloader's leftovers; 'spaced' is that with spaces between the words; 'short' keeps only the words
+     that tell the files apart, with the last shared word before them ("Loop 11 001"). A single file is
+     compared with the rest of its folder. Two that come out the same get " 2", " 3"… */
+  smartNames(clips, style) {
+    const base = (clip) => clip.name.replace(/\.[^.]{1,5}$/, '');
+    let set = clips;
+    if (clips.length < 2 && clips[0]) {
+      const folder = this.folder(clips[0].folderId);
+      const others = folder ? folder.clipIds.map((id) => this.clip(id)).filter(Boolean) : [];
+      if (others.length > 1) set = others;
+    }
+    // what every name in the set starts with, cut back to a separator
+    const bases = set.map(base);
+    let prefix =
+      bases.length > 1
+        ? bases.reduce((a, b) => {
+            let i = 0;
+            while (i < a.length && i < b.length && a[i] === b[i]) i++;
+            return a.slice(0, i);
+          })
+        : '';
+    const cut = Math.max(...['_', ' ', '.', '-'].map((c) => prefix.lastIndexOf(c)));
+    prefix = cut >= 0 ? prefix.slice(0, cut + 1) : '';
+    const isId = (word) =>
+      word.length === 11 && /[A-Z]/.test(word) && /[a-z]/.test(word) && /[0-9]/.test(word);
+    const LEFTOVER = /^(ytsave|y2mate|ssyoutube|savefrom|snapgram|youtube|yt|media|video|download(ed)?)$/i;
+    const tidy = (clip) => {
+      let name = base(clip);
+      if (prefix && name.startsWith(prefix) && name.length > prefix.length) name = name.slice(prefix.length);
+      name = name.replace(/^[\w-]+\.(com|to|io|net|org|cc|me|app|ws|tv)(?=[_\s.\-])/i, ''); // a site's name
+      // words with what follows them; drop ids anywhere and leftovers at the start
+      const parts = name.split(/([_\s.\-]+)/);
+      const words = [];
+      for (let i = 0; i < parts.length; i += 2) if (parts[i]) words.push([parts[i], parts[i + 1] || '']);
+      let kept = words.filter(([word]) => !isId(word));
+      while (kept.length > 1 && LEFTOVER.test(kept[0][0])) kept.shift();
+      if (!kept.length) kept = words;
+      return kept
+        .map(([word, sep], i) => word + (i < kept.length - 1 ? sep : ''))
+        .join('')
+        .trim();
+    };
+    const words = (name) => name.split(this.SEP).filter(Boolean);
+    const out = new Map();
+    if (style === 'short') {
+      const all = set.map((clip) => words(tidy(clip)));
+      const lead = all.length > 1 ? this.sharedRun(all) : 0;
+      const tail = all.length > 1 ? this.sharedRun(all.map((w) => [...w].reverse())) : 0;
+      for (const clip of clips) {
+        const w = words(tidy(clip));
+        const from = Math.max(0, lead - 1);
+        const to = Math.max(from + 1, w.length - tail);
+        let pick = w.slice(from, Math.min(w.length, to));
+        if (pick.length === 1 && lead === 0) pick = w; // nothing in common: keep it all
+        out.set(clip.id, pick.join(' '));
+      }
+    } else
+      for (const clip of clips)
+        out.set(clip.id, style === 'spaced' ? words(tidy(clip)).join(' ') : tidy(clip));
+    // never two the same
+    const seen = new Map();
+    for (const [id, name] of out) {
+      const n = (seen.get(name) || 0) + 1;
+      seen.set(name, n);
+      if (n > 1) out.set(id, `${name} ${n}`);
+    }
+    return out;
+  },
+
+  /* how many words at the start every list shares */
+  sharedRun(lists) {
+    let n = 0;
+    while (lists.every((w) => n < w.length - 1 && w[n].toLowerCase() === lists[0][n].toLowerCase())) n++;
+    return n;
   },
 
   /* ── proxies: small copies (made by make-proxies.bat) that the preview, and the render where they're
@@ -720,6 +812,8 @@ const Media = {
     if (source.kind === 'images') return `${source.id.split('/').pop()} (images)`;
     if (source.kind === 'gen')
       return `≋ ${(Generators.find(Project.data, source.id) || { name: 'live source' }).name}`;
+    if (source.kind === 'clip' && Project.data.labels && Project.data.labels[source.id])
+      return Project.data.labels[source.id]; // Smart rename
     const parts = source.id.split('/');
     return parts[parts.length - 1] || source.id;
   },
