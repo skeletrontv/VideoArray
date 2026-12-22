@@ -16,6 +16,7 @@
     () => Project.load(),
     () => Preview.init(),
     () => UI.init(),
+    () => Tracking.init(),
     () => Cameras.init(), // the camera inputs that were on last time
     () => ProxyMaker.init(),
     () => Moments.init(),

@@ -396,6 +396,12 @@ in turn), or pick it in a cell's source picker.
   your folders, where swaps mix them with clips.
 - They stay live while the app is paused; then only their cells are drawn again. Each device is opened once however
   many cells show it, and its video rests while none does.
+- _Tracking_ (off by default, per camera) marks what it finds on the camera's picture: a box round each face, and the
+  name of a hand sign (peace, thumbs up, heart, prayer…) at the hand. Each picture of a 2×2 input is looked at on its
+  own. The first time it downloads what it needs (27 MB: Google's MediaPipe) and keeps it in this browser, so
+  afterwards it works offline; pictures never leave the computer. Cameras take turns, hands and bodies are looked for
+  less often than faces, it eases off before the preview's quality drops, and it rests while the camera isn't on
+  screen. _Runs on_ picks the processor (default) or the graphics card.
 - They are live only: renders and stills show those cells black.
 - The project keeps the inputs, their names and trims. This browser remembers which device each one is, whether it was
   on, and its exposure and focus. An input finds its device again by itself, also after it was unplugged; with two of
@@ -516,6 +522,9 @@ js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (ASCII glitch patterns drawn with WebGL, a cell source)
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
+js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks
+js/trackworker.js     its background thread: finds faces, hands and bodies (MediaPipe)
+js/gestures.js        hand signs read from hand and body points (from Face Sync)
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/generate.js        CARDS, GeneratedStore, Generator: test cards made in the app

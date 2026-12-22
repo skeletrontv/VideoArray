@@ -1241,8 +1241,12 @@ const Preview = {
       cpu,
       live: Clock.playing && !this.covered(),
     };
-    if (this.stats.live && !document.hidden)
-      this.adapt(now, this.stats.fps, this.stats.target, this.looped / seconds);
+    if (this.stats.live && !document.hidden) {
+      const { fps, target } = this.stats;
+      // tracking gives way before the picture does
+      const giving = now >= this.judgeFrom && Tracking.judge(fps < target * this.LATE, fps >= target * 0.95);
+      if (!giving) this.adapt(now, fps, target, this.looped / seconds);
+    }
     this.statsSince = now;
     this.drawn = this.looped = 0;
     Bus.emit('stats');

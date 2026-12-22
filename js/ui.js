@@ -662,8 +662,9 @@ const UI = {
   },
 
   /* A row for toggles: like row, but a <div>. */
-  toggleRow(label, toggles) {
-    return el('div.row', {}, el('span.row-label', {}, label), el('span.row-controls', {}, toggles));
+  toggleRow(label, toggles, tip) {
+    const controls = el('span.row-controls', {}, toggles, tip ? this.info(tip) : '');
+    return el('div.row', {}, el('span.row-label', {}, label), controls);
   },
 
   /* A checkbox row: the box, its label and an optional [i] text. */

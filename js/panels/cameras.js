@@ -2,7 +2,7 @@
  * device each one is, splitting one into four, and the cameras cells can show.
  *
  * Adds to UI: buildCameras, refreshCameras, cameraInput, cameraPicked, pickCamera, useCamera, dealCameras,
- *             cameraToBin, refreshCameraPicture, cameraTilesShown, drawCameraTiles
+ *             cameraToBin, refreshCameraPicture, refreshTracking, cameraTilesShown, drawCameraTiles
  *
  * The project keeps the inputs and cameras (cameras.js); the browser, which device each input is. UI.inputId and
  * UI.cameraId are the ones being edited (the interface's, not the project's). The tiles show the input's cameras
@@ -106,6 +106,21 @@ Object.assign(UI, {
         type: 'checkbox',
         onchange: (event) => set((camera) => (camera.mirror = event.target.checked), { apart: true }),
       }),
+      track: this.toggles(
+        [
+          ['off', 'Off'],
+          ['on', 'On'],
+        ],
+        (value) => set((camera) => (camera.track = value === 'on'), { apart: true })
+      ),
+      trackOn: this.select(
+        [
+          ['cpu', 'Processor'],
+          ['gpu', 'Graphics card'],
+        ],
+        (value) => Tracking.setOn(value)
+      ),
+      tracking: el('div.note.camera-status'),
       trim: { left: trim('left'), right: trim('right'), top: trim('top'), bottom: trim('bottom') },
       bin: this.select([], (id) => this.cameraToBin(id)),
       use: this.button('Use in selected cells', () => this.useCamera(), '.small'),
@@ -148,6 +163,23 @@ Object.assign(UI, {
         )
       ),
       this.row('Top, bottom', controls.trim.top, percent(), controls.trim.bottom, percent()),
+      this.toggleRow(
+        'Tracking',
+        controls.track,
+        "Finds faces, hands and bodies in this camera's picture: a box round each face, and the name of a hand sign (peace, thumbs up, heart…) at the hand. Each picture of a 2×2 input is looked at on its own.\n\nThe first time it downloads what it needs (27 MB) and keeps it in this browser; after that it works offline. Pictures never leave this computer.\n\nCameras take turns, hands and bodies are looked for less often than faces, and it eases off when the preview falls behind. Nothing runs while it's off or the camera isn't on screen."
+      ),
+      (controls.trackFold = el(
+        'div',
+        {},
+        controls.tracking,
+        this.row(
+          'Runs on',
+          controls.trackOn,
+          this.info(
+            'For all cameras, on this computer. Processor leaves the graphics card to the picture. If the processor is the busy one, try Graphics card.'
+          )
+        )
+      )),
       this.row('Folder', controls.bin),
       el('div.buttons', {}, controls.use, controls.deal),
       (controls.fold = el(
@@ -270,6 +302,10 @@ Object.assign(UI, {
 
     if (document.activeElement !== ui.camera) ui.camera.value = camera.name;
     ui.mirror.checked = camera.mirror;
+    ui.track.show(camera.track ? 'on' : 'off');
+    ui.trackFold.hidden = !camera.track;
+    ui.trackOn.value = Tracking.on;
+    this.refreshTracking(camera);
     for (const [side, field] of Object.entries(ui.trim))
       if (document.activeElement !== field) field.value = Math.round(camera.trim[side] * 1000) / 10;
     ui.use.disabled = !Preview.selected.size;
@@ -318,6 +354,15 @@ Object.assign(UI, {
     });
   },
 
+  /* the line under Tracking (kept up with the tiles) */
+  refreshTracking(camera = this.cameraPicked()) {
+    const { tracking } = this.camerasUi;
+    if (!camera || !camera.track) return;
+    const text = Tracking.status(camera);
+    if (tracking.textContent !== text) tracking.textContent = text;
+    tracking.classList.toggle('warn', Tracking.state === 'error');
+  },
+
   /* the tiles are on screen (so their input has to play: Cameras.tend) */
   cameraTilesShown() {
     return this.view === 'cameras' && !!this.camerasUi && this.camerasUi.tiles.offsetParent !== null;
@@ -330,6 +375,7 @@ Object.assign(UI, {
     if (!now && at - (this.tilesDrawn || 0) < 1000 / this.TILE_RATE - 5) return;
     if (!this.cameraTilesShown()) return;
     this.tilesDrawn = at;
+    this.refreshTracking();
     for (const tile of this.camerasUi.tiles.children) {
       const camera = Cameras.find(Project.data, tile.dataset.camera);
       const feed = Cameras.feedOf(camera);

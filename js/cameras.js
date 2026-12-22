@@ -3,7 +3,7 @@
  * Defines: CAMERA_SIZES, Cameras
  *
  * An input (project.inputs: { id, name, size, split }) is one device. Its cameras (project.cameras: { id, name,
- * input, part, mirror, trim }) are what cells show: the whole picture, or, for a capture card carrying four cameras
+ * input, part, mirror, trim, track }) are what cells show: the whole picture, or, for a capture card carrying four cameras
  * in a 2×2 grid, a quarter each. A cell plays one as a source { kind: 'camera', id }; the schedule gets a stand-in
  * clip for it (clipFor: `live` like a live source's, and `camera`), so cameras work wherever clips do: spans,
  * matrix groups, your folders, swaps and transitions, 4:3, filters, the wall.
@@ -15,6 +15,8 @@
  * An input that nothing on screen shows keeps its device open but pauses its video (tend), so its frames cost next
  * to nothing and it's back at once. Feeds are live only: outside the preview's own drawing (`live`, set by
  * Preview.draw) a camera draws black, so renders and stills show black there.
+ *
+ * With `track` on, faces and hand signs are marked on the camera's picture (tracking.js).
  */
 'use strict';
 
@@ -55,6 +57,7 @@ const Cameras = {
         input: camera.input,
         part: [0, 1, 2, 3].includes(camera.part) ? camera.part : 'whole', // quarters: ↖ ↗ ↙ ↘
         mirror: !!camera.mirror,
+        track: !!camera.track,
         // each edge moved in (or out, below 0), as a share of the part's width or height
         trim: Object.fromEntries(
           ['left', 'right', 'top', 'bottom'].map((side) => [
@@ -81,7 +84,8 @@ const Cameras = {
     let n = 1;
     while (taken.has(`CAM ${n}`)) n++;
     const trim = { left: 0, right: 0, top: 0, bottom: 0 };
-    const camera = { id: this.newId('camera'), name: `CAM ${n}`, input: input.id, part, mirror: false, trim };
+    const camera = { id: this.newId('camera'), name: `CAM ${n}`, input: input.id, part };
+    Object.assign(camera, { mirror: false, track: false, trim });
     Project.data.cameras.push(camera);
     return camera;
   },
@@ -209,14 +213,15 @@ const Cameras = {
     };
   },
 
-  /* a camera's part of `video` as a picture of its own → { width, height, draw(ctx, source rect, destination rect) } */
+  /* a camera's part of `video` as a picture of its own, with what tracking marks on it
+     → { width, height, draw(ctx, source rect, destination rect) } */
   view(camera, video) {
     const box = this.box(camera);
     const left = box.x * video.videoWidth;
     const top = box.y * video.videoHeight;
     const width = box.w * video.videoWidth;
     const height = box.h * video.videoHeight;
-    const draw = (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
+    const picture = (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
       if (!camera.mirror) {
         ctx.drawImage(video, left + sx, top + sy, sw, sh, dx, dy, dw, dh);
         return;
@@ -226,6 +231,10 @@ const Cameras = {
       ctx.scale(-1, 1);
       ctx.drawImage(video, left + width - sx - sw, top + sy, sw, sh, dx, dy, dw, dh);
       ctx.restore();
+    };
+    const draw = (ctx, ...rects) => {
+      picture(ctx, ...rects);
+      Tracking.paint(ctx, camera, { width, height }, ...rects);
     };
     return { width, height, draw };
   },
@@ -361,7 +370,7 @@ const Cameras = {
       video.muted = video.playsInline = true;
       video.srcObject = stream;
       $('#video-holder').append(video); // on the page: Chrome may stop decoding videos it thinks are hidden
-      this.follow(feed);
+      this.follow(id, feed);
       feed.playing = true; // for a first picture; tend pauses it if nothing shows it
       await video.play();
       if (stale()) return;
@@ -406,29 +415,33 @@ const Cameras = {
     feed.playing = false;
   },
 
-  /* count the feed's frames, and tell what shows them */
-  follow(feed) {
+  /* count the frames of input `id`'s feed, and tell what shows them */
+  follow(id, feed) {
     const { video } = feed;
     const next = () => {
       if (!feed.stream) return;
       feed.frame++;
       video.requestVideoFrameCallback(next);
+      Tracking.frame(id, feed);
       Preview.cameraFrame();
       UI.drawCameraTiles();
     };
     video.requestVideoFrameCallback(next);
   },
 
-  /* Play the videos of the inputs something on screen shows, or is about to; pause the others. */
+  /* Play the videos of the inputs something on screen shows, or is about to; pause the others. Tracking looks at
+     the cameras on screen only. */
   tend() {
     const wanted = new Set();
+    const shown = new Set();
     const project = Preview.shown || Project.data;
     if (!document.hidden && !Preview.suspended) {
       if (!Preview.covered())
-        for (const player of Preview.players)
-          for (const id of player.cameras) wanted.add((this.find(project, id) || {}).input);
-      if (UI.cameraTilesShown()) wanted.add((UI.cameraInput() || {}).id);
+        for (const player of Preview.players) for (const id of player.cameras) shown.add(id);
+      const input = UI.cameraTilesShown() && UI.cameraInput();
+      if (input) for (const { id } of this.of(input)) shown.add(id);
     }
+    for (const id of shown) wanted.add((this.find(project, id) || {}).input);
     for (const [id, feed] of this.feeds) {
       if (feed.state !== 'live' || feed.playing === wanted.has(id)) continue;
       feed.playing = wanted.has(id);
@@ -436,6 +449,7 @@ const Cameras = {
         feed.video.play().catch(() => {}); // (paused again before it started)
       else feed.video.pause();
     }
+    Tracking.tend(shown);
   },
 
   /* ── the camera's own picture settings (exposure, focus…), as far as it offers them ── */
