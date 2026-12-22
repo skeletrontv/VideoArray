@@ -42,8 +42,25 @@ const Effects = {
     const name = cell.filter && cell.filter !== 'auto' ? cell.filter : project.look.filter;
     return FILTERS[name] ? name : 'none';
   },
-  /* the CSS filter a cell is painted with: its colour filter after its brightness, contrast, saturation, hue */
-  cssFilter(cell, project) {
+  /* what a cell's colour filter colours → { clips, transitions, wall, all }; with `all` it goes over the finished
+     cell (Compositor.colourOver) and over none of its parts on the way */
+  colours(cell, project) {
+    const own = cell.filterOn && cell.filterOn !== 'auto' ? cell.filterOn : project.look.filterOn;
+    let on = this.parsedColours.get(own);
+    if (!on) {
+      const parts = String(own).split('+');
+      const all = parts.includes('all');
+      const has = (part) => !all && parts.includes(part);
+      on = { clips: has('clips'), transitions: has('transitions'), wall: has('wall'), all };
+      this.parsedColours.set(own, on);
+    }
+    return on;
+  },
+  parsedColours: new Map(),
+
+  /* the CSS filter one part of a cell ('clips' | 'transitions' | 'wall'; null: none of it coloured) is painted with:
+     the colour filter, if it colours that part, after the cell's brightness, contrast, saturation, hue */
+  cssFilter(cell, project, part = 'clips') {
     const parts = [];
     const b = cell.brightness ?? 1;
     const c = cell.contrast ?? 1;
@@ -54,8 +71,12 @@ const Effects = {
     if (s !== 1) parts.push(`saturate(${s})`);
     if (h) parts.push(`hue-rotate(${h}deg)`);
     const filter = FILTERS[this.filterFor(cell, project)][1];
-    if (filter && filter !== 'none') parts.push(filter);
+    if (filter !== 'none' && part && this.colours(cell, project)[part]) parts.push(filter);
     return parts.length ? parts.join(' ') : 'none';
+  },
+  /* the tint multiplied over that part, or undefined */
+  tint(cell, project, part = 'clips') {
+    return this.colours(cell, project)[part] ? FILTERS[this.filterFor(cell, project)][2] : undefined;
   },
   lookOn(cell, project) {
     const look = project.look;

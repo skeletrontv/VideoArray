@@ -616,6 +616,7 @@ const Schedule = {
     const layer = this.layer(`t${segment.index}`, clip, time, 1, false);
     layer.blend = BLEND_MODES[settings.transitionBlend] ? settings.transitionBlend : 'screen';
     layer.overlay = true;
+    layer.transition = true; // (still so where swaps.clipEffects makes it an ordinary layer)
     return layer;
   },
 };

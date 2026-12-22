@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -324,6 +324,13 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   Low (busy 4×4, full screen 1080p: 39 → 17 ms a draw here). Glitch buffers are `willReadFrequently` only when
   read back (`buffer(name, w, h, read)`: pixel sort); otherwise every draw into them copies from the graphics
   card to the processor.
+- Quality Auto (the default; `Preview.adapt`, once a second while playing): `Preview.power` counts the steps taken
+  (`POWER_STEPS`: ¾ size, Low, `SLOW_FPS`, `Compositor.light` = no textures or Mosh). Under `LATE` of the frames for
+  `LATE_FOR` s takes the next step that changes anything (`powerStep`); `patience` s with every frame drawn and the
+  screen's own animation rate kept up (that falls when the graphics card is behind, which script timings don't show)
+  takes one back. `bide()` holds judgement after starts, jumps and steps. Ask `Preview.low()`, never
+  `settings.quality`. `light` and `quality` are set by `Preview.draw` for its frame only. New heavy features (face
+  tracking) should look at `Preview.power` too. Tests that judge pictures set Quality High first.
 - `Preview.settings` (decode, fpsCap, size, quality) belong to the computer, not the project: kept in localStorage
   (`videoarray.preview`, with `SETTINGS_VERSION`), changed with `Preview.setSetting`, never in `Project.data` or
   the render. Decode defaults to `'cpu'` (Processor): on the user's machine a 4×4 grid of 240p proxies
@@ -358,6 +365,12 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   `Effects.vhsPlan` / `Effects.random`; a change to one of those effects goes in both places, and
   `tools/combined-test.js` compares them. `Preview.compareEffects` (Compare speed) times both on the user's
   machine; here WebGL runs on the processor, so timings here say nothing about it.
+- What the colour filter colours: `look.filterOn` / `cell.filterOn` (parts joined by '+', `Effects.colours`):
+  'clips', 'transitions' (layers marked `transition`, and the mix while a TV transition plays), 'wall' (a group's
+  wall clip passes), or 'all' (`Compositor.colourOver`, last in `finish`, over the countdown too; nothing on the
+  way). `cssFilter` / `tint` take the part. Coloured alike, a cell is drawn as before there was a choice (and only
+  then may its filter be deferred: `alike`); otherwise `drawApart` colours each layer on its own.
+  `tools/colours-test.js` checks it. A new kind of layer needs its part decided in `drawCell`.
 - Drawing state: every drawing function sets the `globalAlpha`, `globalCompositeOperation` and `fillStyle` it
   needs instead of trusting what the last cell left (a TV transition once inherited an overlay's alpha and drew
   at 34%; `npm test` checks this).

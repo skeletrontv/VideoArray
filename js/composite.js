@@ -137,11 +137,17 @@ const Compositor = {
      on, nothing round it), where filtering the cell afterwards gives the same picture as filtering the clip as it
      is drawn, and every cell with the same filter is then one filtered draw instead of one each. */
   deferred: [],
-  defer(index, rect, cell, tinted) {
+  defer(index, rect, cell, tinted, part = 'clips') {
     if (!rect) return;
-    const filter = Effects.cssFilter(cell, this.project);
-    const tint = tinted ? FILTERS[Effects.filterFor(cell, this.project)][2] : null;
+    const filter = Effects.cssFilter(cell, this.project, part);
+    const tint = tinted ? Effects.tint(cell, this.project, part) : null;
     if (filter !== 'none' || tint) this.deferred.push({ index, rect, filter, tint });
+  },
+  /* does the cell's filter colour all it shows alike? (then it can go over the cell once it's drawn) */
+  alike(cell, project, wallMode) {
+    if (Effects.filterFor(cell, project) === 'none') return true;
+    const { clips, transitions, wall } = Effects.colours(cell, project);
+    return clips === transitions && (clips === wall || !wallMode);
   },
   /* one clip, opaque, filling the cell → its filter can wait (see deferred) */
   plain(layers, cell) {
@@ -152,6 +158,13 @@ const Compositor = {
       if (++count > 1 || layer.overlay || (layer.alpha !== undefined && layer.alpha < 1)) return false;
     }
     return count === 1;
+  },
+  /* true while the preview draws a frame with its heaviest effects left out (Preview.power): never in the render */
+  light: false,
+  lighter(project) {
+    if (!this.light) return project;
+    const look = { ...project.look, grain: 0, dust: 0, scanlines: 0, vhs: 0 };
+    return { ...project, look, mosh: { ...project.mosh, on: false } };
   },
   /* Combined (combined.js) while the preview draws a frame with Effects: Combined, else null: always for the
      render (Preview.draw sets it and takes it away) */
@@ -263,15 +276,25 @@ const Compositor = {
     const grouped = wallMode
       ? new Set()
       : new Set(groups.flatMap((group) => group.members.map((member) => member.index)));
+    // in wall clips mode a lead's wall clips go over every member: filtered afterwards only if all cells are
+    this.deferAll = low && (!wallMode || project.cells.every((cell) => this.alike(cell, project, true)));
+    const under = new Set(
+      wallMode ? groups.flatMap((group) => group.members.map((member) => member.index)) : []
+    );
     for (let i = 0; i < layout.rects.length; i++) {
       const rect = layout.rects[i];
       if (!rect || grouped.has(i)) continue; // inside a span, or part of a matrix group
       const layers = split.has(i) ? split.get(i).own : layersFor(i);
       const cell = project.cells[i];
       // 'keep': the cell's last picture stays, filtered afterwards if it was drawn unfiltered
-      const later = low || (layers === 'keep' ? !!unfiltered[i] : this.plain(layers, cell));
-      if (layers !== 'keep') unfiltered[i] = later;
-      if (later) this.defer(i, rect, cell, layers && !this.drawsItself(cell.source));
+      // (a cell under wall clips isn't: its filter would colour them too)
+      const later =
+        layers === 'keep'
+          ? !!unfiltered[i]
+          : (this.deferAll && this.alike(cell, project, wallMode)) ||
+            (!under.has(i) && this.plain(layers, cell));
+      if (layers !== 'keep') unfiltered[i] = later && (this.partOf(layers) || 'clips');
+      if (later) this.defer(i, rect, cell, layers && !this.drawsItself(cell.source), unfiltered[i]);
       if (layers === 'keep') continue;
       if (!clearAll) {
         ctx.globalAlpha = 1;
@@ -281,15 +304,17 @@ const Compositor = {
       }
       if (!layers) continue;
       const filter = later ? 'none' : Effects.cssFilter(cell, project);
+      const filtered =
+        filter !== 'none' || (!later && Effects.cssFilter(cell, project, 'transitions') !== 'none');
       // Chrome filters a layer as big as the clip region for every filtered draw: without a clip, the whole
       // canvas, for each layer of each cell. Clipped to the cell, a filter costs ~6× less at 1080p, more at 4K.
-      if (filter !== 'none') this.clipToCell(ctx, rect);
+      if (filtered) this.clipToCell(ctx, rect);
       if (this.drawsItself(cell.source)) {
         ctx.filter = filter;
         this.drawSelf(ctx, rect, cell, i, project, time);
         ctx.filter = 'none';
-      } else this.drawCell(ctx, layers, rect, cell, i, project, frameNo, filter, !later);
-      if (filter !== 'none') ctx.restore();
+      } else this.drawCell(ctx, layers, rect, cell, i, project, frameNo, later ? null : 'clips');
+      if (filtered) ctx.restore();
     }
     groups.forEach((group, g) => {
       if (!wallMode) this.drawMatrix(ctx, group, g, layersFor(group.lead), project, layout, frameNo, time);
@@ -321,8 +346,8 @@ const Compositor = {
      video is seeking in the preview) leaves the members' last pictures. */
   matrixCanvases: [],
   drawMatrix(ctx, group, g, layers, project, layout, frameNo, time, pass = null) {
-    const later = this.quality === 'low'; // the members' filters afterwards (paintCells)
     const lead = project.cells[group.lead];
+    const later = this.deferAll && this.alike(lead, project, !!pass); // the members' filters afterwards (paintCells)
     if (later && !pass)
       for (const { index } of group.members)
         this.defer(index, layout.rects[index], lead, layers && !this.drawsItself(lead.source));
@@ -353,7 +378,17 @@ const Compositor = {
         gctx.filter = filter;
         this.drawSelf(gctx, rect, cell, group.lead, project, time);
         gctx.filter = 'none';
-      } else this.drawCell(gctx, layers, rect, cell, group.lead, project, frameNo, filter, !later);
+      } else
+        this.drawCell(
+          gctx,
+          layers,
+          rect,
+          cell,
+          group.lead,
+          project,
+          frameNo,
+          later ? null : pass ? 'wall' : 'clips'
+        );
     }
     this.copyMatrix(ctx, group, canvas, layout, pass);
   },
@@ -421,6 +456,12 @@ const Compositor = {
      Quality Low a filter after a blend instead of before it looks a little different from the render. */
   paintCells(ctx, source) {
     const { items, scale } = this.waiting(source) || { items: [], scale: 1 };
+    this.paintFilters(ctx, source, items, scale);
+  },
+
+  /* `source` onto ctx's canvas, `items` ({ rect, filter, tint }) of it filtered and tinted. With `source` ctx's own
+     canvas, only those change. */
+  paintFilters(ctx, source, items, scale) {
     const EPS = 1e-6; // an edge on a whole pixel, give or take rounding
     const box = (rect) => {
       const x = Math.floor(rect.x * scale + EPS);
@@ -443,7 +484,7 @@ const Compositor = {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
-    if (!whole) ctx.drawImage(source, 0, 0);
+    if (!whole && source !== ctx.canvas) ctx.drawImage(source, 0, 0);
     for (const [filter, boxes] of byFilter) {
       ctx.save();
       if (!whole || byFilter.size > 1) {
@@ -462,6 +503,32 @@ const Compositor = {
       ctx.fillRect(...box(item.rect));
     }
     ctx.restore();
+  },
+
+  /* The colour filters that colour everything on their cells (Effects.colours: all), over the finished picture:
+     the clips with all that was drawn over them, logos, text and the countdown included. A matrix group's screens
+     take its lead's. */
+  colourOver(ctx, project, layout) {
+    const scale = Math.abs(ctx.getTransform().a) || 1;
+    const at = (value) => Math.round(value * scale) / scale; // whole pixels, so neighbours don't overlap
+    let leads = null; // cell → the lead of its group
+    const items = [];
+    layout.rects.forEach((rect, index) => {
+      if (!rect) return;
+      if (!leads) {
+        leads = new Map();
+        if (!Matrix.wallMode(project))
+          for (const { lead, members } of Matrix.groups(project, layout))
+            for (const member of members) leads.set(member.index, lead);
+      }
+      const cell = project.cells[leads.get(index) ?? index];
+      const [, filter, tint] = FILTERS[Effects.filterFor(cell, project)];
+      if (filter === 'none' || !Effects.colours(cell, project).all) return;
+      const [x, y] = [at(rect.x), at(rect.y)];
+      const box = { x, y, w: at(rect.x + rect.w) - x, h: at(rect.y + rect.h) - y };
+      items.push({ rect: box, filter, tint });
+    });
+    if (items.length) this.paintFilters(ctx, ctx.canvas, items, scale);
   },
 
   /* `source` itself, or a copy of it with its filters painted, for what reads the cells' picture again */
@@ -492,6 +559,7 @@ const Compositor = {
   /* Would finish() draw nothing but the cells as they are? (no filter, nothing over them) The preview then draws
      the cells straight onto the screen. */
   bare(project, layout, time) {
+    project = this.lighter(project);
     return (
       !Mosh.on(project) &&
       !Sound.reacting(project) &&
@@ -499,7 +567,10 @@ const Compositor = {
       !project.countdown.on &&
       !layout.bezels.length &&
       !Effects.any(project) &&
-      project.cells.every((cell) => Effects.cssFilter(cell, project) === 'none') &&
+      project.cells.every(
+        (cell) =>
+          Effects.filterFor(cell, project) === 'none' && Effects.cssFilter(cell, project, null) === 'none'
+      ) &&
       (project.sceneItem === undefined || !Scenes.transitionAt(project, time))
     );
   },
@@ -522,14 +593,28 @@ const Compositor = {
     ctx.setTransform(t);
   },
 
-  /* One cell's clip layers, with its colour filter and adjustments (`filter`, a CSS filter), and with `tinted`
-     its tint (FILTERS) multiplied over */
-  drawCell(ctx, layers, rect, cell, index, project, frameNo, filter, tinted) {
+  /* what the picture is made of, when it's all one kind: 'transitions' (a transition clip playing alone), else '' */
+  partOf(layers) {
+    if (!Array.isArray(layers)) return '';
+    const valid = layers.filter((layer) => layer && layer.width && layer.height);
+    return valid.length === 1 && valid[0].transition ? 'transitions' : '';
+  },
+
+  /* One cell's layers: with a TV transition between two of them, mixed by Transitions.draw; then the filter's tint
+     (FILTERS) multiplied over. `part`: what its clips are to the colour filter ('clips', or 'wall' for a group's
+     wall clips), or null when the filter comes afterwards. */
+  drawCell(ctx, layers, rect, cell, index, project, frameNo, part) {
     const valid = layers.filter((layer) => layer && layer.width && layer.height);
     // a clip coming in with a TV transition (never the bottom layer, which has nothing to come in over)
     const t = valid.findIndex(
       (layer, i) => i > 0 && Transitions.isTransition(layer.blend) && layer.alpha > 0 && layer.alpha < 1
     );
+    if (part && Effects.filterFor(cell, project) !== 'none') {
+      const on = Effects.colours(cell, project);
+      if (on[part] !== on.transitions && (t >= 0 || valid.some((layer) => layer.transition)))
+        return this.drawApart(ctx, valid, t, rect, cell, index, project, frameNo, part);
+    }
+    const filter = part ? Effects.cssFilter(cell, project, part) : 'none';
     ctx.filter = filter;
     if (t < 0) {
       for (const layer of valid) this.drawLayer(ctx, layer, rect, cell, project);
@@ -539,7 +624,7 @@ const Compositor = {
       for (const layer of valid.slice(t + 1)) this.drawLayer(ctx, layer, rect, cell, project);
     }
     ctx.filter = 'none';
-    const tint = tinted && FILTERS[Effects.filterFor(cell, project)][2]; // else paintCells tints it
+    const tint = part && Effects.tint(cell, project, part); // else paintCells tints it
     if (tint && layers.length) {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'multiply';
@@ -547,6 +632,66 @@ const Compositor = {
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       ctx.fillStyle = project.background || '#000';
     }
+  },
+
+  /* A cell whose filter colours its clips but not its transitions, or the other way round, while one plays: each
+     layer coloured (or not) on its own. While a TV transition mixes two clips, "transitions" is the whole mix. */
+  drawApart(ctx, valid, t, rect, cell, index, project, frameNo, part) {
+    const whole = t >= 0 && Effects.colours(cell, project).transitions; // the mix coloured, once it's made
+    const layers = valid.map((layer, i) => {
+      const own = whole && i <= t ? null : layer.transition ? 'transitions' : part;
+      return this.coloured(
+        layer,
+        Effects.cssFilter(cell, project, own),
+        own && Effects.tint(cell, project, own)
+      );
+    });
+    ctx.filter = 'none';
+    if (t >= 0) {
+      this.drawTransition(ctx, layers, t, rect, cell, index, project, frameNo, 'none');
+      if (whole) {
+        const [, filter, tint] = FILTERS[Effects.filterFor(cell, project)];
+        this.paintFilters(ctx, ctx.canvas, [{ rect, filter, tint }], Math.abs(ctx.getTransform().a) || 1);
+      }
+    }
+    for (const layer of layers.slice(t + 1)) this.drawLayer(ctx, layer, rect, cell, project);
+  },
+
+  /* the layer, painted with a filter and a tint of its own (however it is then blended in) */
+  coloured(layer, filter, tint) {
+    const paint = (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
+      if (!tint) {
+        ctx.filter = filter;
+        layer.paint(ctx, sx, sy, sw, sh, dx, dy, dw, dh);
+        ctx.filter = 'none';
+        return;
+      }
+      const scale = Math.abs(ctx.getTransform().a) || 1;
+      const canvas = this.scratch(5, { w: dw, h: dh }, scale);
+      const w = Math.max(1, Math.ceil(dw * scale));
+      const h = Math.max(1, Math.ceil(dh * scale));
+      const c = canvas.getContext('2d');
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = 'source-over';
+      c.imageSmoothingQuality = this.smoothing();
+      c.clearRect(0, 0, w, h);
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, w, h); // (a filtered draw filters all of the clip region)
+      c.clip();
+      c.filter = filter;
+      layer.paint(c, sx, sy, sw, sh, 0, 0, w, h);
+      c.filter = 'none';
+      c.globalCompositeOperation = 'multiply';
+      c.fillStyle = tint;
+      c.fillRect(0, 0, w, h);
+      c.globalCompositeOperation = 'destination-in'; // see-through where the clip is
+      layer.paint(c, sx, sy, sw, sh, 0, 0, w, h);
+      c.restore();
+      ctx.drawImage(canvas, 0, 0, w, h, dx, dy, dw, dh);
+    };
+    return { ...layer, paint };
   },
 
   /* A TV transition: the layers under the incoming clip (`valid[t]`) go into one scratch canvas, the clip into
@@ -616,7 +761,7 @@ const Compositor = {
   /* Copy the cells' picture from `source` (drawn by cells(), `sourceScale` source pixels per output pixel) onto
      ctx, then draw the Look and the Frame over it for composition time `time`. ctx draws in output pixels. */
   finish(ctx, source, sourceScale, project, layout, time, mosh = null) {
-    project = Sound.reactProject(project, time); // the sound can push the Look's VHS and grain
+    project = this.lighter(Sound.reactProject(project, time)); // the sound can push the Look's VHS and grain
     const joined = this.combined && this.combined.draw(ctx, source, sourceScale, project, layout, time);
     if (joined) {
       if (mosh) mosh.time = null; // its trails are in the combined pass: it starts afresh when it's back
@@ -656,6 +801,7 @@ const Compositor = {
     }
     Scenes.drawTransition(ctx, project, time); // the timeline's scene changes, over everything
     Countdown.draw(ctx, project, layout, time); // the New Year countdown on screens 1–4, over even that
+    this.colourOver(ctx, project, layout); // the filters that colour all of it
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },

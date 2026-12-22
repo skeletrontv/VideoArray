@@ -287,6 +287,11 @@ function makeLongLoopClip() {
 }
 
 const failures = [];
+// a page that starts afresh, at Quality High: Auto would change the canvas's size on a slow computer
+const keepHigh = () => {
+  localStorage.clear();
+  localStorage.setItem('videoarray.preview', JSON.stringify({ quality: 'high', version: 3 }));
+};
 const check = (ok, message) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
   if (!ok) failures.push(message);
@@ -311,6 +316,7 @@ async function fillOnePerCell(page) {
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   await page.addInitScript(() => {
     localStorage.clear();
+    localStorage.setItem('videoarray.preview', JSON.stringify({ quality: 'high', version: 3 })); // (Auto would change the canvas's size on a slow computer)
     delete window.showSaveFilePicker; // headless: render in memory and download
     delete window.showDirectoryPicker; // batch renders download too
   });
@@ -2423,6 +2429,7 @@ async function fillOnePerCell(page) {
   pngPage.on('pageerror', (error) => errors.push(error.message));
   await pngPage.addInitScript(() => {
     localStorage.clear();
+    localStorage.setItem('videoarray.preview', JSON.stringify({ quality: 'high', version: 3 })); // (Auto would change the canvas's size on a slow computer)
     window.showDirectoryPicker = async () => navigator.storage.getDirectory();
   });
   const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
@@ -2509,7 +2516,7 @@ async function fillOnePerCell(page) {
   try {
     const helperPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
     helperPage.on('pageerror', (error) => errors.push(error.message));
-    await helperPage.addInitScript(() => localStorage.clear());
+    await helperPage.addInitScript(keepHigh);
     await helperPage.goto('file://' + path.join(root, 'index.html'));
     await showAll(helperPage);
     // proxies made in the app are tested on their own page (below); here the full-size clips play
@@ -2582,7 +2589,7 @@ async function fillOnePerCell(page) {
     // are kept in the browser's storage, so adding the clips again after a reload finds them
     const proxyPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
     proxyPage.on('pageerror', (error) => errors.push(error.message));
-    await proxyPage.addInitScript(() => localStorage.clear());
+    await proxyPage.addInitScript(keepHigh);
     await proxyPage.goto('file://' + path.join(root, 'index.html'));
     await proxyPage.evaluate(() => UI.setGrid(3, 3)); // the tests count on a 3×3 grid (the app starts at 4×4)
     await showAll(proxyPage);
@@ -2890,7 +2897,7 @@ async function fillOnePerCell(page) {
     asked.push(dialog.message());
     dialog.accept();
   });
-  await removePage.addInitScript(() => localStorage.clear());
+  await removePage.addInitScript(keepHigh);
   await removePage.goto('file://' + path.join(root, 'index.html'));
   await showAll(removePage);
   await removePage.evaluate(() => {
@@ -2944,7 +2951,7 @@ async function fillOnePerCell(page) {
   // presets, the keyboard and its cheat sheet. A page of its own with Set A in a 3×3 grid.
   const qol = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   qol.on('pageerror', (error) => errors.push('qol: ' + error.message));
-  await qol.addInitScript(() => localStorage.clear());
+  await qol.addInitScript(keepHigh);
   await qol.goto('file://' + path.join(root, 'index.html'));
   await showAll(qol);
   await qol.evaluate(() => {
@@ -3229,6 +3236,7 @@ async function fillOnePerCell(page) {
     await showAll(wallPage);
     await wallPage.evaluate(() => {
       localStorage.clear();
+      localStorage.setItem('videoarray.preview', JSON.stringify({ quality: 'high', version: 3 })); // (Auto would change the canvas's size on a slow computer)
       Project.replace(Project.defaults());
       Project.data.proxies.make = false;
       Project.changed('proxies');
@@ -3382,7 +3390,7 @@ async function fillOnePerCell(page) {
   {
     const detectPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
     detectPage.on('pageerror', (error) => errors.push('detect: ' + error.message));
-    await detectPage.addInitScript(() => localStorage.clear());
+    await detectPage.addInitScript(keepHigh);
     await detectPage.goto('file://' + path.join(root, 'index.html'));
     await showAll(detectPage);
     const detected = await detectPage.evaluate(async () => {
@@ -3483,7 +3491,7 @@ async function fillOnePerCell(page) {
   {
     const matrixPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
     matrixPage.on('pageerror', (error) => errors.push('matrix: ' + error.message));
-    await matrixPage.addInitScript(() => localStorage.clear());
+    await matrixPage.addInitScript(keepHigh);
     await matrixPage.goto('file://' + path.join(root, 'index.html'));
     await showAll(matrixPage);
     await matrixPage.evaluate(() => {
@@ -3598,6 +3606,7 @@ async function fillOnePerCell(page) {
   await showAll(folders);
   await folders.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('videoarray.preview', JSON.stringify({ quality: 'high', version: 3 })); // (Auto would change the canvas's size on a slow computer)
     const project = Object.assign(Project.defaults(), { cols: 3, rows: 3 }); // the test counts on 3×3
     project.cells.length = 9;
     project.proxies.make = false;

@@ -173,7 +173,7 @@ Object.assign(UI, {
     {
       group: 'View',
       keys: 'Q',
-      does: 'preview quality Low / High (Low: lighter for live shows on slow computers)',
+      does: 'preview quality Low, and back (Low: lighter for live shows on slow computers)',
       match: (event, key, command) => !command && !event.altKey && key === 'q',
       run: () => UI.toggleQuality(),
       rendering: true,

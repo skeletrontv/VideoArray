@@ -264,6 +264,7 @@ const Scenes = {
       if (own[key] === 'auto' || own[key] === undefined) own[key] = value;
     };
     set('filter', data.look.filter);
+    set('filterOn', data.look.filterOn);
     set('swaps', data.swaps.on ? 'on' : 'off');
     set('fourThree', data.fourThree ? 'on' : 'off');
     if (!(data.look.grain > 0 || data.look.dust > 0 || data.look.scanlines > 0 || data.look.vhs > 0))

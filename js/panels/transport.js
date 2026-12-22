@@ -430,7 +430,8 @@ Object.assign(UI, {
       return;
     }
     const dropped = Math.round(stats.dropped * 100);
-    const low = Preview.low() ? ' · low' : '';
+    const step = Preview.power; // Quality Auto's (Preview.adapt)
+    const low = step ? ` · auto −${step}` : Preview.low() ? ' · low' : '';
     label.textContent = `${Math.round(stats.fps)} fps${low}${dropped ? ` · ${dropped}% dropped` : ''}`;
     label.classList.toggle('warn', stats.fps < stats.target * 0.9 || stats.dropped > 0.05);
     label.title = this.fpsTooltip(stats);
@@ -446,6 +447,11 @@ Object.assign(UI, {
       `Preview: ${stats.fps.toFixed(1)} of ${stats.target} frames a second drawn (${limit} is the most it draws).`,
       `Clips: ${stats.clipFps.toFixed(1)} frames a second each, on average, from ${stats.playing} playing ` +
         `videos (${stats.open} open${decoding}).`,
+      ...(Preview.power
+        ? [
+            `Quality Auto is easing the load, step ${Preview.power} of 4: ${Preview.POWER_STEPS[Preview.power]}.`,
+          ]
+        : []),
       `Dropped: ${(stats.dropped * 100).toFixed(1)}% of their frames came too late to show.`,
       '',
       'If the preview falls short or frames drop: set Quality to Low (Q), make proxies, try the other Decode in ' +

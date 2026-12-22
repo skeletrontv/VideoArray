@@ -2,7 +2,7 @@
  * scanlines, VHS) over every cell. Frame: camera-monitor overlays (vignette, border, CAM label, REC, timecode,
  * date stamp) on each cell or once over the whole frame.
  *
- * Adds to UI: buildLook, buildFrame, refreshLook
+ * Adds to UI: buildLook, filterParts, buildFrame, refreshLook
  *
  * The settings are Project.data.look and Project.data.frame (core.js); Effects (effects.js) draws them. Cells can
  * pick their own filter or turn the textures and the frame off (Cell group).
@@ -25,13 +25,38 @@ Object.assign(UI, {
         Object.entries(FILTERS).map(([value, [label]]) => [value, label]),
         (value) => set((look) => (look.filter = value))
       ),
+      filterOn: Object.fromEntries(
+        ['clips', 'transitions', 'wall', 'all'].map((part) => [
+          part,
+          el('input', {
+            type: 'checkbox',
+            onchange: () => set((look) => (look.filterOn = this.filterParts())),
+          }),
+        ])
+      ),
       grain: this.amount((value) => set((look) => (look.grain = value))),
       dust: this.amount((value) => set((look) => (look.dust = value))),
       scanlines: this.amount((value) => set((look) => (look.scanlines = value))),
       vhs: this.amount((value) => set((look) => (look.vhs = value))),
     });
     $('#look').append(
-      this.row('Filter', controls.filter),
+      this.row(
+        'Filter',
+        controls.filter,
+        this.info(
+          "What the filter colours:\n\nClips: the cells' own clips, images and live sources.\n\nTransitions: transition clips, and the picture while a TV or glitch transition plays. Tick only this and the colour comes and goes with the transitions.\n\nWall clips: clips spread over a video matrix group.\n\nEverything: all that's drawn on the cell, with the textures, beat reactions, Mosh, logos, the Frame and the countdown.\n\nThe Look's filter is for every cell. For just some, select them and set Filter and Colours in the Cell group."
+        )
+      ),
+      (controls.parts = el(
+        'div.blend-grid',
+        {},
+        [
+          ['clips', 'Clips'],
+          ['transitions', 'Transitions'],
+          ['wall', 'Wall clips'],
+          ['all', 'Everything'],
+        ].map(([part, label]) => el('label.check', {}, controls.filterOn[part], el('span', {}, label)))
+      )),
       this.row('Grain', controls.grain, controls.grain.readout),
       this.row('Dust', controls.dust, controls.dust.readout),
       this.row('Scanlines', controls.scanlines, controls.scanlines.readout),
@@ -42,6 +67,15 @@ Object.assign(UI, {
         this.reroll(() => set((look) => (look.seed = newSeed())), 'Reroll the noise')
       )
     );
+  },
+
+  /* the ticked parts, as look.filterOn keeps them. Everything keeps the others' ticks for when it's off again. */
+  filterParts() {
+    const boxes = Object.entries(this.lookUi.filterOn);
+    return boxes
+      .filter(([, box]) => box.checked)
+      .map(([part]) => part)
+      .join('+');
   },
 
   buildFrame() {
@@ -115,6 +149,11 @@ Object.assign(UI, {
     const look = Project.data.look;
     const lookControls = this.lookUi;
     lookControls.filter.value = look.filter;
+    const parts = String(look.filterOn).split('+');
+    for (const [part, box] of Object.entries(lookControls.filterOn)) {
+      box.checked = parts.includes(part);
+      box.disabled = part !== 'all' && parts.includes('all'); // it has them all
+    }
     for (const key of ['grain', 'dust', 'scanlines', 'vhs']) lookControls[key].show(look[key]);
     const frame = Project.data.frame;
     const frameControls = this.frameUi;

@@ -187,7 +187,10 @@ and write video, which other browsers don't fully support yet.
    - **ffmpeg helper:** the same formats in one step, with no PNG folder: see below.
 7. **Look** (for every cell): a colour filter (black & white, hard B&W, sepia, red, green, blue, amber, cyan,
    magenta, invert) and amounts of film grain, dust and scratches, scanlines and VHS tearing/tracking.
-   _Reroll noise_ changes the random pattern. Cells can pick their own filter, or turn the textures off.
+   Tick what the filter colours: _Clips_, _Transitions_ (transition clips, and the picture while a TV or glitch
+   transition plays), _Wall clips_ (spread over a video matrix group), or _Everything_ drawn on the cell, with its
+   textures, logos, Frame and countdown. _Reroll noise_ changes the random pattern. Cells can pick their own filter
+   and what it colours (_Colours_), or turn the textures off.
 8. **Frame:** camera-monitor overlays on each cell or once over the whole frame: a soft black vignette, a
    border (line, corners, corners + cross, thirds grid) in any colour, a _CAM 01_ label, blinking _● REC_,
    timecode and a camcorder date stamp (edit its text). _Edge_ moves the border and the text in towards the
@@ -335,7 +338,7 @@ a strip above the ticks shows which scene plays when. **⛶ Full** shows the pre
 | `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                              |
 | `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells             |
 | Sequencer: `Ctrl+C` `Ctrl+V` · `Ctrl+D` · `B`    | copy / paste a bar · duplicate it · cut it at the playhead |
-| `F` · `M` · `Q`                                  | full screen · monitor view · preview quality Low / High    |
+| `F` · `M` · `Q`                                  | full screen · monitor view · preview quality Low, and back |
 | `Ctrl+Z` · `Ctrl+Shift+Z` or `Ctrl+Y` · `Ctrl+S` | undo · redo · save the project file                        |
 
 On a Mac, `Cmd` works for `Ctrl`. Quick edits of the same kind, like dragging a slider, make one undo step. Keys
@@ -351,14 +354,18 @@ make proxies, try the other _Decode_, use fewer cells or fewer blends at once. I
 **Preview settings** (left panel, kept in this browser for this computer; they don't change the project or the
 render):
 
-- _Quality_ (`Q`): **Low** is for live shows on slow computers (an Intel Core i3 with its own graphics, say). It
+- _Quality_: **Auto** (default) draws as High does for as long as this computer keeps up. When the preview falls
+  behind for two seconds it gets lighter one step at a time: ¾ size, then Low, then 20 frames a second, then
+  without grain, dust, scanlines, VHS and Mosh. With time to spare for half a minute it takes a step back, waiting
+  longer each time that was too soon. The frame-rate readout says `auto −2` on the second step. `Q` switches to Low
+  and back. **Low** is for live shows on slow computers (an Intel Core i3 with its own graphics, say). It
   draws the preview at half size at most, scales clips the quick way, applies the colour filters once over the
   finished cells instead of to every clip as it's drawn (one filtered pass per filter instead of one per clip),
   works the glitch transitions and glitch reactions out on fewer pixels (coarser blocks, falling a little
   differently from the render), and keeps the frame-rate cap with Mosh on (trails then fade a little faster).
   On a busy 4×4 grid (glitch transitions every 0.7 s, B&W hard, VHS, grain, scanlines, Mosh trails) full screen
   at 1080p, a draw took 39 ms at High and 17 ms at Low here (no graphics card), 10 → 28 frames a second
-  (`node tools/bench-preview.js`). **High** (default) draws as the render does. The render always draws High.
+  (`node tools/bench-preview.js`). **High** always draws as the render does. The render always draws High.
 - _Decode_: **Processor** (default) decodes proxies and other clips of 480p or less on the processor (WebCodecs
   in software mode). The graphics card's video decoder costs nearly as much per frame for a small video as for a
   big one, so many small videos tie it up, while the processor gets through a 240p frame in a fraction of a

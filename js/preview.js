@@ -675,8 +675,17 @@ class CellPlayer {
       this.rested = false;
       // mid-seek a deck has no picture: leave the cell's last frame on the canvas
       if (!base.ready) return 'keep';
-      const wall = !!(bottom && bottom.deck.ready && bottom.layer.wall); // a wall clip (Compositor.wallSplit)
-      out.push({ width: base.width, height: base.height, paint: paintFrom(base), alpha: 1, wall });
+      const shown = bottom && bottom.deck.ready ? bottom.layer : {};
+      const wall = !!shown.wall; // a wall clip (Compositor.wallSplit)
+      const transition = !!shown.transition; // a transition clip playing alone (swaps.clipEffects)
+      out.push({
+        width: base.width,
+        height: base.height,
+        paint: paintFrom(base),
+        alpha: 1,
+        wall,
+        transition,
+      });
     }
     for (const { deck, layer } of this.layers.slice(1)) {
       if (!deck) {
@@ -693,6 +702,7 @@ class CellPlayer {
         overlay: layer.overlay,
         id: layer.key,
         wall: !!layer.wall,
+        transition: !!layer.transition,
       });
     }
     return out;
@@ -759,15 +769,16 @@ const Preview = {
 
   /* Settings for this computer (not the project): kept in this browser. */
   SETTINGS_KEY: 'videoarray.preview',
-  SETTINGS_VERSION: 2, // 2: Processor became the default Decode
+  SETTINGS_VERSION: 3, // 2: Processor became the default Decode; 3: Auto the default Quality
   settings: null,
   SETTING_DEFAULTS: {
     decode: 'cpu', // 'cpu': proxies decoded on the processor | 'gpu': <video> elements (the graphics card's decoder)
     fpsCap: 30, //   most frames a second the preview draws (0: the composition's frame rate)
     size: 1, //      1: the canvas at screen resolution | 0.5: half (the picture is scaled up)
+    // 'auto': High, made lighter step by step while this computer can't keep up (see adapt)
     // 'high': as the render draws | 'low': for live shows on slow computers (see Compositor.quality): at most
     // half size, quicker scaling, glitches worked out on fewer pixels, the frame-rate cap kept with Mosh on
-    quality: 'high',
+    quality: 'auto',
     // 'standard' | 'combined': on trial, the filters, trails, VHS, scanlines, grain and vignette in one pass on the
     // graphics card (combined.js); the render always draws them the standard way
     effects: 'standard',
@@ -783,13 +794,15 @@ const Preview = {
       saved = JSON.parse(localStorage.getItem(this.SETTINGS_KEY)) || {};
     } catch {}
     const d = this.SETTING_DEFAULTS;
+    // the same for 'high' before version 3: it was the default
+    const quality = saved.quality === 'low' || (saved.quality === 'high' && saved.version >= 3);
     // settings saved before version 2 carry the old default ('gpu') whenever something else was changed
     const chosen = saved.decode === 'cpu' || (saved.decode === 'gpu' && saved.version >= 2);
     this.settings = {
       decode: chosen ? saved.decode : d.decode,
       fpsCap: [0, 12, 15, 20, 24, 25, 30, 50, 60].includes(saved.fpsCap) ? saved.fpsCap : d.fpsCap,
       size: saved.size === 0.5 ? 0.5 : d.size,
-      quality: saved.quality === 'low' ? 'low' : d.quality,
+      quality: quality ? saved.quality : d.quality,
       effects: saved.effects === 'combined' ? 'combined' : d.effects,
       view: ['monitors', 'wall'].includes(saved.view) ? saved.view : d.view,
     };
@@ -804,7 +817,9 @@ const Preview = {
         JSON.stringify({ ...this.settings, version: this.SETTINGS_VERSION })
       );
     } catch {}
+    if (name === 'quality') this.power = 0;
     if (name === 'size' || name === 'quality') this.resize();
+    this.bide();
     this.dirty = true;
     this.lastFrameNo = -1;
     Bus.emit('preview-settings');
@@ -818,17 +833,94 @@ const Preview = {
     const project = this.shown || Project.data;
     const cap = this.settings.fpsCap;
     const capped = cap > 0 && (!Mosh.on(project) || this.low());
-    return capped ? Math.min(project.fps, cap) : project.fps;
+    const most = this.power >= 3 ? this.SLOW_FPS : Infinity;
+    return Math.min(project.fps, capped ? cap : Infinity, most);
   },
 
-  /* Quality Low (for live shows on slow computers) */
+  /* Quality Low (for live shows on slow computers), chosen or reached by Auto */
   low() {
-    return this.settings.quality === 'low';
+    return this.settings.quality === 'low' || this.power >= 2;
   },
 
   /* the Size setting, at most half at Quality Low */
   size() {
-    return this.low() ? Math.min(this.settings.size, 0.5) : this.settings.size;
+    const { size } = this.settings;
+    if (this.low()) return Math.min(size, 0.5);
+    return this.power === 1 ? Math.max(Math.min(size, 0.5), size * 0.75) : size;
+  },
+
+  /* ── Quality Auto ── */
+
+  power: 0, // how many of these steps it has taken; each keeps the ones before
+  POWER_STEPS: ['', '¾ size', 'Low', 'Low, 20 fps', 'Low, 20 fps, no textures or Mosh'],
+  SLOW_FPS: 20,
+  LATE: 0.8, //          fewer than this share of the frames it should draw is falling behind
+  LATE_FOR: 2, //        seconds of that before a step
+  SETTLING: 2000, //     ms after a start, a jump or a step in which nothing is judged
+  judgeFrom: 0,
+  late: 0,
+  easy: 0,
+  patience: 30, //       seconds of ease before a step is taken back: doubled each time that was too soon,
+  EASY_MOST: 240, //     up to this many
+  triedAt: -Infinity, // when a step was last taken back
+  refresh: 0, //         animation frames a second the screen gives when nothing holds them up, as far as seen
+
+  /* start judging afresh, a little later: clips are opening, the canvas has just changed */
+  bide() {
+    this.judgeFrom = performance.now() + this.SETTLING;
+    this.late = this.easy = 0;
+  },
+
+  /* Once a second while playing (from measure): `fps` drawn of `target`, `loops` animation frames a second.
+     Falling behind for LATE_FOR seconds takes the next step that changes anything; `patience` seconds with every
+     frame drawn and the screen's own rate kept up (so there's time to spare) takes one back. The render, and the
+     project, never change. */
+  adapt(now, fps, target, loops) {
+    this.refresh = Math.max(loops, this.refresh * 0.995); // (falls slowly: the window may move to another screen)
+    if (this.settings.quality !== 'auto' || this.comparing || now < this.judgeFrom) return;
+    this.late = fps < target * this.LATE ? this.late + 1 : 0;
+    const spare = fps >= target * 0.95 && loops >= this.refresh * 0.9;
+    this.easy = spare ? this.easy + 1 : Math.max(0, this.easy - 3); // (a hiccup only sets it back a little)
+    if (this.late >= this.LATE_FOR) {
+      const next = this.powerStep(1);
+      if (next === this.power) return;
+      // taken back too soon: wait longer before trying again
+      if (now - this.triedAt < 15000) this.patience = Math.min(this.EASY_MOST, this.patience * 2);
+      this.setPower(next);
+    } else if (this.power && this.easy >= this.patience) {
+      this.triedAt = now;
+      this.setPower(this.powerStep(-1));
+    }
+  },
+
+  /* the next step up or down that makes a difference with these settings and this picture */
+  powerStep(by) {
+    const kept = this.power;
+    const project = this.shown || Project.data;
+    const { look, mosh, audio } = project;
+    const pushed =
+      Sound.reacting(project) && ['glitch', 'grain'].some((name) => audio.react[name]?.amount > 0);
+    const heavy = look.grain > 0 || look.dust > 0 || look.scanlines > 0 || look.vhs > 0 || mosh.on || pushed;
+    const effect = () => [this.size(), this.low(), this.rate(), this.power >= 4 && heavy].join();
+    const before = effect();
+    let found = by < 0 ? 0 : kept;
+    for (let step = kept + by; step >= 0 && step < this.POWER_STEPS.length; step += by) {
+      this.power = step;
+      if (effect() === before) continue;
+      found = step;
+      break;
+    }
+    this.power = kept;
+    return found;
+  },
+
+  setPower(step) {
+    this.power = step;
+    this.resize();
+    this.bide();
+    this.lastFrameNo = -1;
+    this.dirty = true;
+    Bus.emit('preview-settings');
   },
 
   /* Something changed: draw on the next animation frame. Setting it wakes the frame loop. */
@@ -874,10 +966,12 @@ const Preview = {
       this.dirty = true;
     });
     Bus.on('proxymaker', () => this.dropReleased());
+    Bus.on('clock', () => this.bide());
     for (const name of ['clock', 'images', 'thumb', 'wall', 'sound']) Bus.on(name, () => (this.dirty = true));
     if (document.fonts) document.fonts.addEventListener('loadingdone', () => (this.dirty = true));
     // a hidden or minimised window draws nothing, so its videos needn't decode either (they resume on return)
     document.addEventListener('visibilitychange', () => {
+      this.bide();
       if (!document.hidden) return;
       for (const player of this.players) for (const deck of player.decks) deck.hold();
     });
@@ -929,12 +1023,25 @@ const Preview = {
     const cssH = Math.max(1, Math.floor(project.height * fit));
     const scale = Math.min(1, fit * ratio) * this.size();
     if (!this.reshaped && scale === this.scale && fit === this.cssScale) return; // back as it was
+    // the same grid at another size: cells still seeking keep their pictures, scaled, instead of going black
+    const kept =
+      this.reshaped || !this.source || !this.drawLayout || this.source.width < 2
+        ? null
+        : this.pictureCopy(this.source);
     this.reshaped = false;
     this.scale = scale;
-    this.clearAll = true;
+    if (!kept) this.clearAll = true;
     this.canvas.width = Math.max(1, Math.round(project.width * this.scale));
     this.canvas.height = Math.max(1, Math.round(project.height * this.scale));
     if (this.basing) this.sizeBase();
+    if (kept) {
+      const ctx = this.basing ? this.baseCtx : this.ctx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(kept, 0, 0, this.canvas.width, this.canvas.height);
+      kept.width = kept.height = 1;
+      this.paintGaps(ctx);
+      this.source = ctx.canvas;
+    }
     for (const node of [this.canvas, this.overlay]) {
       node.style.width = `${cssW}px`;
       node.style.height = `${cssH}px`;
@@ -944,6 +1051,23 @@ const Preview = {
     // a render running: show its frame again (resizing cleared the canvas), but don't wake the players
     if (this.suspended) this.renderShown = 0;
     else this.draw();
+  },
+
+  /* the background round the cells, up to their very edges */
+  paintGaps(ctx) {
+    const { width, height } = ctx.canvas;
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    for (const rect of this.onPixels(this.drawLayout).rects)
+      if (rect) ctx.rect(...[rect.x, rect.y, rect.w, rect.h].map((v) => Math.round(v * this.scale)));
+    ctx.fillStyle = this.shown.background || '#000';
+    ctx.fill('evenodd');
+  },
+
+  pictureCopy(canvas) {
+    const copy = new OffscreenCanvas(canvas.width, canvas.height);
+    copy.getContext('2d', { alpha: false }).drawImage(canvas, 0, 0);
+    return copy;
   },
 
   /* ── the frame loop: runs while something moves, sleeps otherwise ── */
@@ -956,6 +1080,7 @@ const Preview = {
 
   loop(now) {
     this.looping = false;
+    this.looped = (this.looped || 0) + 1;
     if (this.suspended) {
       this.showRender(now);
       this.wake();
@@ -1049,7 +1174,7 @@ const Preview = {
   measure(now) {
     if (!this.statsSince || now - this.statsSince > 3000) {
       this.statsSince = now; // the first time, or after sleeping
-      this.drawn = 0;
+      this.drawn = this.looped = 0;
       return;
     }
     const seconds = (now - this.statsSince) / 1000;
@@ -1088,8 +1213,10 @@ const Preview = {
       cpu,
       live: Clock.playing && !this.covered(),
     };
+    if (this.stats.live && !document.hidden)
+      this.adapt(now, this.stats.fps, this.stats.target, this.looped / seconds);
     this.statsSince = now;
-    this.drawn = 0;
+    this.drawn = this.looped = 0;
     Bus.emit('stats');
   },
 
@@ -1174,7 +1301,8 @@ const Preview = {
      `still`: the cells are as they were, only the countdown over them changed; `reuse`: cells still showing the
      frame they drew last aren't drawn again (see CellPlayer.pictures). */
   draw(options = {}) {
-    Compositor.quality = this.settings.quality; // only while this frame draws: the render always draws 'high'
+    Compositor.quality = this.low() ? 'low' : 'high'; // only while this frame draws: the render always draws 'high'
+    Compositor.light = this.power >= 4;
     Compositor.combined = this.settings.effects === 'combined' ? Combined : null; // (never in the render)
     Countdown.live = true; // the countdown reads the computer's clock here, never in the render
     try {
@@ -1182,6 +1310,7 @@ const Preview = {
     } finally {
       Compositor.quality = 'high';
       Compositor.combined = null;
+      Compositor.light = false;
       Countdown.live = false;
     }
   },

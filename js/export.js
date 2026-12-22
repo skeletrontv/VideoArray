@@ -759,6 +759,7 @@ const Exporter = {
       overlay: layer.overlay,
       id: layer.key,
       wall: !!layer.wall,
+      transition: !!layer.transition,
     };
   },
 

@@ -128,6 +128,7 @@ function newCell() {
     fourThree: 'auto', // 16:9→4:3 mode: 'auto' (use the composition setting) | 'on' | 'off'
     swaps: 'auto', //     random swaps: 'auto' (use the composition setting) | 'on' | 'off'
     filter: 'auto', //    colour filter: 'auto' (the composition's) | a FILTERS name
+    filterOn: 'auto', //  what its filter colours: 'auto' (as the Look) | see look.filterOn
     effects: 'auto', //   grain, dust, scanlines, VHS: 'auto' | 'off'
     frame: 'auto', //     vignette, border and text when they're per cell: 'auto' | 'off'
     logo: 'auto', //      'auto' (the composition's logo setting) | 'on' | 'off'
@@ -198,6 +199,9 @@ const Project = {
   lookDefaults() {
     return {
       filter: 'none', // see FILTERS
+      // what it colours, joined by '+': 'clips', 'transitions' (transition clips, TV transitions' noise), 'wall'
+      // (wall clips spread over a matrix group); or 'all': everything drawn on the cell (see Effects.colours)
+      filterOn: 'clips+transitions+wall',
       grain: 0, //       0–1 each
       dust: 0,
       scanlines: 0,

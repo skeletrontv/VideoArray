@@ -54,6 +54,13 @@ Object.assign(UI, {
         AS_COMPOSITION,
         ...Object.entries(FILTERS).map(([value, [label]]) => [value, label]),
       ]),
+      // what the filter colours (look.filterOn, for this cell)
+      filterOn: choice('filterOn', [
+        AS_COMPOSITION,
+        ['clips', 'Clips only'],
+        ['clips+transitions+wall', 'Clips, transitions'],
+        ['all', 'Everything'],
+      ]),
       effects: choice('effects', [AS_COMPOSITION, OFF]),
       frame: choice('frame', [AS_COMPOSITION, OFF]),
       mosh: choice('mosh', [AS_COMPOSITION, OFF]),
@@ -116,6 +123,7 @@ Object.assign(UI, {
       this.row('4:3 mode', controls.fourThree),
       this.row('Transitions', controls.swaps), // swaps on or off (the Transitions section)
       this.row('Filter', controls.filter),
+      this.row('Colours', controls.filterOn),
       this.row('Textures', controls.effects),
       this.row('Mosh', controls.mosh),
       this.row('Frame', controls.frame),
@@ -250,6 +258,7 @@ Object.assign(UI, {
       'fourThree',
       'swaps',
       'filter',
+      'filterOn',
       'effects',
       'mosh',
       'frame',

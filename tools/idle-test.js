@@ -39,6 +39,7 @@ function makeClips() {
   await page.goto('file://' + path.join(root, 'index.html'));
   await page.evaluate(() => {
     localStorage.clear();
+    Preview.setSetting('quality', 'high'); // (Auto would change the canvas's size on a slow computer)
     Project.data.proxies.make = false;
   });
   await page.locator('#library-actions input[webkitdirectory]').setInputFiles(dir);

@@ -502,6 +502,7 @@ const Generators = {
       overlay: layer.overlay,
       id: layer.key,
       wall: !!layer.wall,
+      transition: !!layer.transition,
       // drawn at the size the source rect maps to, clipped to the destination (a crop shows its part)
       paint: (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
         if (!gen || !this.setup()) {
