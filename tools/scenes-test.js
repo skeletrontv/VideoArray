@@ -484,7 +484,7 @@ function check(ok, message) {
   );
 
   // the New Year countdown: the time across screens 1–4, the year at midnight, flashes only near midnight
-  // and the same every time, and the Live view on key 6
+  // and the same every time, and the Overlays view on key 6
   const countdown = await page.evaluate(() => {
     const c = Object.assign(Countdown.defaults(), { at: '00:00', seed: 42, buildup: 10, hold: 10 });
     const midnight = new Date(2026, 11, 31, 0, 0, 0, 0).getTime() + Countdown.DAY; // 1 January 2027
@@ -535,7 +535,7 @@ function check(ok, message) {
       countdown.same &&
       Math.abs(countdown.clock) < 1 &&
       countdown.cells === '0,1,2,3' &&
-      countdown.views === 'live' &&
+      countdown.views === 'overlays' &&
       countdown.shown[0] === 0 &&
       countdown.shown[1] > 0.3 &&
       countdown.shown[1] < 0.7 &&
@@ -544,6 +544,41 @@ function check(ok, message) {
       countdown.wide === '{"x":240,"y":0,"w":1440,"h":1080}' &&
       countdown.year === '2027',
     `the countdown shows the time left on screens 1–4, the year at midnight, and glitches more and more near midnight (${JSON.stringify(countdown)})`
+  );
+
+  // the Overlays view: the countdown's fold is open at first and its head says on / off; a browser that was last in
+  // the view under its old name (Live) comes back to it, and folding is remembered
+  const overlays = await page.evaluate(() => {
+    const was = [UI.view, Chrome.state];
+    UI.setView('overlays');
+    const fold = document.querySelector('#overlays .fold[data-key="countdown"]');
+    const controls = UI.countdownUi;
+    const out = { open: controls.on.offsetParent !== null };
+    controls.on.click();
+    out.on = [Project.data.countdown.on, controls.meta.textContent].join();
+    controls.on.click();
+    out.off = [Project.data.countdown.on, controls.meta.textContent].join();
+    fold.querySelector('.fold-head').click();
+    out.folded = controls.on.offsetParent === null && Chrome.state.collapsed.includes('countdown');
+    fold.querySelector('.fold-head').click();
+    out.back = controls.on.offsetParent !== null && !Chrome.state.collapsed.includes('countdown');
+    const saved = localStorage.getItem(Chrome.KEY);
+    localStorage.setItem(Chrome.KEY, JSON.stringify({ view: 'live' }));
+    Chrome.load();
+    out.renamed = Chrome.state.view;
+    localStorage.setItem(Chrome.KEY, saved);
+    Chrome.state = was[1];
+    UI.setView(was[0]);
+    return out;
+  });
+  check(
+    overlays.open &&
+      overlays.on === 'true,on' &&
+      overlays.off === 'false,off' &&
+      overlays.folded &&
+      overlays.back &&
+      overlays.renamed === 'overlays',
+    `the Overlays view lists the countdown, and stands in for the old Live view (${JSON.stringify(overlays)})`
   );
 
   /* The wall clips are worked out once per project copy: the sequence draws from its scene copy while the panels

@@ -75,7 +75,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   (`stepOn`, `mask`). `swaps.sync` ('beat' | 'bass' | 'mid' | 'high') makes `Schedule.snapLength` move each swap
   onto `Sound.syncTimes` without drawing random numbers (unset = as before). The glitch reactions
   (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
-- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Live view, key 6): `project.countdown` draws
+- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Overlays view, key 6; each overlay is a `.fold.starts-open` in `#overlays`): `project.countdown` draws
   the time left to midnight, HH:MM:SS:hundredths, on screens 1–4 (`Countdown.cells`: wall screens labelled 1–4, else cells 1–4) in
   `Compositor.finish`, last. The one effect that may read the computer's clock: only while `Countdown.live` (set by
   `Preview.draw` for its frame) and Clock 'live'; renders and Clock 'timeline' count from `lead` s before midnight.

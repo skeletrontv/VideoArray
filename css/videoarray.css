@@ -1976,7 +1976,7 @@ button.star.on,
   white-space: nowrap;
 }
 
-/* a fold inside a section (the proxy settings): folded until its head is clicked */
+/* a fold inside a section (the proxy settings): folded until its head is clicked (.starts-open, the overlays: open until then) */
 .fold-head {
   display: flex;
   align-items: center;

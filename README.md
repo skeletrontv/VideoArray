@@ -256,7 +256,7 @@ and write video, which other browsers don't fully support yet.
 14. **Views, scenes and the sequencer.** The bar along the top switches between six views (or the keys 1 to 6, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
     screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right), **Sequencer** (scenes arranged over time) **Render** (the
-    export) and **Live** (the show: the New Year countdown and the Global settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
+    export) and **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
@@ -385,7 +385,7 @@ render):
 ### Live sources
 
 A cell can play a **live source** instead of clips: glitch patterns drawn as ASCII characters, made fresh every
-frame. Make one in **Live sources** (Global group, Scenes and Live views) with **+**, then pick it in a cell's
+frame. Make one in **Live sources** (Global group, Scenes and Overlays views) with **+**, then pick it in a cell's
 source picker (under Live sources) or select cells and press **Use in selected cells**.
 
 - _Pattern_: 25 of them, from noise, tear, VHS, datamosh, pixel sort and bytes to the line patterns (wireframe,

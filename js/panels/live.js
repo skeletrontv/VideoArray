@@ -1,4 +1,4 @@
-/* panels/live.js: the Live sources section (Global group, in the Scenes and Live views). A live source is a
+/* panels/live.js: the Live sources section (Global group, in the Scenes and Overlays views). A live source is a
  * generator: a recipe of glitch patterns drawn as ASCII characters, played by any cell as its source and
  * reacting to the track. This section makes, names and tunes them; the cell's source picker plays them.
  *

@@ -102,6 +102,7 @@ const Chrome = {
     }
     this.state.collapsed = this.state.collapsed || [];
     this.state.open = this.state.open || [];
+    if (this.state.view === 'live') this.state.view = 'overlays'; // its name until v2026.12.22.5
   },
 
   /* Apply the saved theme and collapsed sections, and make the theme buttons and section headings work. */
@@ -114,11 +115,13 @@ const Chrome = {
     );
     this.refreshThemes();
 
-    // every section (h2) and group (group-head) folds when its head is clicked, and stays folded next time
-    for (const node of document.querySelectorAll('section[data-key], .group[data-key]')) {
+    // every section (h2), group (group-head) and overlay (.fold.starts-open) folds when its head is clicked, and
+    // stays folded next time
+    const folding = 'section[data-key], .group[data-key], .fold.starts-open[data-key]';
+    for (const node of document.querySelectorAll(folding)) {
       const head = node.matches('section')
         ? node.querySelector(':scope > h2')
-        : node.querySelector('.group-head');
+        : node.querySelector(node.matches('.fold') ? '.fold-head' : '.group-head');
       node.classList.toggle('collapsed', this.state.collapsed.includes(node.dataset.key));
       head.addEventListener('click', (event) => {
         if (event.target.closest('button, input, select')) return; // a control in the head, not a fold
@@ -133,7 +136,7 @@ const Chrome = {
 
     // a fold inside a section (.fold: the Library's proxy settings) is folded until its head is clicked, and
     // stays open next time once opened
-    for (const node of document.querySelectorAll('.fold[data-key]')) {
+    for (const node of document.querySelectorAll('.fold[data-key]:not(.starts-open)')) {
       node.classList.toggle('collapsed', !this.state.open.includes(node.dataset.key));
       node.querySelector('.fold-head').addEventListener('click', (event) => {
         if (event.target.closest('button, input, select')) return;

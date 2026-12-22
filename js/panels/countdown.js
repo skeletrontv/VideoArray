@@ -1,4 +1,4 @@
-/* panels/countdown.js: the Countdown section (the Live view): the New Year time code on screens 1–4, its clock,
+/* panels/countdown.js: the Countdown in the Overlays section (the Overlays view): the New Year time code on screens 1–4, its clock,
  * glitches and look, and the Demo buttons that jump the clock to just before midnight.
  *
  * Adds to UI: buildCountdown, refreshCountdown
@@ -6,8 +6,14 @@
  * The settings are Project.data.countdown (countdown.js, Countdown.defaults); Countdown.draw draws them. The
  * Demo's jump (Countdown.offset) belongs to this browser, not the project. The status line under the buttons
  * shows the clock and the time to midnight, updated a few times a second while the section shows.
+ *
+ * Each overlay is a fold of its own in #overlays ('div.fold.starts-open', its data-key remembered by Chrome when
+ * folded), with on / off at the end of its head: a new one is another panel file that adds its fold there.
  */
 'use strict';
+
+UI.SECTION_INFO.overlays =
+  "Drawn over the screens, on top of the cells and their effects, in the preview and the render. Click an overlay's name to fold its settings away; its head says whether it's on.";
 
 UI.SECTION_INFO.countdown =
   "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight a glitch turns them into the new year.\n\nClock Live follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
@@ -68,6 +74,7 @@ Object.assign(UI, {
       lead: this.number({ min: 0, max: 3600, step: 1 }, (value) =>
         set((c) => (c.lead = clamp(value || 0, 0, 3600)))
       ),
+      meta: el('span.fold-meta'), // on the head: "on" or "off"
       status: el('div.note.countdown-status'),
     });
     const demo = (seconds) => () => {
@@ -77,7 +84,9 @@ Object.assign(UI, {
       Preview.dirty = true;
       this.refreshCountdown();
     };
-    $('#countdown').append(
+    const body = el(
+      'div.fold-body',
+      {},
       this.check(controls.on, 'On: screens 1–4', UI.SECTION_INFO.countdown),
       this.toggleRow('Clock', controls.clock),
       this.row(
@@ -139,6 +148,14 @@ Object.assign(UI, {
       ),
       controls.status
     );
+    $('#overlays').append(
+      el(
+        'div.fold.starts-open',
+        { dataset: { key: 'countdown' } },
+        el('div.fold-head', {}, el('span', {}, 'Countdown'), controls.meta),
+        body
+      )
+    );
     // the status line follows the clock while the section shows
     setInterval(() => {
       if (!controls.status.offsetParent) return;
@@ -162,6 +179,7 @@ Object.assign(UI, {
     if (!ui) return;
     const c = Project.data.countdown;
     ui.on.checked = c.on;
+    ui.meta.textContent = c.on ? 'on' : 'off';
     ui.appear.checked = c.appear;
     ui.fourThree.checked = c.fourThree;
     ui.clock.show(c.clock);
