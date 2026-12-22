@@ -127,21 +127,21 @@ const Compositor = {
      render never changes it). Low trades a little of the picture for speed on slow graphics: quicker scaling
      (smoothing), the glitch transitions and reactions worked out on fewer pixels (Transitions.grid), so their
      blocks and streaks don't fall exactly where the render puts them, and the colour filters applied once over
-     the finished cells (filterCells) instead of to every clip as it's drawn. */
+     the finished cells (paintCells) instead of to every clip as it's drawn. */
   quality: 'high',
   smoothing() {
     return this.quality === 'low' ? 'low' : 'high';
   },
-  /* The cells whose colour filter and tint wait for filterCells, listed by cells() as it draws them: per cell,
-     { rect, filter, tint }. At Quality Low, every cell; otherwise each cell showing one whole clip (no blend going
+  /* The cells whose colour filter and tint wait for paintCells, listed by cells() as it draws them: per cell,
+     { index, rect, filter, tint }. At Quality Low, every cell; otherwise each cell showing one whole clip (no blend going
      on, nothing round it), where filtering the cell afterwards gives the same picture as filtering the clip as it
      is drawn, and every cell with the same filter is then one filtered draw instead of one each. */
   deferred: [],
-  defer(rect, cell, tinted) {
+  defer(index, rect, cell, tinted) {
     if (!rect) return;
     const filter = Effects.cssFilter(cell, this.project);
     const tint = tinted ? FILTERS[Effects.filterFor(cell, this.project)][2] : null;
-    if (filter !== 'none' || tint) this.deferred.push({ rect, filter, tint });
+    if (filter !== 'none' || tint) this.deferred.push({ index, rect, filter, tint });
   },
   /* one clip, opaque, filling the cell → its filter can wait (see deferred) */
   plain(layers, cell) {
@@ -153,10 +153,15 @@ const Compositor = {
     }
     return count === 1;
   },
+  /* Combined (combined.js) while the preview draws a frame with Effects: Combined, else null: always for the
+     render (Preview.draw sets it and takes it away) */
+  combined: null,
   /* per canvas cells() draws into: which cells it holds unfiltered (a cell kept while its video seeks is
      filtered afterwards only if it was drawn so) */
   unfiltered: new WeakMap(),
-  /* per canvas cells() draws into: the copy filterCells makes */
+  /* per canvas cells() draws into: the filters its last draw left for finish() (see waiting), and the copy
+     filteredCopy makes */
+  left: new WeakMap(),
   filteredCopies: new WeakMap(),
 
   /* Canvases kept between frames (here and in transitions.js, scenes.js, wall.js, preview.js) say when they're
@@ -240,7 +245,7 @@ const Compositor = {
      With `clearAll` false only the cells are painted: the background around them is left as it was. */
   cells(ctx, project, layout, layersFor, clearAll = true, time = 0) {
     const frameNo = Math.floor(time * project.fps + 1e-6);
-    const low = this.quality === 'low'; // every cell's colour filter afterwards (filterCells)
+    const low = this.quality === 'low'; // every cell's colour filter afterwards (paintCells)
     this.deferred = [];
     this.project = project;
     let unfiltered = this.unfiltered.get(ctx.canvas);
@@ -266,7 +271,7 @@ const Compositor = {
       // 'keep': the cell's last picture stays, filtered afterwards if it was drawn unfiltered
       const later = low || (layers === 'keep' ? !!unfiltered[i] : this.plain(layers, cell));
       if (layers !== 'keep') unfiltered[i] = later;
-      if (later) this.defer(rect, cell, layers && !this.drawsItself(cell.source));
+      if (later) this.defer(i, rect, cell, layers && !this.drawsItself(cell.source));
       if (layers === 'keep') continue;
       if (!clearAll) {
         ctx.globalAlpha = 1;
@@ -298,13 +303,8 @@ const Compositor = {
     ctx.filter = 'none';
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    let copy = this.filteredCopies.get(ctx.canvas);
-    if (!copy && this.deferred.length) {
-      copy =
-        ctx.canvas instanceof OffscreenCanvas ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
-      this.filteredCopies.set(ctx.canvas, copy);
-    }
-    return this.filterCells(copy, ctx.canvas, Math.abs(ctx.getTransform().a) || 1);
+    this.left.set(ctx.canvas, { items: this.deferred, scale: Math.abs(ctx.getTransform().a) || 1 });
+    return ctx.canvas;
   },
 
   /* image cells and live sources: drawn by Logos.drawCell / Generators.drawCell, not from clip layers */
@@ -321,11 +321,11 @@ const Compositor = {
      video is seeking in the preview) leaves the members' last pictures. */
   matrixCanvases: [],
   drawMatrix(ctx, group, g, layers, project, layout, frameNo, time, pass = null) {
-    const later = this.quality === 'low'; // the members' filters afterwards (filterCells)
+    const later = this.quality === 'low'; // the members' filters afterwards (paintCells)
     const lead = project.cells[group.lead];
     if (later && !pass)
       for (const { index } of group.members)
-        this.defer(layout.rects[index], lead, layers && !this.drawsItself(lead.source));
+        this.defer(index, layout.rects[index], lead, layers && !this.drawsItself(lead.source));
     if (layers === 'keep' && !(pass && this.matrixCanvases[g])) return;
     const { width, height } = Matrix.size(group, layout, Math.abs(ctx.getTransform().a) || 1);
     let canvas = this.matrixCanvases[g];
@@ -407,27 +407,20 @@ const Compositor = {
     return { own, spread };
   },
 
-  /* `source` (what cells() drew, `scale` canvas pixels per output pixel) copied into `target` with the colour
-     filters and tints cells() left out (Compositor.deferred). Each different filter is one filtered draw over all
-     its cells, where drawing each clip filtered costs a layer per clip (on a weak graphics chip, each one an extra
-     pass). The source keeps its cells unfiltered: the preview leaves a seeking cell's last picture there. At
-     Quality Low a filter after a blend instead of before it looks a little different from the render.
-     → the canvas to finish from: `target`, or `source` with nothing to filter. */
-  filterCells(target, source, scale) {
-    const deferred = this.deferred;
-    if (!deferred.length) return source;
-    this.use(target);
-    if (target.width !== source.width || target.height !== source.height) {
-      target.width = source.width;
-      target.height = source.height;
-    }
-    const ctx = target.getContext('2d', { alpha: false });
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'copy';
-    ctx.filter = 'none';
-    ctx.drawImage(source, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
+  /* what cells() drew into `source`, with its filters still to come → { items, scale } or null */
+  waiting(source) {
+    const left = this.left.get(source);
+    return left && left.items.length ? left : null;
+  },
+
+  /* `source` (what cells() drew) painted over ctx's canvas, which is the same size, with the colour filters and
+     tints cells() left out (Compositor.deferred). Each different filter is one filtered draw over all its cells,
+     where drawing each clip filtered costs a layer per clip (on a weak graphics chip, each one an extra pass). It
+     goes straight into the picture that comes next (the screen, Mosh's, or filteredCopy), so no copy is made on
+     the way. The source keeps its cells unfiltered: the preview leaves a seeking cell's last picture there. At
+     Quality Low a filter after a blend instead of before it looks a little different from the render. */
+  paintCells(ctx, source) {
+    const { items, scale } = this.waiting(source) || { items: [], scale: 1 };
     const EPS = 1e-6; // an edge on a whole pixel, give or take rounding
     const box = (rect) => {
       const x = Math.floor(rect.x * scale + EPS);
@@ -435,25 +428,80 @@ const Compositor = {
       const right = Math.ceil((rect.x + rect.w) * scale - EPS);
       return [x, y, right - x, Math.ceil((rect.y + rect.h) * scale - EPS) - y];
     };
-    for (const filter of new Set(deferred.map((item) => item.filter))) {
+    const byFilter = new Map(); // filter → the boxes of its cells
+    let area = 0;
+    for (const { filter, rect } of items) {
       if (filter === 'none') continue;
+      if (!byFilter.has(filter)) byFilter.set(filter, []);
+      const b = box(rect);
+      byFilter.get(filter).push(b);
+      area += b[2] * b[3];
+    }
+    const whole = area >= source.width * source.height; // the filtered cells cover all of it (they don't overlap)
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
+    if (!whole) ctx.drawImage(source, 0, 0);
+    for (const [filter, boxes] of byFilter) {
       ctx.save();
-      ctx.beginPath();
-      for (const item of deferred) if (item.filter === filter) ctx.rect(...box(item.rect));
-      ctx.clip();
+      if (!whole || byFilter.size > 1) {
+        ctx.beginPath();
+        for (const b of boxes) ctx.rect(...b);
+        ctx.clip();
+      }
       ctx.filter = filter;
       ctx.drawImage(source, 0, 0);
       ctx.restore();
     }
-    ctx.filter = 'none';
     ctx.globalCompositeOperation = 'multiply';
-    for (const item of deferred) {
+    for (const item of items) {
       if (!item.tint) continue;
       ctx.fillStyle = item.tint;
       ctx.fillRect(...box(item.rect));
     }
-    ctx.globalCompositeOperation = 'source-over';
-    return target;
+    ctx.restore();
+  },
+
+  /* `source` itself, or a copy of it with its filters painted, for what reads the cells' picture again */
+  filteredCopy(source) {
+    if (!this.waiting(source)) return source;
+    let copy = this.filteredCopies.get(source);
+    if (!copy) {
+      copy = source instanceof OffscreenCanvas ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+      this.filteredCopies.set(source, copy);
+    }
+    this.use(copy);
+    if (copy.width !== source.width || copy.height !== source.height) {
+      copy.width = source.width;
+      copy.height = source.height;
+    }
+    this.paintCells(copy.getContext('2d', { alpha: false }), source);
+    return copy;
+  },
+
+  /* does anything drawn over the cells read their picture again? (the VHS look; the zoom pulse and the shake) */
+  readsCells(project) {
+    const { look, audio } = project;
+    if (look.vhs > 0 && project.cells.some((cell) => Effects.lookOn(cell, project))) return true;
+    const moving = ['pulse', 'shake'].some((name) => audio.react[name] && audio.react[name].amount > 0);
+    return moving && Sound.reacting(project);
+  },
+
+  /* Would finish() draw nothing but the cells as they are? (no filter, nothing over them) The preview then draws
+     the cells straight onto the screen. */
+  bare(project, layout, time) {
+    return (
+      !Mosh.on(project) &&
+      !Sound.reacting(project) &&
+      !project.logos.on &&
+      !project.countdown.on &&
+      !layout.bezels.length &&
+      !Effects.any(project) &&
+      project.cells.every((cell) => Effects.cssFilter(cell, project) === 'none') &&
+      (project.sceneItem === undefined || !Scenes.transitionAt(project, time))
+    );
   },
 
   /* Save the context and clip it to the cell, grown to whole pixels of the canvas, so a filtered draw filters
@@ -491,7 +539,7 @@ const Compositor = {
       for (const layer of valid.slice(t + 1)) this.drawLayer(ctx, layer, rect, cell, project);
     }
     ctx.filter = 'none';
-    const tint = tinted && FILTERS[Effects.filterFor(cell, project)][2]; // else filterCells tints it
+    const tint = tinted && FILTERS[Effects.filterFor(cell, project)][2]; // else paintCells tints it
     if (tint && layers.length) {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'multiply';
@@ -569,13 +617,29 @@ const Compositor = {
      ctx, then draw the Look and the Frame over it for composition time `time`. ctx draws in output pixels. */
   finish(ctx, source, sourceScale, project, layout, time, mosh = null) {
     project = Sound.reactProject(project, time); // the sound can push the Look's VHS and grain
-    source = Mosh.apply(mosh, source, sourceScale, project, layout, time); // trails, freezes, stutters…
+    const joined = this.combined && this.combined.draw(ctx, source, sourceScale, project, layout, time);
+    if (joined) {
+      if (mosh) mosh.time = null; // its trails are in the combined pass: it starts afresh when it's back
+      this.finishOver(ctx, source, sourceScale, joined, layout, time);
+      return;
+    }
+    const moshed = Mosh.apply(mosh, source, sourceScale, project, layout, time); // trails, freezes, stutters…
+    const sameSize = ctx.canvas.width === source.width && ctx.canvas.height === source.height;
+    // the filters straight onto ctx, unless something reads the filtered picture again
+    if (moshed !== source) source = moshed;
+    else if (!sameSize || this.readsCells(project)) source = this.filteredCopy(source);
+    if (sameSize) this.paintCells(ctx, source);
+    else ctx.drawImage(source, 0, 0, project.width, project.height);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
-    ctx.drawImage(source, 0, 0, project.width, project.height);
     Sound.drawReactive(ctx, source, sourceScale, project, layout, time);
     Logos.draw(ctx, project, layout, time, 'under');
+    this.finishOver(ctx, source, sourceScale, project, layout, time);
+  },
+
+  /* the rest of finish(), over the picture: the Look and the Frame, logos, bezels, scene changes, the countdown */
+  finishOver(ctx, source, sourceScale, project, layout, time) {
     if (Effects.any(project)) {
       layout.rects.forEach(
         (rect, index) =>

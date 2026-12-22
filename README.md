@@ -369,6 +369,11 @@ render):
 - _Frame rate_: the most frames a second the preview draws (default 30): a 60 fps composition previews at 30.
   With Mosh on it draws every frame, because Mosh builds each frame from the last ones.
 - _Size_: **Half** draws the preview at half resolution: softer, but a third of the drawing work here.
+- _Effects_: **Combined** is on trial. It works out the colour filters, Mosh's trails, VHS, scanlines, grain and
+  the vignette in one go on the graphics card, where **Standard** (default) paints the picture again for each. Which
+  is faster depends on the computer: _Compare speed_ plays the project both ways for about 16 seconds, as fast as
+  this computer can, and shows the frames a second of each. Pictures with beat reactions (other than VHS and
+  grain), Mosh's events or logos under the Look are drawn the standard way, and so is every render.
 
 ### Live sources
 
@@ -474,6 +479,7 @@ js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two whi
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
 js/transitions.js     TRANSITIONS, PIXEL_SORT, Transitions: the generated TV and glitch transitions
+js/combined.js        Combined: the preview's effects in one pass on the graphics card (on trial)
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
 js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the sequence (layers, random takeovers),
                       scene changes

@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -318,7 +318,7 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 - Quality Low (`Preview.settings.quality`, `Q`), for live shows on slow machines (the user's: 8th-gen Core i3, Intel
   graphics): `Preview.draw` sets `Compositor.quality = 'low'` for that frame only and puts back `'high'` (the
   render never changes it). Low: size at most half (`Preview.size()`), `imageSmoothingQuality` from
-  `Compositor.smoothing()`, every cell's colour filter deferred to `filterCells` (below, also for blends),
+  `Compositor.smoothing()`, every cell's colour filter deferred to `paintCells` (below, also for blends),
   `Transitions.grid` half as fine and never finer than the preview's pixels, and the fps cap counts with Mosh on.
   It's the one place the preview may differ from the render. `node tools/bench-preview.js` times High against
   Low (busy 4×4, full screen 1080p: 39 → 17 ms a draw here). Glitch buffers are `willReadFrequently` only when
@@ -342,10 +342,22 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   60 ms). Keep a clip around anything drawn with a filter. Frames stay the same up to rounding (a few pixels a
   level or two, where a filter chain pushes values hard). A cell showing one opaque clip that fills it
   (`Compositor.plain`: no blend, no overlay, not 'contain', not an image or live source) draws unfiltered and
-  lists its filter and tint in `Compositor.deferred`; `cells()` then returns a copy from `filterCells` (one
-  clipped filtered draw per distinct filter, one pass instead of one per cell on a graphics card) and the caller
-  finishes from what it returns. The base keeps those cells unfiltered (a seeking cell keeps its picture there;
+  lists its filter and tint in `Compositor.deferred`; `finish()` draws them with `paintCells` (one
+  clipped filtered draw per distinct filter, one pass instead of one per cell on a graphics card) straight into the
+  next picture: the screen, or Mosh's `cur`; only what reads the filtered cells again (VHS, zoom pulse, shake,
+  Mosh's events) has a `filteredCopy` made. The base keeps those cells unfiltered (a seeking cell keeps its picture there;
   `Compositor.unfiltered` remembers which, per canvas).
+- No spare copies: with nothing to draw over the cells (`Compositor.bare`) the preview draws them straight onto the
+  screen and empties the base (`Preview.useBase`, which carries the pictures over when that changes). Anything new
+  that `Compositor.finish` draws must be in `bare`, or it won't show over a plain grid.
+- Effects: Combined (`combined.js`, `Preview.settings.effects`, on trial, off by default): one WebGL shader for the
+  filters, trails, VHS, scanlines, grain and vignette instead of a full repaint each. `Preview.draw` sets
+  `Compositor.combined` for that frame only, like `quality`: the render never uses it. `Combined.draw` returns the
+  project without what it drew and `finishOver` does the rest, or null (`why`) for what it can't do (`reason`: beat
+  reactions, Mosh events, logos under the Look), and the standard way draws. Randomness comes from the same
+  `Effects.vhsPlan` / `Effects.random`; a change to one of those effects goes in both places, and
+  `tools/combined-test.js` compares them. `Preview.compareEffects` (Compare speed) times both on the user's
+  machine; here WebGL runs on the processor, so timings here say nothing about it.
 - Drawing state: every drawing function sets the `globalAlpha`, `globalCompositeOperation` and `fillStyle` it
   needs instead of trusting what the last cell left (a TV transition once inherited an overlay's alpha and drew
   at 34%; `npm test` checks this).

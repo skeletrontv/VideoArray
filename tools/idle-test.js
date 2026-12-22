@@ -154,6 +154,50 @@ function makeClips() {
   });
   check(undone.darkest > undone.usual * 0.9, `undo never flashes black (${JSON.stringify(undone)})`);
 
+  // with nothing over the cells they're drawn straight onto the screen; an effect brings the base back, with the
+  // pictures of cells that are still seeking
+  const direct = await page.evaluate(async () => {
+    const seeking = () => {
+      for (const player of Preview.players) player.pictures = () => 'keep';
+    };
+    const found = () => {
+      for (const player of Preview.players) delete player.pictures;
+    };
+    const { look, frame } = Project.data;
+    await T.settled();
+    const plain = T.picture();
+    const out = { basing: Preview.basing, base: Preview.base.width };
+    seeking();
+    frame.rec = true;
+    Preview.draw();
+    out.over = Preview.basing && Preview.base.width === Preview.canvas.width;
+    out.kept = T.apart(plain, T.picture(Preview.base));
+    frame.rec = false;
+    Preview.draw();
+    out.back = !Preview.basing && T.apart(plain, T.picture());
+    look.filter = 'invert';
+    Preview.draw();
+    out.filtered = T.apart(
+      plain.map((v, i) => (i % 4 === 3 ? v : 255 - v)),
+      T.picture()
+    );
+    look.filter = 'none';
+    Preview.draw();
+    out.again = T.apart(plain, T.picture());
+    found();
+    return out;
+  });
+  check(
+    !direct.basing &&
+      direct.base === 1 &&
+      direct.over &&
+      direct.kept === 0 &&
+      direct.back === 0 &&
+      direct.filtered <= 2 &&
+      direct.again === 0,
+    `a plain grid is drawn straight onto the screen; effects come and go over kept pictures (${JSON.stringify(direct)})`
+  );
+
   // every way to a paused picture ends on the right frame: both decoders, after seeks and after resting
   for (const decode of ['cpu', 'gpu']) {
     const seek = await page.evaluate(async (decode) => {

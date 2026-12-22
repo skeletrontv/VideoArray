@@ -232,54 +232,77 @@ const Effects = {
     }
   },
 
-  /* VHS: tearing slices, a rolling tracking band, head-switching noise at the bottom and a colour ghost */
-  vhs(ctx, source, ss, rect, amount, random, time, index) {
-    const from = (x, y, w, h, dx, dy) => ctx.drawImage(source, x * ss, y * ss, w * ss, h * ss, dx, dy, w, h);
+  /* VHS: a colour ghost, tearing slices, a rolling tracking band and head-switching noise at the bottom. What it
+     draws in a cell this frame, worked out here for both ways of drawing it (vhs below, Combined): `ghost`, the
+     picture again a little to the right; `strips`, parts of the picture (full width, `h` tall at `y`) pushed `dx`
+     sideways, drawn in order, some with a band of noise over them. */
+  vhsPlan(rect, amount, random, time, index) {
     const { x, y, w, h } = rect;
-
-    // colour ghost to the right
-    ctx.globalCompositeOperation = 'lighten';
-    ctx.globalAlpha = 0.35 * amount;
-    from(x, y, w, h, x + Math.max(1, w * 0.006 * amount), y);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-
-    // tearing: a few slices pushed sideways
+    const strips = [];
     const slices = Math.floor(random() * (1 + amount * 4));
     for (let i = 0; i < slices; i++) {
       if (random() > amount) continue;
       const sh = Math.max(2, h * (0.01 + random() * 0.07));
       const sy = y + random() * (h - sh);
-      from(x, sy, w, sh, x + (random() - 0.5) * w * 0.08 * amount, sy);
+      strips.push({ y: sy, h: sh, dx: (random() - 0.5) * w * 0.08 * amount });
     }
 
     // tracking band rolling down the picture
     const speed = 0.11 + (index % 5) * 0.013;
     const band = h * (0.05 + 0.04 * amount);
     const by = y + (((time * speed + index * 0.37) % 1.4) - 0.2) * h;
-    from(x, by, w, band, x + (random() - 0.5) * w * 0.03 * amount, by);
-    this.noiseBand(ctx, x, by, w, band, amount, random);
+    const drift = (random() - 0.5) * w * 0.03 * amount;
+    strips.push({ y: by, h: band, dx: drift, noise: this.noisePlan(x, by, w, band, amount, random) });
 
     // head-switching noise along the bottom edge
     const hs = Math.max(2, h * 0.025);
-    from(x, y + h - hs, w, hs, x + w * (0.01 + random() * 0.03) * amount, y + h - hs);
-    this.noiseBand(ctx, x, y + h - hs, w, hs, amount * 0.8, random);
+    const shift = w * (0.01 + random() * 0.03) * amount;
+    const at = y + h - hs;
+    strips.push({ y: at, h: hs, dx: shift, noise: this.noisePlan(x, at, w, hs, amount * 0.8, random) });
+    return { ghost: { dx: Math.max(1, w * 0.006 * amount), alpha: 0.35 * amount }, strips };
+  },
+
+  vhs(ctx, source, ss, rect, amount, random, time, index) {
+    const from = (x, y, w, h, dx, dy) => ctx.drawImage(source, x * ss, y * ss, w * ss, h * ss, dx, dy, w, h);
+    const { x, y, w, h } = rect;
+    const { ghost, strips } = this.vhsPlan(rect, amount, random, time, index);
+    ctx.globalCompositeOperation = 'lighten';
+    ctx.globalAlpha = ghost.alpha;
+    from(x, y, w, h, x + ghost.dx, y);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    for (const strip of strips) {
+      from(x, strip.y, w, strip.h, x + strip.dx, strip.y);
+      if (strip.noise) this.drawNoise(ctx, strip.noise);
+    }
   },
 
   /* A band of VHS noise with a few white streaks (the VHS look, and the VHS and roll transitions). */
   noiseBand(ctx, x, y, w, h, amount, random) {
+    this.drawNoise(ctx, this.noisePlan(x, y, w, h, amount, random));
+  },
+  /* → { x, y, w, h, amount, ox, oy (where the grain texture starts), streaks: [[x, y, w, h]] } */
+  noisePlan(x, y, w, h, amount, random) {
+    const ox = x + random() * 256;
+    const oy = y + random() * 256;
+    const count = 2 + Math.floor(random() * 4);
+    const streaks = [];
+    for (let i = 0; i < count; i++) {
+      const sx = x + random() * w;
+      const sy = y + random() * h;
+      streaks.push([sx, sy, w * (0.02 + random() * 0.2), Math.max(1, h * 0.04)]);
+    }
+    return { x, y, w, h, amount, ox, oy, streaks };
+  },
+  drawNoise(ctx, { x, y, w, h, amount, ox, oy, streaks }) {
     const pattern = this.pattern(ctx, 'grain');
-    pattern.setTransform(new DOMMatrix().translate(x + random() * 256, y + random() * 256).scale(1, 0.25));
+    pattern.setTransform(new DOMMatrix().translate(ox, oy).scale(1, 0.25));
     ctx.globalAlpha = 0.45 * amount;
     ctx.fillStyle = pattern;
     ctx.fillRect(x, y, w, h);
     ctx.globalAlpha = 0.6 * amount;
     ctx.fillStyle = '#fff';
-    const streaks = 2 + Math.floor(random() * 4);
-    for (let i = 0; i < streaks; i++) {
-      const sx = x + random() * w;
-      ctx.fillRect(sx, y + random() * h, w * (0.02 + random() * 0.2), Math.max(1, h * 0.04));
-    }
+    for (const streak of streaks) ctx.fillRect(...streak);
     ctx.globalAlpha = 1;
   },
 

@@ -768,6 +768,9 @@ const Preview = {
     // 'high': as the render draws | 'low': for live shows on slow computers (see Compositor.quality): at most
     // half size, quicker scaling, glitches worked out on fewer pixels, the frame-rate cap kept with Mosh on
     quality: 'high',
+    // 'standard' | 'combined': on trial, the filters, trails, VHS, scanlines, grain and vignette in one pass on the
+    // graphics card (combined.js); the render always draws them the standard way
+    effects: 'standard',
     // 'signal': the picture as rendered | 'monitors': each cell as a 4:3 monitor shows it | 'wall': each cell on
     // its screen in the photo of the wall (Wall.drawView)
     view: 'signal',
@@ -787,6 +790,7 @@ const Preview = {
       fpsCap: [0, 12, 15, 20, 24, 25, 30, 50, 60].includes(saved.fpsCap) ? saved.fpsCap : d.fpsCap,
       size: saved.size === 0.5 ? 0.5 : d.size,
       quality: saved.quality === 'low' ? 'low' : d.quality,
+      effects: saved.effects === 'combined' ? 'combined' : d.effects,
       view: ['monitors', 'wall'].includes(saved.view) ? saved.view : d.view,
     };
   },
@@ -810,6 +814,7 @@ const Preview = {
      on: it builds each frame from the last ones (trails, freezes, rewinds), so it needs every frame to look as the
      render will; at Quality Low the cap counts anyway (trails fade a little faster than in the render). */
   rate() {
+    if (this.comparing) return 1000; // every animation frame (see compareEffects)
     const project = this.shown || Project.data;
     const cap = this.settings.fpsCap;
     const capped = cap > 0 && (!Mosh.on(project) || this.low());
@@ -852,8 +857,8 @@ const Preview = {
     this.loadSettings();
     this.canvas = $('#preview-canvas');
     this.ctx = this.canvas.getContext('2d', { alpha: false });
-    // cells are drawn here first (a cell whose video is seeking keeps its last picture), then copied to the
-    // visible canvas with the Look and the Frame on top
+    // cells are drawn here first (a cell whose video is seeking keeps its last picture), then onto the visible
+    // canvas with the Look and the Frame on top; with nothing to draw on top, straight there (useBase)
     this.mosh = Mosh.state();
     this.base = document.createElement('canvas');
     this.baseCtx = this.base.getContext('2d', { alpha: false });
@@ -927,8 +932,9 @@ const Preview = {
     this.reshaped = false;
     this.scale = scale;
     this.clearAll = true;
-    this.canvas.width = this.base.width = Math.max(1, Math.round(project.width * this.scale));
-    this.canvas.height = this.base.height = Math.max(1, Math.round(project.height * this.scale));
+    this.canvas.width = Math.max(1, Math.round(project.width * this.scale));
+    this.canvas.height = Math.max(1, Math.round(project.height * this.scale));
+    if (this.basing) this.sizeBase();
     for (const node of [this.canvas, this.overlay]) {
       node.style.width = `${cssW}px`;
       node.style.height = `${cssH}px`;
@@ -1087,6 +1093,67 @@ const Preview = {
     Bus.emit('stats');
   },
 
+  /* Which way of drawing the effects is faster here: play the project from where it stands, drawing on every
+     animation frame, `seconds` at a time, standard and combined in turn, twice. `report(done)` gets 0–1.
+     → { standard, combined: { fps } (frames a second, at most the screen's), why: '' or the reason combined.js
+     didn't draw this project } or null
+     (stopped: the preview was covered or a render began). */
+  async compareEffects(report = () => {}, seconds = 3) {
+    if (this.comparing || this.suspended || this.covered()) return null;
+    const kept = this.settings.effects;
+    const { time, playing } = Clock;
+    const totals = { standard: { draws: 0, s: 0 }, combined: { draws: 0, s: 0 } };
+    const next = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const draw = this.draw;
+    let counting = null;
+    this.comparing = true;
+    this.draw = (options) => {
+      draw.call(this, options);
+      if (counting) counting.draws++;
+    };
+    let joined = 0;
+    let why = '';
+    try {
+      const order = ['standard', 'combined', 'combined', 'standard'];
+      for (let i = 0; i < order.length; i++) {
+        this.settings.effects = order[i];
+        Clock.seek(time);
+        if (!Clock.playing) Clock.play();
+        const start = performance.now();
+        let from = 0;
+        const drawn = Combined.drawn;
+        for (let now = start; now - start < 1000 + seconds * 1000; now = performance.now()) {
+          if (this.suspended || this.covered() || document.hidden || !Clock.playing) return null;
+          if (!from && now - start > 1000) {
+            from = now; // the first second: clips open and jump into place
+            counting = totals[order[i]];
+          }
+          await next();
+          report((i + Math.min(1, (now - start) / (1000 + seconds * 1000))) / order.length);
+        }
+        counting.s += (performance.now() - from) / 1000;
+        counting = null;
+        joined += Combined.drawn - drawn;
+        if (order[i] === 'combined') why = Combined.why;
+      }
+    } finally {
+      this.draw = draw;
+      this.comparing = false;
+      this.settings.effects = kept;
+      this.lastFrameNo = -1;
+      if (!this.suspended) {
+        if (!playing) Clock.pause();
+        Clock.seek(time);
+      }
+    }
+    const result = ({ draws, s }) => ({ fps: draws / s });
+    return {
+      standard: result(totals.standard),
+      combined: result(totals.combined),
+      why: joined ? '' : why,
+    };
+  },
+
   /* Let go of what nothing uses: decks no layer plays, files no deck has open, and every clip once the cells
      haven't moved for REST_AFTER. */
   tidy(now) {
@@ -1099,6 +1166,7 @@ const Preview = {
     // (what the last draw used stays, however long ago that was)
     Compositor.releaseUnused(Math.min(now - this.UNUSED_AFTER, this.movedAt), this.source);
     Mosh.release(this.mosh, this.UNUSED_AFTER);
+    Combined.release(this.UNUSED_AFTER);
   },
 
   /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
@@ -1107,11 +1175,13 @@ const Preview = {
      frame they drew last aren't drawn again (see CellPlayer.pictures). */
   draw(options = {}) {
     Compositor.quality = this.settings.quality; // only while this frame draws: the render always draws 'high'
+    Compositor.combined = this.settings.effects === 'combined' ? Combined : null; // (never in the render)
     Countdown.live = true; // the countdown reads the computer's clock here, never in the render
     try {
       this.drawFrame(options);
     } finally {
       Compositor.quality = 'high';
+      Compositor.combined = null;
       Countdown.live = false;
     }
   },
@@ -1162,13 +1232,37 @@ const Preview = {
       if (!player.settled) settled = false;
     }
     this.settled = settled;
-    const base = this.baseCtx;
+    this.useBase(this.settings.view !== 'signal' || !Compositor.bare(project, layout, Clock.time));
+    const base = this.basing ? this.baseCtx : this.ctx;
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     base.imageSmoothingQuality = Compositor.smoothing();
-    // the base, or a copy with the colour filters the cells left for afterwards (the base keeps those unfiltered)
     const pictures = (i) => this.players[i].pictures(reuse);
     this.source = Compositor.cells(base, project, this.onPixels(layout), pictures, this.clearAll, Clock.time);
     this.clearAll = false;
+  },
+
+  basing: true, // the cells are drawn into the base first (see useBase)
+  sizeBase() {
+    this.base.width = this.canvas.width;
+    this.base.height = this.canvas.height;
+  },
+
+  /* Draw the cells into the base (`on`), or straight onto the screen: with nothing over them the base would only
+     be copied there whole, every frame. The one that takes over starts with the other's pictures, for the cells
+     whose videos are seeking; the base's memory goes while it isn't used. */
+  useBase(on) {
+    if (on === this.basing) return;
+    this.basing = on;
+    if (on) this.sizeBase();
+    const [from, to] = on ? [this.canvas, this.baseCtx] : [this.base, this.ctx];
+    to.setTransform(1, 0, 0, 1, 0, 0);
+    to.globalAlpha = 1;
+    to.globalCompositeOperation = 'source-over';
+    to.filter = 'none';
+    to.drawImage(from, 0, 0);
+    Compositor.unfiltered.set(to.canvas, [...(Compositor.unfiltered.get(from) || [])]);
+    this.source = to.canvas;
+    if (!on) this.base.width = this.base.height = 1;
   },
 
   /* `layout` with its cells' edges on whole canvas pixels (each at most half a pixel off), so neighbours share no
@@ -1191,6 +1285,10 @@ const Preview = {
   /* this.source onto the screen with everything that goes over the cells; `only`: just these rectangles of it
      (output pixels), the rest of the canvas stays as it is. */
   finish(project, layout, only = null) {
+    if (!this.basing) {
+      this.mosh.time = null; // (Mosh is off: its next frame starts afresh, and its pictures can go)
+      return; // the cells are on the screen already, and nothing goes over them
+    }
     const ctx = this.ctx;
     ctx.save();
     if (only) {
@@ -1268,6 +1366,7 @@ const Preview = {
     Clock.pause();
     Sound.stopPlayback();
     this.suspended = true;
+    this.useBase(true); // the render's frames go on the screen: keep the cells' pictures for afterwards
     for (const player of this.players) player.closeAll();
     FrameDeck.sweep(Infinity); // and their files: nothing sweeps them until resume
     this.wake(); // to show the render's frames

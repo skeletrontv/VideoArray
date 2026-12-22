@@ -129,10 +129,10 @@ const Mosh = {
     return { canvas, ctx };
   },
 
-  /* → the picture to use from here on: `source` itself, or a copy with the cells moshed.
-     The whole picture is copied once into `cur`, each cell's events are drawn into its part of it, and the trails
-     of every cell are one draw of the last picture (`prev`), clipped to the cells: a few draws a frame, not a few
-     per cell. */
+  /* → the picture to use from here on, `source` itself (Mosh is off), or a copy with the cells moshed.
+     The whole picture is painted once into `cur` (with the colour filters cells() left: Compositor.paintCells), each
+     cell's events are drawn into its part of it, and the trails of every cell are one draw of the last picture
+     (`prev`), clipped to the cells: a few draws a frame, not a few per cell. */
   apply(state, source, sourceScale, project, layout, time) {
     if (!state || !this.on(project)) {
       if (state) state.time = null;
@@ -178,10 +178,9 @@ const Mosh = {
     }
     const ctx = state.cur.ctx;
     ctx.imageSmoothingQuality = Compositor.smoothing();
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'copy';
-    ctx.drawImage(source, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
+    // the events read the filtered picture while they draw into `cur`, so they need it apart; trails don't
+    if (project.mosh.chance > 0 && project.mosh.events.length) source = Compositor.filteredCopy(source);
+    Compositor.paintCells(ctx, source);
     const history = this.historyFrames(project);
     const trailing = []; // the cells whose trails draw this frame
     layout.rects.forEach((rect, index) => {
