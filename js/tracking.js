@@ -103,7 +103,7 @@ const Tracking = {
   problem: '',
   worker: null,
   shown: [], //             the cameras with tracking on that are on screen, by id
-  seen: new Map(), //       camera id → { at, asked, handsAt, bodyAt, faces, signs, bodies, times: when it was looked at }
+  seen: new Map(), //       camera id → { at, asked, handsAt, bodyAt, faceAt, faces, signs, bodies, times, past }
   busy: null, //            { camera, since } while the thread works
   nextAt: 0,
   ease: 0, //               how far tracking has given way to the preview (an index of DUTY)
@@ -235,7 +235,7 @@ const Tracking = {
     } else if (data.op === 'failed') this.fail(data.problem);
     else if (data.op === 'seen') {
       const now = performance.now();
-      const { camera } = this.busy || {};
+      const { camera, since } = this.busy || {};
       this.busy = null;
       this.nextAt =
         now + Math.max(data.took * (1 / this.DUTY[this.level()] - 1), 1000 / this.MOST - data.took);
@@ -244,7 +244,36 @@ const Tracking = {
       const { faces, signs, bodies, hands, took } = data;
       Object.assign(kept, { faces: this.follow(kept.faces, faces), signs, bodies, hands, took, at: now });
       kept.times = [...kept.times.filter((time) => now - time < 2000), now];
+      if (faces.length) kept.faceAt = since;
+      this.remember(Cameras.find(Project.data, camera), kept, since);
     }
+  },
+
+  /* What was seen of the picture at `at`, kept for as long as the camera's delay or its face clips go back. */
+  remember(camera, seen, at) {
+    if (!camera) return;
+    const seconds = Math.max(camera.delay, camera.keep ? FaceClips.settings.length + 4 : 0);
+    const { faces, signs } = seen;
+    if (seconds) seen.past.push({ at, faces: faces.map(({ drawn, ...face }) => face), signs });
+    while (seen.past.length && seen.past[0].at < at - (seconds + 4) * 1000) seen.past.shift();
+    FaceClips.saw(camera, faces, at);
+  },
+
+  /* the marks for the picture taken at `at`: between the looks before and after it */
+  marksAt({ past }, at) {
+    let i = past.length - 1;
+    while (i >= 0 && past[i].at > at) i--;
+    const [before, after] = [past[i], past[i + 1]];
+    if (!before || at - before.at > this.STALE) return { faces: [], signs: [] };
+    const faces = before.faces.map((face) => {
+      const next = after && after.faces.find(({ id }) => id === face.id);
+      const share = next ? (at - before.at) / (after.at - before.at) : 0;
+      const drawn = {};
+      for (const key of ['x', 'y', 'w', 'h'])
+        drawn[key] = next ? face[key] + (next[key] - face[key]) * share : face[key];
+      return { ...face, drawn };
+    });
+    return { faces, signs: before.signs };
   },
 
   /* the new boxes, setting out from where the same faces' are drawn now */
@@ -297,7 +326,17 @@ const Tracking = {
   look(camera, feed, now) {
     let seen = this.seen.get(camera.id);
     if (!seen) {
-      seen = { at: now, handsAt: 0, bodyAt: 0, faces: [], signs: [], bodies: 0, hands: 0, times: [] };
+      seen = {
+        at: now,
+        handsAt: 0,
+        bodyAt: 0,
+        faces: [],
+        signs: [],
+        bodies: 0,
+        hands: 0,
+        times: [],
+        past: [],
+      };
       this.seen.set(camera.id, seen);
     }
     const slower = 2 ** this.level() * (seen.faces.length || seen.bodies || seen.hands ? 1 : 4);
@@ -352,9 +391,11 @@ const Tracking = {
   /* ── drawing ── */
 
   /* The marks of `camera` over its picture (width × height), of which the rectangle sx, sy, sw, sh is drawn at dx, dy,
-     dw, dh: as Cameras.view's draw is called. White on black, so they show on any picture. */
-  paint(ctx, camera, { width, height }, sx, sy, sw, sh, dx, dy, dw, dh) {
-    const seen = camera.track && this.seen.get(camera.id);
+     dw, dh: as Cameras.view's draw is called. `at`: when the picture was taken, if it's shown late. White on black,
+     so they show on any picture. */
+  paint(ctx, camera, { width, height, at }, sx, sy, sw, sh, dx, dy, dw, dh) {
+    const now = camera.track && camera.marks && this.seen.get(camera.id);
+    const seen = now && at ? this.marksAt(now, at) : now;
     if (!seen || (!seen.faces.length && !seen.signs.length)) return;
     const place = ({ x, y, w, h }) => ({
       x: dx + (((camera.mirror ? 1 - x - w : x) * width - sx) / sw) * dw,

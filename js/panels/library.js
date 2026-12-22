@@ -412,9 +412,11 @@ Object.assign(UI, {
     });
   },
 
-  /* A folder from disk that none of yours stands for; the app's own (Generated, Loops, Formatted) are tagged "app". */
+  /* A folder from disk that none of yours stands for; the app's own (Generated, Loops, Formatted, Face clips) are tagged "app". */
   folderRow(folder, depth, open) {
-    const app = [Generator.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER].includes(folder.id.split('/')[0]);
+    const app = [Generator.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER, FaceClips.FOLDER].includes(
+      folder.id.split('/')[0]
+    );
     return this.treeRow({
       key: folder.id,
       depth,

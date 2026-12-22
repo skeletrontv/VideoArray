@@ -17,6 +17,7 @@
     () => Preview.init(),
     () => UI.init(),
     () => Tracking.init(),
+    () => FaceClips.init(),
     () => Cameras.init(), // the camera inputs that were on last time
     () => ProxyMaker.init(),
     () => Moments.init(),

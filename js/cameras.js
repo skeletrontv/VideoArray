@@ -3,7 +3,7 @@
  * Defines: CAMERA_SIZES, Cameras
  *
  * An input (project.inputs: { id, name, size, split }) is one device. Its cameras (project.cameras: { id, name,
- * input, part, mirror, trim, track }) are what cells show: the whole picture, or, for a capture card carrying four cameras
+ * input, part, mirror, trim, track, marks, delay, keep }) are what cells show: the whole picture, or, for a capture card carrying four cameras
  * in a 2×2 grid, a quarter each. A cell plays one as a source { kind: 'camera', id }; the schedule gets a stand-in
  * clip for it (clipFor: `live` like a live source's, and `camera`), so cameras work wherever clips do: spans,
  * matrix groups, your folders, swaps and transitions, 4:3, filters, the wall.
@@ -16,7 +16,9 @@
  * to nothing and it's back at once. Feeds are live only: outside the preview's own drawing (`live`, set by
  * Preview.draw) a camera draws black, so renders and stills show black there.
  *
- * With `track` on, faces and hand signs are marked on the camera's picture (tracking.js).
+ * With `track` on, faces and hand signs are marked on the camera's picture (tracking.js);
+ * with a `delay` it is shown that many seconds late, and with `keep` clips of faces are saved (cameradelay.js,
+ * faceclips.js). Several cameras can show the same part of an input: one live and one late, say (copy).
  */
 'use strict';
 
@@ -58,6 +60,9 @@ const Cameras = {
         part: [0, 1, 2, 3].includes(camera.part) ? camera.part : 'whole', // quarters: ↖ ↗ ↙ ↘
         mirror: !!camera.mirror,
         track: !!camera.track,
+        marks: camera.marks !== false, // tracking's marks are shown
+        delay: clamp(Number(camera.delay) || 0, 0, CameraMemory.MOST),
+        keep: !!camera.keep,
         // each edge moved in (or out, below 0), as a share of the part's width or height
         trim: Object.fromEntries(
           ['left', 'right', 'top', 'bottom'].map((side) => [
@@ -85,7 +90,7 @@ const Cameras = {
     while (taken.has(`CAM ${n}`)) n++;
     const trim = { left: 0, right: 0, top: 0, bottom: 0 };
     const camera = { id: this.newId('camera'), name: `CAM ${n}`, input: input.id, part };
-    Object.assign(camera, { mirror: false, track: false, trim });
+    Object.assign(camera, { mirror: false, track: false, marks: true, delay: 0, keep: false, trim });
     Project.data.cameras.push(camera);
     return camera;
   },
@@ -104,6 +109,22 @@ const Cameras = {
     return input;
   },
 
+  /* another camera of the same picture, with settings of its own from then on → it */
+  copy(camera) {
+    const { cameras } = Project.data;
+    const made = this.make(this.input(camera.input), camera.part);
+    Object.assign(made, structuredClone({ ...camera, id: made.id, name: made.name }));
+    cameras.splice(cameras.indexOf(camera) + 1, 0, cameras.pop()); // (make put it last)
+    this.edited();
+    return made;
+  },
+  /* is there another camera of the same part? (then this one can go) */
+  copied(camera) {
+    return Project.data.cameras.some(
+      (other) => other !== camera && other.input === camera.input && other.part === camera.part
+    );
+  },
+
   /* Cells that played its cameras keep the name and show black, like a clip that isn't loaded. */
   removeInput(input) {
     const project = Project.data;
@@ -113,20 +134,22 @@ const Cameras = {
     this.stop(input.id);
   },
 
-  /* One input as four cameras (a 2×2 grid) or one again: the first keeps its cells, name and mirror. */
+  /* One input as four cameras (a 2×2 grid) or one again: the first (and its copies) keep their cells and settings. */
   split(input, split) {
     if (input.split === split) return;
     const cameras = this.of(input);
     input.split = split;
-    if (cameras[0]) cameras[0].part = split === '2x2' ? 0 : 'whole';
+    const [from, to] = split === '2x2' ? ['whole', 0] : [0, 'whole'];
+    for (const camera of cameras) if (camera.part === from) camera.part = to;
     if (split === '2x2') {
-      for (let part = cameras.length; part < 4; part++) this.make(input, part);
+      for (const part of [0, 1, 2, 3])
+        if (!cameras.some((camera) => camera.part === part)) this.make(input, part);
       if (input.size < 1080) {
         input.size = 1080; // a quarter of 720p is only 360 lines
         if (this.isOn(input.id)) this.start(input.id);
       }
       this.edited();
-    } else this.forget(new Set(cameras.slice(1).map((camera) => camera.id)));
+    } else this.forget(new Set(cameras.filter(({ part }) => part !== 'whole').map(({ id }) => id)));
   },
 
   forget(ids) {
@@ -188,14 +211,27 @@ const Cameras = {
   shows(id) {
     const camera = this.find(Project.data, id);
     const feed = this.feedOf(camera);
-    return feed ? `${id}:${feed.asked}:${feed.frame}` : `${id}:off`;
+    if (!feed) return `${id}:off`;
+    const source = this.source(camera, feed);
+    return source && source.at ? `${id}:late:${source.at}` : `${id}:${feed.asked}:${feed.frame}`;
+  },
+
+  /* The picture a camera takes its part of → { image, width, height, area: what of the input it is, at }: the
+     video, or what it was `delay` seconds ago (null while there's nothing yet). */
+  source(camera, feed) {
+    const late = camera.delay > 0 ? CameraMemory.source(camera) : undefined;
+    if (late !== undefined) return late;
+    const { video } = feed;
+    const area = { x: 0, y: 0, w: 1, h: 1 };
+    return { image: video, width: video.videoWidth, height: video.videoHeight, area };
   },
 
   /* a layer showing a camera → a picture for Compositor.cells: its part of the video, or black without a feed */
   picture(layer, project) {
     const camera = this.find(project, layer.clip.live);
     const feed = this.live ? this.feedOf(camera) : null;
-    const { width, height, draw } = feed ? this.view(camera, feed.video) : { width: 1920, height: 1080 };
+    const source = feed && this.source(camera, feed);
+    const { width, height, draw } = source ? this.view(camera, source) : { width: 1920, height: 1080 };
     const black = (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
       ctx.fillStyle = '#000';
       ctx.fillRect(dx, dy, dw, dh);
@@ -213,28 +249,28 @@ const Cameras = {
     };
   },
 
-  /* a camera's part of `video` as a picture of its own, with what tracking marks on it
+  /* a camera's part of a source (above) as a picture of its own, with what tracking marks on it
      → { width, height, draw(ctx, source rect, destination rect) } */
-  view(camera, video) {
+  view(camera, { image, width: across, height: down, area, at }) {
     const box = this.box(camera);
-    const left = box.x * video.videoWidth;
-    const top = box.y * video.videoHeight;
-    const width = box.w * video.videoWidth;
-    const height = box.h * video.videoHeight;
+    const left = ((box.x - area.x) / area.w) * across;
+    const top = ((box.y - area.y) / area.h) * down;
+    const width = (box.w / area.w) * across;
+    const height = (box.h / area.h) * down;
     const picture = (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
       if (!camera.mirror) {
-        ctx.drawImage(video, left + sx, top + sy, sw, sh, dx, dy, dw, dh);
+        ctx.drawImage(image, left + sx, top + sy, sw, sh, dx, dy, dw, dh);
         return;
       }
       ctx.save();
       ctx.translate(2 * dx + dw, 0);
       ctx.scale(-1, 1);
-      ctx.drawImage(video, left + width - sx - sw, top + sy, sw, sh, dx, dy, dw, dh);
+      ctx.drawImage(image, left + width - sx - sw, top + sy, sw, sh, dx, dy, dw, dh);
       ctx.restore();
     };
     const draw = (ctx, ...rects) => {
       picture(ctx, ...rects);
-      Tracking.paint(ctx, camera, { width, height }, ...rects);
+      Tracking.paint(ctx, camera, { width, height, at }, ...rects);
     };
     return { width, height, draw };
   },
@@ -403,6 +439,7 @@ const Cameras = {
     if (!feed) return;
     this.feeds.delete(id);
     this.release(feed);
+    CameraMemory.drop(id);
   },
 
   release(feed) {
@@ -422,6 +459,7 @@ const Cameras = {
       if (!feed.stream) return;
       feed.frame++;
       video.requestVideoFrameCallback(next);
+      CameraMemory.frame(id, feed);
       Tracking.frame(id, feed);
       Preview.cameraFrame();
       UI.drawCameraTiles();
@@ -430,7 +468,7 @@ const Cameras = {
   },
 
   /* Play the videos of the inputs something on screen shows, or is about to; pause the others. Tracking looks at
-     the cameras on screen only. */
+     the cameras on screen only; a delay goes on for a while after its camera leaves it. */
   tend() {
     const wanted = new Set();
     const shown = new Set();
@@ -442,6 +480,8 @@ const Cameras = {
       if (input) for (const { id } of this.of(input)) shown.add(id);
     }
     for (const id of shown) wanted.add((this.find(project, id) || {}).input);
+    const late = CameraMemory.tend(shown); // kept recording a while off screen
+    if (!document.hidden && !Preview.suspended) for (const id of late) wanted.add(id);
     for (const [id, feed] of this.feeds) {
       if (feed.state !== 'live' || feed.playing === wanted.has(id)) continue;
       feed.playing = wanted.has(id);

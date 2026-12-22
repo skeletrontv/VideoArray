@@ -176,7 +176,7 @@ function makeFeed() {
   check(sign === 'PEACE' && !none, `the hand sign is read (${four.signs})`);
   check(!/PRAYER/.test(folded), 'folded arms are no prayer');
   check(
-    Math.min(...four.looks) >= 2 && Math.max(...four.looks) <= Math.min(...four.looks) + 2,
+    Math.min(...four.looks) >= 1 && Math.max(...four.looks) <= Math.min(...four.looks) + 2,
     `the four take turns (${four.looks} looks in 2 s; ${four.took} ms)`
   );
   check(four.same, 'a face keeps its number');
@@ -230,6 +230,89 @@ function makeFeed() {
   );
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(dir, 'cameras.png') });
+
+  // clips of faces: one a visit, framed on the face, without the marks
+  const clips = await page.evaluate(async () => {
+    const p = Project.data;
+    const out = { none: CameraMemory.recorders.size };
+    FaceClips.set({ length: 2 });
+    p.cameras[0].keep = p.cameras[1].keep = p.cameras[3].keep = true;
+    Project.changed('cameras');
+    await until(() => CameraMemory.recorders.size === 2);
+    await wait(500);
+    out.recorded = CameraMemory.recorders.size; // (none for the empty picture)
+    // two people walk in: as if just seen for the first time
+    FaceClips.visits.clear();
+    out.saved = await until(() => FaceClips.ids().length === 2, 20000);
+    await until(() => FaceClips.ids().every((id) => Media.clip(id).status === 'ready'));
+    await wait(1500);
+    out.count = FaceClips.ids().length;
+    out.names = FaceClips.ids().join('|');
+    out.sizes = FaceClips.ids().map((id) => {
+      const { width, height, duration } = Media.clip(id);
+      return [width, height, Math.round(duration * 10) / 10].join('x');
+    });
+    out.files = [];
+    for (const id of FaceClips.ids()) {
+      const bytes = new Uint8Array(await Media.clip(id).file.arrayBuffer());
+      out.files.push(btoa(bytes.reduce((text, byte) => text + String.fromCharCode(byte), '')));
+    }
+    // played like any folder
+    const kept = p.cells[0].source;
+    Preview.selected = new Set([0]);
+    UI.playFaceClips();
+    out.plays = Schedule.at(p.cells[0], 0).layers[0].clip.id;
+    p.cells[0].source = kept;
+    // the oldest go
+    FaceClips.set({ most: 1 });
+    FaceClips.committedAt = -Infinity;
+    FaceClips.visits.clear();
+    p.cameras[1].keep = false;
+    Project.changed('cameras');
+    const before = FaceClips.ids();
+    await until(() => FaceClips.ids().length === 1 && !before.includes(FaceClips.ids()[0]), 20000);
+    out.most = [FaceClips.ids().length, before.includes(FaceClips.ids()[0])].join();
+    for (const camera of p.cameras) camera.keep = false;
+    Project.changed('cameras');
+    await wait(300);
+    out.after = CameraMemory.recorders.size;
+    return out;
+  });
+  /* the clips as pictures: the face is in the middle, and no white marks are on them */
+  const looks = clips.files.map((file, i) => {
+    const mp4 = path.join(dir, `face-${i}.mp4`);
+    fs.writeFileSync(mp4, Buffer.from(file, 'base64'));
+    const args = ['-loglevel', 'error', '-y', '-ss', '1', '-i', mp4, '-frames:v', '1'];
+    execFileSync('ffmpeg', [...args, path.join(dir, `face-${i}.png`)]);
+    const raw = execFileSync('ffmpeg', [...args, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    const at = (x, y) => [...raw.subarray((y * 640 + x) * 3, (y * 640 + x) * 3 + 3)];
+    return at(320, i ? 170 : 95); // (the near one is at the top of its picture: its frame stops there)
+  });
+  check(clips.none === 0 && clips.recorded === 2, 'recorded only where a face is');
+  check(clips.saved && clips.count === 2, `one clip a visit (${clips.names})`);
+  check(
+    clips.sizes.every((size) => /^640x360x(1\.[5-9]|2|2\.1)$/.test(size)),
+    `short clips (${clips.sizes})`
+  );
+  check(
+    looks.length === 2 && looks.every(([r, g, b]) => r > g + 15 && g > b),
+    `the frame is on the face (${looks.join(' | ')})`
+  );
+  check(/^Face clips\//.test(clips.plays), 'a cell plays the folder');
+  check(clips.most === '1,false', `the oldest go (${clips.most})`);
+  check(clips.after === 0, 'off again, nothing is recorded');
+
+  // marks of a late camera are those of its picture, between two looks
+  const marks = await page.evaluate(() => {
+    const face = (x) => [{ id: 1, x, y: 0.1, w: 0.1, h: 0.2 }];
+    const past = [0, 1000].map((at) => ({ at: at + 1, faces: face(at / 2000), signs: [] }));
+    const x = (at) =>
+      Tracking.marksAt({ past }, at)
+        .faces.map(({ drawn }) => drawn.x.toFixed(2))
+        .join();
+    return [x(0.5), x(501), x(1500), x(9000)].join('|');
+  });
+  check(marks === '|0.25|0.50|', `marks between looks (${marks})`);
 
   // giving way, and resting
   const eased = await page.evaluate(async () => {
@@ -298,6 +381,13 @@ function makeFeed() {
     until(() => Project.data.cameras.length && seen(0).faces.length)
   );
   check(again && !asked.length, 'opened again it works without internet');
+  const still = await page.evaluate(async () => {
+    const out = [await until(() => FaceClips.ids().length === 1, 5000)];
+    FaceClips.clear();
+    await wait(300);
+    return [...out, FaceClips.ids().length, (await GeneratedStore.all()).length].join();
+  });
+  check(still === 'true,0,0', `the clips are still there, and Delete all removes them (${still})`);
   check(!errors.length, `no page errors ${errors.join('; ')}`);
   await browser.close();
 

@@ -402,7 +402,16 @@ in turn), or pick it in a cell's source picker.
   afterwards it works offline; pictures never leave the computer. Cameras take turns, hands and bodies are looked for
   less often than faces, it eases off before the preview's quality drops, and it rests while the camera isn't on
   screen. _Runs on_ picks the processor (default) or the graphics card.
-- They are live only: renders and stills show those cells black.
+- _Delay_ shows a camera up to 60 seconds late. It holds a still picture until the delay is reached, and goes on
+  recording for a minute while the camera is off screen, so swaps don't start it over. **+** beside the camera's name
+  makes another camera of the same picture: give the copy a delay to have it live and late side by side. The last
+  seconds are kept compressed in memory only.
+- _Face clips_ (off by default, per camera; needs tracking) saves a short clip of each face that stays more than a
+  second and a half, once a visit, framed on the face or whole. They're in the Library's _Face clips_ folder and play,
+  swap and render like any clip: **Play in selected** puts the folder in the selected cells. They stay in this browser
+  on this computer; the oldest go past the number you _Keep_, and **Delete all** removes them. They're recordings of
+  people: tell the people you film.
+- The cameras themselves are live only: renders and stills show those cells black.
 - The project keeps the inputs, their names and trims. This browser remembers which device each one is, whether it was
   on, and its exposure and focus. An input finds its device again by itself, also after it was unplugged; with two of
   the same name it asks you.
@@ -524,6 +533,8 @@ js/generators.js      GEN_PATTERNS, Generators: live sources (ASCII glitch patte
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
 js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks
 js/trackworker.js     its background thread: finds faces, hands and bodies (MediaPipe)
+js/cameradelay.js     CameraMemory: the last seconds of a camera, compressed, to show it late
+js/faceclips.js       FaceClips: clips of the faces tracking finds, saved in the library
 js/gestures.js        hand signs read from hand and body points (from Face Sync)
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them

@@ -1,7 +1,7 @@
 /* panels/cameras.js: the Cameras section (the Cameras view, with the Cell settings beside it): the camera inputs, the
  * device each one is, splitting one into four, and the cameras cells can show.
  *
- * Adds to UI: buildCameras, refreshCameras, cameraInput, cameraPicked, pickCamera, useCamera, dealCameras,
+ * Adds to UI: buildCameras, buildFaceClips, refreshFaceClips, refreshCameras, cameraInput, cameraPicked, pickCamera, useCamera, dealCameras,
  *             cameraToBin, refreshCameraPicture, refreshTracking, cameraTilesShown, drawCameraTiles
  *
  * The project keeps the inputs and cameras (cameras.js); the browser, which device each input is. UI.inputId and
@@ -102,6 +102,26 @@ Object.assign(UI, {
       status: el('div.note.camera-status'),
       tiles: el('div.camera-tiles'),
       camera: text((value) => set((camera) => (camera.name = value || 'CAM'))),
+      copy: this.button(
+        '+',
+        () => {
+          const camera = this.cameraPicked();
+          if (camera) this.pickCamera(Cameras.copy(camera).id);
+        },
+        '.icon'
+      ),
+      uncopy: this.takeOutButton('Delete this camera (another shows the same picture)', () => {
+        const camera = this.cameraPicked();
+        if (camera && Cameras.copied(camera)) Cameras.forget(new Set([camera.id]));
+      }),
+      delay: this.number({ min: 0, max: CameraMemory.MOST, step: 0.5 }, (value) =>
+        set((camera) => (camera.delay = clamp(value || 0, 0, CameraMemory.MOST)))
+      ),
+      delaying: el('div.note.camera-status'),
+      marks: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((camera) => (camera.marks = event.target.checked), { apart: true }),
+      }),
       mirror: el('input', {
         type: 'checkbox',
         onchange: (event) => set((camera) => (camera.mirror = event.target.checked), { apart: true }),
@@ -111,7 +131,14 @@ Object.assign(UI, {
           ['off', 'Off'],
           ['on', 'On'],
         ],
-        (value) => set((camera) => (camera.track = value === 'on'), { apart: true })
+        (value) =>
+          set(
+            (camera) => {
+              camera.track = value === 'on';
+              if (!camera.track) camera.keep = false; // (it needs tracking)
+            },
+            { apart: true }
+          )
       ),
       trackOn: this.select(
         [
@@ -127,6 +154,7 @@ Object.assign(UI, {
       deal: this.button('Fill the grid', () => this.dealCameras(), '.small'),
       picture: el('div.fold-body'),
     });
+    controls.copy.title = 'Another camera of the same picture: say, one live and one delayed';
     controls.deal.title = 'Every cell gets a camera, in turn (all inputs)';
     controls.settings = el(
       'div',
@@ -150,8 +178,17 @@ Object.assign(UI, {
       this.toggleRow('Carries', controls.split),
       controls.status,
       controls.tiles,
-      this.row('Camera', controls.camera),
+      this.row('Camera', controls.camera, controls.copy, controls.uncopy),
       this.check(controls.mirror, 'Mirror'),
+      this.row(
+        'Delay',
+        controls.delay,
+        el('span.unit', {}, 's'),
+        this.info(
+          'Shows this camera that many seconds late, up to 60. It starts by holding a still picture until the delay is reached. For the same camera live and late side by side, press + beside its name and give the copy a delay.\n\nThe last seconds are kept compressed in memory, not on disk.'
+        )
+      ),
+      controls.delaying,
       this.row(
         'Left, right',
         controls.trim.left,
@@ -172,6 +209,7 @@ Object.assign(UI, {
         'div',
         {},
         controls.tracking,
+        this.check(controls.marks, 'Show the marks'),
         this.row(
           'Runs on',
           controls.trackOn,
@@ -189,11 +227,108 @@ Object.assign(UI, {
         controls.picture
       ))
     );
+    controls.faces = this.buildFaceClips(set);
     $('#cameras').append(
       this.row('Input', controls.pick, controls.add, controls.remove),
       controls.empty,
-      controls.settings
+      controls.settings,
+      controls.faces.fold
     );
+  },
+
+  /* Face clips: saving is each camera's; how, and what's saved, is this browser's */
+  buildFaceClips(set) {
+    const ui = {
+      keep: this.toggles(
+        [
+          ['off', 'Off'],
+          ['on', 'On'],
+        ],
+        (value) =>
+          set(
+            (camera) => {
+              camera.keep = value === 'on';
+              if (camera.keep) camera.track = true;
+            },
+            { apart: true }
+          )
+      ),
+      length: this.select(
+        FaceClips.LENGTHS.map((seconds) => [String(seconds), `${seconds} seconds`]),
+        (value) => FaceClips.set({ length: Number(value) })
+      ),
+      frame: this.toggles(
+        [
+          ['face', 'Face'],
+          ['whole', 'Whole'],
+        ],
+        (value) => FaceClips.set({ frame: value })
+      ),
+      most: this.number({ min: 1, max: 500, step: 1 }, (value) =>
+        FaceClips.set({ most: clamp(Math.round(value) || 40, 1, 500) })
+      ),
+      status: el('div.note'),
+      play: this.button('Play in selected', () => this.playFaceClips(), '.small'),
+      clear: this.button(
+        'Delete all',
+        () => {
+          const { length } = FaceClips.ids();
+          if (length && confirm(`Delete ${plural(length, 'face clip')}? This can't be undone.`))
+            FaceClips.clear();
+        },
+        '.small'
+      ),
+    };
+    ui.camera = this.toggleRow(
+      'Save',
+      ui.keep,
+      "Saves a clip of each face this camera sees for more than a second and a half: one a visit. It switches Tracking on.\n\nThe clips are in the Library's Face clips folder and work like any clip: in cells, folders, swaps and renders. They stay in this browser, on this computer, until you delete them. They're recordings of people: tell the people you film."
+    );
+    ui.play.title = 'The selected cells play the Face clips folder';
+    ui.fold = el(
+      'div.fold.starts-open',
+      { dataset: { key: 'face-clips' } },
+      el('div.fold-head', {}, el('span', {}, 'Face clips')),
+      el(
+        'div.fold-body',
+        {},
+        ui.camera,
+        this.row('Length', ui.length),
+        this.toggleRow(
+          'Framing',
+          ui.frame,
+          'Face: close on the face, following it. Whole: all of the camera.'
+        ),
+        this.row('Keep', ui.most, this.info('How many clips are kept at most: the oldest are deleted.')),
+        ui.status,
+        el('div.buttons', {}, ui.play, ui.clear)
+      )
+    );
+    return ui;
+  },
+
+  playFaceClips() {
+    if (!Preview.selected.size || !FaceClips.ids().length) return;
+    for (const index of Preview.selected)
+      Project.data.cells[index].source = { kind: 'folder', id: FaceClips.FOLDER };
+    Project.changed('cells', { apart: true });
+  },
+
+  refreshFaceClips() {
+    if (!this.camerasUi) return;
+    const { faces: ui } = this.camerasUi;
+    const camera = this.cameraPicked();
+    const saved = FaceClips.ids().length;
+    ui.fold.hidden = !camera && !saved;
+    ui.camera.hidden = !camera;
+    if (camera) ui.keep.show(camera.keep ? 'on' : 'off');
+    const { length, frame, most } = FaceClips.settings;
+    ui.length.value = String(length);
+    ui.frame.show(frame);
+    if (document.activeElement !== ui.most) ui.most.value = most;
+    ui.status.textContent = FaceClips.status();
+    ui.play.disabled = !saved || !Preview.selected.size;
+    ui.clear.disabled = !saved;
   },
 
   addCameraInput() {
@@ -248,6 +383,7 @@ Object.assign(UI, {
     ui.pick.disabled = ui.remove.disabled = !input;
     ui.empty.hidden = !!input;
     ui.settings.hidden = !input;
+    this.refreshFaceClips();
     if (!input) return;
     ui.pick.value = input.id;
     if (document.activeElement !== ui.name) ui.name.value = input.name;
@@ -301,6 +437,9 @@ Object.assign(UI, {
     this.drawCameraTiles(true);
 
     if (document.activeElement !== ui.camera) ui.camera.value = camera.name;
+    ui.uncopy.hidden = !Cameras.copied(camera);
+    if (document.activeElement !== ui.delay) ui.delay.value = camera.delay;
+    ui.marks.checked = camera.marks;
     ui.mirror.checked = camera.mirror;
     ui.track.show(camera.track ? 'on' : 'off');
     ui.trackFold.hidden = !camera.track;
@@ -354,9 +493,12 @@ Object.assign(UI, {
     });
   },
 
-  /* the line under Tracking (kept up with the tiles) */
+  /* the lines under Delay and Tracking (kept up with the tiles) */
   refreshTracking(camera = this.cameraPicked()) {
-    const { tracking } = this.camerasUi;
+    const { tracking, delaying } = this.camerasUi;
+    const late = camera ? CameraMemory.status(camera) : '';
+    if (delaying.textContent !== late) delaying.textContent = late;
+    delaying.hidden = !late;
     if (!camera || !camera.track) return;
     const text = Tracking.status(camera);
     if (tracking.textContent !== text) tracking.textContent = text;
@@ -383,8 +525,9 @@ Object.assign(UI, {
       const { width, height } = tile.firstChild;
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, width, height);
-      if (!feed) continue;
-      const { width: w, height: h, draw } = Cameras.view(camera, feed.video);
+      const source = feed && Cameras.source(camera, feed);
+      if (!source) continue;
+      const { width: w, height: h, draw } = Cameras.view(camera, source);
       const fit = Math.min(width / w, height / h);
       draw(ctx, 0, 0, w, h, (width - w * fit) / 2, (height - h * fit) / 2, w * fit, h * fit);
     }

@@ -221,6 +221,7 @@ const UI = {
         this.refreshExport();
         this.refreshLibrary();
         this.refreshLoops();
+        this.refreshFaceClips();
         this.refreshSourceLists();
         this.refreshSwaps();
         this.refreshCell();

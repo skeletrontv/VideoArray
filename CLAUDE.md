@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -126,7 +126,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `Preview.draw` for its frame, and renders draw black.
   Paused, a new frame (`Preview.cameraFrame` → `fresh`) redraws only the cells showing cameras (`drawFeeds`: no
   schedule, the rest 'keep'), and doesn't count as a move for `REST_AFTER`; `Cameras.shows` names the frame, so a
-  cell is kept when it's still the same one. A user of the feeds that needs them while no cell shows them (a delay) must be counted in `tend`.
+  cell is kept when it's still the same one. What needs the feeds while no cell shows them is counted in `tend` (a delay: `CameraMemory.tend`). `Cameras.source` is the picture a camera
+  takes its part of (the video, or a late frame): draw from that, not from `feed.video`.
 - Tracking (`tracking.js` on the page, `trackworker.js` + `gestures.js` in one worker for all cameras; `camera.track`,
   off by default). The worker is started from the functions' own source text (`toString`: `file://` can't load worker
   files), so `trackerWorker` and `handSigns` may use nothing from outside themselves. The library and models are
@@ -141,6 +142,16 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   time (`DUTY`) before `Preview.adapt` touches the picture. Marks are drawn by `Tracking.paint` inside the camera's own
   picture (`Cameras.view`), so crops, spans and matrix groups fit by themselves. The sign rules match Face Sync's
   (checked on 200,000 random poses), except that folded arms are no prayer.
+- Camera delay (`cameradelay.js` → `CameraMemory`; `camera.delay`): a recorder per recorded area of an input
+  (`VideoEncoder`, shared by cameras of the same part; trimming inward doesn't change the area, so it doesn't start over)
+  keeps compressed chunks as far back as needed, cut at key frames; a reader per late camera decodes them again. Driven
+  by the feed's frames (`frame`), no timers. Every `VideoFrame` taken must be closed (`waiting`, `shown`). Off screen it
+  goes on for `LINGER`. Tracking's marks on a late picture come from `Tracking.marksAt` (`seen.past`, between looks).
+  Several cameras may share a part (`Cameras.copy`): don't take a camera's place in the list for its part.
+- Face clips (`faceclips.js` → `FaceClips`; `camera.keep`, settings in localStorage): `Tracking.remember` → `saw` (a
+  visit per tracked face) → `take` (chunks from the recorder, the face's path) → `make` (a 640 × 360 MP4) → `commit` (into
+  `Face clips/`, kept in `GeneratedStore`; together, since a folder's shuffled order changes with its clips). It
+  records only while a face is there (`needs`). `ids()` lists only files named by the app: never remove others.
 - Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
   `null` rects everywhere.
 - In/out points: `Media.playlistFor` and the swap pools hand the schedule `Media.trimmed(clip)` views whose

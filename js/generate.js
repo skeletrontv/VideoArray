@@ -740,11 +740,11 @@ const Generator = {
     }
   },
 
-  /* A generated clip (or a loop or a formatted clip, kept in the same store) left the library: forget its
+  /* A generated clip (or a loop, a formatted clip or a face clip, kept in the same store) left the library: forget its
      file too. */
   forget(clipIds) {
     for (const id of clipIds)
-      if ([this.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER].includes(id.split('/')[0]))
+      if ([this.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER, FaceClips.FOLDER].includes(id.split('/')[0]))
         GeneratedStore.remove(id).catch(() => {});
   },
 };
