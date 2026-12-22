@@ -16,6 +16,11 @@
  * size) and only as often as needed; the grid overlay above the canvas handles clicking, selecting and dropping
  * clips onto cells. Preview.settings (decode, frame-rate cap, size, quality) are this computer's, kept in the
  * browser.
+ * The frame loop sleeps (Preview.awake) while nothing moves: paused, it draws once per change and then stops, and
+ * a decoder that gets its picture, an edit or a seek wakes it (setting Preview.dirty). Nothing is drawn or decoded
+ * while the preview is hidden or covered (the Library, the wall and loop editors); a cell whose picture is the
+ * one already on the canvas isn't drawn again; clips nobody has watched for REST_AFTER ms are closed, their last
+ * picture staying up.
  * While a render runs the players are closed (the export needs the decoders) and the canvas shows the render's
  * frames instead (showRender).
  */
@@ -75,7 +80,26 @@ class VideoDeck {
     this.idleSince = 0;
     this.video = el('video', { muted: true, playsInline: true, preload: 'auto' });
     this.video.muted = true;
+    this.sought = null; // paused: the time last jumped to, so a frame that never lands exactly isn't chased
+    // paused, the frame loop sleeps until a deck has something new to show
+    for (const name of ['loadeddata', 'canplay', 'seeked', 'error'])
+      this.video.addEventListener(name, () => Preview.arrived());
     holder.append(this.video);
+  }
+
+  /* wake a paused preview when the next frame is presented (a jump's picture can come after its event) */
+  watch() {
+    if (this.watching || !this.video.requestVideoFrameCallback) return;
+    this.watching = true;
+    this.video.requestVideoFrameCallback(() => {
+      this.watching = false;
+      Preview.arrived();
+    });
+  }
+
+  /* what it shows, to tell one picture from the next: unknown for a <video> */
+  get picture() {
+    return null;
   }
 
   /* whether the deck has `file` open: the same clip, and the same file behind it (a clip taken out of the library
@@ -97,6 +121,8 @@ class VideoDeck {
       this.video.src = Library.clipUrl(file);
     }
     this.video.currentTime = time;
+    this.sought = null;
+    this.watch();
   }
 
   /* Keep in step with the layer: nudge the speed for small drift, jump for big drift. */
@@ -121,9 +147,14 @@ class VideoDeck {
         video.playbackRate = clamp(layer.speed * correction, 0.0625, 16);
       }
       if (video.paused) video.play().catch(() => {});
+      this.sought = null;
     } else {
       if (!video.paused) video.pause();
-      if (Math.abs(drift) > 0.02 && !video.seeking) video.currentTime = layer.time;
+      if (Math.abs(drift) > 0.02 && !video.seeking && this.sought !== layer.time) {
+        this.sought = layer.time;
+        video.currentTime = layer.time;
+        this.watch();
+      }
     }
   }
 
@@ -337,6 +368,11 @@ class FrameDeck {
     this.paused = true;
   }
 
+  /* the frame it shows: the same object means the same picture */
+  get picture() {
+    return this.frames.length ? this.frames[0].sample : null;
+  }
+
   get ready() {
     return !!this.frames.length && this.frames[0].u <= this.u + FrameDeck.EPS;
   }
@@ -409,9 +445,11 @@ class FrameDeck {
         }
         this.frames.push({ sample, u: lap * span + time });
         this.decoded++;
+        const front = this.frames[0];
         // catching up: frames already behind the layer's time are passed over at once (only the latest is kept)
         while (this.frames.length > 1 && this.frames[1].u <= this.u + FrameDeck.EPS)
           this.frames.shift().sample.close();
+        if (this.frames.length === 1 || this.frames[0] !== front) Preview.arrived(); // a new picture to show
       }
     } catch (error) {
       if (gen !== this.gen) return;
@@ -463,6 +501,9 @@ class CellPlayer {
     this.decks = [];
     this.layers = []; // [{ deck, layer }] for the current frame
     this.held = null; // the bottom picture, kept on screen while its replacement loads
+    this.busy = new Set(); // the decks the last frame used
+    this.rested = false; // its decks were closed while nothing moved: the canvas keeps its last picture
+    this.drawn = null; // the one decoded frame it drew last, when that was all it showed (see pictures)
   }
 
   /* which kind of deck plays `file` */
@@ -526,13 +567,14 @@ class CellPlayer {
 
   /* One frame: `state` is Schedule.at's { layers, upcoming } for this cell (null for an empty cell). */
   update(state, playing, project, cell) {
-    const busy = new Set(); // decks in use this frame
+    const busy = (this.busy = new Set()); // decks in use this frame
     this.layers = [];
     this.project = project;
     this.cell = cell;
     if (!state) {
       // an empty cell (or one whose clips were removed): its decks pause, then let go of their files
       this.held = null;
+      this.rested = false;
       this.release(busy);
       return;
     }
@@ -585,8 +627,26 @@ class CellPlayer {
     }
   }
 
-  /* → layers for Compositor.cells, or 'keep' (see there) */
-  pictures() {
+  /* Close every deck; the canvas keeps the cell's last picture until a deck has one again. */
+  rest() {
+    if (this.decks.some((deck) => deck.fileId)) this.rested = true;
+    this.closeAll();
+  }
+
+  /* → layers for Compositor.cells, or 'keep' (see there). `reuse`: nothing about the cell changed since the last
+     draw, so 'keep' too when it still shows the very frame it drew then (a clip slower than the preview, or
+     standing still). */
+  pictures(reuse = false) {
+    const out = this.layersShown();
+    if (out === 'keep') return out;
+    const bottom = this.layers[0];
+    const only = out.length === 1 && bottom && bottom.deck && bottom.deck.ready ? bottom.deck.picture : null;
+    if (reuse && only && only === this.drawn) return 'keep';
+    this.drawn = only;
+    return out;
+  }
+
+  layersShown() {
     const paintFrom = (deck) => (ctx, sx, sy, sw, sh, dx, dy, dw, dh) =>
       deck.paint(ctx, sx, sy, sw, sh, dx, dy, dw, dh);
     const out = [];
@@ -597,7 +657,8 @@ class CellPlayer {
       out.push({ ...live(bottom.layer), alpha: 1, blend: undefined, overlay: undefined, id: undefined });
     } else {
       const base = bottom && bottom.deck.ready ? bottom.deck : this.held;
-      if (!base) return out;
+      if (!base) return this.rested && bottom ? 'keep' : out;
+      this.rested = false;
       // mid-seek a deck has no picture: leave the cell's last frame on the canvas
       if (!base.ready) return 'keep';
       const wall = !!(bottom && bottom.deck.ready && bottom.layer.wall); // a wall clip (Compositor.wallSplit)
@@ -644,11 +705,14 @@ class CellPlayer {
   /* close the decks still on a clip or proxy that was let go of (Library.release): the next frame opens the
      clip again if it's still there (added again, or its new proxy) */
   dropReleased() {
+    let dropped = false;
     for (const deck of this.decks) {
       if (!deck.released || !deck.released()) continue;
       if (this.held === deck) this.held = null;
       deck.close();
+      dropped = true;
     }
+    return dropped;
   }
 }
 
@@ -664,12 +728,16 @@ const Preview = {
   selected: new Set([0]),
   suspended: false,
   frames: 0, //       animation frames seen (UI refreshes every few)
-  dirty: true, //     something changed while paused: draw on the next animation frame
+  looping: false, //  an animation frame is asked for
   lastDraw: 0,
+  movedAt: 0, //      when the cells were last drawn (a countdown ticking over them doesn't count)
+  source: null, //    the cells' picture as drawn last, before the Look, the Frame and the countdown
   lastFrameNo: -1,
   MARGIN: 16, // px around the picture (none in full screen)
   PAUSED_RATE: 15, // draws a second while paused and something still moves (seeking cells, live input)
-  IDLE_RATE: 1, //   draws a second while paused and nothing moves (anything changed without a Bus event)
+  SETTLE_FOR: 5000, // ms a paused preview looks for missing pictures at that rate; then decks wake it (arrived)
+  EARLY: 4, //        ms a draw may come early, so 30 a second on a 60 Hz screen isn't rounded down to 20
+  REST_AFTER: 30000, // ms after which the clips of a preview that stands still (or is covered) are closed
   settled: false, // every cell had its picture at the last draw (see due)
   RENDER_VIEW_RATE: 30, // most frames a second shown while a render runs (see showRender)
   stats: null, //     { fps, target, clipFps, dropped, playing, open, cpu } over the last second (see measure)
@@ -743,6 +811,27 @@ const Preview = {
     return this.low() ? Math.min(this.settings.size, 0.5) : this.settings.size;
   },
 
+  /* Something changed: draw on the next animation frame. Setting it wakes the frame loop. */
+  get dirty() {
+    return this.changed;
+  },
+  set dirty(value) {
+    this.changed = !!value;
+    if (value) this.wake();
+  },
+  changed: true,
+
+  /* a deck has a new picture: a paused preview shows it (a playing one draws anyway) */
+  arrived() {
+    if (!Clock.playing) this.dirty = true;
+  },
+
+  /* The preview can't be seen: its area is hidden (the Library view), or an editor covers it. */
+  covered() {
+    const { classList } = document.body;
+    return this.areaHidden || classList.contains('wall-editing') || classList.contains('loop-editing');
+  },
+
   /* Find the preview canvas and its parts, follow the events that change the picture, and start drawing. */
   init() {
     this.loadSettings();
@@ -765,40 +854,52 @@ const Preview = {
       this.dirty = true;
     });
     Bus.on('proxymaker', () => this.dropReleased());
-    for (const name of ['clock', 'images', 'thumb', 'wall']) Bus.on(name, () => (this.dirty = true));
+    for (const name of ['clock', 'images', 'thumb', 'wall', 'sound']) Bus.on(name, () => (this.dirty = true));
+    if (document.fonts) document.fonts.addEventListener('loadingdone', () => (this.dirty = true));
     // a hidden or minimised window draws nothing, so its videos needn't decode either (they resume on return)
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) return;
       for (const player of this.players) for (const deck of player.decks) deck.hold();
     });
     this.rebuild();
-    requestAnimationFrame((now) => this.loop(now));
+    this.wake();
   },
 
-  /* After any change to the project: a player per cell, the layout, and the canvas size. */
+  /* After any change to the project: a player per cell and the layout; the canvas and the grid overlay only when
+     the grid, the output size or the background changed (most edits, like a slider being dragged, leave them). */
   rebuild() {
     const project = Project.data;
     this.dirty = true;
-    this.clearAll = true; // the layout or background may have changed: repaint around the cells too
     this.layout = Layout.compute(project);
-    document.body.style.setProperty('--out-aspect', `${project.width} / ${project.height}`); // the Sequencer's preview
-    this.shown = null; // draw() picks the scene again
+    this.relayout = true; // draw() picks the scene again
+    const { width, height, background } = project;
+    const shape = JSON.stringify([width, height, background, project.cells.length, this.layout]);
+    const reshaped = shape !== this.shape;
+    this.shape = shape;
+    if (reshaped) {
+      this.clearAll = true; // repaint around the cells too
+      document.body.style.setProperty('--out-aspect', `${width} / ${height}`); // the Sequencer's preview
+    }
     const count = project.cells.length;
     while (this.players.length < count) this.players.push(new CellPlayer(this.holder));
     while (this.players.length > count) this.players.pop().dispose();
     for (const index of [...this.selected])
       if (index >= count || !this.layout.rects[index]) this.selected.delete(index);
     if (!this.selected.size) this.selected.add(0);
-    this.resize();
+    if (reshaped) this.resize(true);
+    else this.drawOverlayLabels();
   },
 
   /* Fit the canvas to the preview area, at screen resolution (× the Size setting), never above the output size.
-     Full screen fills the screen; otherwise a margin is left round it. */
-  resize() {
+     Full screen fills the screen; otherwise a margin is left round it. `reshaped`: the grid changed. */
+  resize(reshaped = false) {
     const project = Project.data;
     const area = $('#preview-area');
     const ratio = window.devicePixelRatio || 1;
-    if (area.clientWidth < 40 || area.clientHeight < 40) return; // hidden (the Library view): keep the last size
+    this.reshaped ||= reshaped;
+    this.areaHidden = area.clientWidth < 40 || area.clientHeight < 40;
+    if (this.areaHidden) return; // (the Library view): keep the last size
+    this.dirty = true;
     const margin = document.fullscreenElement === area ? 0 : this.MARGIN;
     const fit = Math.min(
       (area.clientWidth - margin) / project.width,
@@ -806,7 +907,10 @@ const Preview = {
     );
     const cssW = Math.max(1, Math.floor(project.width * fit));
     const cssH = Math.max(1, Math.floor(project.height * fit));
-    this.scale = Math.min(1, fit * ratio) * this.size();
+    const scale = Math.min(1, fit * ratio) * this.size();
+    if (!this.reshaped && scale === this.scale && fit === this.cssScale) return; // back as it was
+    this.reshaped = false;
+    this.scale = scale;
     this.clearAll = true;
     this.canvas.width = this.base.width = Math.max(1, Math.round(project.width * this.scale));
     this.canvas.height = this.base.height = Math.max(1, Math.round(project.height * this.scale));
@@ -821,32 +925,87 @@ const Preview = {
     else this.draw();
   },
 
-  /* ── the frame loop ── */
+  /* ── the frame loop: runs while something moves, sleeps otherwise ── */
+
+  wake() {
+    if (this.looping) return;
+    this.looping = true;
+    requestAnimationFrame((now) => this.loop(now));
+  },
+
   loop(now) {
-    requestAnimationFrame((next) => this.loop(next));
+    this.looping = false;
     if (this.suspended) {
       this.showRender(now);
+      this.wake();
       return;
     }
     Clock.tick(now);
     Sound.updateLive(Clock.time);
     Sound.sync(Clock.playing, Clock.time, Project.data);
     if (this.due(now)) {
+      const changed = this.dirty;
+      const still = !changed && !Clock.playing && this.settled && !Sound.liveOn(); // only the countdown ticked
+      if (changed) this.changedAt = now;
       this.lastDraw = now;
       this.dirty = false;
-      this.draw();
+      this.draw({ still, reuse: Clock.playing && !changed });
       this.drawn = (this.drawn || 0) + 1;
     }
+    const covered = this.covered();
+    if (covered && !this.wasCovered)
+      for (const player of this.players) for (const deck of player.decks) deck.hold();
+    this.wasCovered = covered;
     this.measure(now);
-    if (this.frames++ % 6 === 0) Bus.emit('tick');
+    const awake = this.awake(now);
+    if (this.frames++ % 6 === 0 || !awake) Bus.emit('tick');
+    if (awake) this.wake();
+    else this.sleep(now);
+  },
+
+  /* Does the next animation frame have anything to do? */
+  awake(now) {
+    if (Clock.playing || Sound.live) return true;
+    if (this.covered()) return false;
+    return this.dirty || this.settling(now) || this.ticking();
+  },
+
+  /* paused, with cells still waiting for their pictures */
+  settling(now) {
+    return !this.settled && now - (this.changedAt || 0) < this.SETTLE_FOR;
+  },
+
+  /* a live countdown runs with the computer's clock, played or not, once it has something to show */
+  ticking() {
+    return Countdown.runs(Project.data) && Countdown.quiet(Project.data) <= 0;
+  },
+
+  /* Nothing moves: no animation frames until something wakes the loop. A timer goes on once a second for as long
+     as there are clips to let go of, and one waits for a countdown that hasn't come in yet. */
+  sleep(now) {
+    clearTimeout(this.napTimer);
+    this.napTimer = null;
+    const quiet = Countdown.runs(Project.data) && !this.covered() ? Countdown.quiet(Project.data) : 0;
+    const tidying = now - this.movedAt < this.REST_AFTER + FrameDeck.LINGER + 2000;
+    if (!tidying && !quiet) return;
+    this.napTimer = setTimeout(
+      () => {
+        if (this.looping || this.suspended) return;
+        const time = performance.now();
+        if (tidying) this.measure(time);
+        if (this.awake(time)) this.wake();
+        else this.sleep(time);
+      },
+      tidying ? 1050 : clamp(quiet, 50, 60000)
+    );
   },
 
   /* Draw only when there's something new: playing, once per frame of the composition's frame rate, or of the
      Preview frame-rate cap if that's lower (the clips change no faster, and a 144 Hz screen would otherwise draw
      everything 144 times a second); paused, when something changed, PAUSED_RATE times a second while cells are
-     still seeking, live input plays or the countdown ticks, else IDLE_RATE (a still picture costs next to nothing
-     while you edit). */
+     still seeking or live input plays, and when a live countdown shows something new; else never. */
   due(now) {
+    if (this.covered()) return false;
     if (Clock.playing) {
       const frameNo = Math.floor(Clock.time * this.rate() + 1e-6);
       if (frameNo === this.lastFrameNo) return false;
@@ -854,23 +1013,27 @@ const Preview = {
       return true;
     }
     this.lastFrameNo = -1;
-    // a live countdown runs with the computer's clock, played or not
-    const countdown = Project.data.countdown;
-    const ticking = countdown && countdown.on && countdown.clock === 'live';
-    const rate = ticking ? this.rate() : !this.settled || Sound.liveOn() ? this.PAUSED_RATE : this.IDLE_RATE;
-    return this.dirty || now - this.lastDraw >= 1000 / rate;
+    if (this.dirty) return true;
+    const since = now - this.lastDraw + this.EARLY;
+    if ((this.settling(now) || Sound.liveOn()) && since >= 1000 / this.PAUSED_RATE) return true;
+    return (
+      this.ticking() &&
+      since >= 1000 / this.rate() &&
+      Countdown.changed(this.shown || Project.data, Clock.time)
+    );
   },
 
   /* Once a second: how many frames the preview drew, how fast the playing clips delivered theirs, and how many
      of those the video decoders dropped (late). Shown in the transport bar. */
   measure(now) {
-    if (!this.statsSince) {
-      this.statsSince = now;
+    if (!this.statsSince || now - this.statsSince > 3000) {
+      this.statsSince = now; // the first time, or after sleeping
       this.drawn = 0;
       return;
     }
     const seconds = (now - this.statsSince) / 1000;
     if (seconds < 1) return;
+    this.tidy(now);
     let frames = 0;
     let dropped = 0;
     let playing = 0;
@@ -893,7 +1056,6 @@ const Preview = {
       }
     }
     this.deckCounts = next;
-    FrameDeck.sweep(now);
     this.stats = {
       fps: this.drawn / seconds,
       target: this.rate(),
@@ -903,42 +1065,71 @@ const Preview = {
       playing,
       open,
       cpu,
-      live: Clock.playing,
+      live: Clock.playing && !this.covered(),
     };
     this.statsSince = now;
     this.drawn = 0;
     Bus.emit('stats');
   },
 
+  /* Let go of what nothing uses: decks no layer plays, files no deck has open, and every clip once the cells
+     haven't moved for REST_AFTER. */
+  tidy(now) {
+    const rest = now - this.movedAt > this.REST_AFTER;
+    for (const player of this.players) {
+      if (rest) player.rest();
+      else if (!Clock.playing) player.release(player.busy); // (playing, each frame does)
+    }
+    FrameDeck.sweep(now);
+  },
+
   /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
-     picture), then the base onto the screen with mosh, logos, the Look and the Frame (Compositor.finish). */
-  draw() {
+     picture), then the base onto the screen with mosh, logos, the Look and the Frame (Compositor.finish).
+     `still`: the cells are as they were, only the countdown over them changed; `reuse`: cells still showing the
+     frame they drew last aren't drawn again (see CellPlayer.pictures). */
+  draw(options = {}) {
     Compositor.quality = this.settings.quality; // only while this frame draws: the render always draws 'high'
     Countdown.live = true; // the countdown reads the computer's clock here, never in the render
     try {
-      this.drawFrame();
+      this.drawFrame(options);
     } finally {
       Compositor.quality = 'high';
       Countdown.live = false;
     }
   },
 
-  drawFrame() {
+  drawFrame({ still = false, reuse = false }) {
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
     const project = Scenes.at(Project.data, Clock.time, Clock.lap);
-    if (project !== this.shown) {
+    if (project !== this.shown || this.relayout) {
+      if (project !== this.shown) this.clearAll = true;
+      this.relayout = false;
       this.shown = project;
       this.drawLayout = project === Project.data ? this.layout : Layout.compute(project);
       while (this.players.length < project.cells.length) this.players.push(new CellPlayer(this.holder));
-      this.clearAll = true;
       this.overlay.classList.toggle('timeline', project !== Project.data);
+      still = reuse = false;
     }
     const layout = this.drawLayout;
+    if (!still || this.clearAll || !this.source) this.drawCells(project, layout, reuse && !this.clearAll);
+    else if (this.settings.view === 'signal') {
+      this.finish(project, layout, Countdown.rects(project, layout));
+      return;
+    }
+    this.finish(project, layout);
+  },
+
+  /* The cells into the base canvas → this.source, the picture to finish from. */
+  drawCells(project, layout, reuse) {
     const cells = project.cells;
+    this.movedAt = performance.now();
     const resting = Matrix.resting(project, layout); // video matrix members show their group's lead
+    const fed =
+      this.settings.view === 'wall' && project === Project.data ? Wall.fedCells(project, layout) : null;
+    if (reuse && Matrix.wallMode(project)) reuse = false; // wall clips are painted over the members' pictures
     let settled = true;
     for (let i = 0; i < this.players.length; i++) {
-      const shown = i < cells.length && layout.rects[i] && !resting.has(i);
+      const shown = i < cells.length && layout.rects[i] && !resting.has(i) && !(fed && !fed.has(i));
       const player = this.players[i];
       player.update(
         shown ? Schedule.at(cells[i], Clock.time, project) : null,
@@ -953,14 +1144,52 @@ const Preview = {
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     base.imageSmoothingQuality = Compositor.smoothing();
     // the base, or a copy with the colour filters the cells left for afterwards (the base keeps those unfiltered)
-    const pictures = (i) => this.players[i].pictures();
-    const source = Compositor.cells(base, project, layout, pictures, this.clearAll, Clock.time);
+    const pictures = (i) => this.players[i].pictures(reuse);
+    this.source = Compositor.cells(base, project, this.onPixels(layout), pictures, this.clearAll, Clock.time);
     this.clearAll = false;
+  },
+
+  /* `layout` with its cells' edges on whole canvas pixels (each at most half a pixel off), so neighbours share no
+     pixel: a cell drawn again beside one that isn't would otherwise blend into its edge, a little more each time. */
+  onPixels(layout) {
+    if (this.snapped && this.snapped.of === layout && this.snapped.scale === this.scale)
+      return this.snapped.layout;
+    const s = this.scale;
+    const at = (value) => Math.round(value * s) / s;
+    const rects = layout.rects.map((rect) => {
+      if (!rect) return rect;
+      const x = at(rect.x);
+      const y = at(rect.y);
+      return { x, y, w: at(rect.x + rect.w) - x, h: at(rect.y + rect.h) - y };
+    });
+    this.snapped = { of: layout, scale: s, layout: { ...layout, rects } };
+    return this.snapped.layout;
+  },
+
+  /* this.source onto the screen with everything that goes over the cells; `only`: just these rectangles of it
+     (output pixels), the rest of the canvas stays as it is. */
+  finish(project, layout, only = null) {
     const ctx = this.ctx;
+    ctx.save();
+    if (only) {
+      const s = this.scale;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      for (const { x, y, w, h } of only) {
+        const left = Math.floor(x * s);
+        const top = Math.floor(y * s);
+        ctx.rect(left, top, Math.ceil((x + w) * s) - left, Math.ceil((y + h) * s) - top);
+      }
+      ctx.clip();
+    }
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingQuality = Compositor.smoothing();
-    Compositor.finish(ctx, source, this.scale, project, layout, Clock.time, this.mosh);
-    this.drawView(ctx, layout, this.scale);
+    Compositor.finish(ctx, this.source, this.scale, project, layout, Clock.time, this.mosh);
+    ctx.restore();
+    if (!only) {
+      ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+      this.drawView(ctx, layout, this.scale);
+    }
   },
 
   /* The preview's view of the finished picture (the render is always the signal): 4:3 monitors or the wall. */
@@ -1007,8 +1236,9 @@ const Preview = {
 
   /* see CellPlayer.dropReleased */
   dropReleased() {
-    for (const player of this.players) player.dropReleased();
-    this.dirty = true;
+    let dropped = false;
+    for (const player of this.players) dropped = player.dropReleased() || dropped;
+    if (dropped) this.dirty = true;
   },
 
   /* Stop playing and drawing, and let go of every file (the export needs the decoders). */
@@ -1017,7 +1247,8 @@ const Preview = {
     Sound.stopPlayback();
     this.suspended = true;
     for (const player of this.players) player.closeAll();
-    FrameDeck.sweep(Infinity); // and their files: the loop (which sweeps) doesn't run until resume
+    FrameDeck.sweep(Infinity); // and their files: nothing sweeps them until resume
+    this.wake(); // to show the render's frames
   },
 
   resume() {

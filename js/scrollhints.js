@@ -7,8 +7,9 @@
  * is. The panes that can scroll are SCROLLERS: every rule in videoarray.css that sets overflow to auto or scroll
  * (a page from file:// can't read its own style sheet's rules, so they're listed here; `npm test` checks the list
  * against the page). The elements are looked up and measured again every SCAN_MS, and on any scroll or resize
- * (measuring reads the layout, so not every frame). A band is drawn only where the pane is on top at that edge
- * (elementFromPoint), so a popover over a pane hides its bands. The noise changes RATE times a second, only the
+ * (measuring reads the layout, so not every frame; less often while nobody touches anything). A band is drawn only where the pane is on top at that edge
+ * (elementFromPoint), so a popover over a pane hides its bands. The noise changes RATE times a second for a
+ * few seconds after the last pointer move, key or scroll, then stands still; only the
  * bands are cleared and drawn again, and nothing is drawn while no pane has more to show or in full screen.
  */
 'use strict';
@@ -27,26 +28,66 @@ const ScrollHints = {
   bands: [], // the bands drawn last: { pane, edge: 'top' | 'bottom' | 'left' | 'right' } (for the test)
   colour: '#3dff74',
   lastDraw: 0,
-  dirty: true,
+  ACTIVE_FOR: 3000, // ms the noise moves after the pointer, a key, a scroll or a new band; then it stands still
+  IDLE_SCAN_MS: 2000, // between looks at the panes while nothing happens
+  activeUntil: 0,
+  asked: false, // an animation frame is asked for
+  changed: true,
+  /* measure and draw again on the next animation frame (setting it asks for one) */
+  get dirty() {
+    return this.changed;
+  },
+  set dirty(value) {
+    this.changed = !!value;
+    if (value) this.ask();
+  },
 
   init() {
     this.canvas = el('canvas', { id: 'scroll-hints', 'aria-hidden': 'true' });
     document.body.append(this.canvas);
     this.scan();
-    setInterval(() => this.scan(), this.SCAN_MS);
-    const wake = () => (this.dirty = true);
+    const rescan = () => {
+      setTimeout(rescan, performance.now() < this.activeUntil ? this.SCAN_MS : this.IDLE_SCAN_MS);
+      if (!document.hidden) this.scan();
+    };
+    rescan();
+    const wake = () => {
+      this.stir();
+      this.dirty = true;
+    };
     window.addEventListener('scroll', wake, true); // capture: scroll events don't bubble
     window.addEventListener('resize', wake);
+    for (const name of ['pointermove', 'pointerdown', 'keydown'])
+      window.addEventListener(name, () => this.stir(), { capture: true, passive: true });
     Bus.on('theme', () => this.readColour());
     this.readColour();
-    const loop = (now) => {
+  },
+
+  /* somebody is here: the noise moves for ACTIVE_FOR more */
+  stir() {
+    const asleep = performance.now() >= this.activeUntil;
+    this.activeUntil = performance.now() + this.ACTIVE_FOR;
+    if (asleep) this.dirty = true; // the panes may have changed since the last look
+  },
+
+  /* one animation frame, however many ask */
+  ask() {
+    if (this.asked || !this.canvas) return;
+    this.asked = true;
+    requestAnimationFrame((now) => {
+      this.asked = false;
       this.frame(now);
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
+      // the next noise frame: a timer, so nothing runs in between
+      if (!this.bands.length || now >= this.activeUntil || this.timer) return;
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.ask();
+      }, 1000 / this.RATE);
+    });
   },
 
   readColour() {
+    this.recolour = true;
     this.colour = getComputedStyle(document.body).getPropertyValue('--fg').trim() || this.colour;
     this.dirty = true;
   },
@@ -117,14 +158,16 @@ const ScrollHints = {
 
   frame(now) {
     const canvas = this.canvas;
-    const animate = now - this.lastDraw >= 1000 / this.RATE;
-    if (!animate && !this.dirty) return;
     const drawn = this.bands;
     if (this.dirty) {
       // full screen shows the preview alone: no panes to hint at
       this.bands = document.fullscreenElement ? [] : this.measure();
       this.dirty = false;
       if (!this.bands.length && !drawn.length) return; // nothing then, nothing now
+      const place = (list) => list.map((b) => `${b.edge},${b.x},${b.y},${b.w},${b.h}`).join('|');
+      if (place(this.bands) !== place(drawn)) this.activeUntil = Math.max(this.activeUntil, now + 1000);
+      else if (now >= this.activeUntil && !this.recolour) return; // as they were, and nobody is moving them
+      this.recolour = false;
     } else if (!drawn.length) return;
     this.lastDraw = now;
     const ratio = window.devicePixelRatio || 1;

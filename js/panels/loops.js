@@ -205,11 +205,19 @@ Object.assign(UI, {
       const pick = LoopFinder.nearest(a, b, Math.max(3, Math.ceil(n / 60)));
       if (pick) this.pickLoop(pick);
     });
+    // drawn every frame while it's open (it hides on its own in full screen and during a render)
+    let drawing = false;
     const tick = (now) => {
+      drawing = this.loopEditorOpen();
+      if (!drawing) return;
       requestAnimationFrame(tick);
       this.drawLoopFrame(now);
     };
-    requestAnimationFrame(tick);
+    new MutationObserver(() => {
+      if (drawing || !this.loopEditorOpen()) return;
+      drawing = true;
+      requestAnimationFrame(tick);
+    }).observe(edit.box, { attributes: true, attributeFilter: ['hidden'] });
     Bus.on('theme', () => this.drawLoopMap());
     this.refreshLoops();
   },
@@ -242,6 +250,7 @@ Object.assign(UI, {
     if (!this.loopEdit) return;
     this.loopEdit.box.hidden = true;
     document.body.classList.remove('loop-editing');
+    Preview.dirty = true; // it was covered
   },
 
   async findLoops() {

@@ -1297,6 +1297,26 @@ const Wall = {
     ctx.restore();
   },
 
+  /* The cells whose picture a screen shows in Wall view (a screen inside a span shows part of its lead cell), so
+     the preview needn't play the rest. Null when the view shows the plain picture (see drawView). */
+  fedCells(project, layout) {
+    const wall = project.wall;
+    if (!wall.screens.length) return null;
+    const fed = new Set();
+    for (const { cell } of wall.screens) {
+      const at = layout.grid[cell];
+      if (!at) continue;
+      fed.add(
+        layout.rects[cell]
+          ? cell
+          : layout.rects.findIndex(
+              (r) => r && at.x >= r.x && at.y >= r.y && at.x + at.w <= r.x + r.w && at.y + at.h <= r.y + r.h
+            )
+      );
+    }
+    return fed;
+  },
+
   /* Wall view (the preview only): the straightened photo, with each screen showing its cell of the picture on
      `ctx`'s canvas (the signal, scale × output pixels), stretched over the screen as the monitor shows its whole
      signal; a screen no cell feeds is black. `grid`: the layout's plain cell rects. No wall yet (no photo, no

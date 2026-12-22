@@ -409,10 +409,12 @@ const Compositor = {
     ctx.filter = 'none';
     ctx.drawImage(source, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
+    const EPS = 1e-6; // an edge on a whole pixel, give or take rounding
     const box = (rect) => {
-      const x = Math.floor(rect.x * scale);
-      const y = Math.floor(rect.y * scale);
-      return [x, y, Math.ceil((rect.x + rect.w) * scale) - x, Math.ceil((rect.y + rect.h) * scale) - y];
+      const x = Math.floor(rect.x * scale + EPS);
+      const y = Math.floor(rect.y * scale + EPS);
+      const right = Math.ceil((rect.x + rect.w) * scale - EPS);
+      return [x, y, right - x, Math.ceil((rect.y + rect.h) * scale - EPS) - y];
     };
     for (const filter of new Set(deferred.map((item) => item.filter))) {
       if (filter === 'none') continue;
@@ -440,10 +442,11 @@ const Compositor = {
      may round a few pixels a level or two differently). restore() undoes it. */
   clipToCell(ctx, rect) {
     const t = ctx.getTransform(); // a scale in the preview, nothing in the export
-    const left = Math.floor(rect.x * t.a + t.e);
-    const top = Math.floor(rect.y * t.d + t.f);
-    const right = Math.ceil((rect.x + rect.w) * t.a + t.e);
-    const bottom = Math.ceil((rect.y + rect.h) * t.d + t.f);
+    const EPS = 1e-6;
+    const left = Math.floor(rect.x * t.a + t.e + EPS); // (EPS: an edge on a whole pixel, give or take rounding)
+    const top = Math.floor(rect.y * t.d + t.f + EPS);
+    const right = Math.ceil((rect.x + rect.w) * t.a + t.e - EPS);
+    const bottom = Math.ceil((rect.y + rect.h) * t.d + t.f - EPS);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.beginPath();

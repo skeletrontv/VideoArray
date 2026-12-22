@@ -199,13 +199,57 @@ const Countdown = {
     });
   },
 
+  /* ── for the preview, so it draws only when the screens change ── */
+
+  /* the countdown follows the computer's clock (in the preview) */
+  runs(project) {
+    const c = project.countdown;
+    return !!(c && c.on && c.clock === 'live');
+  },
+
+  /* where the computer's clock stands, whoever asks */
+  liveState(project, time = 0) {
+    const was = this.live;
+    this.live = true;
+    const s = this.state(project.countdown, this.clockAt(project, time));
+    this.live = was;
+    return s;
+  },
+
+  /* ms until a live countdown can show anything: with `appear` nothing does before the build-up (0: now) */
+  quiet(project) {
+    const c = project.countdown;
+    if (!c.appear) return 0;
+    const s = this.liveState(project);
+    return s.since >= 0 ? 0 : Math.max(0, s.left - Math.max(0.05, c.buildup) * 60000);
+  },
+
+  /* what the four screens show at `s`, as text: the same key means the same picture */
+  key(c, s) {
+    if (s.since >= 0 && s.since < this.TURN) return `turn${s.ms}`;
+    const texts = this.texts(c, s);
+    return texts
+      .map((text, i) => (this.glitchAt(c, s, i) ? `glitch${s.ms}` : this.visible(c, s, i) ? text : ''))
+      .join('|');
+  },
+  drawnKey: null, // the key of what draw() drew last
+
+  /* does a live countdown show something else than what was drawn last? */
+  changed(project, time) {
+    return this.key(project.countdown, this.liveState(project, time)) !== this.drawnKey;
+  },
+
+  /* the rectangles of the layout it draws in (output pixels) */
+  rects(project, layout) {
+    return this.cells(project)
+      .map((index) => (index >= 0 ? layout.rects[index] : null))
+      .filter(Boolean);
+  },
+
   /* A short line for the panel: the clock now and what comes next. */
   status(project) {
     const c = project.countdown;
-    const was = this.live;
-    this.live = true;
-    const s = this.state(c, this.clockAt(project, 0));
-    this.live = was;
+    const s = this.liveState(project);
     const texts = this.texts(c, s);
     if (s.since >= 0)
       return `${texts.join('')} · back to the clock in ${fmtTime((c.hold * 60000 - s.since) / 1000, 0)}`;
@@ -217,6 +261,7 @@ const Countdown = {
     const c = project.countdown;
     if (!c || !c.on) return;
     const s = this.state(c, this.clockAt(project, time));
+    if (this.live) this.drawnKey = this.key(c, s);
     const texts = this.texts(c, s);
     const m = ctx.getTransform();
     const scale = Math.abs(m.a) || 1; // shadowBlur is in device pixels; scratch canvases hold rect × scale

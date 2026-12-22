@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -288,9 +288,21 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 - Preview draws at screen resolution (`Preview.scale`, × `settings.size`), never the full output size, and only
   when `Preview.due` says so: once per frame of `Preview.rate()` while playing (the composition's fps, or the
   Preview cap if lower; never capped with Mosh on, which needs every frame), on `dirty` (set by Bus events), and
-  while paused `PAUSED_RATE` only until every cell has its picture (`CellPlayer.settled`; live input and the live
-  countdown keep it up), then `IDLE_RATE` (1 a second). Something that changes the picture while paused without a
-  Bus event must set `Preview.dirty`. `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
+  while paused `PAUSED_RATE` only until every cell has its picture (`CellPlayer.settled`; live input keeps it up).
+  Then the loop sleeps: no animation frames at all (`awake`, `sleep`). Something that changes the picture while
+  paused without a Bus event must set `Preview.dirty`, which wakes it (decks do: `Preview.arrived`). Never add a
+  `requestAnimationFrame` loop that runs while nothing moves (the transport, `ScrollHints` and the loop editor
+  sleep too); `tools/idle-test.js` checks it.
+- Nothing is drawn or decoded while the preview is `covered()` (the Library view, `body.wall-editing`,
+  `body.loop-editing`): whatever uncovers it sets `dirty`. Wall view plays only `Wall.fedCells`. After
+  `REST_AFTER` without the cells moving, every clip closes and the canvas keeps the pictures (`CellPlayer.rest`).
+- Drawn again only where it changed: a live countdown over still cells finishes from `Preview.source` (the cells as
+  last drawn), clipped to `Countdown.rects`, when `Countdown.key` differs from what was drawn; while playing, a cell
+  whose one opaque clip still shows the same decoded frame is 'keep' (`pictures(reuse)`; never on a dirty frame,
+  so an edit redraws all). That needs cell edges on whole pixels (`Preview.onPixels`), or a kept cell's edge
+  collects its neighbours' antialiasing. A project edit resets the canvases only when the grid, output size or
+  background changed (`Preview.rebuild`).
+- `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
   frames from each deck's `quality()`) for the transport's readout.
 - Quality Low (`Preview.settings.quality`, `Q`), for live shows on slow machines (the user's: 8th-gen Core i3, Intel
   graphics): `Preview.draw` sets `Compositor.quality = 'low'` for that frame only and puts back `'high'` (the

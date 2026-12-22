@@ -334,6 +334,7 @@ Object.assign(UI, {
     this.wallEdit.box.hidden = true;
     this.wallEdit.drag = null;
     document.body.classList.remove('wall-editing');
+    Preview.dirty = true; // it was covered
   },
 
   /* 'screens' (draw and move the screen boxes) or 'corners' (straighten the photo: needs one). */

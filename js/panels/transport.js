@@ -3,7 +3,7 @@
  * length. Click or drag the ruler to move the playhead; with the timeline on, a strip along its top shows which
  * scene plays when; a marked range (I and O) is shaded between brackets.
  *
- * Adds to UI: buildTransport, refreshTransport, placePlayhead, rulerWindow, followTransport, bindRuler, timeAtRuler, frameTime,
+ * Adds to UI: buildTransport, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport, bindRuler, timeAtRuler, frameTime,
  *             drawRuler, drawRange, drawSceneStrip, rulerScale, rulerColours, markRange, clearRange, refreshFps,
  *             fpsTooltip, showRendering, toggleFullscreen, bindFullscreen, refreshBeat
  *
@@ -67,13 +67,21 @@ Object.assign(UI, {
     Bus.on('theme', () => this.drawRuler());
     Bus.on('stats', () => this.refreshFps());
     Bus.on('export', (detail) => this.showRendering(detail));
-    this.followTransport();
+    // the loop below sleeps while nothing moves; these can change what it shows
+    for (const name of ['clock', 'project', 'sound', 'export']) Bus.on(name, () => this.moveTransport());
+    this.moveTransport();
   },
 
-  /* Every frame: move the playhead, and the time when its frame changed (the preview's time, or while a render
+  /* show the playhead, the time and the beat again (`dirty`: even at the same time) */
+  moveTransport(dirty = false) {
+    if (dirty) this.transportDirty = true;
+    this.nextFrame('transport', () => this.followTransport());
+  },
+
+  /* Every frame while playing, rendering or listening to a live input: move the playhead, and the time when its frame changed (the preview's time, or while a render
      runs the frame it drew last). */
   followTransport() {
-    requestAnimationFrame(() => this.followTransport());
+    if (Clock.playing || Exporter.running || Sound.live) this.moveTransport();
     const view = Exporter.running ? Exporter.view : null;
     const time = view ? view.time : Clock.time;
     this.refreshBeat(time);
@@ -251,7 +259,7 @@ Object.assign(UI, {
       ctx.fillRect(width - 1, top, 1, tape);
       ctx.fillRect(width - 4, top, 1, tape);
     }
-    this.transportDirty = true; // the playhead's place depends on the width
+    this.moveTransport(true); // the playhead's place depends on the width
     if (this.drawSequenceGrid) this.drawSequenceGrid();
   },
 
@@ -470,7 +478,7 @@ Object.assign(UI, {
       this.renderSpeed = 0;
     }
     this.refreshFps();
-    this.transportDirty = true;
+    this.moveTransport(true);
   },
 
   /* ── full screen: the preview alone, the pointer hidden while it rests ── */

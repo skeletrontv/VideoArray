@@ -520,8 +520,10 @@ values in them; called on every change, so it never rebuilds a control you're ty
   matches the preview, and shuffles are seeded per cell so they come out the same every time.
 - **Preview** draws at screen resolution (or half, with _Size: Half_), not the output size, and only as often as
   there's something new: once per frame of the composition's frame rate (or the Preview cap, if lower) while
-  playing (a 144 Hz screen doesn't make it draw 144 times a second), a few times a second while paused, and not at
-  all while the window is hidden (its videos pause too). Each cell keeps up to four decks (the clip on screen, one
+  playing (a 144 Hz screen doesn't make it draw 144 times a second). Paused, it draws once per change and then
+  stops; a live countdown redraws only its own screens. Hidden or covered (the Library, the wall and loop editors,
+  a minimised window), it draws and decodes nothing. Paused or hidden for half a minute, the clips close (the
+  picture stays) and open again on the next change or Play. Each cell keeps up to four decks (the clip on screen, one
   blending in, a transition clip, the next one loading) so switches have no gap. A deck is a decoder of our own
   (WebCodecs, software) for proxies and small clips with _Decode: Processor_ (the default), or a `<video>` element
   for bigger clips and with _Decode: Graphics card_. Our own decoder shows exactly the frame of the cell's time,
