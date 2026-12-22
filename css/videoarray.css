@@ -2689,6 +2689,12 @@ body.col-resizing * {
 .br-table tr {
   cursor: pointer;
 }
+.br-table tr.br-blank td {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+}
 .br-table tr:hover td {
   background: color-mix(in srgb, var(--fg) 6%, var(--ink));
 }

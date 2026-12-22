@@ -2,7 +2,7 @@
  * middle: on the left Details, the picked file playing with its details (top third), and every file in the
  * project (below); on the right your own folders (top third) and the files in the one you picked (below).
  *
- * Adds to UI: buildBrowser, binList, refreshBrowser, browserClips, usedClips, proxyState, browserRow, browserPick,
+ * Adds to UI: buildBrowser, binList, refreshBrowser, fillRows, showRows, scrollToRow, browserClips, usedClips, proxyState, browserRow, browserPick,
  *             binsRow, binDrop, newBin, deleteBin, editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer,
  *             tagClips, wallTag, removeBrowserClips, useBinInCells, crossButton, columnGrip, sizeTable, browserStep, browserDelete,
  *             toggleRename,
@@ -16,6 +16,9 @@
  * are Project.data.tags (clip id → a BIN_COLOURS name); wall clips are Project.data.wallClips and bins with
  * `wall: true` (Media.wallIds, Matrix.wallMode). Removing a file here (Remove) takes it out of every folder
  * too; removing it from the side panel's list doesn't, so its name stays and shows "not loaded" (as cells do).
+ *
+ * A long list has only the rows in view in the page, and some either side (fillRows): building every row of a big
+ * library took a quarter of a second at each edit.
  *
  * Drag files from either list onto a folder to add them, onto a row of the open folder to move them there (the
  * order it plays in), a folder onto another to put it inside. Shift + click picks a run, Ctrl + click one more.
@@ -157,9 +160,12 @@ Object.assign(UI, {
     );
     $('#preview-area').before(box);
     // a narrower pane hides columns (CSS @container): the tables add up what's left
-    new ResizeObserver(() => box.querySelectorAll('.br-table').forEach((t) => this.sizeTable(t))).observe(
-      box
-    );
+    new ResizeObserver(() => {
+      box.querySelectorAll('.br-table').forEach((t) => this.sizeTable(t));
+      for (const body of [ui.rows, ui.binRows]) this.showRows(body);
+    }).observe(box);
+    for (const body of [ui.rows, ui.binRows])
+      body.closest('.br-scroll').addEventListener('scroll', () => this.showRows(body), { passive: true });
     Bus.on('media', () => this.view === 'library' && this.nextFrame('browser', () => this.refreshBrowser()));
     Bus.on(
       'project',
@@ -401,6 +407,63 @@ Object.assign(UI, {
     return ['not needed', 'faint'];
   },
 
+  /* ── the lists: only the rows in view ── */
+
+  ROWS_ALL: 150, //  a list this long or shorter is in the page whole
+  ROWS_SPARE: 40, // rows kept ready above and below the ones in view
+
+  /* Put a list into a table's body: `make(id, index)` → its row. */
+  fillRows(body, ids, make) {
+    body.list = { ids, make, first: 0, last: 0 };
+    this.showRows(body, true);
+  },
+
+  /* The rows around the ones in view, with a blank row above and below as tall as the rest. After a scroll, only
+     when the ones in view aren't all there (`fresh`: the list changed, so in any case). */
+  showRows(body, fresh = false) {
+    const list = body.list;
+    if (!list) return;
+    const count = list.ids.length;
+    let first = 0;
+    let last = count;
+    if (count > this.ROWS_ALL) {
+      const pane = body.closest('.br-scroll');
+      const height = (this.rowHeight ||= 24);
+      const from = clamp(Math.floor(pane.scrollTop / height), 0, count);
+      const to = Math.min(count, from + Math.ceil((pane.clientHeight || 600) / height) + 1);
+      if (!fresh && from >= list.first && to <= list.last) return;
+      first = Math.max(0, Math.min(from, count - 1) - this.ROWS_SPARE);
+      last = Math.min(count, to + this.ROWS_SPARE);
+    } else if (!fresh) return;
+    Object.assign(list, { first, last });
+    const blank = (rows) =>
+      rows
+        ? [el('tr.br-blank', {}, el('td', { colSpan: 6, style: `height: ${rows * this.rowHeight}px` }))]
+        : [];
+    const rows = list.ids.slice(first, last).map((id, i) => list.make(id, first + i));
+    body.replaceChildren(...blank(first), ...rows, ...blank(count - last));
+    if (count <= this.ROWS_ALL || !rows.length) return;
+    // the real height of a row (the browser's zoom and fonts change it), measured the first time
+    const real = rows[0].getBoundingClientRect().height;
+    if (real > 4 && Math.abs(real - this.rowHeight) > 0.05) {
+      this.rowHeight = real;
+      this.showRows(body, true);
+    }
+  },
+
+  /* scroll a list so row `index` is in view */
+  scrollToRow(body, index) {
+    const list = body.list;
+    if (!list || index < 0) return;
+    if (index < list.first || index >= list.last) {
+      const pane = body.closest('.br-scroll');
+      pane.scrollTop = index * this.rowHeight - pane.clientHeight / 2;
+      this.showRows(body);
+    }
+    const row = body.children[index - list.first + (list.first ? 1 : 0)];
+    if (row) row.scrollIntoView({ block: 'nearest' });
+  },
+
   /* ── refreshing ── */
 
   refreshBrowser() {
@@ -414,7 +477,10 @@ Object.assign(UI, {
     b.sel = b.sel.filter((id) => this.browserEntry(id));
     const binsOf = new Map();
     for (const [each] of bins)
-      for (const id of each.clipIds) binsOf.set(id, [...(binsOf.get(id) || []), each.name]);
+      for (const id of each.clipIds) {
+        if (binsOf.has(id)) binsOf.get(id).push(each.name);
+        else binsOf.set(id, [each.name]);
+      }
 
     // the folders
     ui.tree.textContent = '';
@@ -452,15 +518,15 @@ Object.assign(UI, {
     ui.takeOut.disabled = !b.sel.some((id) => inBin.includes(id));
     ui.useIn.disabled = !bin;
     ui.useIn.textContent = `Use in ${Preview.selected.size > 1 ? `${Preview.selected.size} cells` : 'selected cell'}`;
-    ui.binRows.textContent = '';
-    ui.binRows.append(...inBin.map((id, index) => this.browserRow(id, inBin, binsOf, index + 1)));
+    this.fillRows(ui.binRows, inBin, (id, index) => this.browserRow(id, inBin, binsOf, index + 1));
     this.browserLists = { bin: inBin }; // the rows as shown, for the arrow keys (browserStep)
     ui.binEmpty.hidden = !bin || inBin.length > 0;
 
     // every file
     const used = b.filter === 'unused' ? this.usedClips(project) : null;
     const words = b.find.toLowerCase().split(/\s+/).filter(Boolean);
-    let clips = this.browserClips().filter((clip) => {
+    const everything = this.browserClips();
+    const clips = everything.filter((clip) => {
       if (
         words.length &&
         !words.every((word) =>
@@ -481,19 +547,16 @@ Object.assign(UI, {
       bins: (clip) => (binsOf.get(clip.id) || []).join(', '),
     };
     const key = keys[b.sort] || keys.name;
-    clips.sort((x, y) => {
-      const a = key(x);
-      const c = key(y);
-      return (a < c ? -1 : a > c ? 1 : x.id.localeCompare(y.id)) * b.dir;
-    });
-    const order = clips.map((clip) => clip.id);
-    ui.count.textContent = `${clips.length} of ${this.browserClips().length}`;
+    const order = clips
+      .map((clip) => [key(clip), clip.id]) // (each key worked out once, not at every comparison)
+      .sort(([a, x], [c, y]) => (a < c ? -1 : a > c ? 1 : x.localeCompare(y)) * b.dir)
+      .map(([, id]) => id);
+    ui.count.textContent = `${clips.length} of ${everything.length}`;
     for (const button of ui.head.querySelectorAll('button[data-sort]')) {
       button.classList.toggle('on', button.dataset.sort === b.sort);
       button.dataset.dir = button.dataset.sort === b.sort ? (b.dir > 0 ? '▲' : '▼') : '';
     }
-    ui.rows.textContent = '';
-    ui.rows.append(...order.map((id) => this.browserRow(id, order, binsOf)));
+    this.fillRows(ui.rows, order, (id) => this.browserRow(id, order, binsOf));
     this.browserLists.all = order;
     ui.filters.textContent = '';
     ui.filters.append(
@@ -860,8 +923,7 @@ Object.assign(UI, {
     if (this.refreshLoops) this.refreshLoops();
     this.refreshBrowser();
     const body = b.list === 'bin' ? this.browserUi.binRows : this.browserUi.rows;
-    const row = body.children[list.indexOf(id)];
-    if (row) row.scrollIntoView({ block: 'nearest' });
+    this.scrollToRow(body, list.indexOf(id));
   },
 
   /* Delete in the Library view: the picked files leave the open folder (in its list) or the project (in All

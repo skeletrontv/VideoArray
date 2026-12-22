@@ -571,6 +571,7 @@ const Transitions = {
       buffer.canvas.width = w;
       buffer.canvas.height = h;
     }
+    Compositor.use(buffer.canvas);
     const c = buffer.ctx;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalAlpha = 1;

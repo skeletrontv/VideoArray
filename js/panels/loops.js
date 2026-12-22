@@ -636,15 +636,20 @@ Object.assign(UI, {
       const shortest = Math.round(LoopFinder.settings.minLength * analysis.fps);
       const longest =
         LoopFinder.settings.maxLength > 0 ? Math.round(LoopFinder.settings.maxLength * analysis.fps) : n;
+      // each square's best match, kept with the analysis: the matrix may be gone later (LoopFinder.rest)
+      const known = analysis.squares;
+      const squares = known || new Float32Array(size * size);
       for (let y = 0; y < size; y++) {
         const a0 = Math.floor(y * per);
         const a1 = Math.max(a0 + 1, Math.floor((y + 1) * per));
         for (let x = 0; x < size; x++) {
           const b0 = Math.floor(x * per);
           const b1 = Math.max(b0 + 1, Math.floor((x + 1) * per));
-          let best = Infinity;
-          for (let a = a0; a < a1; a += step)
-            for (let b = b0; b < b1; b += step) best = Math.min(best, m[a * n + b]);
+          let best = known ? known[y * size + x] : Infinity;
+          for (let a = a0; a < a1 && !known; a += step)
+            for (let b = b0; b < b1; b += step)
+              best = Math.min(best, m ? m[a * n + b] : LoopFinder.distance(analysis, a, b));
+          squares[y * size + x] = best;
           const length = Math.abs((b0 + b1) / 2 - (a0 + a1) / 2);
           paint(
             x,
@@ -654,6 +659,7 @@ Object.assign(UI, {
           );
         }
       }
+      analysis.squares = squares;
       pos = (k) => (k / n) * size;
     }
     ctx.putImageData(image, 0, 0);

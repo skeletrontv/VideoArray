@@ -251,14 +251,14 @@ Object.assign(UI, {
       Project.data.audio.on = on;
       Project.changed('audio', { apart: true });
     } else this.refreshAudio();
-    if (mode === 'file' && !Sound.buffer) this.audioUi.fileInput.click();
+    if (mode === 'file' && !Sound.loaded) this.audioUi.fileInput.click();
   },
 
   /* What the Off | File | Input choice shows now. */
   audioModeNow() {
     if (Sound.live) return 'input';
     if (!Project.data.audio.on) return 'off';
-    if (Chrome.state.audioMode === 'tempo' && !Sound.buffer) return 'tempo';
+    if (Chrome.state.audioMode === 'tempo' && !Sound.loaded) return 'tempo';
     return Chrome.state.audioMode === 'input' ? 'input' : 'file';
   },
 
@@ -328,17 +328,17 @@ Object.assign(UI, {
     controls.mode.show(mode);
     controls.fileBox.hidden = mode !== 'file';
     controls.inputBox.hidden = mode !== 'input';
-    controls.track.hidden = mode === 'off' || (mode === 'input' && !Sound.buffer);
+    controls.track.hidden = mode === 'off' || (mode === 'input' && !Sound.loaded);
     // the track's settings and the reactions only once there's something to react to
     const sound =
       mode !== 'off' &&
-      !!(Sound.buffer || Sound.live || mode === 'tempo' || Sound.typedBpm(Project.data) > 0);
+      !!(Sound.loaded || Sound.live || mode === 'tempo' || Sound.typedBpm(Project.data) > 0);
     controls.tempoBox.hidden = mode === 'off';
-    controls.trackBox.hidden = !sound || !Sound.buffer;
+    controls.trackBox.hidden = !sound || !Sound.loaded;
     controls.reactBox.hidden = !sound;
-    controls.track.classList.toggle('error', !Sound.buffer && !!audio.name);
+    controls.track.classList.toggle('error', !Sound.loaded && !!audio.name);
     controls.track.textContent = this.trackText(audio);
-    controls.clear.hidden = !Sound.buffer;
+    controls.clear.hidden = !Sound.loaded;
     // the input's buttons: Listen, then Record / Stop while it's open
     const live = Sound.live;
     controls.open.hidden = !!live;
@@ -373,7 +373,7 @@ Object.assign(UI, {
             ? '0 = what the input hears'
             : 'Type a BPM or tap one.';
     controls.bpmNote.hidden = !controls.bpmNote.textContent;
-    controls.bpmRow.hidden = controls.bpmOnRow.hidden = audio.beatSource !== 'grid' && !!Sound.buffer;
+    controls.bpmRow.hidden = controls.bpmOnRow.hidden = audio.beatSource !== 'grid' && !!Sound.loaded;
     controls.count.value = String(Sound.count(Project.data));
     controls.sensitivity.show(audio.sensitivity);
     const shown = [];
@@ -403,8 +403,8 @@ Object.assign(UI, {
 
   /* "name · 3:12 · 120 BPM", or why there's no track. */
   trackText(audio) {
-    if (Sound.buffer && Sound.analysis)
-      return `${Sound.name} · ${fmtTime(Sound.buffer.duration, 0)} · ${Sound.analysis.bpm} BPM`;
+    if (Sound.loaded && Sound.unreadable) return Sound.LOST;
+    if (Sound.loaded) return `${Sound.name} · ${fmtTime(Sound.duration, 0)} · ${Sound.analysis.bpm} BPM`;
     if (audio.name) return `${audio.name} isn't loaded: load it again`; // reopened project: load the track again
     if (this.audioModeNow() === 'tempo') return 'Beats alone, no sound: type or tap a BPM.';
     return Chrome.state.audioMode === 'input' ? 'Listen, then record.' : 'No track yet.';
@@ -415,7 +415,7 @@ Object.assign(UI, {
     const controls = this.audioUi;
     if (!controls) return;
     const values =
-      (Project.data.audio.on && Sound.buffer) || Sound.live ? Sound.values(Project.data, Clock.time) : null;
+      (Project.data.audio.on && Sound.loaded) || Sound.live ? Sound.values(Project.data, Clock.time) : null;
     controls.meter.hidden = !values;
     if (!values) return;
     const bar = (value) => '█'.repeat(Math.round(value * 8)).padEnd(8, '·');

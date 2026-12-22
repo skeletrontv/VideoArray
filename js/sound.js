@@ -62,7 +62,10 @@ const Sound = {
   ctx: null,
   buffer: null, //   the track (AudioBuffer)
   name: '',
-  file: null, //     the file it came from (a recording's own), for Save with clips
+  file: null, //     the file it came from (a recording's own), for Save with clips and to decode it again
+  duration: 0, //    the track's length in seconds
+  REST_AFTER: 10000, // ms after which a decoded track nothing plays is let go of (23 MB a minute)
+  unreadable: false, // its file couldn't be decoded again (moved or changed on disk)
   analysis: null, // { level, bass, mid, high, onset (Float32Array), bpm, phase, duration }
   version: 0, //     bumped when the track changes: caches key on it
   rendering: false, // the export is reading: never use live values
@@ -75,8 +78,60 @@ const Sound = {
 
   /* the project uses a track that's loaded */
   active(project = Project.data) {
-    return !!(project.audio.on && this.buffer && this.analysis);
+    return !!(project.audio.on && this.loaded);
   },
+
+  /* A track is loaded. `buffer`, its decoded sound, may still be null: it is only kept while something can play
+     it (rest), and decoded again from `file` (decode). The beats and the reactions need only `analysis`. */
+  get loaded() {
+    return !!(this.file && this.analysis);
+  },
+
+  /* can something play the decoded track now? */
+  wanted(project = Project.data) {
+    return this.rendering || (project.audio.on && project.audio.monitor);
+  },
+
+  /* After the sound settings changed: decode the track if it can be played now, or let it go a little later. */
+  restSoon() {
+    clearTimeout(this.restTimer);
+    if (!this.loaded) return;
+    if (this.wanted()) this.decode().catch(() => {});
+    else if (this.buffer)
+      this.restTimer = setTimeout(() => {
+        if (this.wanted() || !this.loaded) return;
+        this.stopPlayback();
+        this.buffer = null;
+      }, this.REST_AFTER);
+  },
+
+  /* The decoded track, ready to play or render (once, however many ask). */
+  decode() {
+    if (this.buffer || !this.loaded) return Promise.resolve();
+    if (this.unreadable) return Promise.reject(new Error(this.LOST));
+    if (!this.decoding) {
+      const file = this.file;
+      const decoding = (this.decoding = file
+        .arrayBuffer()
+        .then((data) => this.context().decodeAudioData(data))
+        .then(
+          (buffer) => {
+            if (this.file === file) this.buffer = buffer;
+          },
+          () => {
+            if (this.file !== file) return;
+            this.unreadable = true;
+            Bus.emit('sound');
+            throw new Error(this.LOST);
+          }
+        )
+        .finally(() => {
+          if (this.decoding === decoding) this.decoding = null;
+        }));
+    }
+    return this.decoding;
+  },
+  LOST: "The track's file can't be read any more: load it again.",
 
   /* ── loading ── */
   /* `restored`: the name of the project's own track, coming back from a saved project (Bundle) */
@@ -93,6 +148,9 @@ const Sound = {
     const analysis = await this.analyse(buffer);
     this.stopPlayback();
     this.buffer = buffer;
+    this.duration = buffer.duration;
+    this.unreadable = false;
+    this.decoding = null;
     this.name = name;
     this.file = file;
     this.analysis = analysis;
@@ -502,7 +560,7 @@ const Sound = {
     const period = (wall - first.wall) / (n - 1);
     const bpm = Math.round(clamp(60 / period, 30, 300) * 10) / 10;
     const audio = Project.data.audio;
-    if (!audio.on && !this.buffer && !this.live && typeof Chrome !== 'undefined') {
+    if (!audio.on && !this.loaded && !this.live && typeof Chrome !== 'undefined') {
       Chrome.state.audioMode = 'tempo'; // the sound was off: beats alone
       Chrome.save();
     }
@@ -753,9 +811,13 @@ const Sound = {
   node: null,
   /* Keep the track playing in step with the preview, while it plays with "Play in preview" on. */
   sync(playing, time, project) {
-    const want = playing && project.audio.on && this.buffer && !this.liveOn() && project.audio.monitor;
+    const want = playing && this.active(project) && !this.liveOn() && project.audio.monitor;
     if (!want) {
       this.stopPlayback();
+      return;
+    }
+    if (!this.buffer) {
+      this.decode().catch(() => {}); // it starts once decoded
       return;
     }
     const ctx = this.context();
@@ -1003,3 +1065,5 @@ const Sound = {
     return this.active(project) && project.audio.export;
   },
 };
+
+for (const name of ['project', 'sound', 'export']) Bus.on(name, () => Sound.restSoon());

@@ -302,6 +302,17 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   so an edit redraws all). That needs cell edges on whole pixels (`Preview.onPixels`), or a kept cell's edge
   collects its neighbours' antialiasing. A project edit resets the canvases only when the grid, output size or
   background changed (`Preview.rebuild`).
+- Memory: a canvas kept between frames calls `Compositor.use(canvas)` each time it's drawn into; once a second
+  `Preview.tidy` empties (1 × 1) those the last draw didn't use and nothing has for `UNUSED_AFTER`, so its user must
+  size it again itself (all do), and Mosh's pictures once it's off. The decoded soundtrack (`Sound.buffer`) is kept
+  only while it can be played (`Sound.wanted`: sound on with Play in preview, or a render): ask `Sound.loaded`
+  whether there's a track, `Sound.duration` for its length, and `await Sound.decode()` before reading samples. The
+  loop finder's matrix goes when the Library view is left (`LoopFinder.rest` / `wake`).
+- The browser's file lists have only the rows in view in the page (`UI.fillRows` / `showRows`, blank rows standing
+  for the rest): find a row through `body.list` or `scrollToRow`, not by its place among `body.children`.
+- Stored proxies: `ProxyMaker.stored` is counted along in `keep`; `ProxyStore.all()` reads every record, so keep it
+  out of anything that runs per proxy (`ProxyStore.from(id)` reads one clip's). `prune` holds them under
+  `ProxyMaker.limit` GB (this browser's), the longest unused first, never those of clips in the library.
 - `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
   frames from each deck's `quality()`) for the transport's readout.
 - Quality Low (`Preview.settings.quality`, `Q`), for live shows on slow machines (the user's: 8th-gen Core i3, Intel

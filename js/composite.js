@@ -159,6 +159,23 @@ const Compositor = {
   /* per canvas cells() draws into: the copy filterCells makes */
   filteredCopies: new WeakMap(),
 
+  /* Canvases kept between frames (here and in transitions.js, scenes.js, wall.js, preview.js) say when they're
+     used; the preview then empties the ones an effect that's off left behind (releaseUnused): at 1080p each is
+     8 MB. They are sized again when next used. */
+  used: new Map(), // canvas → when (performance.now())
+  use(canvas) {
+    this.used.set(canvas, performance.now());
+    return canvas;
+  },
+  /* empty the canvases last used before `before`, except `keep` */
+  releaseUnused(before, keep) {
+    for (const [canvas, at] of this.used) {
+      if (at >= before || canvas === keep) continue;
+      canvas.width = canvas.height = 1;
+      this.used.delete(canvas);
+    }
+  },
+
   fourThreeOn(cell, project) {
     return cell.fourThree === 'on' || (cell.fourThree !== 'off' && project.fourThree);
   },
@@ -343,6 +360,7 @@ const Compositor = {
 
   /* each member's part of a group's canvas into its cell (a wall pass: with its alpha and blend) */
   copyMatrix(ctx, group, canvas, layout, pass) {
+    this.use(canvas);
     for (const { index, screen } of group.members) {
       const crop = Matrix.crop(group, screen, canvas.width, canvas.height);
       const rect = layout.rects[index];
@@ -398,6 +416,7 @@ const Compositor = {
   filterCells(target, source, scale) {
     const deferred = this.deferred;
     if (!deferred.length) return source;
+    this.use(target);
     if (target.width !== source.width || target.height !== source.height) {
       target.width = source.width;
       target.height = source.height;
@@ -543,7 +562,7 @@ const Compositor = {
         Math.max(height, canvas ? canvas.height : 0)
       );
     }
-    return canvas;
+    return this.use(canvas);
   },
 
   /* Copy the cells' picture from `source` (drawn by cells(), `sourceScale` source pixels per output pixel) onto

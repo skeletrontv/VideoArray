@@ -61,6 +61,11 @@ const ProxyStore = {
     return this.run('readonly', (store) => store.getAll());
   },
 
+  /* the proxies made from one file (ProxyMaker.identity): their keys start with it */
+  from(id) {
+    return this.run('readonly', (store) => store.getAll(IDBKeyRange.bound(`${id}|`, `${id}|\uffff`)));
+  },
+
   remove(keys) {
     return this.run('readwrite', (store) => {
       for (const key of keys) store.delete(key);
@@ -79,7 +84,13 @@ const ProxyMaker = {
   paused: false,
   failed: new Map(), // key → why (not tried again until the page is reloaded)
   made: 0, //         proxies made since the page opened
-  stored: { count: 0, bytes: 0 },
+  stored: { count: 0, bytes: 0 }, // what's kept in the browser (measured once, then counted along: keep)
+  /* The most space kept proxies take, in GB (0: no limit): this browser's, in localStorage. Over it, the ones used
+     longest ago go, never one of a clip in the library now (prune). */
+  LIMITS: [1, 2, 5, 10, 20, 50, 0],
+  LIMIT: 10,
+  LIMIT_KEY: 'videoarray.proxy-limit',
+  USED_KEY: 'videoarray.proxy-used', // { short(key): the day it was last used }
   timer: null,
 
   /* which file a proxy was made from, and the key it's stored under */
@@ -89,6 +100,88 @@ const ProxyMaker = {
   key(clip, height) {
     const { divisor } = this.rate(clip);
     return `${this.identity(clip)}|${height}${divisor > 1 ? `|fps/${divisor}` : ''}`;
+  },
+
+  get limit() {
+    const saved = localStorage.getItem(this.LIMIT_KEY);
+    return saved !== null && this.LIMITS.includes(Number(saved)) ? Number(saved) : this.LIMIT;
+  },
+  setLimit(gigabytes) {
+    localStorage.setItem(this.LIMIT_KEY, String(gigabytes));
+    return this.prune();
+  },
+
+  /* a key as a short word, for the list of when each was used */
+  short(key) {
+    let a = 0x811c9dc5;
+    let b = 0x1505;
+    for (let i = 0; i < key.length; i++) {
+      const c = key.charCodeAt(i);
+      a = Math.imul(a ^ c, 0x01000193);
+      b = (Math.imul(b, 33) + c) | 0;
+    }
+    return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+  },
+  today() {
+    return Math.floor(Date.now() / 86400000);
+  },
+  usedDays() {
+    try {
+      return JSON.parse(localStorage.getItem(this.USED_KEY)) || {};
+    } catch {
+      return {};
+    }
+  },
+  /* note that a stored proxy is used today (saved together, a little later) */
+  touch(key) {
+    this.touched ||= new Set();
+    this.touched.add(this.short(key));
+    clearTimeout(this.touching);
+    this.touching = setTimeout(() => {
+      const days = this.usedDays();
+      for (const word of this.touched) days[word] = this.today();
+      this.touched.clear();
+      this.saveUsed(days);
+    }, 1000);
+  },
+  saveUsed(days) {
+    try {
+      localStorage.setItem(this.USED_KEY, JSON.stringify(days));
+    } catch {}
+  },
+
+  /* Over the limit: the stored proxies used longest ago go, until a tenth of it is free, except those of clips in
+     the library now. Runs when a run of proxies ends or the limit changes, not at start-up, when the remembered
+     folders aren't back yet. → how many went */
+  async prune() {
+    const most = this.limit * 1e9;
+    if (!most || this.stored.bytes <= most) return 0;
+    try {
+      const loaded = new Set([...Media.clips.values()].map((clip) => this.identity(clip)));
+      const days = this.usedDays();
+      for (const word of this.touched || []) days[word] = this.today();
+      const day = (record) => days[this.short(record.key)] ?? Math.floor((record.made || 0) / 86400000);
+      const records = await ProxyStore.all();
+      let bytes = records.reduce((sum, record) => sum + (record.size || 0), 0);
+      const gone = [];
+      const spare = records
+        .filter((record) => !loaded.has(record.id))
+        .sort((a, b) => day(a) - day(b) || a.made - b.made);
+      for (const record of spare) {
+        if (bytes <= most * 0.9) break;
+        bytes -= record.size || 0;
+        gone.push(record.key);
+      }
+      if (gone.length) await ProxyStore.remove(gone);
+      const left = new Set(records.map((record) => this.short(record.key)));
+      for (const key of gone) left.delete(this.short(key));
+      this.saveUsed(Object.fromEntries(Object.entries(days).filter(([word]) => left.has(word))));
+      await this.measure();
+      return gone.length;
+    } catch (error) {
+      console.warn('Could not clear old proxies', error);
+      return 0;
+    }
   },
 
   /* Clips above 30 frames a second get proxies at half the rate (a third, a quarter… for faster ones), keeping
@@ -199,6 +292,7 @@ const ProxyMaker = {
     const key = Media.proxyKey(clip.folderId, clip.name);
     const old = Media.proxies.get(key);
     if (old && !old.inApp) return;
+    this.touch(record.key);
     if (old) Library.release(old); // the preview closes decks still on it (Preview.dropReleased)
     const file = new File([record.blob], record.name || `${clip.name}.mp4`, { type: 'video/mp4' });
     const proxy = {
@@ -270,6 +364,7 @@ const ProxyMaker = {
     if (!batch || this.current || this.queue.some((clip) => this.canMakeNow(clip))) return;
     this.batch = null;
     if (!batch.done) return;
+    this.prune();
     this.finished = { count: batch.done, seconds: (performance.now() - batch.started) / 1000 };
     clearTimeout(this.finishedTimer);
     this.finishedTimer = setTimeout(() => {
@@ -384,16 +479,23 @@ const ProxyMaker = {
           batch.doneSeconds += this.weight(clip);
         }
       }
-      this.measure();
+      this.changed();
     }
   },
 
   /* store a finished proxy for next time, and forget the same clip's proxies at other sizes */
   async keep(record) {
     try {
+      await this.measuring; // (the count from start-up, which this one adds to)
+      const before = await ProxyStore.from(record.id);
       await ProxyStore.put(record);
-      const others = (await ProxyStore.all()).filter((r) => r.id === record.id && r.key !== record.key);
+      const others = before.filter((r) => r.key !== record.key);
       if (others.length) await ProxyStore.remove(others.map((r) => r.key));
+      const { count, bytes } = this.stored;
+      this.stored = {
+        count: count + 1 - before.length,
+        bytes: bytes + record.size - before.reduce((sum, r) => sum + (r.size || 0), 0),
+      };
     } catch (error) {
       this.storeProblem = `Couldn't keep proxies for next time (${error && error.name ? error.name : error}).`;
     }
@@ -528,8 +630,11 @@ const ProxyMaker = {
     return this.queue.filter((clip) => clip.proxyWay === 'helper').length;
   },
 
-  /* what's kept in the browser's storage */
-  async measure() {
+  /* Count what's kept in the browser's storage: every record is read, so at start-up and after clearing only. */
+  measure() {
+    return (this.measuring = this.countStored());
+  },
+  async countStored() {
     try {
       const records = await ProxyStore.all();
       this.stored = { count: records.length, bytes: records.reduce((sum, r) => sum + (r.size || 0), 0) };

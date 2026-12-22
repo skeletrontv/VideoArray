@@ -158,21 +158,10 @@ const LoopFinder = {
       if (steps[steps.length >> 1] > 0) fps = 1 / steps[steps.length >> 1];
 
       // every frame against every other: the distance matrix, filled a block of rows at a time
-      const matrix = new Float32Array(count * count);
-      const gridDims = this.GRID_W * this.GRID_H * 3;
-      for (let i = 0; i < count; i++) {
-        const fi = i * dims;
-        for (let j = i + 1; j < count; j++) {
-          const distance = this.fineDistance(features, fi, features, j * dims, gridDims, dims);
-          matrix[i * count + j] = distance;
-          matrix[j * count + i] = distance;
-        }
-        if (i % 40 === 39) {
-          progress(0.75 + 0.25 * (1 - ((count - i) / count) ** 2), `Comparing frames: ${i + 1} of ${count}`);
-          await new Promise((resolve) => setTimeout(resolve, 0));
-          if (run.cancel) return null;
-        }
-      }
+      const matrix = await this.compareAll(features, count, dims, run, (i) =>
+        progress(0.75 + 0.25 * (1 - ((count - i) / count) ** 2), `Comparing frames: ${i + 1} of ${count}`)
+      );
+      if (!matrix) return null;
       const analysis = {
         clipId: clip.id,
         name: clip.name,
@@ -695,6 +684,44 @@ const LoopFinder = {
     } finally {
       input.dispose && input.dispose();
     }
+  },
+
+  /* Every frame against every other → the distance matrix (count × count), or null when cancelled */
+  async compareAll(features, count, dims, run, progress = () => {}) {
+    const matrix = new Float32Array(count * count);
+    const gridDims = this.GRID_W * this.GRID_H * 3;
+    for (let i = 0; i < count; i++) {
+      const fi = i * dims;
+      for (let j = i + 1; j < count; j++) {
+        const distance = this.fineDistance(features, fi, features, j * dims, gridDims, dims);
+        matrix[i * count + j] = distance;
+        matrix[j * count + i] = distance;
+      }
+      if (i % 40 === 39) {
+        progress(i);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (run.cancel) return null;
+      }
+    }
+    return matrix;
+  },
+
+  /* Out of the Library view: the matrix goes (up to 64 MB); the frames' features stay, so the loops found, their
+     scores and the map do too (without it, distance() compares the features each time). */
+  rest() {
+    if (this.waking) this.waking.cancel = true;
+    this.waking = null;
+    if (this.analysis && this.analysis.matrix) this.analysis.matrix = null;
+  },
+
+  /* Back in the Library: the matrix again, in the background. */
+  async wake() {
+    const analysis = this.analysis;
+    if (!analysis || analysis.fine || analysis.matrix || this.waking) return;
+    const run = (this.waking = { cancel: false });
+    const matrix = await this.compareAll(analysis.features, analysis.count, analysis.dims, run);
+    if (matrix && !run.cancel) analysis.matrix = matrix;
+    if (this.waking === run) this.waking = null;
   },
 
   /* The best frame pair within ± range seconds of (ta, tb), with a length in the settings' range. */

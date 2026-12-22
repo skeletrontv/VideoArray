@@ -1330,7 +1330,7 @@ const Wall = {
       copy.width = canvas.width;
       copy.height = canvas.height;
     }
-    copy.getContext('2d', { alpha: false }).drawImage(canvas, 0, 0);
+    Compositor.use(copy).getContext('2d', { alpha: false }).drawImage(canvas, 0, 0);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;

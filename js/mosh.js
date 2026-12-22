@@ -160,6 +160,7 @@ const Mosh = {
       Object.assign(state, this.state(), { key });
     }
     state.time = time;
+    state.usedAt = performance.now();
     if (frameNo !== state.frameNo || wrapped) {
       state.seq++;
       state.frameNo = frameNo;
@@ -193,6 +194,14 @@ const Mosh = {
     });
     if (project.mosh.trails > 0 && trailing.length) this.trails(state, trailing, project.mosh);
     return state.cur.canvas;
+  },
+
+  /* Let go of a renderer's pictures once Mosh has been off for `ms` (they are made again when it's back on). */
+  release(state, ms) {
+    if (!state.cur || state.time !== null || performance.now() - state.usedAt < ms) return;
+    for (const kept of [state.cur, state.prev, ...state.cells.flatMap((c) => (c ? [...c.ring, c.hold] : []))])
+      if (kept) kept.canvas.width = kept.canvas.height = 1; // free now, not when the garbage is collected
+    Object.assign(state, this.state());
   },
 
   /* One cell's events for this frame, drawn into its part of `state.cur` (which holds the cell as drawn): a past

@@ -121,6 +121,14 @@ Object.assign(UI, {
         },
         '.reset'
       ),
+      limit: this.select(
+        ProxyMaker.LIMITS.map((size) => [String(size), size ? `${size} GB` : 'No limit']),
+        async (value) => {
+          const removed = await ProxyMaker.setLimit(Number(value));
+          if (removed) controls.note = `cleared ${removed}`;
+          this.refreshProxies();
+        }
+      ),
       save: this.button('Save to folders', () => this.saveProxies()),
       kept: el('span.proxy-kept'), // how many proxies are stored, and the space they take
       note: '', //                     shown once in its place (what Clear unused did)
@@ -183,6 +191,13 @@ Object.assign(UI, {
             'How many proxies are kept in Chrome\'s storage, and the space they take. Clear unused deletes the ones made from clips that aren\'t in the library now (they are made again if you add those clips back).\n\nSave to folders writes each proxy as an MP4 into a "proxies" folder beside its clip, so adding that folder again finds them straight away, in any browser or on another computer. Chrome asks once per folder to allow saving; for a folder added with the classic picker it asks you to pick that folder. Files already there are kept, and loose files are skipped.\n\nThey are small, silent H.264 copies made for smooth playback here (proxies of clips above 30 fps run at half the rate), not a general way to compress video.'
           )
         ),
+        this.row(
+          'Keep at most',
+          controls.limit,
+          this.info(
+            "The most disk space the stored proxies take on this computer. Past it, the ones you haven't used for longest are deleted (never those of clips in the library now); they are made again if you add their clips back."
+          )
+        ),
         el('div.buttons', {}, controls.save, controls.clear)
       )
     );
@@ -227,6 +242,7 @@ Object.assign(UI, {
     controls.height.disabled = !proxies.make;
     controls.preview.value = proxies.preview ? 'proxy' : 'full';
     controls.render.value = proxies.render === 'never' ? 'never' : 'cells';
+    controls.limit.value = String(ProxyMaker.limit);
     controls.summary.textContent = proxies.make ? `${proxies.height}p` : 'off';
     const { count, bytes } = ProxyMaker.stored;
     const space = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;

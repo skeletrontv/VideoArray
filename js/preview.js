@@ -393,6 +393,20 @@ class FrameDeck {
     return { totalVideoFrames: this.decoded, droppedVideoFrames: this.late };
   }
 
+  /* the frame it shows is the one for its time, not one on the way there after a jump */
+  get caughtUp() {
+    if (!this.ready) return false;
+    const { sample, u } = this.frames[0];
+    return this.ended || this.frames.length > 1 || this.u - u < (sample.duration || 0);
+  }
+
+  /* tell a paused preview about the picture it was after, once */
+  announce() {
+    if (!this.caughtUp || this.announced === this.picture) return;
+    this.announced = this.picture;
+    Preview.arrived();
+  }
+
   sleep() {
     return new Promise((resolve) => (this.wake = resolve));
   }
@@ -440,16 +454,16 @@ class FrameDeck {
             at = this.loopFrom;
           } else {
             this.ended = true; // the last frame stays on screen
+            this.announce();
           }
           continue;
         }
         this.frames.push({ sample, u: lap * span + time });
         this.decoded++;
-        const front = this.frames[0];
         // catching up: frames already behind the layer's time are passed over at once (only the latest is kept)
         while (this.frames.length > 1 && this.frames[1].u <= this.u + FrameDeck.EPS)
           this.frames.shift().sample.close();
-        if (this.frames.length === 1 || this.frames[0] !== front) Preview.arrived(); // a new picture to show
+        this.announce();
       }
     } catch (error) {
       if (gen !== this.gen) return;
@@ -737,6 +751,7 @@ const Preview = {
   PAUSED_RATE: 15, // draws a second while paused and something still moves (seeking cells, live input)
   SETTLE_FOR: 5000, // ms a paused preview looks for missing pictures at that rate; then decks wake it (arrived)
   EARLY: 4, //        ms a draw may come early, so 30 a second on a 60 Hz screen isn't rounded down to 20
+  UNUSED_AFTER: 10000, // ms after which canvases no effect draws into any more are emptied
   REST_AFTER: 30000, // ms after which the clips of a preview that stands still (or is covered) are closed
   settled: false, // every cell had its picture at the last draw (see due)
   RENDER_VIEW_RATE: 30, // most frames a second shown while a render runs (see showRender)
@@ -1081,6 +1096,9 @@ const Preview = {
       else if (!Clock.playing) player.release(player.busy); // (playing, each frame does)
     }
     FrameDeck.sweep(now);
+    // (what the last draw used stays, however long ago that was)
+    Compositor.releaseUnused(Math.min(now - this.UNUSED_AFTER, this.movedAt), this.source);
+    Mosh.release(this.mosh, this.UNUSED_AFTER);
   },
 
   /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
@@ -1102,7 +1120,11 @@ const Preview = {
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
     const project = Scenes.at(Project.data, Clock.time, Clock.lap);
     if (project !== this.shown || this.relayout) {
-      if (project !== this.shown) this.clearAll = true;
+      // another scene's grid: repaint around the cells too (after an undo the project is a new object, but with
+      // the same grid the cells keep their pictures while their clips load)
+      const shape = project === Project.data ? this.shape : null;
+      if (project !== this.shown && !(shape && shape === this.shownShape)) this.clearAll = true;
+      this.shownShape = shape;
       this.relayout = false;
       this.shown = project;
       this.drawLayout = project === Project.data ? this.layout : Layout.compute(project);
@@ -1211,7 +1233,7 @@ const Preview = {
       copy.width = canvas.width;
       copy.height = canvas.height;
     }
-    const copyCtx = copy.getContext('2d', { alpha: false });
+    const copyCtx = Compositor.use(copy).getContext('2d', { alpha: false });
     copyCtx.drawImage(canvas, 0, 0);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);

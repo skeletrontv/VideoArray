@@ -672,6 +672,9 @@ const Generators = {
         this.atlases = new Map();
       });
       this.gl = gl;
+      // the first draws can come out blank while the graphics process starts up: a paused preview looks again
+      if (typeof Preview !== 'undefined')
+        for (const ms of [300, 1500]) setTimeout(() => (Preview.dirty = true), ms);
     } catch (error) {
       console.warn('Live sources need WebGL:', error);
       this.failed = true;

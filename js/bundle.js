@@ -288,7 +288,7 @@ const Bundle = {
       const { blob, ...about } = record;
       files.push({ entry: `proxies/${++made}.mp4`, kind: 'proxy', record: about, blob });
     }
-    if (Sound.buffer && Sound.file)
+    if (Sound.loaded)
       files.push({
         entry: `soundtrack/${Sound.file.name || 'recording.webm'}`,
         kind: 'track',

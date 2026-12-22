@@ -76,7 +76,10 @@ Object.assign(UI, {
     for (const tab of this.viewTabs) tab.classList.toggle('on', tab.dataset.view === key);
 
     if (before === 'wall' && key !== 'wall') this.closeWallEditor();
-    if (before === 'library' && key !== 'library') this.closeLoopEditor();
+    if (before === 'library' && key !== 'library') {
+      this.closeLoopEditor();
+      LoopFinder.rest();
+    } else if (key === 'library') LoopFinder.wake();
     if (key === 'wall' && Wall.photo(Project.data.wall)) this.openWallEditor();
     if (!quiet && before !== key) {
       // the Scenes view edits the open scene, so it shows that; the Sequencer plays the sequence

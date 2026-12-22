@@ -397,7 +397,7 @@ const Scenes = {
     const canvas = ctx.canvas;
     if (!this.scratch || this.scratch.width !== canvas.width || this.scratch.height !== canvas.height)
       this.scratch = new OffscreenCanvas(canvas.width, canvas.height);
-    const scratch = this.scratch.getContext('2d');
+    const scratch = Compositor.use(this.scratch).getContext('2d');
     scratch.drawImage(canvas, 0, 0);
     const frameNo = Math.floor(time * project.fps + 1e-6);
     const random = seededRandom(

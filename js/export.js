@@ -633,6 +633,7 @@ const Exporter = {
     if (this.cancelled) return null;
     const out = this.drawingCanvas(project);
     const base = this.drawingCanvas(project);
+    if (Sound.exporting(project)) await Sound.decode(); // (let go of while nothing played it)
     await output.start(this.outputProject(project, span), out.canvas);
 
     // files open for decoding (shared), and per cell: layer key → ClipReader (two while a cell blends)
