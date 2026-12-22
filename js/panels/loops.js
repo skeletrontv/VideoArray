@@ -1,9 +1,9 @@
 /* panels/loops.js: the loop finder's panel (the Library view's right panel) and its editor over the preview: the
  * seam preview, the similarity map, the two frames that meet, and nudging the in and out frames.
  *
- * Adds to UI: buildLoops, refreshLoops, openLoops, closeLoopEditor, loopEditorOpen, findLoops, pickLoop,
- *             nudgeLoop, refreshLoopList, loadLoopPreview, toggleLoopPlay, drawLoopFrame, drawLoopMap,
- *             drawLoopPair, loopColours, makeLoopFile, useLoopMarks
+ * Adds to UI: timeField, addLoopDrift, sortLoops, loopEnds, buildLoops, refreshLoops, openLoops, closeLoopEditor,
+ *             loopEditorOpen, findLoops, pickLoop, nudgeLoop, refreshLoopList, loadLoopPreview, toggleLoopPlay,
+ *             drawLoopFrame, drawLoopMap, drawLoopPair, loopColours, makeLoopFile, useLoopMarks
  *
  * The analysis and the drawing of blends are LoopFinder's (loops.js). The clip comes from the Library's
  * inspector (Find loops). Settings belong to the browser (LoopFinder.settings), not the project; only "Use as

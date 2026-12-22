@@ -24,19 +24,13 @@ const Presets = {
   list: [],
 
   load() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(this.KEY));
-      this.list = Array.isArray(saved) ? saved.filter((preset) => preset && preset.parts) : [];
-    } catch {
-      this.list = [];
-    }
+    const saved = Saved.read(this.KEY);
+    this.list = Array.isArray(saved) ? saved.filter((preset) => preset && preset.parts) : [];
   },
 
   /* Keep the list, and tell the panel. */
   changed() {
-    try {
-      localStorage.setItem(this.KEY, JSON.stringify(this.list));
-    } catch {}
+    Saved.write(this.KEY, this.list);
     Bus.emit('presets');
   },
 

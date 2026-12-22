@@ -1,6 +1,7 @@
-/* panels/swaps.js: the Transitions section (Global group): cells jump to a new clip now and then and blend
- * into it. When they swap (and Sync: only on beats or bass / mid / high hits, on chosen beats of the count), where the new clip comes from, its speed, the blend's length, and which blend modes
- * and TV transitions are picked from (a list with + Add and ✕, like the Audio reactions).
+/* panels/swaps.js: the Transitions section (Global group): cells jump to a new clip now and then and blend into it.
+ * When they swap (and Sync: only on beats or bass / mid / high hits, on chosen beats of the count), where the new
+ * clip comes from, its speed, the blend's length, and which blend modes and TV transitions are picked from (a list
+ * with + Add and ✕, like the Audio reactions).
  *
  * Adds to UI: buildSwaps, refreshSwaps, refreshMoments, refreshTransitionFolders
  *

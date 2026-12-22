@@ -1,8 +1,8 @@
 /* panels/project.js: the Project section (left panel): save the composition, alone (.json) or with its clips
  * (.zip), open either, undo, redo, and start a new one.
  *
- * Adds to UI: buildProject, projectStatus, nameList, downloadFile, saveProjectFile, saveWithClips, pickProject, openProjectFile,
- *             refreshMissing, refreshUndo
+ * Adds to UI: buildProject, projectStatus, nameList, downloadFile, saveProjectFile, saveWithClips, pickProject,
+ *             openProjectFile, refreshMissing, refreshUndo
  *
  * The project itself is Project's (core.js): kept in this browser after every change, with its undo history. The
  * zip is Bundle's (bundle.js).
@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.project =
-  'The composition is kept in this browser between visits.\n\nSave with clips writes one .zip with everything: the project, every clip and picture in the library, your folders, the soundtrack, the wall photo, proxies, presets and saved walls. To carry on in another browser or on another computer, copy the zip there and use Open project, or drop it on the page. Nothing is unpacked: the clips play from the zip, so keep it where it is. It is as big as your clips together.\n\nSave project writes only a small .json: clips are found by their folder names, so on another computer add the same folders again. Clips made in the app (Generated, Loops, Formatted) and the soundtrack only travel with Save with clips.\n\nOpen project opens either. It replaces the composition (Undo brings it back) and adds to the clips already loaded.';
+  'The composition is kept in this browser between visits.\n\nSave with clips writes one .zip with everything: the project, every clip and picture in the library, your folders, the soundtrack, the wall photo, proxies, presets and saved walls. To carry on in another browser or on another computer, copy the zip there and use Open project, or drop it on the page. Nothing is unpacked: the clips play from the zip, so keep it where it is. It is as big as your clips together.\n\nSave project writes only a small .json: clips are found by their folder names, so on another computer add the same folders again. Clips made in the app (Generated, Loops, Formatted, Face clips) and the soundtrack only travel with Save with clips.\n\nOpen project opens either. It replaces the composition (Undo brings it back) and adds to the clips already loaded.';
 
 Object.assign(UI, {
   buildProject() {
@@ -38,6 +38,14 @@ Object.assign(UI, {
       (this.undoButton = this.button('↶ Undo', () => Project.undo())),
       (this.redoButton = this.button('↷ Redo', () => Project.redo())),
       this.button('New', startNew)
+    );
+    Bus.on('saved', () =>
+      Project.unsaved
+        ? this.projectStatus(
+            "This browser can't keep your changes (its storage is full): use Save project",
+            true
+          )
+        : this.projectStatus('')
     );
     // folders a project just opened still lacks: the line goes as they're added
     for (const name of ['media', 'images'])

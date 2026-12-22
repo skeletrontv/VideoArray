@@ -35,19 +35,14 @@ const FaceClips = {
   committedAt: -Infinity,
 
   init() {
-    try {
-      Object.assign(this.settings, JSON.parse(localStorage.getItem(this.KEY)));
-    } catch {}
-    const { settings } = this;
+    const settings = Object.assign(this.settings, Saved.read(this.KEY));
     if (!this.LENGTHS.includes(settings.length)) settings.length = 4;
     settings.most = clamp(Math.round(settings.most) || 40, 1, 500);
     if (settings.frame !== 'whole') settings.frame = 'face';
   },
   set(change) {
     Object.assign(this.settings, change);
-    try {
-      localStorage.setItem(this.KEY, JSON.stringify(this.settings));
-    } catch {}
+    Saved.write(this.KEY, this.settings);
     Bus.emit('cameras');
   },
 
@@ -157,72 +152,64 @@ const FaceClips = {
   },
 
   /* a job → its MP4 File, or null if none of its pictures could be read */
-  async make(job) {
-    const { pictures, box, area, start } = job;
+  make(job) {
+    const { box, area, start } = job;
     const canvas = new OffscreenCanvas(this.W, this.H);
     const ctx = canvas.getContext('2d', { alpha: false });
-    const size = { width: this.W, height: this.H };
-    const codec = await Mediabunny.getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], size);
-    if (!codec) throw new Error("This browser can't encode video");
-    const target = new Mediabunny.BufferTarget();
-    const format = new Mediabunny.Mp4OutputFormat({ fastStart: 'in-memory' });
-    const output = new Mediabunny.Output({ format, target });
-    const bitrate = Mediabunny.QUALITY_HIGH;
-    const source = new Mediabunny.CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 1 });
-    output.addVideoTrack(source, { frameRate: this.FPS });
-    await output.start();
+    return ClipWriter.write(canvas, { name: this.nameOf(job), fps: this.FPS }, async (add) => {
+      let first = -1; // (the pictures' places in the clip, in frames)
+      let last = -1;
+      await this.decode(job, async (frame) => {
+        const at = frame.timestamp / 1000;
+        const number = Math.round(((at - start) / 1000) * this.FPS);
+        if (at < start || number <= last) return;
+        // the camera's part of the recording, and the frame in it
+        const { displayWidth: W, displayHeight: H } = frame;
+        const w = (box.w / area.w) * W;
+        const h = (box.h / area.h) * H;
+        const cut = this.frameAt(job, at, w / h);
+        const x = ((box.x - area.x) / area.w) * W + cut.x * w;
+        const y = ((box.y - area.y) / area.h) * H + cut.y * h;
+        ctx.setTransform(job.mirror ? -1 : 1, 0, 0, 1, job.mirror ? this.W : 0, 0);
+        ctx.drawImage(frame, x, y, cut.w * w, cut.h * h, 0, 0, this.W, this.H);
+        if (first < 0) first = number;
+        last = number;
+        await add((number - first) / this.FPS, 1 / this.FPS);
+      });
+      return first >= 0;
+    });
+  },
 
+  /* a job's pictures one by one through `use(frame)`, a few decoded ahead */
+  async decode({ pictures, config }, use) {
     const ready = [];
     let problem = null;
+    let done = false;
     let told = () => {};
+    const tell = () => told();
     const decoder = new VideoDecoder({
       output: (frame) => {
         ready.push(frame);
-        told();
+        tell();
       },
       error: (error) => {
         problem = error;
-        told();
+        tell();
       },
     });
-    let last = -1;
-    const add = async (frame) => {
-      const at = frame.timestamp / 1000;
-      const number = Math.round(((at - start) / 1000) * this.FPS);
-      if (at < start || number <= last) return;
-      // the camera's part of the recording, and the frame in it
-      const { displayWidth: W, displayHeight: H } = frame;
-      const w = (box.w / area.w) * W;
-      const h = (box.h / area.h) * H;
-      const cut = this.frameAt(job, at, w / h);
-      const x = ((box.x - area.x) / area.w) * W + cut.x * w;
-      const y = ((box.y - area.y) / area.h) * H + cut.y * h;
-      ctx.setTransform(job.mirror ? -1 : 1, 0, 0, 1, job.mirror ? this.W : 0, 0);
-      ctx.drawImage(frame, x, y, cut.w * w, cut.h * h, 0, 0, this.W, this.H);
-      if (last < 0) job.first = number;
-      last = number;
-      await source.add((number - job.first) / this.FPS, 1 / this.FPS);
-    };
     try {
-      decoder.configure(job.config);
-      let done = false;
+      decoder.configure(config);
       let next = 0;
       while (!done || ready.length) {
         if (problem) throw problem;
-        while (next < pictures.length && ready.length + decoder.decodeQueueSize < 6)
+        while (next < pictures.length && ready.length + decoder.decodeQueueSize < 6) {
           decoder.decode(pictures[next++].chunk);
-        if (next === pictures.length && !job.flushing) {
-          job.flushing = true;
-          decoder.flush().then(
-            () => {
-              done = true;
-              told();
-            },
-            (error) => {
-              problem = problem || error;
-              told();
-            }
-          );
+          if (next === pictures.length)
+            decoder
+              .flush()
+              .then(() => (done = true))
+              .catch((error) => (problem ||= error))
+              .then(tell);
         }
         if (!ready.length) {
           if (!done && !problem) await new Promise((resolve) => (told = resolve));
@@ -230,32 +217,25 @@ const FaceClips = {
         }
         const frame = ready.shift();
         try {
-          await add(frame);
+          await use(frame);
         } finally {
           frame.close();
         }
         // no hurry: the preview comes first
         if (Clock.playing) await new Promise((resolve) => setTimeout(resolve, 8));
       }
-      source.close();
-      if (last < 0) {
-        await output.cancel();
-        return null;
-      }
-      await output.finalize();
-    } catch (error) {
-      if (!['finalized', 'canceled'].includes(output.state)) await output.cancel().catch(() => {});
-      throw error;
     } finally {
       for (const frame of ready) frame.close();
       if (decoder.state !== 'closed') decoder.close();
     }
-    const two = (value) => String(value).padStart(2, '0');
-    const { date } = job;
-    const day = [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-');
-    const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(two).join('.');
-    const camera = job.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'CAM';
-    return new File([target.buffer], `${day} ${time} ${camera}`, { type: 'video/mp4' });
+  },
+
+  /* '2026-12-22 20.03.14 CAM 1': the files sort by when they were made */
+  nameOf({ date, name }) {
+    const two = (values, joiner) => values.map((value) => String(value).padStart(2, '0')).join(joiner);
+    const day = two([date.getFullYear(), date.getMonth() + 1, date.getDate()], '-');
+    const time = two([date.getHours(), date.getMinutes(), date.getSeconds()], '.');
+    return `${day} ${time} ${name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'CAM'}`;
   },
 
   /* ── keeping them ── */

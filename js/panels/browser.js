@@ -2,10 +2,10 @@
  * middle: on the left Details, the picked file playing with its details (top third), and every file in the
  * project (below); on the right your own folders (top third) and the files in the one you picked (below).
  *
- * Adds to UI: buildBrowser, binList, refreshBrowser, fillRows, showRows, scrollToRow, browserClips, usedClips, proxyState, browserRow, browserPick,
- *             binsRow, binDrop, newBin, deleteBin, editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer,
- *             tagClips, wallTag, removeBrowserClips, useBinInCells, crossButton, columnGrip, sizeTable, browserStep, browserDelete,
- *             toggleRename,
+ * Adds to UI: browserHead, browserEntry, buildBrowser, binList, refreshBrowser, fillRows, showRows, scrollToRow,
+ *             browserClips, usedClips, proxyState, browserRow, browserPick, binsRow, binDrop, newBin, deleteBin,
+ *             editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer, tagClips, wallTag, removeBrowserClips,
+ *             useBinInCells, crossButton, columnGrip, sizeTable, browserStep, browserDelete, toggleRename,
  *             refreshRename, applyNames
  *
  * Your folders are Project.data.bins: { id, name, colour, parent, clipIds }. They only list files (a file stays

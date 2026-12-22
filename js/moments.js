@@ -21,44 +21,7 @@
 'use strict';
 
 /* ── MomentStore: scores kept in IndexedDB. A record is { key, step, values (Uint8Array), made } ── */
-const MomentStore = {
-  NAME: 'videoarray-moments',
-  STORE: 'moments',
-  opening: null,
-
-  open() {
-    if (!this.opening) {
-      this.opening = new Promise((resolve, reject) => {
-        const request = indexedDB.open(this.NAME, 1);
-        request.onupgradeneeded = () => request.result.createObjectStore(this.STORE, { keyPath: 'key' });
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      }).catch((error) => {
-        this.opening = null;
-        throw error;
-      });
-    }
-    return this.opening;
-  },
-
-  async run(mode, use) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(this.STORE, mode);
-      const request = use(transaction.objectStore(this.STORE));
-      transaction.oncomplete = () => resolve(request ? request.result : undefined);
-      transaction.onerror = transaction.onabort = () => reject(transaction.error);
-    });
-  },
-
-  get(key) {
-    return this.run('readonly', (store) => store.get(key)).catch(() => null);
-  },
-
-  put(record) {
-    return this.run('readwrite', (store) => store.put(record)).catch(() => {});
-  },
-};
+const MomentStore = new BrowserStore('videoarray-moments', 'moments');
 
 const Moments = {
   ALGORITHM: 1, //     part of the stored key: a new way of scoring reads every clip again
@@ -261,13 +224,13 @@ const Moments = {
   /* Score one clip (or load its scores) → a record, or null when it can't be read. */
   async read(clip) {
     const key = this.identity(clip);
-    const stored = await MomentStore.get(key);
+    const stored = await MomentStore.get(key).catch(() => null);
     if (stored && stored.values) return stored;
     try {
       const values = await this.analyse(clip);
       if (!values) return null;
       const record = { key, step: values.step, values: values.scores, made: Date.now() };
-      await MomentStore.put(record);
+      await MomentStore.put(record).catch(() => {});
       return record;
     } catch (error) {
       console.warn(`Lively moments: couldn't read ${clip.name}`, error);

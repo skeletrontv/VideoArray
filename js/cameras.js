@@ -3,10 +3,10 @@
  * Defines: CAMERA_SIZES, Cameras
  *
  * An input (project.inputs: { id, name, size, split }) is one device. Its cameras (project.cameras: { id, name,
- * input, part, mirror, trim, track, marks, delay, keep }) are what cells show: the whole picture, or, for a capture card carrying four cameras
- * in a 2×2 grid, a quarter each. A cell plays one as a source { kind: 'camera', id }; the schedule gets a stand-in
- * clip for it (clipFor: `live` like a live source's, and `camera`), so cameras work wherever clips do: spans,
- * matrix groups, your folders, swaps and transitions, 4:3, filters, the wall.
+ * input, part, mirror, trim, track, marks, delay, keep }) are what cells show: the whole picture, or, for a capture
+ * card carrying four cameras in a 2×2 grid, a quarter each. A cell plays one as a source { kind: 'camera', id }; the
+ * schedule gets a stand-in clip for it (clipFor: `live` like a live source's, and `camera`), so cameras work
+ * wherever clips do: spans, matrix groups, your folders, swaps and transitions, 4:3, filters, the wall.
  *
  * Each device is opened once, into one <video>, however many cells and cameras use it; each cell draws its part
  * straight from that video (picture). Which device an input is belongs to this browser, not the project (`kept`:
@@ -278,11 +278,7 @@ const Cameras = {
   /* ── the devices ── */
 
   init() {
-    try {
-      this.kept = JSON.parse(localStorage.getItem(this.KEY)) || {};
-    } catch {
-      this.kept = {};
-    }
+    this.kept = Saved.read(this.KEY, {});
     Bus.on('project', (what) => {
       for (const id of [...this.feeds.keys()]) if (!this.input(id)) this.close(id); // removed, or another project
       if (what === 'all') this.startKept(false);
@@ -298,9 +294,7 @@ const Cameras = {
 
   keep(id, values) {
     this.kept[id] = { ...this.kept[id], ...values };
-    try {
-      localStorage.setItem(this.KEY, JSON.stringify(this.kept));
-    } catch {}
+    Saved.write(this.KEY, this.kept);
   },
 
   isOn(id) {

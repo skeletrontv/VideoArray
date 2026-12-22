@@ -47,14 +47,28 @@ const Batch = {
     );
   },
 
+  /* the choices ticked that still exist */
+  ticked(project) {
+    const valid = this.choices(project).map(([value]) => value);
+    return project.batch.sources.filter((source) => valid.includes(source));
+  },
+  copies(batch) {
+    return clamp(Math.round(batch.copies) || 1, 1, 50);
+  },
+
+  /* how many variations() there are, without making them (each is a whole project) */
+  count(project) {
+    const { batch } = project;
+    return this.ticked(project).length * this.copies(batch) * (batch.fourThree === 'both' ? 2 : 1);
+  },
+
   /* → [{ label, project }] */
   variations(project) {
     const batch = project.batch;
     const clone = (value) => JSON.parse(JSON.stringify(value));
     const out = [];
-    const valid = this.choices(project).map(([value]) => value);
-    for (const source of batch.sources) {
-      if (!valid.includes(source)) continue;
+    const copies = this.copies(batch);
+    for (const source of this.ticked(project)) {
       let base = clone(project);
       let label;
       if (source === 'working') {
@@ -69,7 +83,6 @@ const Batch = {
         base.timeline.on = false;
         label = scene.name;
       }
-      const copies = clamp(Math.round(batch.copies) || 1, 1, 50);
       for (let copy = 0; copy < copies; copy++) {
         const made = clone(base);
         if (copy > 0) {

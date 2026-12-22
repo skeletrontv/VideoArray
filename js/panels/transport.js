@@ -1,11 +1,13 @@
-/* panels/transport.js: the transport under the preview: back to the start, play, full screen, the monitor view,
- * the time, the beat readout (BPM over the count; click to tap the tempo), the frame-rate readout with its REC box, and the ruler: a measuring-tape timeline over the render
- * length. Click or drag the ruler to move the playhead; with the timeline on, a strip along its top shows which
- * scene plays when; a marked range (I and O) is shaded between brackets.
+/* panels/transport.js: the transport under the preview: back to the start, play, full screen, the monitor view, the
+ * time, the beat readout (BPM over the count; click to tap the tempo), the frame-rate readout with its REC box, and
+ * the ruler: a measuring-tape timeline over the render length. Click or drag the ruler to move the playhead; with
+ * the timeline on, a strip along its top shows which scene plays when; a marked range (I and O) is shaded between
+ * brackets.
  *
- * Adds to UI: buildTransport, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport, bindRuler, timeAtRuler, frameTime,
- *             drawRuler, drawRange, drawSceneStrip, rulerScale, rulerColours, markRange, clearRange, refreshFps,
- *             fpsTooltip, showRendering, toggleFullscreen, bindFullscreen, refreshBeat
+ * Adds to UI: buildTransport, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
+ *             bindRuler, timeAtRuler, frameTime, drawRuler, drawRange, drawSceneStrip, rulerScale, rulerColours,
+ *             markRange, clearRange, refreshFps, fpsTooltip, showRendering, toggleFullscreen, bindFullscreen,
+ *             refreshBeat
  *
  * While a render runs (body.exporting) the transport follows the render instead of the preview: the playhead and
  * the ruler's fill show the frame being rendered (Exporter.view), the time and the frame rate are the render's,
@@ -63,7 +65,11 @@ Object.assign(UI, {
     this.bindRuler();
     this.bindFullscreen();
     new ResizeObserver(() => this.drawRuler()).observe(this.ruler);
-    Bus.on('project', () => this.drawRuler()); // the length, the frame rate or the timeline may have changed
+    Bus.on('project', () => {
+      const { exportDuration, fps, range, timeline, scenes } = Project.data;
+      const names = scenes.map(({ id, name }) => [id, name]);
+      if (this.whenChanged('ruler', [exportDuration, fps, range, timeline, names])) this.drawRuler();
+    });
     Bus.on('theme', () => this.drawRuler());
     Bus.on('stats', () => this.refreshFps());
     Bus.on('export', (detail) => this.showRendering(detail));

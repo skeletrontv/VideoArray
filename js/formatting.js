@@ -4,15 +4,15 @@
  *
  * Defines: Formatter
  *
- * settings: { black, tolerance, holes, wide, height }.
- * black: a frame's background is cleared in steps (clear). Its colour is read once, from the edge of the first
- * frame (background); what's within `tolerance` of it and connected to the frame's edge goes, so the same colour
- * inside the subject stays; `holes` also takes enclosed patches of exactly that colour (between an arm and a
- * body). The one or two pixels round the subject hold some of the old background: each is un-mixed against the
- * subject's own colour just inside it (unmix), so no light rim is left on black. A picture that is already cut
- * out (transparent round it) needs none of this and is laid over black; transparent bars beside a picture with a
- * background of its own don't count as that (picture). Only for an even background: this doesn't find a subject in a real scene.
- * wide: the picture keeps its height and black is added at the sides (place).
+ * settings: { black, tolerance, holes, wide, height }. black: a frame's background is cleared in steps (clear). Its
+ * colour is read once, from the edge of the first frame (background); what's within `tolerance` of it and connected
+ * to the frame's edge goes, so the same colour inside the subject stays; `holes` also takes enclosed patches of
+ * exactly that colour (between an arm and a body). The one or two pixels round the subject hold some of the old
+ * background: each is un-mixed against the subject's own colour just inside it (unmix), so no light rim is left on
+ * black. A picture that is already cut out (transparent round it) needs none of this and is laid over black;
+ * transparent bars beside a picture with a background of its own don't count as that (picture). Only for an even
+ * background: this doesn't find a subject in a real scene. wide: the picture keeps its height and black is added at
+ * the sides (place).
  *
  * Reading: ImageDecoder for pictures (each frame's own timing is kept), Mediabunny for videos (without the sound,
  * which the app never plays).
@@ -386,39 +386,19 @@ const Formatter = {
       const place = this.place(open.width, open.height, settings);
       const canvas = new OffscreenCanvas(place.w, place.h);
       const ctx = canvas.getContext('2d');
-      const codec = await Mediabunny.getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], {
-        width: place.w,
-        height: place.h,
-      });
-      if (!codec) throw new Error("This browser can't encode video at this size");
-      const target = new Mediabunny.BufferTarget();
-      const output = new Mediabunny.Output({
-        format: new Mediabunny.Mp4OutputFormat({ fastStart: 'in-memory' }),
-        target,
-      });
-      const source = new Mediabunny.CanvasSource(canvas, {
-        codec,
-        // plenty: a GIF's dithered shading (dots) falls apart into blocks at an ordinary rate
-        bitrate: Math.max(this.BITRATE, place.w * place.h * 8),
-        keyFrameInterval: 1,
-      });
-      output.addVideoTrack(source);
-      await output.start();
-      for await (const frame of open.frames()) {
-        painter.paint(frame, ctx, place);
-        frame.close();
-        if (run.cancel) {
-          await output.cancel();
-          return null;
-        }
-        await source.add(frame.time, frame.duration);
-        progress(Math.min(1, frame.time / open.duration));
-      }
-      source.close();
-      await output.finalize();
       const stem = item.name.replace(/\.[^.]*$/, '');
       const what = `${settings.black ? '-black' : ''}${settings.wide ? '-16x9' : ''}`;
-      return new File([target.buffer], `${stem}${what}.mp4`, { type: 'video/mp4' });
+      // plenty: a GIF's dithered shading (dots) falls apart into blocks at an ordinary rate
+      const bitrate = Math.max(this.BITRATE, place.w * place.h * 8);
+      return await ClipWriter.write(canvas, { name: `${stem}${what}.mp4`, bitrate }, async (add) => {
+        for await (const frame of open.frames()) {
+          painter.paint(frame, ctx, place);
+          frame.close();
+          if (run.cancel) return false;
+          await add(frame.time, frame.duration);
+          progress(Math.min(1, frame.time / open.duration));
+        }
+      });
     } finally {
       open.close();
     }

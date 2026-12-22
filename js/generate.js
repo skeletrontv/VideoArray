@@ -1,6 +1,7 @@
-/* generate.js: test cards made in the app: a film-leader countdown, colour bars, a solid colour, TV snow, a
- * text card, an alignment grid and a Wall outline (border effects round the shape of the wall's screens), each a short seamless loop written as an MP4 and added to the library's
- * "Generated" folder, so it plays and renders like any clip (placeholders while the real footage isn't there).
+/* generate.js: test cards made in the app: a film-leader countdown, colour bars, a solid colour, TV snow, a text
+ * card, an alignment grid and a Wall outline (border effects round the shape of the wall's screens), each a short
+ * seamless loop written as an MP4 and added to the library's "Generated" folder, so it plays and renders like any
+ * clip (placeholders while the real footage isn't there).
  *
  * Defines: CARDS, OUTLINE_STYLES, OutlineCard, GeneratedStore, Generator
  *
@@ -573,45 +574,7 @@ const OutlineCard = {
 };
 
 /* The generated files, kept in this browser (IndexedDB) so they're there next time: { key: path, blob, recipe } */
-const GeneratedStore = {
-  NAME: 'videoarray-generated',
-  STORE: 'cards',
-  opening: null,
-
-  open() {
-    if (!this.opening)
-      this.opening = new Promise((resolve, reject) => {
-        const request = indexedDB.open(this.NAME, 1);
-        request.onupgradeneeded = () => request.result.createObjectStore(this.STORE, { keyPath: 'key' });
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      }).catch((error) => {
-        this.opening = null;
-        throw error;
-      });
-    return this.opening;
-  },
-
-  async run(mode, use) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(this.STORE, mode);
-      const request = use(transaction.objectStore(this.STORE));
-      transaction.oncomplete = () => resolve(request ? request.result : undefined);
-      transaction.onerror = () => reject(transaction.error);
-    });
-  },
-
-  all() {
-    return this.run('readonly', (store) => store.getAll());
-  },
-  put(record) {
-    return this.run('readwrite', (store) => store.put(record));
-  },
-  remove(key) {
-    return this.run('readwrite', (store) => store.delete(key));
-  },
-};
+const GeneratedStore = new BrowserStore('videoarray-generated', 'cards');
 
 const Generator = {
   FOLDER: 'Generated',
@@ -662,34 +625,16 @@ const Generator = {
     const frames = Math.round(seconds * fps);
     const canvas = new OffscreenCanvas(w, h);
     const ctx = canvas.getContext('2d');
-    const codec = await Mediabunny.getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], {
-      width: w,
-      height: h,
-    });
-    if (!codec) throw new Error("This browser can't encode video");
-    const target = new Mediabunny.BufferTarget();
-    const output = new Mediabunny.Output({
-      format: new Mediabunny.Mp4OutputFormat({ fastStart: 'in-memory' }),
-      target,
-    });
-    const source = new Mediabunny.CanvasSource(canvas, {
-      codec,
-      bitrate: Mediabunny.QUALITY_HIGH,
-      keyFrameInterval: 1,
-    });
-    output.addVideoTrack(source, { frameRate: fps });
-    await output.start();
-    for (let frame = 0; frame < frames; frame++) {
-      ctx.save();
-      draw(ctx, w, h, frame, frames, fps, recipe);
-      ctx.restore();
-      await source.add(frame / fps, 1 / fps);
-      if (frame % 10 === 0) progress(frame / frames);
-    }
-    source.close();
-    await output.finalize();
     const name = this.fileName({ ...recipe, seconds });
-    return new File([target.buffer], name, { type: 'video/mp4' });
+    return ClipWriter.write(canvas, { name, fps }, async (add) => {
+      for (let frame = 0; frame < frames; frame++) {
+        ctx.save();
+        draw(ctx, w, h, frame, frames, fps, recipe);
+        ctx.restore();
+        await add(frame / fps, 1 / fps);
+        if (frame % 10 === 0) progress(frame / frames);
+      }
+    });
   },
 
   /* Make a card, keep it, and add it to the library → its clip id */

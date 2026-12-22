@@ -117,7 +117,7 @@ const Bus = {
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'mkv'];
 
 /* ── Project: the composition ──
-   Saved to localStorage on every change (and to a .json file on demand). Media is not saved: cells point at
+   Saved to localStorage shortly after every change (and to a .json file on demand). Media is not saved: cells point at
    clips and folders by their path inside the folder you added, so adding the same folders again relinks them. */
 function newCell() {
   return {
@@ -348,11 +348,10 @@ const Project = {
   data: null,
 
   load() {
-    let saved = null;
-    try {
-      saved = JSON.parse(localStorage.getItem('videoarray.project'));
-    } catch {}
-    this.data = this.normalise(saved || this.defaults());
+    this.data = this.normalise(Saved.read(this.KEY) || this.defaults());
+    // (the last edits, if the page goes before their turn)
+    window.addEventListener('pagehide', () => this.saving && this.save());
+    document.addEventListener('visibilitychange', () => document.hidden && this.saving && this.save());
     this.history.last = JSON.stringify(this.data);
   },
 
@@ -460,10 +459,22 @@ const Project = {
     project.cells.length = count;
   },
 
+  KEY: 'videoarray.project',
+  SAVE_AFTER: 250, // ms: a slider being dragged is an edit per frame, and writing each one holds up the picture
+  saving: 0,
+  unsaved: false, // the browser couldn't keep the last save
+
+  saveSoon() {
+    this.saving ||= setTimeout(() => this.save(), this.SAVE_AFTER);
+  },
   save() {
-    try {
-      localStorage.setItem('videoarray.project', JSON.stringify(this.data));
-    } catch {}
+    clearTimeout(this.saving);
+    this.saving = 0;
+    const unsaved = !Saved.write(this.KEY, this.data);
+    if (unsaved !== this.unsaved) {
+      this.unsaved = unsaved;
+      Bus.emit('saved');
+    }
   },
 
   /* Call after every edit: saves, and tells the preview and panels to refresh. `apart`: this edit is its own undo
@@ -471,7 +482,7 @@ const Project = {
   changed(what = 'cells', { apart = false } = {}) {
     if (this.data.openScene && what !== 'scenes') Scenes.syncOpen(this.data);
     this.remember(what, apart);
-    this.save();
+    this.saveSoon();
     if (what === 'marks' || what === 'bins' || what === 'all') {
       Media.trimCache.clear();
       Schedule.mediaChanged();

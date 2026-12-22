@@ -1,8 +1,9 @@
 /* panels/cameras.js: the Cameras section (the Cameras view, with the Cell settings beside it): the camera inputs, the
  * device each one is, splitting one into four, and the cameras cells can show.
  *
- * Adds to UI: buildCameras, buildFaceClips, refreshFaceClips, refreshCameras, cameraInput, cameraPicked, pickCamera, useCamera, dealCameras,
- *             cameraToBin, refreshCameraPicture, refreshTracking, cameraTilesShown, drawCameraTiles
+ * Adds to UI: buildCameras, buildFaceClips, refreshFaceClips, playFaceClips, addCameraInput, refreshCameras,
+ *             cameraInput, cameraPicked, pickCamera, useCamera, dealCameras, cameraToBin, refreshCameraPicture,
+ *             refreshTracking, cameraTilesShown, drawCameraTiles
  *
  * The project keeps the inputs and cameras (cameras.js); the browser, which device each input is. UI.inputId and
  * UI.cameraId are the ones being edited (the interface's, not the project's). The tiles show the input's cameras

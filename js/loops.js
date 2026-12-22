@@ -9,11 +9,12 @@
  * How frames are compared (LoopFinder.features / distance): each frame is drawn small with Chrome's high-quality
  * downscale (128 × 72, which averages the grain away), then averaged again into a 16 × 9 grid of colours, plus a
  * 16-bin histogram of each of R, G and B. Two frames' distance is the grid's mean difference, half its biggest
- * difference in one patch (a small thing that jumps), and half the histograms' difference. A pair (a, b) means "play a … b−1, then a again": it's seamless when frame b looks like
- * frame a, and the frames around them match too (the motion carries on), so a pair's cost weighs the matches of
- * b±1, b±2 with a±1, a±2 (LoopFinder.cost), and how the picture changes through a against through b (motion: a loop
- * whose ends look alike but move the other way jolts). The score puts the cost between two yardsticks from the same clip:
- * 100% is as alike as two neighbouring frames (a jump you can't see), 0% as alike as two frames picked at random.
+ * difference in one patch (a small thing that jumps), and half the histograms' difference. A pair (a, b) means "play
+ * a … b−1, then a again": it's seamless when frame b looks like frame a, and the frames around them match too (the
+ * motion carries on), so a pair's cost weighs the matches of b±1, b±2 with a±1, a±2 (LoopFinder.cost), and how the
+ * picture changes through a against through b (motion: a loop whose ends look alike but move the other way jolts).
+ * The score puts the cost between two yardsticks from the same clip: 100% is as alike as two neighbouring frames (a
+ * jump you can't see), 0% as alike as two frames picked at random.
  *
  * Blends (LoopFinder.mix): over the last N frames of the loop, the frames that come before its in frame fade in
  * (the "tail"), so the loop ends on what leads into its first frame; when the clip has too few frames before the
@@ -61,18 +62,10 @@ const LoopFinder = {
   running: null, //  { clipId, cancel, progress } while one runs
 
   loadSettings() {
-    try {
-      Object.assign(this.settings, JSON.parse(localStorage.getItem('videoarray.loops') || '{}'));
-    } catch (error) {
-      /* keep the defaults */
-    }
+    Object.assign(this.settings, Saved.read('videoarray.loops'));
   },
   saveSettings() {
-    try {
-      localStorage.setItem('videoarray.loops', JSON.stringify(this.settings));
-    } catch (error) {
-      /* private mode: not kept */
-    }
+    Saved.write('videoarray.loops', this.settings);
   },
 
   /* The file the finder reads for a clip: the clip itself, or its proxy when Chrome can't decode the clip. */
@@ -1231,24 +1224,7 @@ const LoopFinder = {
     const canvas = new OffscreenCanvas(w, h);
     const ctx = canvas.getContext('2d');
     const scratch = new OffscreenCanvas(w, h);
-    const codec = await Mediabunny.getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], {
-      width: w,
-      height: h,
-    });
-    if (!codec) throw new Error("This browser can't encode video at this size");
-    const target = new Mediabunny.BufferTarget();
-    const output = new Mediabunny.Output({
-      format: new Mediabunny.Mp4OutputFormat({ fastStart: 'in-memory' }),
-      target,
-    });
     const fps = analysis.fps;
-    const source = new Mediabunny.CanvasSource(canvas, {
-      codec,
-      bitrate: Mediabunny.QUALITY_VERY_HIGH, // grain costs bits
-      keyFrameInterval: 1,
-    });
-    output.addVideoTrack(source, { frameRate: Math.round(fps * 1000) / 1000 });
-    await output.start();
 
     const time = (k) => this.time(analysis, k);
     const length = candidate.frames;
@@ -1263,7 +1239,7 @@ const LoopFinder = {
       partners = partnerSink.samples(time(firstPartner), time(end));
     }
     const seed = (candidate.a * 7919 + candidate.b) | 0;
-    try {
+    const drawAll = async (add) => {
       for (let t = 0; t < length; t++) {
         const next = await main.next();
         if (next.done) throw new Error(`The clip ended early (frame ${t + 1} of ${length})`);
@@ -1284,18 +1260,24 @@ const LoopFinder = {
         if (partnerFrame) partnerFrame.close();
         sample.close();
         if (partner) partner.close();
-        await source.add(t / fps, 1 / fps);
+        await add(t / fps, 1 / fps);
         if (t % 10 === 0) progress(t / length);
       }
+    };
+    try {
+      const options = {
+        name: this.fileName(clip, candidate),
+        bitrate: Mediabunny.QUALITY_VERY_HIGH, // grain costs bits
+        fps: Math.round(fps * 1000) / 1000,
+      };
+      const file = await ClipWriter.write(canvas, options, drawAll);
+      progress(1);
+      return file;
     } finally {
       await main.return();
       if (partners) await partners.return();
       input.dispose && input.dispose();
     }
-    source.close();
-    await output.finalize();
-    progress(1);
-    return new File([target.buffer], this.fileName(clip, candidate), { type: 'video/mp4' });
   },
 
   /* Keep a loop file in this browser and add it to the library's Loops folder → its clip id. */

@@ -295,10 +295,10 @@ const Bundle = {
         name: Sound.name,
         blob: Sound.file,
       });
-    const setups = await WallStore.all('setups').catch(() => []);
+    const setups = await WallSetups.all().catch(() => []);
     const photos = new Set([Project.data.wall, ...setups.map((setup) => setup.wall)].map((w) => w.photo));
     for (const key of photos) {
-      const record = key && (await WallStore.get('photos', key).catch(() => null));
+      const record = key && (await WallPhotos.get(key).catch(() => null));
       if (record)
         files.push({ entry: `walls/${key}`, kind: 'photo', key, name: record.name, blob: record.blob });
     }
@@ -430,8 +430,8 @@ const Bundle = {
       try {
         if (kind === 'proxy') {
           if (!(await ProxyStore.get(record.key))) await ProxyStore.put({ ...record, blob: file });
-        } else if (kind === 'photo' && !(await WallStore.get('photos', key))) {
-          await WallStore.put('photos', { key, name, blob: file });
+        } else if (kind === 'photo' && !(await WallPhotos.get(key))) {
+          await WallPhotos.put({ key, name, blob: file });
           Wall.photos.delete(key); // it may have been looked for before
         }
       } catch (error) {
@@ -441,7 +441,7 @@ const Bundle = {
     if (extras.length) ProxyMaker.measure(); // the Library's "Stored" line
     const walls = new Set(Wall.setups.map((setup) => setup.key));
     for (const setup of list.setups || [])
-      if (!walls.has(setup.key)) await WallStore.put('setups', setup).catch(() => {});
+      if (!walls.has(setup.key)) await WallSetups.put(setup).catch(() => {});
     await Wall.loadSetups();
     const presets = new Set(Presets.list.map((preset) => preset.id));
     const added = (list.presets || []).filter((preset) => preset && preset.parts && !presets.has(preset.id));

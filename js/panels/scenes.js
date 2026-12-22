@@ -62,8 +62,12 @@ Object.assign(UI, {
     const project = Project.data;
     const focused = document.activeElement;
     if (!(focused && controls.list.contains(focused) && focused.matches('input'))) {
-      controls.list.textContent = '';
-      controls.list.append(...project.scenes.map((scene, index) => this.sceneRow(scene, index)));
+      const { scenes, openScene } = project;
+      const shown = scenes.map(({ name, data }) => [name, data.cols, data.rows]);
+      if (this.whenChanged('scenes', [shown, openScene], [project, ...scenes])) {
+        controls.list.textContent = '';
+        controls.list.append(...scenes.map((scene, index) => this.sceneRow(scene, index)));
+      }
     } else {
       // a name being typed in stays; only which scene is open moves
       for (const row of controls.list.children)

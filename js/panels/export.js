@@ -372,22 +372,25 @@ Object.assign(UI, {
     const project = Project.data;
     const batch = project.batch;
     // a checkbox for the working setup, the timeline and each saved scene (Batch.choices)
-    controls.list.textContent = '';
-    for (const [value, label] of Batch.choices(project)) {
-      const box = el('input', {
-        type: 'checkbox',
-        checked: batch.sources.includes(value),
-        onchange: (event) => {
-          batch.sources = batch.sources.filter((source) => source !== value);
-          if (event.target.checked) batch.sources.push(value);
-          Project.changed('export');
-        },
-      });
-      controls.list.append(el('label.check', {}, box, el('span', {}, label)));
+    const choices = Batch.choices(project);
+    if (this.whenChanged('batch', [choices, batch.sources], [batch])) {
+      controls.list.textContent = '';
+      for (const [value, label] of choices) {
+        const box = el('input', {
+          type: 'checkbox',
+          checked: batch.sources.includes(value),
+          onchange: (event) => {
+            batch.sources = batch.sources.filter((source) => source !== value);
+            if (event.target.checked) batch.sources.push(value);
+            Project.changed('export');
+          },
+        });
+        controls.list.append(el('label.check', {}, box, el('span', {}, label)));
+      }
     }
     if (document.activeElement !== controls.copies) controls.copies.value = batch.copies;
     controls.fourThree.value = batch.fourThree;
-    const count = Batch.variations(project).length;
+    const count = Batch.count(project);
     controls.summary.textContent = count
       ? `${plural(count, 'render')} · ${fmtTime(count * project.exportDuration, 0)} of video`
       : 'Tick something to render.';

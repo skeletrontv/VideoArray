@@ -1,7 +1,7 @@
-/* panels/countdown.js: the Countdown in the Overlays section (the Overlays view): the New Year time code on screens 1–4, its clock,
- * glitches and look, and the Demo buttons that jump the clock to just before midnight.
+/* panels/countdown.js: the Countdown in the Overlays section (the Overlays view): the New Year time code on screens
+ * 1–4, its clock, glitches and look, and the Demo buttons that jump the clock to just before midnight.
  *
- * Adds to UI: buildCountdown, refreshCountdown
+ * Adds to UI: showCountdownStatus, buildCountdown, refreshCountdown
  *
  * The settings are Project.data.countdown (countdown.js, Countdown.defaults); Countdown.draw draws them. The
  * Demo's jump (Countdown.offset) belongs to this browser, not the project. The status line under the buttons
@@ -158,8 +158,7 @@ Object.assign(UI, {
     );
     // the status line follows the clock while the section shows
     setInterval(() => {
-      if (!controls.status.offsetParent) return;
-      this.showCountdownStatus();
+      if (this.view === 'overlays' && !document.hidden) this.showCountdownStatus();
     }, 250);
   },
 
@@ -167,11 +166,12 @@ Object.assign(UI, {
     const c = Project.data.countdown;
     const ui = this.countdownUi;
     const demo = Countdown.offset ? ' (demo)' : '';
-    ui.status.textContent = !c.on
+    const text = !c.on
       ? 'Off'
       : c.clock === 'live'
         ? Countdown.status(Project.data) + demo
         : `Timeline: midnight at ${fmtTime(c.lead, 0)}`;
+    if (ui.status.textContent !== text) ui.status.textContent = text;
   },
 
   refreshCountdown() {

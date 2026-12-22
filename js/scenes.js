@@ -8,16 +8,16 @@
  * another scene. The open scene (project.openScene) is the one the Scenes view edits: every edit is copied back
  * into it (Scenes.syncOpen, from Project.changed); nothing else changes a scene but the sequencer's bar edits.
  *
- * The sequence (project.timeline) is bars on layers, and it only ever plays scenes, never the working setup. Layer 0 is the base: the scene its bar names plays the whole grid (its own grid, look and settings);
- * where no base bar plays the grid is empty (Scenes.gap). A bar on a higher layer only takes over the cells it
- * claims: a scene bar the whole picture (claim 'all': its grid, cells, look and settings) or only the cells of
- * its matrix groups ('groups'; those cells carry the scene's filter and on/off choices, see ownCell; a scene
- * without groups, or on another grid, covers all); a random bar is a rule (every, lasts, screens, chance, source)
- * that the seed rolls into takeovers,
- * each claiming some cells for a while with one source, as a matrix group when the wall has screens. Higher
- * layers win. The sequence repeats after its last bar. Its random rolls come only from timeline.seed, the bar's
- * salt and the pass (Scenes.events), never from Math.random(), so a render matches the preview and the same seed
- * gives the same file. With timeline.live the preview adds its lap count, so each lap rolls fresh.
+ * The sequence (project.timeline) is bars on layers, and it only ever plays scenes, never the working setup. Layer 0
+ * is the base: the scene its bar names plays the whole grid (its own grid, look and settings); where no base bar
+ * plays the grid is empty (Scenes.gap). A bar on a higher layer only takes over the cells it claims: a scene bar the
+ * whole picture (claim 'all': its grid, cells, look and settings) or only the cells of its matrix groups ('groups';
+ * those cells carry the scene's filter and on/off choices, see ownCell; a scene without groups, or on another grid,
+ * covers all); a random bar is a rule (every, lasts, screens, chance, source) that the seed rolls into takeovers,
+ * each claiming some cells for a while with one source, as a matrix group when the wall has screens. Higher layers
+ * win. The sequence repeats after its last bar. Its random rolls come only from timeline.seed, the bar's salt and
+ * the pass (Scenes.events), never from Math.random(), so a render matches the preview and the same seed gives the
+ * same file. With timeline.live the preview adds its lap count, so each lap rolls fresh.
  *
  * Scenes.at(project, time, lap) gives the project to draw at `time`: the project itself, or (sequence on) a copy
  * built from what plays then, cached until the project changes. Clips keep counting the project's time, so a

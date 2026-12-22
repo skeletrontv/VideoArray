@@ -1,12 +1,12 @@
 /* panels/wall.js: the Wall section (left panel) and the wall editor over the preview: a photo of the monitor
  * stack, straightened, with a box for each monitor's screen, its label and the cell that feeds it; saved walls.
  *
- * Adds to UI: buildWall, buildWallEditor, refreshWall, wallScreenRow, refreshWallSetups, loadWallPhoto,
- *             detectWall, squareUpWall, layOutWall, wallHint, openWallEditor, closeWallEditor, setWallMode, drawWallEditor,
+ * Adds to UI: buildWall, buildWallEditor, refreshWall, wallScreenRow, refreshWallSetups, loadWallPhoto, detectWall,
+ *             squareUpWall, layOutWall, wallHint, openWallEditor, closeWallEditor, setWallMode, drawWallEditor,
  *             wallBoxCorners, wallPointer, numberWallScreens, clearWall, saveWallSetup
  *
  * The wall is Project.data.wall (Wall, wall.js); its photo and the saved walls are kept in this browser
- * (WallStore). The editor draws on its own canvas over the preview while it's open. A drag edits the project
+ * (WallSetups). The editor draws on its own canvas over the preview while it's open. A drag edits the project
  * directly and ends in one Project.changed('wall') step.
  */
 'use strict';

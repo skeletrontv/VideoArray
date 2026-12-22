@@ -1,5 +1,5 @@
-/* panels/composition.js: the Composition and Fill sections (Global group): output size (the width × height
- * fields only for Custom), grid, the bars' colour (only when the grid leaves bars), frame rate and 4:3 mode for the whole
+/* panels/composition.js: the Composition and Fill sections (Global group): output size (the width × height fields
+ * only for Custom), grid, the bars' colour (only when the grid leaves bars), frame rate and 4:3 mode for the whole
  * composition, and quick ways to fill every cell. The gap and "gaps cut through spans" have no controls for now
  * (project.gap, project.spanBezel still work when set).
  *

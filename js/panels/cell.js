@@ -1,7 +1,7 @@
 /* panels/cell.js: the Cell group (right panel): settings for the selected cells (click a cell in the preview;
- * shift-click for more). Its source (a clip, a folder, favourites, images), how a folder plays, where it starts,
- * its video matrix group, how the picture fits, per-cell overrides of the Global settings, image cells, brightness / contrast /
- * saturation / hue, merging cells into a span, and copying, pasting and swapping cells.
+ * shift-click for more). Its source (a clip, a folder, favourites, images), how a folder plays, where it starts, its
+ * video matrix group, how the picture fits, per-cell overrides of the Global settings, image cells, brightness /
+ * contrast / saturation / hue, merging cells into a span, and copying, pasting and swapping cells.
  *
  * Adds to UI: buildCell, mergeSelection, splitSelection, copyCell, pasteCell, swapCells, refreshCell, cellTitle,
  *             matrixInfo, cellInfo, refreshCellSources

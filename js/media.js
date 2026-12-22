@@ -21,51 +21,7 @@
 /* ── FolderStore: the handles of remembered folders, in IndexedDB ──
    A record: { key: "clips:Name" | "images:Name", kind: 'clips' | 'images', name, handle, added },
    or { key: "bundle:Show.zip", kind: 'bundle', … } for a project saved with its clips (Bundle) */
-const FolderStore = {
-  NAME: 'videoarray-folders',
-  STORE: 'folders',
-  opening: null,
-
-  open() {
-    if (!this.opening) {
-      this.opening = new Promise((resolve, reject) => {
-        const request = indexedDB.open(this.NAME, 1);
-        request.onupgradeneeded = () => request.result.createObjectStore(this.STORE, { keyPath: 'key' });
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      }).catch((error) => {
-        this.opening = null;
-        throw error;
-      });
-    }
-    return this.opening;
-  },
-
-  /* One request in its own transaction → the request's result. */
-  async run(mode, use) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(this.STORE, mode);
-      const request = use(transaction.objectStore(this.STORE));
-      transaction.oncomplete = () => resolve(request ? request.result : undefined);
-      transaction.onerror = transaction.onabort = () => reject(transaction.error);
-    });
-  },
-
-  all() {
-    return this.run('readonly', (store) => store.getAll());
-  },
-
-  put(record) {
-    return this.run('readwrite', (store) => store.put(record));
-  },
-
-  remove(keys) {
-    return this.run('readwrite', (store) => {
-      for (const key of keys) store.delete(key);
-    });
-  },
-};
+const FolderStore = new BrowserStore('videoarray-folders', 'folders');
 
 const Library = {
   PROBES_AT_ONCE: 4,

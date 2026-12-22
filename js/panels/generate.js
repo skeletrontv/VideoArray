@@ -1,8 +1,8 @@
-/* panels/generate.js: the Generate section (the Library view's right panel), home of the content makers. Test
- * cards: make a placeholder clip (a countdown leader, colour
- * bars, a solid colour, TV snow, a text card, an alignment grid, or border effects round the wall's shape) into the library's Generated folder.
+/* panels/generate.js: the Generate section (the Library view's right panel), home of the content makers. Test cards:
+ * make a placeholder clip (a countdown leader, colour bars, a solid colour, TV snow, a text card, an alignment grid,
+ * or border effects round the wall's shape) into the library's Generated folder.
  *
- * Adds to UI: buildGenerate, makeCard, putOnWall
+ * Adds to UI: refreshGenerate, buildGenerate, makeCard, putOnWall
  *
  * The cards are drawn and encoded by Generator (generate.js) and kept in this browser.
  */

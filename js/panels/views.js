@@ -1,13 +1,14 @@
-/* panels/views.js: the bar along the top and the seven views it switches between: Library, Wall, Scenes,
- * Sequencer, Render, Overlays (what's drawn over the screens: the countdown, panels/countdown.js, and the Global
- * settings) and Cameras (panels/cameras.js, with the Cell settings). Each view shows only the sections it needs in the side panels (VIEWS: data-keys of the sections and
- * groups); the preview and the transport stay in the middle of every view.
+/* panels/views.js: the bar along the top and the seven views it switches between: Library, Wall, Scenes, Sequencer,
+ * Render, Overlays (what's drawn over the screens: the countdown, panels/countdown.js, and the Global settings) and
+ * Cameras (panels/cameras.js, with the Cell settings). Each view shows only the sections it needs in the side panels
+ * (VIEWS: data-keys of the sections and groups); the preview and the transport stay in the middle of every view.
  *
- * Adds to UI: VIEWS, buildViews, setView, refreshViews
+ * Adds to UI: VIEWS, buildViews, setView
  *
  * The Library view has no preview: the file browser (panels/browser.js) takes the middle; the right panel holds
- * Formatting (panels/formatting.js), the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards and later makers); its editor shows over the preview area (body.loop-editing), and
- * leaving the view closes it. Entering the view pauses playback, so the hidden cells don't decode.
+ * Formatting (panels/formatting.js), the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards
+ * and later makers); its editor shows over the preview area (body.loop-editing), and leaving the view closes it.
+ * Entering the view pauses playback, so the hidden cells don't decode.
  *
  * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the working setup (the open
  * scene until saved), so the preview there shows it, not the sequence: entering Scenes turns the sequence off, entering the Sequencer turns
@@ -100,9 +101,5 @@ Object.assign(UI, {
     Preview.dirty = true;
     window.dispatchEvent(new Event('resize')); // the middle column's width changed
     if (view.sequencer) this.refreshSequencer();
-  },
-
-  refreshViews() {
-    if (this.view) document.body.dataset.view = this.view;
   },
 });

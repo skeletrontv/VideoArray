@@ -16,7 +16,6 @@
   --text: color-mix(in srgb, var(--fg) 88%, var(--ink));
   --muted: color-mix(in srgb, var(--fg) 62%, var(--ink));
   --faint: color-mix(in srgb, var(--fg) 42%, var(--ink));
-  --accent: var(--fg);
   --glow: 0 0 6px color-mix(in srgb, var(--fg) 45%, transparent);
   color-scheme: dark;
 }

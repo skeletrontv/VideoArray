@@ -11,6 +11,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - **Plain scripts, one global scope, load order matters.** Every `js/` file is a classic `<script>` listed in
   `index.html`, so the app runs from `file://` with no server or build. No ES modules, no workers loaded from
   files (they don't work from `file://`). Keep each file's header comment (purpose + `Defines:` list) up to date.
+- **Shared pieces, once:** what the browser keeps goes through `store.js` (`Saved.read` / `Saved.write` for settings,
+  a `BrowserStore` per kind of record; database and store names are users' data: never rename them), and clips made
+  in the app through `ClipWriter.write` (it lets go of the encoder when drawing fails). `wall.js` + `walldetect.js`
+  make one `Wall`; `decks.js` holds the preview's players.
 - **The side panels are one file per section** (`js/panels/*.js`, loaded after `ui.js`). Each sets
   `UI.SECTION_INFO.<key>` and adds its functions to `UI` with `Object.assign(UI, { … })`, listed under
   `Adds to UI:` in its header: `build…` makes the controls once (from the helpers in `ui.js`: `row`, `select`,
@@ -131,7 +135,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Tracking (`tracking.js` on the page, `trackworker.js` + `gestures.js` in one worker for all cameras; `camera.track`,
   off by default). The worker is started from the functions' own source text (`toString`: `file://` can't load worker
   files), so `trackerWorker` and `handSigns` may use nothing from outside themselves. The library and models are
-  downloaded once, checked against the SHA-256 in `Tracking.FILES`, kept in IndexedDB (`TrackingStore`). Looks start
+  downloaded once, checked against the SHA-256 in `Tracking.FILES`, kept in IndexedDB (`TrackingFiles`). Looks start
   from a camera's new frame (`Tracking.frame`, from `Cameras.follow`; no timers or animation loop): one `VideoFrame`
   to the worker at a time, for the camera waiting longest, only cameras `Cameras.tend` finds on screen. Models look at
   single pictures (IMAGE mode: in VIDEO mode they'd carry one camera's faces into the next); identities, holds and
@@ -203,6 +207,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its
   start) keeps `Scenes.events` where they were, and `Scenes.transitionAt` plays a Change only where the scenes
   playing (any layer, not takeovers) differ on the two sides of an edge.
+- Saving: `Project.changed` writes the project `SAVE_AFTER` ms later (and when the page is hidden or left), once for
+  a run of edits; `Project.save()` writes now. When the browser can't keep it, the Project section says so (`saved`).
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
   `Project.changed`, or the edit is folded into the next step. Edits of the same kind less than 0.8 s apart merge
   into one step; pass `{ apart: true }` for deliberate one-off edits (paste, assign, apply a preset, Delete).
@@ -218,7 +224,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - The wall (`project.wall`, `js/wall.js`): screens are boxes in wall space (the photo straightened to its
   `corners`, 0–1 each way, `aspect` = width ÷ height), each fed by one grid cell. Wall view
   (`Preview.settings.view === 'wall'`) is drawn by `Wall.drawView` after `Compositor.finish`, in the preview only,
-  like the monitor view. The photo and saved walls live in IndexedDB (`WallStore`), not in the project.
+  like the monitor view. The photo and saved walls live in IndexedDB (`WallPhotos`, `WallSetups`), not in the project.
   A wall without a photo comes from a plan (`Wall.PLANS`, `Wall.plan`: screens in rows and columns, numbered).
   A Wall outline card (`OutlineCard` in `generate.js`) is drawn from `Wall.outline` (one clockwise loop round
   screens that sit in a grid, `traceGrid`, else one per screen) at that shape's aspect, so it fills a matrix group
@@ -331,6 +337,10 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   paused without a Bus event must set `Preview.dirty`, which wakes it (decks do: `Preview.arrived`). Never add a
   `requestAnimationFrame` loop that runs while nothing moves (the transport, `ScrollHints` and the loop editor
   sleep too); `tools/idle-test.js` checks it.
+- Every edit refreshes every panel, and a dragged slider is an edit per frame: what takes long to rebuild (lists of
+  scenes, the ruler) asks `UI.whenChanged(name, values, same)` first. No clones of the project in a `refresh…`.
+- An error in a frame must never stop the show: `Preview.loop` catches it, restores the canvases (`stumbled`),
+  reports it at most every 5 s and plays on.
 - Nothing is drawn or decoded while the preview is `covered()` (the Library view, `body.wall-editing`,
   `body.loop-editing`): whatever uncovers it sets `dirty`. Wall view plays only `Wall.fedCells`. After
   `REST_AFTER` without the cells moving, every clip closes and the canvas keeps the pictures (`CellPlayer.rest`).

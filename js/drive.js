@@ -23,12 +23,7 @@ const Drive = {
 
   load() {
     if (this.state) return this.state;
-    let saved = {};
-    try {
-      saved = JSON.parse(localStorage.getItem(this.STORE_KEY) || '{}') || {};
-    } catch (error) {
-      saved = {};
-    }
+    const saved = Saved.read(this.STORE_KEY, {});
     this.state = {
       key: typeof saved.key === 'string' ? saved.key : '',
       folders: Array.isArray(saved.folders) ? saved.folders.filter((folder) => folder && folder.id) : [],
@@ -37,7 +32,7 @@ const Drive = {
   },
 
   save() {
-    localStorage.setItem(this.STORE_KEY, JSON.stringify(this.state));
+    Saved.write(this.STORE_KEY, this.state);
   },
 
   setKey(key) {

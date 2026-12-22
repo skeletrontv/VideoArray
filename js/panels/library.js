@@ -3,8 +3,8 @@
  *
  * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, saveProxies, refreshProxies,
  *             refreshProxyProgress, proxyNotices, refreshLibrary, binRows, treeRow, binRow, folderRow, liveRow,
- *             clipRow, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder, inspectClip,
- *             closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
+ *             clipRow, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder,
+ *             inspectClip, closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
  *
  * The clips are Library's (media.js: adding and reading them) and Media's (core.js: what's loaded); proxies are
  * made by ProxyMaker (proxymaker.js). A row dragged onto a cell carries { kind: 'folder' | 'clip', id }.

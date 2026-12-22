@@ -1,6 +1,6 @@
 /* tracking.js: face, hand and body tracking on cameras: a box round each face, a label at each hand sign.
  *
- * Defines: TrackingStore, Tracking
+ * Defines: TrackingFiles, Tracking
  *
  * Off by default, a camera at a time (`camera.track`, in the project). The finding is done by a background thread
  * (trackworker.js, gestures.js), one for all cameras; this file starts it, hands it pictures and draws what it saw.
@@ -12,39 +12,12 @@
  * falls behind, tracking gives way first, before Quality Auto touches the picture (judge).
  *
  * MediaPipe's library and models (27 MB) are downloaded the first time, checked against the hashes here, and kept in
- * this browser (TrackingStore), so later it works offline. Pictures never leave the computer.
+ * this browser (TrackingFiles), so later it works offline. Pictures never leave the computer.
  */
 'use strict';
 
-const TrackingStore = {
-  NAME: 'videoarray-tracking',
-  STORE: 'files',
-
-  async run(mode, use) {
-    const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.NAME, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(this.STORE);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(this.STORE, mode);
-        const request = use(transaction.objectStore(this.STORE));
-        transaction.oncomplete = () => resolve(request.result);
-        transaction.onerror = transaction.onabort = () => reject(transaction.error);
-      });
-    } finally {
-      db.close();
-    }
-  },
-  get(key) {
-    return this.run('readonly', (store) => store.get(key)).catch(() => null);
-  },
-  put(key, bytes) {
-    return this.run('readwrite', (store) => store.put(bytes, key)).catch(() => {});
-  },
-};
+/* MediaPipe's files (ArrayBuffers), by their hash */
+const TrackingFiles = new BrowserStore('videoarray-tracking', 'files', { options: {} });
 
 const Tracking = {
   KEY: 'videoarray.tracking', // localStorage: 'cpu' | 'gpu'
@@ -183,13 +156,13 @@ const Tracking = {
     let done = 0;
     for (const name of names) {
       const [from, path, hash, size] = this.FILES[name];
-      files[name] = await TrackingStore.get(hash);
+      files[name] = await TrackingFiles.get(hash).catch(() => null);
       if (!files[name]) {
         this.progress = `Downloading, once: ${Math.round((done / total) * 100)}% of ${Math.round(total)} MB`;
         Bus.emit('cameras');
         files[name] = await this.download(this[from], path, hash);
         if (!wanted()) return null;
-        await TrackingStore.put(hash, files[name]);
+        await TrackingFiles.put(files[name], hash).catch(() => {});
       }
       done += size;
     }

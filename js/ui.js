@@ -5,12 +5,15 @@
  *
  * Each section of the side panels has its own file in js/panels/, which adds its build… and refresh… functions
  * to UI (with Object.assign) and its [i] text to UI.SECTION_INFO:
- *   along the top: views.js (Library, Wall, Scenes, Sequencer, Render: which sections each view shows)
- *   left panel:    library.js (and generate.js: test cards; formatting.js: Formatting; drive.js: Google Drive; loops.js: the loop finder, in the Library view's right panel), images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js, project.js, preview.js
- *   Sequencer:     sequencer.js (scenes to place on the left, the lanes under the preview, the bar and settings on the right)
+ *   along the top: views.js (which sections each view shows)
+ *   left panel:    library.js, images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js,
+ *                  project.js, preview.js
+ *   Library view:  browser.js in the middle; on the right generate.js (test cards), formatting.js, drive.js
+ *                  (Google Drive), loops.js (the loop finder)
+ *   other views:   sequencer.js, cameras.js, countdown.js (Overlays)
  *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
  *   Global group:  composition.js (with Fill), swaps.js (Transitions), logos.js, audio.js, mosh.js,
- *                  look.js (with Frame)
+ *                  look.js (with Frame), live.js
  *   Cell group:    cell.js
  *   Output group:  export.js (with batch renders)
  *   everywhere:    shortcuts.js (the keys, and the ? cheat sheet)
@@ -95,11 +98,7 @@ const Chrome = {
 
   /* Read what was saved (first thing, so the panels can use it while they're built). */
   load() {
-    try {
-      this.state = JSON.parse(localStorage.getItem(this.KEY)) || {};
-    } catch {
-      this.state = {};
-    }
+    this.state = Saved.read(this.KEY, {});
     this.state.collapsed = this.state.collapsed || [];
     this.state.open = this.state.open || [];
     if (this.state.view === 'live') this.state.view = 'overlays'; // its name until v2026.12.22.5
@@ -165,9 +164,7 @@ const Chrome = {
   },
 
   save() {
-    try {
-      localStorage.setItem(this.KEY, JSON.stringify(this.state));
-    } catch {}
+    Saved.write(this.KEY, this.state);
   },
 };
 
@@ -296,6 +293,18 @@ const UI = {
     this.refreshWall();
     this.drawWallEditor();
     this.refreshUndo();
+  },
+
+  /* Are any of `values` (plain data) different from the last time `name` asked? For what costs too much to redo on
+     every edit. Objects are compared by content: where controls hold on to one, `same` lists those (undo makes new
+     ones that look alike). */
+  whenChanged(name, values, same = []) {
+    const kept = (this.compared ||= new Map()).get(name);
+    const text = JSON.stringify(values);
+    if (kept && kept.text === text && kept.same.length === same.length)
+      if (same.every((one, i) => one === kept.same[i])) return false;
+    this.compared.set(name, { text, same: [...same] });
+    return true;
   },
 
   /* Run `fn` on the next frame, once however often it's asked for before then (one wait per `name`). */

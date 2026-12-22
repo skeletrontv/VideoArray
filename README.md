@@ -514,6 +514,7 @@ own formats), and only writes into its output folder. To save somewhere else, st
 ```
 index.html            markup + the ordered <script> tags (plain scripts, one shared scope: works from file://)
 css/videoarray.css    all styles
+js/store.js           Saved (settings) and BrowserStore (files and records) this browser keeps between visits
 js/core.js            helpers, seeded random, Bus (events), Project (the composition, undo), Media (loaded clips)
 js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two while blending), and how far in;
                       the seeded random swap timelines; BLEND_MODES
@@ -524,8 +525,8 @@ js/combined.js        Combined: the preview's effects in one pass on the graphic
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
 js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the sequence (layers, random takeovers),
                       scene changes
-js/wall.js            WallStore (photos and saved walls in IndexedDB), Wall: the screens on the wall photo,
-                      straightening, Wall view
+js/wall.js            Wall: the screens on the wall photo, straightening, saved walls, Wall view
+js/walldetect.js      Wall.detect: finding the screens in the photo and squaring it up
 js/matrix.js          MATRIX_GROUPS, Matrix: video matrix groups (one picture cropped to each member's screen)
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
@@ -538,12 +539,14 @@ js/faceclips.js       FaceClips: clips of the faces tracking finds, saved in the
 js/gestures.js        hand signs read from hand and body points (from Face Sync)
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
+js/clipwriter.js      ClipWriter: drawn pictures → an MP4 (test cards, loops, formatted and face clips)
 js/generate.js        CARDS, GeneratedStore, Generator: test cards made in the app
 js/formatting.js      Formatter: new clips of picked files, on a black background, made 16:9
 js/drive.js           Drive: a shared Google Drive folder into the library, with the user's API key
 js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes proxies after clips are added)
-js/preview.js         Clock, VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to
-                      four decks per cell), Preview (canvas, overlay, frame loop, Preview settings)
+js/decks.js           VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to four decks
+                      per cell)
+js/preview.js         Clock, Preview (canvas, overlay, frame loop, Preview settings)
 js/bundle.js          ZipWriter, ZipReader, Bundle: Save with clips (the project and its media in one zip), opening it
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
                       Exporter (the frame-by-frame render loop)
@@ -552,8 +555,11 @@ js/helper.js          FfmpegHelper (talks to the helper), HelperOutput (the "ffm
 js/ui.js              start-up of the panels, the shared form helpers, [i] popovers (Tip), theme and folding
                       (Chrome), drag and drop, keys
 js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequencer view); one file per side-panel
-                      section: library (+ generate: test cards; formatting; browser.js: the Library view's file browser and your folders), images, wall (+ the wall editor), scenes, project, preview, composition
-                      (+ Fill), swaps (Transitions; + pixelsort: its settings), logos, audio, mosh, look (+ Frame), live, cameras, countdown (Overlays), cell, export (+ batch); and
+                      section: library (+ generate: test cards; formatting; drive; loops; browser.js: the Library
+                      view's file browser and your folders), images, wall (+ the wall editor), scenes, presets,
+                      project, preview, composition (+ Fill), swaps (Transitions; + pixelsort: its settings),
+                      logos, audio, mosh, look (+ Frame), live, cameras, countdown (Overlays), cell, export
+                      (+ batch), shortcuts; and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs

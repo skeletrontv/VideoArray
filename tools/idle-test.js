@@ -632,6 +632,107 @@ function makeClips() {
     'over the limit, the ones used longest ago go, never those of clips in the library'
   );
 
+  // an edit redoes only what it changed: the ruler, the scene list and the batch list stay
+  const edits = await page.evaluate(() => {
+    const p = Project.data;
+    const { scenes, batch } = p;
+    const data = Object.fromEntries(SCENE_KEYS.map((key) => [key, structuredClone(p[key])]));
+    p.scenes = ['A', 'B'].map((name) => ({ id: name, name, data: structuredClone(data) }));
+    p.batch = { sources: ['working', 'A', 'gone'], copies: 3, fourThree: 'both' };
+    Project.changed('all');
+    const list = UI.scenesUi.list;
+    const [row, ticks] = [list.firstChild, UI.batchUi.list.firstChild];
+    const { drawRuler } = UI;
+    let rulers = 0;
+    UI.drawRuler = () => rulers++;
+    p.look.grain = 0.2;
+    Project.changed('look');
+    const same = list.firstChild === row && UI.batchUi.list.firstChild === ticks && !rulers;
+    p.exportDuration += 1;
+    Project.changed('export');
+    UI.drawRuler = drawRuler;
+    p.scenes[0].name = 'C';
+    Project.changed('scenes', { apart: true });
+    const renamed = list.querySelector('input').value;
+    Project.undo(); // the rows must work on the project as it is now, not the one before
+    const fresh = list.firstChild !== row && list.querySelector('input').value === 'A';
+    list.querySelectorAll('button')[0].click();
+    const copied = Project.data.scenes.length;
+    const count = Batch.count(Project.data) === Batch.variations(Project.data).length;
+    const n = Batch.count(Project.data);
+    Object.assign(Project.data, { scenes, batch });
+    Project.changed('all');
+    return { same, rulers, renamed, fresh, copied, count, n };
+  });
+  check(
+    edits.same && edits.rulers === 1 && edits.renamed === 'C' && edits.fresh && edits.copied === 3,
+    `an edit redoes only what it changed (${JSON.stringify(edits)})`
+  );
+  check(edits.count && edits.n === 12, `batch renders are counted without making them (${edits.n})`);
+
+  // a frame that fails doesn't stop playback, and edits are saved once for a run of them
+  const steady = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const { finish } = Compositor;
+    UI.setView('scenes');
+    Clock.play();
+    await wait(300);
+    let failed = 0;
+    Compositor.finish = function (ctx) {
+      failed++;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, 1, 1);
+      ctx.clip();
+      throw new Error('a frame failed on purpose');
+    };
+    Project.data.look.grain = 0.3; // (something over the cells, so finish is needed)
+    Project.changed('look');
+    await wait(500);
+    Compositor.finish = finish;
+    const before = Preview.lastDraw;
+    await wait(400);
+    const on = Preview.lastDraw > before + 200;
+    Clock.pause();
+    Preview.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    Preview.ctx.fillStyle = '#f00';
+    Preview.ctx.fillRect(0, 0, 50, 50);
+    const unclipped = Preview.ctx.getImageData(40, 40, 1, 1).data[0] === 255;
+    Preview.dirty = true;
+
+    const { write } = Saved;
+    let writes = 0;
+    let full = false;
+    Saved.write = (key, value) => (
+      key === Project.KEY && writes++, full ? false : write.call(Saved, key, value)
+    );
+    for (let i = 0; i < 20; i++) {
+      Project.data.look.grain = i / 40;
+      Project.changed('look');
+    }
+    const atOnce = writes;
+    await wait(400);
+    const once = writes;
+    const kept = Saved.read(Project.KEY).look.grain === 19 / 40;
+    full = true;
+    Project.changed('look');
+    await wait(400);
+    const says = $('#project-status').textContent;
+    full = false;
+    Project.changed('look');
+    await wait(400);
+    Saved.write = write;
+    return { failed, on, unclipped, atOnce, once, kept, says, after: $('#project-status').textContent };
+  });
+  const purpose = errors.filter((error) => /on purpose/.test(error)).length;
+  check(
+    steady.failed > 3 && steady.on && steady.unclipped && purpose === 1,
+    `a frame that fails doesn't stop the show (${steady.failed} failed, reported ${purpose}×)`
+  );
+  check(steady.atOnce === 0 && steady.once === 1 && steady.kept, 'twenty quick edits are saved once');
+  check(/storage is full/.test(steady.says) && !steady.after, `it says when it can't save (${steady.says})`);
+  errors.splice(0, errors.length, ...errors.filter((error) => !/on purpose/.test(error)));
+
   check(!errors.length, `no page errors (${errors.join(' | ')})`);
   await browser.close();
   console.log(failures.length ? `\n${failures.length} failed` : '\nall idle checks passed');

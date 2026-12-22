@@ -14,64 +14,7 @@
 
 /* ── ProxyStore: proxies kept in IndexedDB. A record is { key, id, height, width, size, blob, made, name }: `id`
    says which file it was made from (path, size, date), `key` adds the height. ── */
-const ProxyStore = {
-  NAME: 'videoarray-proxies',
-  STORE: 'proxies',
-  opening: null,
-
-  /* The IndexedDB database, opened once. */
-  open() {
-    if (!this.opening) {
-      this.opening = new Promise((resolve, reject) => {
-        const request = indexedDB.open(this.NAME, 1);
-        request.onupgradeneeded = () => request.result.createObjectStore(this.STORE, { keyPath: 'key' });
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      }).catch((error) => {
-        this.opening = null;
-        throw error;
-      });
-      // ask Chrome not to clear them when the disk runs low (it may say no; they're still kept)
-      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    }
-    return this.opening;
-  },
-
-  /* run one request in a transaction → its result */
-  /* One request in its own transaction → the request's result. */
-  async run(mode, use) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(this.STORE, mode);
-      const request = use(transaction.objectStore(this.STORE));
-      transaction.oncomplete = () => resolve(request ? request.result : undefined);
-      transaction.onerror = transaction.onabort = () => reject(transaction.error);
-    });
-  },
-
-  get(key) {
-    return this.run('readonly', (store) => store.get(key));
-  },
-
-  put(record) {
-    return this.run('readwrite', (store) => store.put(record));
-  },
-
-  all() {
-    return this.run('readonly', (store) => store.getAll());
-  },
-
-  /* the proxies made from one file (ProxyMaker.identity): their keys start with it */
-  from(id) {
-    return this.run('readonly', (store) => store.getAll(IDBKeyRange.bound(`${id}|`, `${id}|\uffff`)));
-  },
-
-  remove(keys) {
-    return this.run('readwrite', (store) => {
-      for (const key of keys) store.delete(key);
-    });
-  },
-};
+const ProxyStore = new BrowserStore('videoarray-proxies', 'proxies');
 
 const ProxyMaker = {
   queue: [], //       clips waiting for a proxy, in library order
@@ -103,11 +46,11 @@ const ProxyMaker = {
   },
 
   get limit() {
-    const saved = localStorage.getItem(this.LIMIT_KEY);
-    return saved !== null && this.LIMITS.includes(Number(saved)) ? Number(saved) : this.LIMIT;
+    const saved = Saved.read(this.LIMIT_KEY);
+    return this.LIMITS.includes(saved) ? saved : this.LIMIT;
   },
   setLimit(gigabytes) {
-    localStorage.setItem(this.LIMIT_KEY, String(gigabytes));
+    Saved.write(this.LIMIT_KEY, gigabytes);
     return this.prune();
   },
 
@@ -126,11 +69,7 @@ const ProxyMaker = {
     return Math.floor(Date.now() / 86400000);
   },
   usedDays() {
-    try {
-      return JSON.parse(localStorage.getItem(this.USED_KEY)) || {};
-    } catch {
-      return {};
-    }
+    return Saved.read(this.USED_KEY, {});
   },
   /* note that a stored proxy is used today (saved together, a little later) */
   touch(key) {
@@ -145,9 +84,7 @@ const ProxyMaker = {
     }, 1000);
   },
   saveUsed(days) {
-    try {
-      localStorage.setItem(this.USED_KEY, JSON.stringify(days));
-    } catch {}
+    Saved.write(this.USED_KEY, days);
   },
 
   /* Over the limit: the stored proxies used longest ago go, until a tenth of it is free, except those of clips in
@@ -487,7 +424,7 @@ const ProxyMaker = {
   async keep(record) {
     try {
       await this.measuring; // (the count from start-up, which this one adds to)
-      const before = await ProxyStore.from(record.id);
+      const before = await ProxyStore.from(`${record.id}|`);
       await ProxyStore.put(record);
       const others = before.filter((r) => r.key !== record.key);
       if (others.length) await ProxyStore.remove(others.map((r) => r.key));
