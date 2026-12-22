@@ -359,7 +359,7 @@ Object.assign(UI, {
       for (const id of bin.clipIds) {
         const clip = Media.clip(id);
         if (clip) rows.push(this.clipRow(clip, depth + 1));
-        else if (Generators.find(Project.data, id)) rows.push(this.liveRow(id, depth + 1));
+        else if (Media.standIn(id)) rows.push(this.liveRow(id, depth + 1));
       }
       if (depth < 20) rows.push(...this.binRows(bin.id, depth + 1));
     }
@@ -429,19 +429,21 @@ Object.assign(UI, {
     });
   },
 
-  /* A live source in one of your folders: its name; drag it onto a cell to play it there. */
+  /* A live source or a camera in one of your folders: its name; drag it onto a cell to play it there. */
   liveRow(id, depth) {
-    const gen = Generators.find(Project.data, id);
+    const clip = Media.standIn(id);
+    const [mark, name] = [clip.name.slice(0, 1), clip.name.slice(2)];
+    const [what, where] = clip.camera ? ['camera', 'the Cameras view'] : ['live source', 'Live sources'];
     return el(
       'div.clip',
       {
         draggable: true,
-        title: `${gen.name}: a live source\nDrag onto a cell; change it in Live sources`,
+        title: `${name}: a ${what}\nDrag onto a cell; change it in ${where}`,
         style: `padding-left: ${8 + depth * 14}px`,
-        ondragstart: this.dragSource({ kind: 'gen', id }),
+        ondragstart: this.dragSource(Fill.sourceOf(id)),
       },
-      el('span.clip-thumb.live-thumb', {}, '≋'),
-      el('span.name', {}, gen.name)
+      el('span.clip-thumb.live-thumb', {}, mark),
+      el('span.name', {}, name)
     );
   },
 

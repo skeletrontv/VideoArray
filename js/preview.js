@@ -514,6 +514,7 @@ class CellPlayer {
     this.holder = holder;
     this.decks = [];
     this.layers = []; // [{ deck, layer }] for the current frame
+    this.cameras = []; // the ids of the cameras among them, and of those about to come in (Cameras.tend)
     this.held = null; // the bottom picture, kept on screen while its replacement loads
     this.busy = new Set(); // the decks the last frame used
     this.rested = false; // its decks were closed while nothing moved: the canvas keeps its last picture
@@ -585,6 +586,7 @@ class CellPlayer {
     this.layers = [];
     this.project = project;
     this.cell = cell;
+    this.cameras = [];
     if (!state) {
       // an empty cell (or one whose clips were removed): its decks pause, then let go of their files
       this.held = null;
@@ -595,7 +597,8 @@ class CellPlayer {
 
     for (const layer of state.layers) {
       if (layer.clip.live) {
-        this.layers.push({ deck: null, layer }); // a live source draws itself (Generators.picture)
+        this.layers.push({ deck: null, layer }); // a live source or a camera draws itself (Generators.picture)
+        if (layer.clip.camera) this.cameras.push(layer.clip.id);
         continue;
       }
       const deck = this.deckFor(layer.key, layer.clip, layer.time, busy);
@@ -615,6 +618,7 @@ class CellPlayer {
 
     // load what's coming next, paused on its first frame, shortly before it's needed
     for (const next of state.upcoming) {
+      if (next.clip.camera && !(next.in > Cameras.LEAD)) this.cameras.push(next.clip.id);
       if (next.clip.live) continue;
       const lead = Media.forPreview(next.clip).isProxy ? CellPlayer.LEAD_PROXY : CellPlayer.LEAD_FULL;
       if (next.in !== undefined && next.in > lead) continue;
@@ -643,8 +647,14 @@ class CellPlayer {
 
   /* Close every deck; the canvas keeps the cell's last picture until a deck has one again. */
   rest() {
+    if (this.showsCamera) return; // still moving: its layers are drawn again with each camera frame
     if (this.decks.some((deck) => deck.fileId)) this.rested = true;
     this.closeAll();
+  }
+
+  /* a camera is among what it shows */
+  get showsCamera() {
+    return this.layers.some(({ layer }) => layer.clip.camera);
   }
 
   /* → layers for Compositor.cells, or 'keep' (see there). `reuse`: nothing about the cell changed since the last
@@ -654,7 +664,11 @@ class CellPlayer {
     const out = this.layersShown();
     if (out === 'keep') return out;
     const bottom = this.layers[0];
-    const only = out.length === 1 && bottom && bottom.deck && bottom.deck.ready ? bottom.deck.picture : null;
+    let only = null;
+    if (out.length === 1 && bottom) {
+      if (bottom.deck) only = bottom.deck.ready ? bottom.deck.picture : null;
+      else if (bottom.layer.clip.camera) only = Cameras.shows(bottom.layer.clip.id);
+    }
     if (reuse && only && only === this.drawn) return 'keep';
     this.drawn = only;
     return out;
@@ -938,6 +952,15 @@ const Preview = {
     if (!Clock.playing) this.dirty = true;
   },
 
+  /* A camera has a new frame. Playing, the next draw shows it; paused, only the cells with cameras are drawn again,
+     at most rate() times a second. */
+  cameraFrame() {
+    if (Clock.playing || this.suspended) return;
+    this.fresh = true;
+    this.wake();
+  },
+  fresh: false,
+
   /* The preview can't be seen: its area is hidden (the Library view), or an editor covers it. */
   covered() {
     const { classList } = document.body;
@@ -967,7 +990,8 @@ const Preview = {
     });
     Bus.on('proxymaker', () => this.dropReleased());
     Bus.on('clock', () => this.bide());
-    for (const name of ['clock', 'images', 'thumb', 'wall', 'sound']) Bus.on(name, () => (this.dirty = true));
+    for (const name of ['clock', 'images', 'thumb', 'wall', 'sound', 'cameras'])
+      Bus.on(name, () => (this.dirty = true));
     if (document.fonts) document.fonts.addEventListener('loadingdone', () => (this.dirty = true));
     // a hidden or minimised window draws nothing, so its videos needn't decode either (they resume on return)
     document.addEventListener('visibilitychange', () => {
@@ -1091,16 +1115,19 @@ const Preview = {
     Sound.sync(Clock.playing, Clock.time, Project.data);
     if (this.due(now)) {
       const changed = this.dirty;
-      const still = !changed && !Clock.playing && this.settled && !Sound.liveOn(); // only the countdown ticked
+      const quiet = !changed && !Clock.playing && this.settled && !Sound.liveOn();
+      const still = quiet && !this.fresh; // only the countdown ticked
+      const feed = quiet && this.fresh; // only cameras have moved
       if (changed) this.changedAt = now;
       this.lastDraw = now;
-      this.dirty = false;
-      this.draw({ still, reuse: Clock.playing && !changed });
+      this.dirty = this.fresh = false;
+      this.draw({ still, feed, reuse: Clock.playing && !changed });
       this.drawn = (this.drawn || 0) + 1;
     }
     const covered = this.covered();
     if (covered && !this.wasCovered)
       for (const player of this.players) for (const deck of player.decks) deck.hold();
+    if (covered !== this.wasCovered) Cameras.tend();
     this.wasCovered = covered;
     this.measure(now);
     const awake = this.awake(now);
@@ -1113,7 +1140,7 @@ const Preview = {
   awake(now) {
     if (Clock.playing || Sound.live) return true;
     if (this.covered()) return false;
-    return this.dirty || this.settling(now) || this.ticking();
+    return this.dirty || this.fresh || this.settling(now) || this.ticking();
   },
 
   /* paused, with cells still waiting for their pictures */
@@ -1149,7 +1176,7 @@ const Preview = {
   /* Draw only when there's something new: playing, once per frame of the composition's frame rate, or of the
      Preview frame-rate cap if that's lower (the clips change no faster, and a 144 Hz screen would otherwise draw
      everything 144 times a second); paused, when something changed, PAUSED_RATE times a second while cells are
-     still seeking or live input plays, and when a live countdown shows something new; else never. */
+     still seeking or live input plays, when a camera has a new frame, and when a live countdown shows something new; else never. */
   due(now) {
     if (this.covered()) return false;
     if (Clock.playing) {
@@ -1161,6 +1188,7 @@ const Preview = {
     this.lastFrameNo = -1;
     if (this.dirty) return true;
     const since = now - this.lastDraw + this.EARLY;
+    if (this.fresh && since >= 1000 / this.rate()) return true;
     if ((this.settling(now) || Sound.liveOn()) && since >= 1000 / this.PAUSED_RATE) return true;
     return (
       this.ticking() &&
@@ -1298,12 +1326,14 @@ const Preview = {
 
   /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
      picture), then the base onto the screen with mosh, logos, the Look and the Frame (Compositor.finish).
-     `still`: the cells are as they were, only the countdown over them changed; `reuse`: cells still showing the
+     `still`: the cells are as they were, only the countdown over them changed; `feed`: only cameras have new
+     frames; `reuse`: cells still showing the
      frame they drew last aren't drawn again (see CellPlayer.pictures). */
   draw(options = {}) {
     Compositor.quality = this.low() ? 'low' : 'high'; // only while this frame draws: the render always draws 'high'
     Compositor.light = this.power >= 4;
     Compositor.combined = this.settings.effects === 'combined' ? Combined : null; // (never in the render)
+    Cameras.live = true; // (their feeds: nor these)
     Countdown.live = true; // the countdown reads the computer's clock here, never in the render
     try {
       this.drawFrame(options);
@@ -1312,10 +1342,11 @@ const Preview = {
       Compositor.combined = null;
       Compositor.light = false;
       Countdown.live = false;
+      Cameras.live = false;
     }
   },
 
-  drawFrame({ still = false, reuse = false }) {
+  drawFrame({ still = false, feed = false, reuse = false }) {
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
     const project = Scenes.at(Project.data, Clock.time, Clock.lap);
     if (project !== this.shown || this.relayout) {
@@ -1329,10 +1360,12 @@ const Preview = {
       this.drawLayout = project === Project.data ? this.layout : Layout.compute(project);
       while (this.players.length < project.cells.length) this.players.push(new CellPlayer(this.holder));
       this.overlay.classList.toggle('timeline', project !== Project.data);
-      still = reuse = false;
+      still = feed = reuse = false;
     }
     const layout = this.drawLayout;
-    if (!still || this.clearAll || !this.source) this.drawCells(project, layout, reuse && !this.clearAll);
+    if (feed && !this.clearAll && this.source && !Matrix.wallMode(project)) this.drawFeeds(project, layout);
+    else if (!still || this.clearAll || !this.source)
+      this.drawCells(project, layout, reuse && !this.clearAll);
     else if (this.settings.view === 'signal') {
       this.finish(project, layout, Countdown.rects(project, layout));
       return;
@@ -1361,11 +1394,24 @@ const Preview = {
       if (!player.settled) settled = false;
     }
     this.settled = settled;
+    this.paintPictures(project, layout, (i) => this.players[i].pictures(reuse));
+    Cameras.tend();
+  },
+
+  /* Paused, with new camera frames: the cells showing cameras drawn again as they stand, the others kept. (Not a
+     move of the cells for REST_AFTER: the clips of the others can still close.) */
+  drawFeeds(project, layout) {
+    this.paintPictures(project, layout, (i) =>
+      this.players[i].showsCamera ? this.players[i].pictures(true) : 'keep'
+    );
+  },
+
+  /* `pictures(i)`: cell i's layers, or 'keep' → this.source */
+  paintPictures(project, layout, pictures) {
     this.useBase(this.settings.view !== 'signal' || !Compositor.bare(project, layout, Clock.time));
     const base = this.basing ? this.baseCtx : this.ctx;
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     base.imageSmoothingQuality = Compositor.smoothing();
-    const pictures = (i) => this.players[i].pictures(reuse);
     this.source = Compositor.cells(base, project, this.onPixels(layout), pictures, this.clearAll, Clock.time);
     this.clearAll = false;
   },
@@ -1497,6 +1543,7 @@ const Preview = {
     this.suspended = true;
     this.useBase(true); // the render's frames go on the screen: keep the cells' pictures for afterwards
     for (const player of this.players) player.closeAll();
+    Cameras.tend(); // (they pause too)
     FrameDeck.sweep(Infinity); // and their files: nothing sweeps them until resume
     this.wake(); // to show the render's frames
   },

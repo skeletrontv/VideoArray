@@ -19,7 +19,7 @@ const Fill = {
      "bin:id" for a folder made in the app (a path outlives the bin: delete yours and the disk folder has it);
      `own` the ids in the folder itself, `ids` those with the folders inside it (what a cell playing it plays). */
   folders() {
-    const loaded = (ids) => ids.filter((id) => Media.clip(id) || Generators.find(Project.data, id));
+    const loaded = (ids) => ids.filter((id) => Media.clip(id) || Media.standIn(id));
     const covered = new Set(Project.data.bins.map((bin) => bin.path).filter(Boolean));
     return [
       ...UI.binList().map(([bin, depth]) => ({
@@ -48,9 +48,10 @@ const Fill = {
     return this.folders().find((one) => one.value === value) || null;
   },
 
-  /* what a cell plays for one id of a folder: a clip, or a live source */
+  /* what a cell plays for one id of a folder: a clip, a live source or a camera */
   sourceOf(id) {
-    return { kind: Generators.find(Project.data, id) ? 'gen' : 'clip', id };
+    const live = Media.standIn(id);
+    return { kind: live ? (live.camera ? 'camera' : 'gen') : 'clip', id };
   },
 
   /* Every cell from `folder` (a value of Fill.folders, or Fill.EACH: the folders that hold clips themselves, one
@@ -65,7 +66,7 @@ const Fill = {
         : [this.folder(folder)].filter((one) => one && one.ids.length);
     if (!folders.length) return false;
     const cells = Project.data.cells;
-    if (each === 'clip' && clip && (Media.clip(clip) || Generators.find(Project.data, clip))) {
+    if (each === 'clip' && clip && (Media.clip(clip) || Media.standIn(clip))) {
       for (const cell of cells) cell.source = this.sourceOf(clip);
     } else if (each === 'clip') {
       let lists = folders.map((one) => (folder === this.EACH ? one.own : one.ids));

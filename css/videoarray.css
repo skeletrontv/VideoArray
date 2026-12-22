@@ -1920,6 +1920,44 @@ select.react-input {
 .clip-thumb:not([src]) {
   visibility: hidden;
 }
+/* (an input that needs something: brighter) */
+.camera-status.warn {
+  color: var(--fg);
+}
+/* the Cameras section: an input's cameras, live; the picked one outlined */
+.camera-tiles {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+.camera-tiles.four {
+  grid-template-columns: 1fr 1fr;
+}
+.camera-tile {
+  position: relative;
+  border: 1px solid var(--line-strong);
+  line-height: 0;
+  cursor: grab;
+}
+.camera-tile canvas {
+  width: 100%;
+  pointer-events: none;
+}
+.camera-tile span {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 0 4px;
+  background: var(--ink);
+  color: var(--fg);
+  font-size: 10px;
+  line-height: 16px;
+}
+.camera-tile.on {
+  border-color: var(--fg);
+  outline: 1px solid var(--fg);
+}
+
 .clip-thumb.live-thumb {
   visibility: visible;
   display: flex;

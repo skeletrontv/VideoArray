@@ -16,6 +16,7 @@
     () => Project.load(),
     () => Preview.init(),
     () => UI.init(),
+    () => Cameras.init(), // the camera inputs that were on last time
     () => ProxyMaker.init(),
     () => Moments.init(),
     () => Library.restoreFolders(), // the folders and saved zips added last time, where Chrome still allows reading them

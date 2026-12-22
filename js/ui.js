@@ -199,6 +199,7 @@ const UI = {
     this.buildLook();
     this.buildFrame();
     this.buildLive();
+    this.buildCameras();
     this.buildCountdown();
     this.buildCell();
     this.buildExport();
@@ -235,9 +236,9 @@ const UI = {
     // the project changed: an edit, undo / redo, or ('all') a project opened
     Bus.on('project', (what) => {
       this.refreshSettings();
-      if (what === 'all' || what === 'bins' || what === 'generators') this.refreshLibrary();
+      if (['all', 'bins', 'generators', 'cameras'].includes(what)) this.refreshLibrary();
       if (what === 'labels') this.refreshLibrary();
-      if (['all', 'labels', 'generators', 'bins'].includes(what)) this.refreshSourceLists();
+      if (['all', 'labels', 'generators', 'cameras', 'bins'].includes(what)) this.refreshSourceLists();
       if (what === 'marks' || what === 'all') {
         this.refreshMarks();
         this.refreshInspector();
@@ -246,6 +247,12 @@ const UI = {
     Bus.on('selection', () => {
       this.refreshCell();
       this.refreshLive();
+      this.refreshCameras();
+    });
+    // a camera started, stopped, or came or went
+    Bus.on('cameras', () => {
+      this.refreshCameras();
+      this.refreshCell();
     });
     Bus.on('thumb', (id) => {
       const img = document.querySelector(`#library-list [data-clip="${CSS.escape(id)}"] img`);
@@ -275,6 +282,7 @@ const UI = {
     this.refreshPixelSort();
     this.refreshLook();
     this.refreshLive();
+    this.refreshCameras();
     this.refreshCountdown();
     this.refreshMosh();
     this.refreshScenes();

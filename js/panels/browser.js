@@ -365,17 +365,17 @@ Object.assign(UI, {
   },
 
   /* every clip in the library (videos), and the ones the project plays somewhere */
-  /* every file, every live source (a recipe can go in folders too: Generators.clipFor), and every image (to
+  /* every file, every live source and camera (they can go in folders too: Media.standIn), and every image (to
      be formatted into a clip: images don't go in folders) */
   browserClips() {
     return [...Media.clips.values()]
       .filter((clip) => !clip.removed)
-      .concat(Generators.allClips(), [...Images.images.values()]);
+      .concat(Generators.allClips(), Cameras.allClips(), [...Images.images.values()]);
   },
 
-  /* a file, a live source or an image by id */
+  /* a file, a live source, a camera or an image by id */
   browserEntry(id) {
-    return Media.clip(id) || Generators.clipFor(Project.data, id) || Images.image(id);
+    return Media.clip(id) || Media.standIn(id) || Images.image(id);
   },
 
   usedClips(project = Project.data) {
@@ -672,7 +672,15 @@ Object.assign(UI, {
         el(
           'td',
           {},
-          clip.live ? 'live' : Images.image(id) ? 'image' : clip.duration ? fmtTime(clip.duration) : '…'
+          clip.camera
+            ? 'camera'
+            : clip.live
+              ? 'live'
+              : Images.image(id)
+                ? 'image'
+                : clip.duration
+                  ? fmtTime(clip.duration)
+                  : '…'
         ),
         el('td', {}, size),
         number ? null : el('td', {}, clip.live ? '' : clip.height ? `${clip.width}×${clip.height}` : ''),
@@ -798,14 +806,16 @@ Object.assign(UI, {
     const tagged = b.sel.every((id) => Project.data.wallClips[id]);
     const wall = this.button(tagged ? '▦ Wall ✓' : '▦ Wall', () => this.wallTag(b.sel, !tagged), '.small');
     wall.title = UI.WALL_TAG_INFO;
-    const live = b.sel.length === 1 ? Generators.clipFor(Project.data, b.sel[0]) : null;
+    const live = b.sel.length === 1 ? Media.standIn(b.sel[0]) : null;
     if (live) {
       ui.details.append(
         el('div.br-name', {}, live.name),
         el(
           'div.unit',
           {},
-          'Live source: drawn as it plays, never a file. Drag it onto a folder to mix it with clips; change it in Live sources.'
+          live.camera
+            ? 'Camera: live, never a file. Drag it onto a folder to mix it with clips; change it in the Cameras view.'
+            : 'Live source: drawn as it plays, never a file. Drag it onto a folder to mix it with clips; change it in Live sources.'
         ),
         swatches
       );
@@ -1016,7 +1026,7 @@ Object.assign(UI, {
 
   /* Remove from the library (the files on disk stay) and from every one of your folders */
   removeBrowserClips(ids) {
-    ids = ids.filter((id) => !Generators.clipFor(Project.data, id)); // live sources stay
+    ids = ids.filter((id) => !Media.standIn(id)); // live sources and cameras stay
     if (!ids.length) return;
     const gone = new Set(ids);
     const usage = Library.usage(

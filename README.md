@@ -253,10 +253,10 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Views, scenes and the sequencer.** The bar along the top switches between six views (or the keys 1 to 6, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
+14. **Views, scenes and the sequencer.** The bar along the top switches between seven views (or the keys 1 to 7, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
     screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right), **Sequencer** (scenes arranged over time) **Render** (the
-    export) and **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
+    export) and **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings) and **Cameras** (live camera inputs, and the Cell settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
@@ -382,6 +382,25 @@ render):
   this computer can, and shows the frames a second of each. Pictures with beat reactions (other than VHS and
   grain), Mosh's events or logos under the Look are drawn the standard way, and so is every render.
 
+### Cameras
+
+The **Cameras** view (key 7) puts live cameras in cells: webcams, and capture cards. **+** adds an input; pick its
+_Device_ (with only one connected it's picked for you) and allow the camera when Chrome asks. Then select cells and
+press **Use in selected cells**, drag a camera's picture onto a cell, press **Fill the grid** (each cell gets a camera
+in turn), or pick it in a cell's source picker.
+
+- _Carries_: **2×2 grid** makes four cameras of one capture card that carries four in a 2×2 grid. Give it
+  1920 × 1080, so each gets 960 × 540. _Left, right, top, bottom_ trim a camera's edges, to lose the lines between the
+  pictures.
+- Cameras work wherever clips do: spans, video matrix groups, the wall, 4:3 mode, filters, transitions, scenes, and in
+  your folders, where swaps mix them with clips.
+- They stay live while the app is paused; then only their cells are drawn again. Each device is opened once however
+  many cells show it, and its video rests while none does.
+- They are live only: renders and stills show those cells black.
+- The project keeps the inputs, their names and trims. This browser remembers which device each one is, whether it was
+  on, and its exposure and focus. An input finds its device again by itself, also after it was unplugged; with two of
+  the same name it asks you.
+
 ### Live sources
 
 A cell can play a **live source** instead of clips: glitch patterns drawn as ASCII characters, made fresh every
@@ -496,6 +515,7 @@ js/matrix.js          MATRIX_GROUPS, Matrix: video matrix groups (one picture cr
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (ASCII glitch patterns drawn with WebGL, a cell source)
+js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/generate.js        CARDS, GeneratedStore, Generator: test cards made in the app
@@ -513,7 +533,7 @@ js/ui.js              start-up of the panels, the shared form helpers, [i] popov
                       (Chrome), drag and drop, keys
 js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequencer view); one file per side-panel
                       section: library (+ generate: test cards; formatting; browser.js: the Library view's file browser and your folders), images, wall (+ the wall editor), scenes, project, preview, composition
-                      (+ Fill), swaps (Transitions; + pixelsort: its settings), logos, audio, mosh, look (+ Frame), cell, export (+ batch); and
+                      (+ Fill), swaps (Transitions; + pixelsort: its settings), logos, audio, mosh, look (+ Frame), live, cameras, countdown (Overlays), cell, export (+ batch); and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs

@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -114,6 +114,20 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `now` (`liveNow`); the preview's `CellPlayer` and `Exporter.readCells` open no deck or reader for a `clip.live`
   layer and draw it with `Generators.picture` (a 1920 × 1080 picture whose `paint` draws the recipe, cropped like
   a clip). `tools/live-test.js` checks all this.
+- Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 7): `project.inputs` (a device each:
+  size, `split`) and `project.cameras` (what cells play, source `{ kind: 'camera', id }`: a `part` of an input, 'whole'
+  or a quarter 0–3, with `trim` and `mirror`). The schedule plays a stand-in clip (`Cameras.clipFor`: `live` like a live
+  source's, so every `clip.live` guard holds, plus `camera`), so all that works on clips works on them;
+  `Media.standIn(id)` finds either kind, and `Generators.picture` hands cameras to `Cameras.picture`. One
+  `getUserMedia` and one `<video>` per input; cells crop straight from it (a copy per quarter didn't help). Which device
+  an input is belongs to the browser (`Cameras.kept`, localStorage; matched by id, else by a name only one has: Chrome's
+  ids can change). `Cameras.tend` (after each full draw, and when the preview is covered, hidden or suspended) pauses
+  the videos nothing shows; the device stays open, so it's back at once. Live only: `Cameras.live` is set by
+  `Preview.draw` for its frame, and renders draw black.
+  Paused, a new frame (`Preview.cameraFrame` → `fresh`) redraws only the cells showing cameras (`drawFeeds`: no
+  schedule, the rest 'keep'), and doesn't count as a move for `REST_AFTER`; `Cameras.shows` names the frame, so a
+  cell is kept when it's still the same one. A user of the feeds that needs them while no cell shows them (tracking,
+  delay) must be counted in `tend`.
 - Spans: `Layout.compute` gives the span's lead cell the whole block and `null` for the cells it covers; skip
   `null` rects everywhere.
 - In/out points: `Media.playlistFor` and the swap pools hand the schedule `Media.trimmed(clip)` views whose
@@ -159,7 +173,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
   and `npm test` fails if one is missing. It reads the layout (`measure`) only on scroll, resize and its
   `SCAN_MS` scan, never per animation frame, clears only its bands, and draws nothing in full screen.
-- Keys 1–6 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+- Keys 1–7 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
   (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its

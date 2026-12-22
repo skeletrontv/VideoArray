@@ -323,6 +323,13 @@ Object.assign(UI, {
       return { text: `Image cell · ${plural(count, 'image')}${next}`, error: false };
     }
     if (!cell.source) return { text: 'Empty: pick a source or drag one onto the cell.', error: false };
+    if (cell.source.kind === 'camera') {
+      const camera = Cameras.find(Project.data, cell.source.id);
+      if (!camera) return { text: 'This camera was deleted: pick another source.', error: true };
+      const feed = Cameras.feeds.get(camera.input);
+      if (feed && feed.state === 'live') return { text: 'Live camera', error: false };
+      return { text: `Camera: ${Cameras.status(camera.input)}`, error: !!feed && feed.state !== 'starting' };
+    }
     if (!Media.sourceExists(cell.source))
       return { text: 'Not loaded: add its folder again to reconnect.', error: true };
     const playlist = Media.playlistFor(cell.source);
@@ -369,6 +376,13 @@ Object.assign(UI, {
             'optgroup',
             { label: 'Live sources' },
             Project.data.generators.map((gen) => option(`gen:${gen.id}`, `≋ ${gen.name}`))
+          )
+        : '',
+      Project.data.cameras.length
+        ? el(
+            'optgroup',
+            { label: 'Cameras' },
+            Project.data.cameras.map((camera) => option(`camera:${camera.id}`, `◉ ${camera.name}`))
           )
         : '',
       ...Images.folderList().map((folder) =>

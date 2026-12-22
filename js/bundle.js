@@ -483,7 +483,7 @@ const Bundle = {
       for (const folder of upTo(id)) here.add(folder);
     const names = new Set();
     const clip = (id) => {
-      if (!id || Media.clip(id) || Images.image(id) || Generators.find(project, id)) return;
+      if (!id || Media.clip(id) || Images.image(id) || Media.standIn(id, project)) return;
       const absent = upTo(id)
         .slice(0, -1)
         .find((folder) => !here.has(folder));

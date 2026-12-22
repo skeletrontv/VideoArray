@@ -1,6 +1,6 @@
-/* panels/views.js: the bar along the top and the six views it switches between: Library, Wall, Scenes,
- * Sequencer, Render and Overlays (what's drawn over the screens: the countdown, panels/countdown.js, and the Global
- * settings). Each view shows only the sections it needs in the side panels (VIEWS: data-keys of the sections and
+/* panels/views.js: the bar along the top and the seven views it switches between: Library, Wall, Scenes,
+ * Sequencer, Render, Overlays (what's drawn over the screens: the countdown, panels/countdown.js, and the Global
+ * settings) and Cameras (panels/cameras.js, with the Cell settings). Each view shows only the sections it needs in the side panels (VIEWS: data-keys of the sections and
  * groups); the preview and the transport stay in the middle of every view.
  *
  * Adds to UI: VIEWS, buildViews, setView, refreshViews
@@ -32,6 +32,7 @@ Object.assign(UI, {
     },
     render: { label: 'Render', left: ['project', 'preview'], right: ['g-output'] },
     overlays: { label: 'Overlays', left: ['overlays', 'preview'], right: ['g-global'] },
+    cameras: { label: 'Cameras', left: ['cameras', 'preview'], right: ['g-cell'] },
   },
 
   buildViews() {

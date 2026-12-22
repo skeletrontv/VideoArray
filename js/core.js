@@ -176,6 +176,9 @@ const Project = {
       // see Media.forPreview / forRender (render: 'cells' | 'all' | 'never') and ProxyMaker (make, height)
       proxies: { preview: true, render: 'cells', make: true, height: 240 },
       bins: [], //           your own folders (Library view): { id, name, colour, parent, path, clipIds }; a source kind 'bin'
+      // live cameras: devices, and the cameras each carries, which cells play as a source of kind 'camera' (cameras.js)
+      inputs: [],
+      cameras: [],
       generators: [], //     live sources: recipes cells play as a source of kind 'gen' (see Generators, generators.js)
       tags: {}, //           clip id → a tag colour's name (BIN_COLOURS)
       labels: {}, //         clip id → the name it shows in the app (Smart rename; Media.label), else the file's
@@ -421,6 +424,7 @@ const Project = {
         ...(bin.wall ? { wall: true } : {}), // its files are wall clips (Media.wallIds)
       }));
     project.generators = Generators.normalise(project.generators);
+    Cameras.normalise(project);
     const ids = new Set(project.bins.map((bin) => bin.id));
     for (const bin of project.bins) if (!ids.has(bin.parent) || bin.parent === bin.id) bin.parent = '';
     project.tags = project.tags && typeof project.tags === 'object' ? project.tags : {};
@@ -689,6 +693,11 @@ const Media = {
     return clip;
   },
 
+  /* the stand-in clip of a live source or a camera, which can be in your folders next to clips (else null) */
+  standIn(id, project = Project.data) {
+    return Generators.clipFor(project, id) || Cameras.clipFor(project, id);
+  },
+
   /* Clips a cell can play (only those that are ready), in folder order. */
   playlistFor(source) {
     if (!source) return [];
@@ -696,11 +705,12 @@ const Media = {
       const clip = this.clip(source.id);
       return clip && clip.status === 'ready' ? [this.trimmed(clip)] : [];
     }
+    if (source.kind === 'camera') return [Cameras.clipFor(Project.data, source.id)].filter(Boolean);
     if (source.kind === 'favourites') return this.favourites();
     if (source.kind === 'bin') {
       return this.bin(source.id)
         ? this.binClipIds(source.id)
-            .map((id) => this.clips.get(id) || Generators.clipFor(Project.data, id))
+            .map((id) => this.clips.get(id) || this.standIn(id))
             .filter((clip) => clip && clip.status === 'ready')
             .map((clip) => this.trimmed(clip))
         : [];
@@ -822,6 +832,8 @@ const Media = {
     if (source.kind === 'images') return `${source.id.split('/').pop()} (images)`;
     if (source.kind === 'gen')
       return `≋ ${(Generators.find(Project.data, source.id) || { name: 'live source' }).name}`;
+    if (source.kind === 'camera')
+      return `◉ ${(Cameras.find(Project.data, source.id) || { name: 'camera' }).name}`;
     if (source.kind === 'clip' && Project.data.labels && Project.data.labels[source.id])
       return Project.data.labels[source.id]; // Smart rename
     const parts = source.id.split('/');
@@ -835,6 +847,7 @@ const Media = {
     if (source.kind === 'favourites') return true;
     if (source.kind === 'bin') return !!this.bin(source.id);
     if (source.kind === 'gen') return !!Generators.find(Project.data, source.id);
+    if (source.kind === 'camera') return !!Cameras.find(Project.data, source.id);
     return source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id);
   },
 
