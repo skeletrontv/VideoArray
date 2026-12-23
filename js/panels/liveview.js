@@ -4,7 +4,7 @@
  * Scenes.
  *
  * Adds to UI: buildLiveView, moveLiveSection, enterLiveView, refreshLiveView, startLive, copyLive, dropLiveEdit,
- *             sendLive, liveUses, drawLive, drawLiveCard, liveTick
+ *             sendLive, liveUses, drawLive, drawLiveCard, liveTick, liveJudge, liveSays
  *
  * Drafts: what is made or changed here is a recipe with `draft` set, in Project.data.generators like the others, so undo
  * and saving cover it, but nothing outside this view lists or plays it (Generators.sent). `draft: true` is a new one;
@@ -35,6 +35,9 @@ Object.assign(UI, {
     cards: new Map(), // look → { canvas, gen, group, drawn }
     hover: null,
     looping: false,
+    since: 0, //  the second being counted (liveJudge): when it began, frames drawn and animation frames in it
+    frames: 0,
+    loops: 0,
   },
 
   buildLiveView() {
@@ -49,6 +52,11 @@ Object.assign(UI, {
     const controls = (this.liveViewUi = {
       canvas: el('canvas', { id: 'live-canvas' }),
       note: el('p.live-empty', { hidden: true }, 'Pick one below to start.'),
+      again: this.button('Try again', () => {
+        for (const card of this.liveStage.cards.values()) card.drawn = false;
+        Generators.retry();
+      }),
+      speed: el('span.live-speed', { title: 'Frames a second, and the graphics card Chrome draws with' }),
       view: this.toggles(
         [
           ['one', 'One'],
@@ -132,8 +140,8 @@ Object.assign(UI, {
       stage.cards.set(key, { canvas, gen, group, node, drawn: false });
     }
     $('#live-view').append(
-      el('div', { id: 'live-stage' }, controls.canvas, controls.note),
-      el('div.live-bar', {}, controls.run, controls.view, controls.sound),
+      el('div', { id: 'live-stage' }, controls.canvas, controls.note, controls.again),
+      el('div.live-bar', {}, controls.run, controls.view, controls.sound, controls.speed),
       el('div.live-gallery', {}, el('div.live-groups', {}, controls.group), controls.cards)
     );
     $('#sources').append(controls.list, el('div.buttons', {}, controls.make, controls.copy, controls.remove));
@@ -155,6 +163,7 @@ Object.assign(UI, {
       for (const card of stage.cards.values()) if (card.group === 'interface') card.drawn = false;
       this.wakeLive();
     });
+    Bus.on('livegl', () => this.wakeLive()); // (what the gallery has drawn stays)
     document.addEventListener('visibilitychange', () => this.wakeLive());
   },
 
@@ -413,7 +422,7 @@ Object.assign(UI, {
     controls.sound.show(this.liveTesting() ? 'test' : 'track');
     controls.run.textContent = stage.running ? '❚❚' : '▶';
     controls.run.title = stage.running ? 'Hold the preview still' : 'Run the preview';
-    controls.note.hidden = !!gen;
+    this.liveSays();
     controls.group.show(stage.group);
     for (const card of stage.cards.values()) card.node.hidden = card.group !== stage.group;
     this.wakeLive();
@@ -427,6 +436,51 @@ Object.assign(UI, {
   },
 
   /* ── the preview ── */
+
+  /* What stands in for the picture while there is none: why, and what to do about it. */
+  liveSays() {
+    const { note, again } = this.liveViewUi;
+    const stage = this.liveStage;
+    const gen = this.liveGen();
+    const { failed, gl } = Generators;
+    const making = performance.now() - Generators.waited < 200;
+    const broken = !!gl && !!gen && Generators.broken(gen, Project.data, stage.time);
+    const text = failed
+      ? "Chrome isn't giving this page the graphics card (WebGL), so live sources can't be drawn. Restart Chrome, and check that “Use graphics acceleration when available” is on in its settings, under System."
+      : !gl && (Generators.tries || Generators.lostAt > 0)
+        ? 'Waiting for the graphics card…'
+        : !gen
+          ? 'Pick one below to start.'
+          : broken
+            ? "This one doesn't run on this graphics card, so it's left out. The others still work."
+            : making
+              ? 'Getting this one ready…'
+              : '';
+    if (note.textContent !== text) note.textContent = text;
+    note.hidden = !text;
+    again.hidden = !failed && !broken;
+  },
+
+  /* Once a second: the speed, and Quality Auto, which otherwise only judges the grid's preview. */
+  liveJudge(now, moving) {
+    const stage = this.liveStage;
+    stage.loops++;
+    const seconds = (now - stage.since) / 1000;
+    if (seconds < 1) return;
+    const whole = seconds < 3 && stage.steady; // (not the first after a pause)
+    stage.steady = moving;
+    if (whole && moving) {
+      const [fps, loops] = [stage.frames / seconds, stage.loops / seconds];
+      const card = Generators.card();
+      this.liveViewUi.speed.textContent = !Generators.gl
+        ? ''
+        : `${Math.round(fps)} fps${card ? ` · ${card}` : ''}`;
+      if (!stage.waiting && now - Generators.waited > 1000)
+        Preview.adapt(now, fps, Math.min(60, Preview.rate()), loops);
+    }
+    stage.since = now;
+    stage.frames = stage.loops = 0;
+  },
 
   /* ask for a frame (the loop goes on by itself while something moves) */
   wakeLive() {
@@ -453,15 +507,20 @@ Object.assign(UI, {
       Cameras.live = true; // (shaders compile in the background, and big pictures are worked out smaller)
       try {
         Generators.newFrame();
-        if (moving || stage.dirty) this.drawLive();
-        stage.dirty = false;
+        stage.dirty = false; // (first: a draw may ask for another)
+        this.drawLive();
+        stage.frames++;
         this.drawLiveCards(now);
       } finally {
         Compositor.quality = quality;
         Cameras.live = live;
       }
     }
-    if (moving || stage.hover || stage.waiting || stage.dirty) {
+    this.liveSays();
+    this.liveJudge(now, moving);
+    // (without the graphics card nothing moves: 'livegl' wakes this when there's one to ask for)
+    const making = now - Generators.waited < 1000;
+    if (Generators.gl && (moving || stage.hover || stage.waiting || stage.dirty || making)) {
       stage.looping = true;
       requestAnimationFrame((next) => this.liveTick(next));
     }
@@ -545,7 +604,7 @@ Object.assign(UI, {
 
   /* → drawn (false: its shader, land or typeface isn't there yet) */
   drawLiveCard({ canvas, gen }, time) {
-    if (!Generators.setup()) return true;
+    if (!Generators.setup()) return false;
     if (!Generators.ready(gen, Project.data, time)) return false;
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.setTransform(canvas.width / 640, 0, 0, canvas.height / 360, 0, 0);

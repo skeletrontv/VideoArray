@@ -126,6 +126,11 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `now` (`liveNow`); the preview's `CellPlayer` and `Exporter.readCells` open no deck or reader for a `clip.live`
   layer and draw it with `Generators.picture` (a 1920 × 1080 picture whose `paint` draws the recipe, cropped like
   a clip). `tools/live-test.js` checks all this.
+  Shaders must get through Direct3D's compiler (Chrome on Windows), which overflowed its stack on looks of 23 December and
+  took the GPU process down, six times, after which Chrome gives no WebGL at all: loops only search and leave with `break`,
+  shading comes after them, pictures are read with `LOOK` (`liveview-test.js` checks). `GenShapes.AT_ONCE` are made at a
+  time; one the card was lost to is `skipped` (localStorage, by a hash of its code). `Generators.setup` may return null
+  for a while after a loss (`lose`, `RETRY`): don't take that as drawn. The Live view runs Quality Auto itself (`liveJudge`).
   Styles (`gen.style`): 'ascii' (above), or 'lines' / 'forms' (`js/genshapes.js`: `GenShapes.CODE`, one `vec3
 shape(q, t)` each: light, place on the palette, cover). Add a shape at the end of `GEN_LINEWORK` / `GEN_FORMS`
   (Auto picks by number) and to `CODE`; every random choice in it hashes `uOwn` (the recipe or cell) or `uSeed` (the

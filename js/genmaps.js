@@ -60,8 +60,8 @@ vec4 land(vec2 p){
   vec2 s = p * SIDE - .5, i = floor(s), f = s - i, g = 1. - f;
   vec2 a = g * g * g / 6., d = f * f * f / 6., b = 2. / 3. - .5 * f * f * (2. - f), c = 1. - a - b - d;
   vec2 u = a + b, v = c + d, lo = (i - .5 + b / u) / SIDE, hi = (i + 1.5 + d / v) / SIDE;
-  vec4 m = mix(mix(texture2D(uLand, lo), texture2D(uLand, vec2(hi.x, lo.y)), v.x),
-    mix(texture2D(uLand, vec2(lo.x, hi.y)), texture2D(uLand, hi), v.x), v.y);
+  vec4 m = mix(mix(LOOK(uLand, lo), LOOK(uLand, vec2(hi.x, lo.y)), v.x),
+    mix(LOOK(uLand, vec2(lo.x, hi.y)), LOOK(uLand, hi), v.x), v.y);
   return vec4(m.x, (m.yz - .5) * .25 * SIDE, m.w);
 }
 float above(float h){ return clamp((h - uSea) / (1. - uSea), 0., 1.); }
@@ -78,7 +78,7 @@ float inked(){ return max(1.2 * uPx, .0011 + .005 * uWidth); }
 // (main road, small street, metro) at a place on the land, 0–1 each; "wide": how much wider to draw them
 vec3 ways(vec2 p, float wide){
   if (uWays < .5) return vec3(0.);
-  vec3 d = (1. - texture2D(uStreets, p).rgb) * 5. / 1024. / uSpan;
+  vec3 d = (1. - LOOK(uStreets, p).rgb) * 5. / 1024. / uSpan;
   vec3 near = step(d, vec3(4.6 / 1024. / uSpan)) * inside(p);
   // (never thinner than what its points can hold: close up, streets have a width)
   float w = inked(), least = 1. / 1024. / uSpan;
@@ -128,36 +128,33 @@ vec3 shape(vec2 q, float t){
   float per = uLevels / uRise, last = floor(max(lo.x, lo.y) * per) - 1.;
   float n = min(uLevels - 1., floor(min(hi.x, hi.y) * per) + 1.);
   float leap = floor(TALL / (uRise * CE / SE * uSpan / uLevels)); // levels gone down before leaving what l.w covers
+  float level = 0.;
+  vec2 b = vec2(0.);
+  vec4 l = vec4(0.);
+  bool hit = false;
   for (int i = 0; i < 28; i++) {
-    if (n < -.5 || n < last) break;
-    float level = n / uLevels, z = level * uRise;
-    vec2 r = vec2(q.x, (q.y + .17 - z * CE) / SE) / .5; // on the slice's own plane, 1 to the edge of the block
-    vec2 b = vec2(c * r.x + s * r.y, c * r.y - s * r.x);
-    if (max(abs(b.x), abs(b.y)) > 1.) {
-      n -= 1.;
-      continue;
-    }
-    vec4 l = texture2D(uLand, uAt + b * .5 * uSpan);
-    if (l.x < level && n > .5) {
-      n = min(n - 1., max(n - leap - 1., floor(l.w * uLevels + .001))); // past the levels above all the land near here
-      continue;
-    }
-    vec2 g = (l.yz - .5) * .25 * SIDE * uSpan;
-    vec2 up = vec2(c * g.x - s * g.y, (s * g.x + c * g.y) / SE);
-    float edge = n < .5 ? 9. : (l.x - level) / max(length(up), .02);
-    edge = min(edge, .5 * min((1. - abs(b.x)) / length(vec2(c, s / SE)), (1. - abs(b.y)) / length(vec2(s, c / SE))));
-    float run = uScanBy < .5 ? (level - uSweep) * uLevels / .6 : uScanBy < 1.5 ? (length(b) - uSweep * 1.4) / .08 : (b.x + 1. - uSweep * 2.) / .08;
-    float hit = uSweep < 0. ? 0. : uScan * (1. - uSweep * .7) * step(abs(run), 1.), major = step(mod(n, 5.), .1);
-    float line = 1. - smoothstep(0., px, edge - w * (.8 + 1.1 * major + 4. * hit));
-    if (uReal > .5) {
-      vec2 p = uAt + b * .5 * uSpan;
-      vec3 s3 = ways(p, 0.);
-      line = max(line, max(max(s3.x * .7, s3.z), rule(wetness(texture2D(uShore, p)) / uSpan, w * 1.4)));
-      return vec3(1., s3.z > .3 ? 1. : level, line);
-    }
-    return vec3(1., level, line);
+    if (hit || n < -.5 || n < last) break;
+    level = n / uLevels;
+    vec2 r = vec2(q.x, (q.y + .17 - level * uRise * CE) / SE) / .5; // on the slice's own plane, 1 to the edge of the block
+    b = vec2(c * r.x + s * r.y, c * r.y - s * r.x);
+    l = LOOK(uLand, uAt + b * .5 * uSpan);
+    if (max(abs(b.x), abs(b.y)) > 1.) n -= 1.;
+    else if (l.x < level && n > .5) n = min(n - 1., max(n - leap - 1., floor(l.w * uLevels + .001))); // past the levels above all the land near here
+    else hit = true;
   }
-  return vec3(0.);
+  if (!hit) return vec3(0.);
+  vec2 g = (l.yz - .5) * .25 * SIDE * uSpan;
+  vec2 up = vec2(c * g.x - s * g.y, (s * g.x + c * g.y) / SE);
+  float edge = n < .5 ? 9. : (l.x - level) / max(length(up), .02);
+  edge = min(edge, .5 * min((1. - abs(b.x)) / length(vec2(c, s / SE)), (1. - abs(b.y)) / length(vec2(s, c / SE))));
+  float run = uScanBy < .5 ? (level - uSweep) * uLevels / .6 : uScanBy < 1.5 ? (length(b) - uSweep * 1.4) / .08 : (b.x + 1. - uSweep * 2.) / .08;
+  float lit_ = uSweep < 0. ? 0. : uScan * (1. - uSweep * .7) * step(abs(run), 1.), major = step(mod(n, 5.), .1);
+  float line = 1. - smoothstep(0., px, edge - w * (.8 + 1.1 * major + 4. * lit_));
+  if (uReal < .5) return vec3(1., level, line);
+  vec2 p = uAt + b * .5 * uSpan;
+  vec3 s3 = ways(p, 0.);
+  line = max(line, max(max(s3.x * .7, s3.z), rule(wetness(LOOK(uShore, p)) / uSpan, w * 1.4)));
+  return vec3(1., s3.z > .3 ? 1. : level, line);
 }`,
   ],
 
@@ -239,7 +236,7 @@ vec2 fold(vec2 p){ return uReal > .5 ? 1. - abs(mod(p, 2.) - 1.) : p; }
 // main roads and the metro on the ground, "deep" away
 float roads(vec2 p, float deep){
   if (uWays < .5) return 0.;
-  vec3 d = (1. - texture2D(uStreets, fold(p)).rgb) * 5. / 1024. / deep;
+  vec3 d = (1. - LOOK(uStreets, fold(p)).rgb) * 5. / 1024. / deep;
   float least = 1. / 1024. / deep;
   return max(rule(d.x, max(inked() * 1.2, least)) * step(d.x, 4.6 * least), rule(d.z, max(inked() * 2., least)) * step(d.z, 4.6 * least));
 }
@@ -251,36 +248,43 @@ vec3 shape(vec2 q, float t){
   float edge = (w * (.65 + 2. * uScan) + uPx) * sqrt(1. + uSteep * uSteep * uRise * uRise), sky = q.y - uHor - edge;
   float most = sky > 0. ? (max(uPeak, uSea) * uRise - uCam) / sky : 1e6;
   float leap = floor(TALL / (dz * sqrt(1. + q.x * q.x * uFov * uFov))), n = 0.;
+  float z = 0., deep = 0., y = 0., far = 0., line = 0.;
+  vec4 l = vec4(0.);
+  float met = 0.; // 1: on a row's line, 2: under a row, so on the land in front of it
   for (int i = 0; i < 48; i++) {
-    if (n >= uLevels) break;
-    float z = uReach * .1 + (n + 1. - uGone.x) * dz, deep = z * uFov;
+    if (met > 0. || n >= uLevels) break;
+    z = uReach * .1 + (n + 1. - uGone.x) * dz;
+    deep = z * uFov;
     if (deep > most) break;
-    vec4 l = texture2D(uLand, fold(uAt + uWay * z + right * q.x * deep));
-    float y = uHor + (max(l.x, uSea) * uRise - uCam) / deep;
+    l = LOOK(uLand, fold(uAt + uWay * z + right * q.x * deep));
+    y = uHor + (max(l.x, uSea) * uRise - uCam) / deep;
     if (q.y - y < edge) {
-      float far = n / uLevels, tilt = l.x < uSea ? 0. : dot((l.yz - .5) * .25 * SIDE, right) * uRise;
+      far = n / uLevels;
+      float tilt = l.x < uSea ? 0. : dot((l.yz - .5) * .25 * SIDE, right) * uRise;
       float hit = uSweep < 0. ? 0. : uScan * (1. - uSweep * .7) * step(abs(far - uSweep), 1.2 / uLevels);
       // (the furthest row grows in as it comes over the edge)
       float wide = w * (1.3 - .7 * far + 4. * hit) * min(1., (uLevels - n - 1. + uGone.x) * 2.);
-      float line = 1. - smoothstep(0., uPx, abs(q.y - y) / sqrt(1. + tilt * tilt) - wide * .5);
-      if (line > 0.) return vec3(1., above(l.x), line);
-      if (q.y < y) {
-        if (n < .5) return vec3(0.);
-        // on the land between this row and the one before: a strand along the way?
-        float at = mix(before, z, clamp((q.y - below) / max(y - below, .0001), 0., 1.)) * uFov;
-        float net = rule((fract(q.x * at / dx + uGone.y + .5) - .5) * dx / at, w * (1. - .5 * far));
-        return vec3(1., above(l.x), max(net, roads(uAt + uWay * at / uFov + right * q.x * at, at)));
-      }
+      line = 1. - smoothstep(0., uPx, abs(q.y - y) / sqrt(1. + tilt * tilt) - wide * .5);
+      met = line > 0. ? 1. : q.y < y ? 2. : 0.;
     }
-    below = y;
-    before = z;
-    // on to the last of the next rows that all the land near here is too low for
-    float up = max(l.w, uSea) * uRise - uCam, on = leap;
-    if (up > 0.) on = uHor + up / deep < q.y - edge ? leap : 1.;
-    else if (sky < 0.) on = min(leap, floor((up / sky - deep) / (dz * uFov) - .01));
-    n += max(1., min(on, uLevels - 1. - n));
+    if (met < .5) {
+      below = y;
+      before = z;
+      // on to the last of the next rows that all the land near here is too low for
+      float up = max(l.w, uSea) * uRise - uCam, on = leap;
+      if (up > 0.) on = uHor + up / deep < q.y - edge ? leap : 1.;
+      else if (sky < 0.) on = min(leap, floor((up / sky - deep) / (dz * uFov) - .01));
+      n += max(1., min(on, uLevels - 1. - n));
+    }
   }
-  return vec3(0.);
+  if (met < .5 || (met > 1.5 && n < .5)) return vec3(0.);
+  if (met > 1.5) {
+    // on the land between this row and the one before: a strand along the way?
+    float at = mix(before, z, clamp((q.y - below) / max(y - below, .0001), 0., 1.)) * uFov;
+    float net = rule((fract(q.x * at / dx + uGone.y + .5) - .5) * dx / at, w * (1. - .5 * far));
+    line = max(net, roads(uAt + uWay * at / uFov + right * q.x * at, at));
+  }
+  return vec3(1., above(l.x), line);
 }`,
   ],
 });

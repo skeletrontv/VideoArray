@@ -584,14 +584,26 @@ const GEN_LOOKS = {
   desks: ['Every screen', { style: 'screens', desk: 'auto', palette: 'phosphor', every: 16 }],
 };
 
+/* The shaders below, and those other files add to CODE, must also get through Direct3D's compiler: Chrome on Windows
+   translates them for it, and it works a loop out one step inside the other. Ways out of the middle of a loop (return,
+   continue) and pictures read there with texture2D made it run out of stack, which took Chrome's graphics process down,
+   and after a few times Chrome gives no page the graphics card. So: a loop only finds the place and leaves with break;
+   what is there is worked out after it, once; and pictures are read with LOOK (tools/live-test.js checks). */
 const GenShapes = {
   HEAD: `
+#extension GL_EXT_shader_texture_lod : enable
 precision highp float;
 uniform vec2 uDim, uCell;
 uniform float uPx, uTime, uBass, uMid, uHigh, uPulse, uSeed, uOwn, uAmount, uDensity, uWidth, uGlow, uEdges, uGlitch;
 uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uBy, uDrift, uField, uN, uFlat, uMirror;
 uniform vec3 uStops[4], uBack;
 const float PI = 3.14159265;
+// a picture's value at p, the same anywhere in a shader (texture2D compares with the pixels next to it)
+#ifdef GL_EXT_shader_texture_lod
+#define LOOK(picture, p) texture2DLodEXT(picture, p, 0.)
+#else
+#define LOOK(picture, p) texture2D(picture, p)
+#endif
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float hash3(vec3 p){ return hash(p.xy + p.z * vec2(7.31, 3.77)); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
@@ -770,9 +782,8 @@ vec3 shape(vec2 q, float t){
   float y = (q.y + .5) * n - .5, s = 0., k = 0.;
   for (int j = -2; j <= 2; j++) {
     float i = floor(y + .5) + float(j);
-    if (i < 0. || i >= n) continue;
     float at = bow(x, i, t), slope = (bow(x + .002, i, t) - at) / .002 / n;
-    float one = stroke(abs(y - i - at) / n / sqrt(1. + slope * slope));
+    float one = i < 0. || i >= n ? 0. : stroke(abs(y - i - at) / n / sqrt(1. + slope * slope));
     if (one > s) { s = one; k = i / max(n - 1., 1.); }
   }
   return vec3(1., k, s);
@@ -818,27 +829,25 @@ float ground(vec2 p){
 }
 vec3 shape(vec2 q, float t){
   vec3 ro = vec3(.6 * sin(t * .11), 1.5, t * 1.3), rd = normalize(vec3(q.x, q.y - .12, .75));
-  float x = .4, was = x, gap = mix(1.1, .3, uDensity), s = 0., k = 0.;
+  float x = .4, was = x, gap = mix(1.1, .3, uDensity);
+  bool hit = false;
   for (int i = 0; i < 60; i++) {
     vec3 p = ro + rd * x;
-    if (p.y < ground(p.xz)) {
-      for (int j = 0; j < 5; j++) { float mid = .5 * (was + x); p = ro + rd * mid; if (p.y < ground(p.xz)) x = mid; else was = mid; }
-      p = ro + rd * x;
-      vec2 e = abs(fract(p.xz / gap) - .5) * gap;
-      // how flat the ground lies to the eye there: lines across it draw closer together
-      float up = ground(p.xz), w = 1. / x;
-      vec2 g = vec2(ground(p.xz + vec2(.02, 0.)) - up, ground(p.xz + vec2(0., .02)) - up) / .02;
-      float flat_ = clamp(abs(dot(vec3(-g.x, 1., -g.y), rd)), .04, 1.);
-      vec2 near = (.5 * gap - e) * w * vec2(flat_ / length(vec2(flat_, rd.y - g.y * rd.z)), flat_);
-      s = max(stroke(near.x), stroke(near.y)) * exp(-x * .09) * 1.25;
-      k = clamp(p.y * .55, 0., 1.);
-      break;
-    }
-    if (x > 22.) break;
+    hit = p.y < ground(p.xz);
+    if (hit || x > 22.) break;
     was = x;
     x += .07 + x * .055;
   }
-  return vec3(1., k, s);
+  if (!hit) return vec3(1., 0., 0.);
+  for (int j = 0; j < 5; j++) { float mid = .5 * (was + x); vec3 p = ro + rd * mid; if (p.y < ground(p.xz)) x = mid; else was = mid; }
+  vec3 p = ro + rd * x;
+  vec2 e = abs(fract(p.xz / gap) - .5) * gap;
+  // how flat the ground lies to the eye there: lines across it draw closer together
+  float up = ground(p.xz), w = 1. / x;
+  vec2 g = vec2(ground(p.xz + vec2(.02, 0.)) - up, ground(p.xz + vec2(0., .02)) - up) / .02;
+  float flat_ = clamp(abs(dot(vec3(-g.x, 1., -g.y), rd)), .04, 1.);
+  vec2 near = (.5 * gap - e) * w * vec2(flat_ / length(vec2(flat_, rd.y - g.y * rd.z)), flat_);
+  return vec3(1., clamp(p.y * .55, 0., 1.), max(stroke(near.x), stroke(near.y)) * exp(-x * .09) * 1.25);
 }`,
     ],
 
@@ -924,23 +933,24 @@ vec3 shape(vec2 q, float t){
   vec3 n = step(vec3(x), lo) * -sign(rd), way = sign(rd);
   vec3 at = clamp(floor((ro + rd * (x + 1e-4)) / size), -half_, half_ - 1.);
   vec3 next = ((at + max(way, 0.)) * size - ro) / rd, by = size / abs(rd);
-  float near = 9.;
+  float near = 9., d = 9.;
   for (int i = 0; i < 92; i++) {
-    float d = blobs((at + .5) * size);
+    d = blobs((at + .5) * size);
     near = min(near, d);
-    if (d < 0.) {
-      vec3 f = fract((ro + rd * x) / size), an = abs(n);
-      vec2 face = an.x > .5 ? f.yz : an.y > .5 ? f.xz : f.xy;
-      vec3 l = normalize(vec3(-.5, .8, .6));
-      l.xz *= turn(a); // (the light stays where you are)
-      float light = .22 + .78 * max(dot(n, l), 0.) + uGlow * .35 * hash3(at + uSeed) * uPulse;
-      return vec3(faced(light, face, x * uPx / size), clamp(at.y / half_ * .6 + .4 + .2 * hash3(at), 0., 1.), 1.);
-    }
+    if (d < 0.) break;
     vec3 m = step(next, min(next.yzx, next.zxy));
     if (m.x + m.y + m.z > 1.5) m = m.x > .5 ? vec3(1., 0., 0.) : vec3(0., 1., 0.);
     x = dot(m, next);
     if (x > end) break;
     n = -way * m; at += way * m; next += by * m;
+  }
+  if (d < 0.) {
+    vec3 f = fract((ro + rd * x) / size), an = abs(n);
+    vec2 face = an.x > .5 ? f.yz : an.y > .5 ? f.xz : f.xy;
+    vec3 l = normalize(vec3(-.5, .8, .6));
+    l.xz *= turn(a); // (the light stays where you are)
+    float light = .22 + .78 * max(dot(n, l), 0.) + uGlow * .35 * hash3(at + uSeed) * uPulse;
+    return vec3(faced(light, face, x * uPx / size), clamp(at.y / half_ * .6 + .4 + .2 * hash3(at), 0., 1.), 1.);
   }
   return vec3(1., .5, uGlow * .4 * exp(-near * 6.));
 }`,
@@ -961,26 +971,24 @@ vec3 shape(vec2 q, float t){
   float size = mix(1.3, .45, uDensity);
   vec2 at = floor(ro.xz / size), way = sign(rd.xz), by = size / abs(rd.xz), next = ((at + max(way, 0.)) * size - ro.xz) / rd.xz;
   vec3 n = vec3(0., 1., 0.);
-  float x = 0.;
+  float x = 0., hit = -1., h = 0.;
   for (int i = 0; i < 84; i++) {
-    float out_ = min(next.x, next.y), h = tall(at);
-    float hit = -1.;
+    float out_ = min(next.x, next.y);
+    h = tall(at);
     if (ro.y + rd.y * x < h) hit = x;
     else if (ro.y + rd.y * out_ < h) { hit = (h - ro.y) / rd.y; n = vec3(0., 1., 0.); }
-    if (hit >= 0.) {
-      vec3 p = ro + rd * hit;
-      vec2 f = fract(p.xz / size);
-      vec2 face = n.y > .5 ? f : vec2(abs(n.x) > .5 ? f.y : f.x, fract((h - p.y) / size));
-      float light = n.y > .5 ? .95 : abs(n.x) > .5 ? .5 : .28;
-      light *= mix(1., .35 + .65 * clamp(p.y / max(h, .01), 0., 1.), .7);
-      return vec3(faced(light, face, hit * uPx / size), clamp(h * .42, 0., 1.), exp(-max(0., hit - 5.) * .13));
-    }
-    if (x > 26.) break;
+    if (hit >= 0. || x > 26.) break;
     x = out_;
     if (next.x < next.y) { at.x += way.x; next.x += by.x; n = vec3(-way.x, 0., 0.); }
     else { at.y += way.y; next.y += by.y; n = vec3(0., 0., -way.y); }
   }
-  return vec3(0.);
+  if (hit < 0.) return vec3(0.);
+  vec3 p = ro + rd * hit;
+  vec2 f = fract(p.xz / size);
+  vec2 face = n.y > .5 ? f : vec2(abs(n.x) > .5 ? f.y : f.x, fract((h - p.y) / size));
+  float light = n.y > .5 ? .95 : abs(n.x) > .5 ? .5 : .28;
+  light *= mix(1., .35 + .65 * clamp(p.y / max(h, .01), 0., 1.), .7);
+  return vec3(faced(light, face, hit * uPx / size), clamp(h * .42, 0., 1.), exp(-max(0., hit - 5.) * .13));
 }`,
     ],
 
@@ -992,25 +1000,28 @@ vec3 shape(vec2 q, float t){
   rd.xz *= turn(.4 * sin(t * .1));
   rd += step(abs(rd), vec3(1e-4)) * 1e-4;
   vec3 at = floor(ro), way = sign(rd), by = 1. / abs(rd), next = (at + max(way, 0.) - ro) / rd;
+  vec3 c = vec3(0.), a = vec3(0.);
+  float k = 2., s = 1., x = 0.;
+  bool hit = false;
   for (int i = 0; i < 46; i++) {
-    float h = hash3(at + uOwn);
-    if (h < .15 + .45 * uDensity) {
-      float k = h / (.15 + .45 * uDensity), band = k < .4 ? uBass : k < .7 ? uMid : uHigh;
-      float s = .1 + .14 * uAmount + .16 * uAmount * band + .1 * uPulse * step(.6, hash3(at + uSeed));
-      vec3 c = at + .5, a = (c - way * s - ro) / rd, b = (c + way * s - ro) / rd;
-      float x = max(a.x, max(a.y, a.z)), end = min(b.x, min(b.y, b.z));
-      if (x < end && x > .9) {
-        vec3 an = step(vec3(x), a), n = -way * an, f = (ro + rd * x - c) / s * .5 + .5;
-        vec2 face = an.x > .5 ? f.yz : an.y > .5 ? f.xz : f.xy;
-        float light = .2 + .8 * max(dot(n, normalize(vec3(-.5, .8, -.6))), 0.) + .15 * abs(n.x);
-        return vec3(faced(light, face, x * uPx / s), k, exp(-max(0., x - 2.) * .16) * smoothstep(.9, 1.5, x));
-      }
-    }
+    k = hash3(at + uOwn) / (.15 + .45 * uDensity); // under 1: there's a cube here
+    float band = k < .4 ? uBass : k < .7 ? uMid : uHigh;
+    s = .1 + .14 * uAmount + .16 * uAmount * band + .1 * uPulse * step(.6, hash3(at + uSeed));
+    c = at + .5;
+    a = (c - way * s - ro) / rd;
+    vec3 b = (c + way * s - ro) / rd;
+    x = max(a.x, max(a.y, a.z));
+    hit = k < 1. && x < min(b.x, min(b.y, b.z)) && x > .9;
+    if (hit) break;
     vec3 m = step(next, min(next.yzx, next.zxy));
     if (m.x + m.y + m.z > 1.5) m = m.x > .5 ? vec3(1., 0., 0.) : vec3(0., 1., 0.);
     at += way * m; next += by * m;
   }
-  return vec3(0.);
+  if (!hit) return vec3(0.);
+  vec3 an = step(vec3(x), a), n = -way * an, f = (ro + rd * x - c) / s * .5 + .5;
+  vec2 face = an.x > .5 ? f.yz : an.y > .5 ? f.xz : f.xy;
+  float light = .2 + .8 * max(dot(n, normalize(vec3(-.5, .8, -.6))), 0.) + .15 * abs(n.x);
+  return vec3(faced(light, face, x * uPx / s), k, exp(-max(0., x - 2.) * .16) * smoothstep(.9, 1.5, x));
 }`,
     ],
 
@@ -1062,6 +1073,8 @@ vec3 shape(vec2 q, float t){
   },
 
   source(name) {
+    if (name === 'asciiField') return GEN_FIELD_FS; // the ASCII patterns and their pixels (generators.js)
+    if (name === 'asciiPixels') return GEN_GLYPH_FS;
     if (typeof this.CODE[name] === 'string') return this.CODE[name]; // a whole shader (the Screens' monitor)
     return this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
   },
@@ -1100,11 +1113,69 @@ vec3 shape(vec2 q, float t){
   /* ── the programs ── */
 
   programs: new Map(), // name → { gl, p, shaders, ready, u } or { failed }
+  AT_ONCE: 2, // made at the same time: on Windows a 3D shape's takes the processor seconds, and the gallery asks for 20
 
-  /* Start making `name`'s program (once per WebGL context). */
-  begin(gl, name) {
+  /* how many of gl's are still being made */
+  making(gl, later) {
+    if (gl.isContextLost()) return Infinity; // (it would call them all done)
+    let count = 0;
+    for (const made of this.programs.values()) {
+      if (made.gl !== gl || made.done) continue;
+      made.done = made.ready || made.failed;
+      // (a browser that can't say waits here for it: one after the other, then, instead of all at once)
+      if (!made.done && !later) made.done = gl.getProgramParameter(made.p, gl.LINK_STATUS) !== null;
+      else if (!made.done) made.done = gl.getProgramParameter(made.p, later.COMPLETION_STATUS_KHR);
+      if (!made.done) count++;
+    }
+    return count;
+  },
+
+  /* Shaders this computer's graphics card went away while making, so each can do that only once: they stay empty, here
+     and after a restart, until the user asks (the Live view's Try again) or they are changed. When several were being
+     made it isn't clear which one it was: those are made one at a time from then on (`doubted`), which shows. */
+  SKIPPED: 'videoarray.shaders', // localStorage: { name: a hash of its code }
+  skipped: null,
+  doubted: new Set(),
+  skips(name) {
+    this.skipped ||= Saved.read(this.SKIPPED, {});
+    return name in this.skipped && this.skipped[name] === this.mark(name);
+  },
+  mark(name) {
+    let hash = 0;
+    for (const letter of this.source(name)) hash = (Math.imul(hash, 31) + letter.charCodeAt(0)) | 0;
+    return hash;
+  },
+  /* the context `gl` is gone (Generators.lose) */
+  lost(gl) {
+    const making = [...this.programs.values()].filter((made) => made.gl === gl && !made.done && !made.ready);
+    if (making.length === 1) {
+      const [{ name }] = making;
+      this.skips(name); // (reads the list)
+      this.skipped[name] = this.mark(name);
+      this.doubted.delete(name);
+      Saved.write(this.SKIPPED, this.skipped);
+      console.warn(`Live source ${name} is left out: the graphics card went away while its shader was made`);
+    } else for (const { name } of making) this.doubted.add(name);
+  },
+  forgive() {
+    this.skipped = {};
+    Saved.write(this.SKIPPED, {});
+  },
+
+  /* Start making `name`'s program (once per WebGL context) → it, or null: AT_ONCE others are being made, so ask again
+     (never with `now`). */
+  begin(gl, name, now) {
     let made = this.programs.get(name);
     if (made && made.gl === gl) return made;
+    const later = gl.getExtension('KHR_parallel_shader_compile');
+    if (this.skips(name) || gl.isContextLost()) return null;
+    if (!now) {
+      const making = this.making(gl, later);
+      const alone =
+        this.doubted.has(name) || [...this.programs.values()].some((one) => one.alone && !one.done);
+      if (making >= (alone ? 1 : this.AT_ONCE)) return null;
+    }
+    gl.getExtension('EXT_shader_texture_lod'); // (LOOK)
     const shaders = [
       [gl.VERTEX_SHADER, GEN_VS],
       [gl.FRAGMENT_SHADER, this.source(name)],
@@ -1119,18 +1190,20 @@ vec3 shape(vec2 q, float t){
     gl.bindAttribLocation(p, 0, 'a');
     gl.linkProgram(p);
     made = { name, gl, p, shaders, ready: false, failed: false, u: {} };
+    made.alone = this.doubted.has(name);
     this.programs.set(name, made);
     return made;
   },
 
   failed(name) {
     const made = this.programs.get(name);
-    return !!made && made.failed;
+    return (!!made && made.failed) || this.skips(name);
   },
 
   /* → the program, or null: it doesn't compile here, or (unless `wait`) it isn't done yet */
   program(gl, name, wait) {
-    const made = this.begin(gl, name);
+    const made = this.begin(gl, name, wait);
+    if (!made) return null;
     if (made.ready) return made;
     if (made.failed) return null;
     const later = gl.getExtension('KHR_parallel_shader_compile');
@@ -1141,7 +1214,8 @@ vec3 shape(vec2 q, float t){
       return null;
     }
     made.u = Generators.uniforms(gl, made.p);
-    made.ready = true;
+    made.ready = made.done = true;
+    this.doubted.delete(name);
     return made;
   },
 };

@@ -206,6 +206,12 @@ const Preview = {
     }
   },
 
+  /* The graphics card gave up (Generators.lose): Auto goes straight to Low. */
+  strained() {
+    if (this.settings.quality === 'auto' && this.power < 2) this.setPower(2);
+    this.easy = 0;
+  },
+
   /* the next step up or down that makes a difference with these settings and this picture */
   powerStep(by) {
     const kept = this.power;

@@ -1297,7 +1297,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -3000,8 +3001,25 @@ body[data-view='sources'] #preview-area {
 }
 .live-empty {
   position: absolute;
+  max-width: 420px;
   margin: 0;
+  padding: 0 16px;
+  text-align: center;
   color: var(--muted);
+}
+/* (why there is no picture, and Try again under it) */
+#live-stage > button {
+  position: absolute;
+  top: calc(50% + 48px);
+}
+.live-speed {
+  align-self: center;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .live-bar {
   display: flex;
