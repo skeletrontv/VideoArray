@@ -101,6 +101,14 @@ function check(ok, message) {
   });
   check(drawn === 'bbbb -b-- bb-b ----', `every cell, one, all but one, none at 0 % (${drawn})`);
 
+  const coarse = await page.evaluate(() => {
+    Object.assign(Generators, { shapes: 0, lastShapes: 1 });
+    for (let i = 0; i < 9; i++) frame(Project.data, 2 + i / 7);
+    Generators.newFrame();
+    return Generators.lastShapes;
+  });
+  check(coarse === 1, `what a render drew doesn't make the preview's next frame coarse (${coarse})`);
+
   const preview = await page.evaluate(async () => {
     Project.data.look.bulge = true;
     Project.data.cells[3].bulge = 'off';

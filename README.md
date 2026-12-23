@@ -467,7 +467,7 @@ there a change shows in the cells at once.
   **Vectors**: circuit (mirrored neon outlines), rings, network, weave, shape poster, polygon tunnel, vector field.
   _Mirror_ folds the picture in 2, 4 or 6; any line, 3D or vector shape can be folded too.
 - _Style_ **Biology**: things that grow, under a microscope or in a dish. Nothing is a real sample.
-  - _Specimen_: **Dividing bacteria** (one becomes 128, then the view dives into one of them and it starts over), **Cell
+  - _Specimen_: **Dividing bacteria** (one becomes about a hundred, then the view dives into one of them and it starts over), **Cell
     division** (nucleus, chromosomes, spindle, two cells), swimming bacteria, blood cells; **Petri dish** (colonies spread, then
     the view goes on to a new dish), branching mould; plant cells with green grains going round, a slice of a stem, leaf
     pores that open, leaf veins, diatoms, pollen. **Auto** changes between them on beats.
