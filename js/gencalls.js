@@ -24,7 +24,9 @@ const GenCalls = {
   TRAVEL: 0.7, //  hunts on hits, in seconds: on to the next sector…
   ZOOM: 0.6, //    …closer…
   SHARPEN: 0.7, // …and sharp
-  BIGGER: 1.25, // than the other lettering, in a big cell
+  SMALL: { full: 0.62, some: 0.6, little: 0.75 }, // × the other lettering, by the size of the cell
+  PAD: 0.3, //     round each word
+  LONGEST: 18, //  letters of a name
   BEATS: 2.5, //   a second after a hit counts as this many beats
 
   /* how many of the latest hits it takes to know everything */
@@ -237,7 +239,7 @@ const GenCalls = {
       right,
       up,
       stays,
-      share: water ? 0 : clamp((h - land.sea) / (1 - land.sea), 0, 1),
+      single: !stays && Math.abs(Math.round(number)) % 3 === 1, // (one line)
       name: name || `SITE ${String((((Math.round(number) * 37) % 1000) + 1000) % 1000).padStart(3, '0')}`,
       height: water ? 'WATER' : `${GenMaps.metres(land, h)} M`,
       place: land.real ? Places.coordinates(land, x, y) : [`E ${km(x)}`, `N ${km(y)}`],
@@ -306,26 +308,26 @@ const GenCalls = {
 
   /* ── drawing ── */
 
-  /* the lines of one: [text, size, on a block of the ink] each */
+  /* What one says, in one short line or two → [[text, is it the name?], …] each. */
   lines(site, words, size) {
     const has = (word) => words.split('+').includes(word);
-    if (size === 'little') return has('height') ? [[site.height, 1]] : [];
-    const lines = [];
-    if (has('name')) lines.push([site.name, 1, true]);
-    if (has('height')) lines.push([site.height, size === 'full' ? 1.7 : 1.2]);
-    if (has('place') && size === 'full') for (const line of site.place) lines.push([line, 1]);
-    if (!lines.length && has('place')) lines.push([site.place[0], 0.9], [site.place[1], 0.9]);
-    return lines;
+    const first = [];
+    if (has('name') && size !== 'little') first.push([site.name.slice(0, this.LONGEST).trim(), true]);
+    if (has('height')) first.push([site.height, false]);
+    const place = [[site.place.join(' '), false]];
+    if (!first.length) return has('place') && size !== 'little' ? [place] : [];
+    return has('place') && size === 'full' && !site.single ? [first, place] : [first];
   },
 
   /* its box, `k` × its size, for a point at x, y: up or down to one side, inside the map */
   box(pen, map, x, y, site, words, size, k = 1) {
-    if (size === 'full') k *= this.BIGGER;
+    k *= this.SMALL[size];
     const t = pen.t * k;
     const lines = this.lines(site, words, size);
-    const w = Math.max(...lines.map(([text, big]) => pen.width(text, big * k)), t * 2) + t * 0.7;
-    const h = lines.reduce((sum, [, big]) => sum + big * t * 1.02, 0) + t * (size === 'full' ? 0.75 : 0.2);
-    const off = t * (size === 'full' ? 1.5 : 0.8);
+    const long = (line) => line.reduce((sum, [text]) => sum + pen.width(text, k) + t * this.PAD * 2, 0);
+    const w = Math.max(0, ...lines.map(long));
+    const h = lines.length * t * 1.08;
+    const off = t * 0.9;
     const left = site.right ? x + off : x - off - w;
     const top = site.up ? y - off - h * 0.6 : y + off - h * 0.4;
     const edge = t * 0.4;
@@ -333,7 +335,9 @@ const GenCalls = {
       x: clamp(left, map.x + edge, Math.max(map.x + edge, map.x + map.w - w - edge)),
       y: clamp(top, map.y + edge, Math.max(map.y + edge, map.y + map.h - h - edge)),
       w,
-      h: lines.length ? h : 0,
+      h,
+      t,
+      k,
       lines,
     };
   },
@@ -345,7 +349,7 @@ const GenCalls = {
   },
 
   paint(pen, map, s, list, over, size) {
-    const { t, ctx } = pen;
+    const { ctx } = pen;
     const { gen, state } = s;
     const { onCallFlicker, onCallDigits, onCallSize } = state.hits;
     const { punch } = gen;
@@ -377,46 +381,38 @@ const GenCalls = {
       const meets = (o) =>
         own.x < o.x + o.w && o.x < own.x + own.w && own.y < o.y + o.h && o.y < own.y + own.h;
       const crowded = !s.calls.left && drawn.some(meets);
-      if (!box.h || crowded) return;
+      if (!box.lines.length || crowded) return;
       drawn.push(own);
       const side = box.x + box.w / 2 > x ? box.x : box.x + box.w;
-      const turn = clamp(y, box.y + t * 0.5, box.y + box.h - t * 0.5);
-      if (size !== 'little') {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + (side - x) * 0.6, turn);
-        ctx.lineTo(side, turn);
-        pen.outlined(0.09);
-      }
-      pen.back(box.x, box.y, box.w, box.h);
+      const each = box.t * 1.08;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(side, clamp(y, box.y + each / 2, box.y + box.h - each / 2));
+      pen.outlined(0.07);
       const settled = clamp((age - 0.15) / 0.8, 0, 1); // the characters fall into place, from the left
       const hit = onCallDigits ? onCallDigits[0] : 0;
-      let top = box.y;
-      const k = grown * (size === 'full' ? this.BIGGER : 1);
-      const big = t * k;
-      box.lines.forEach(([text, tall, block], j) => {
-        const shown = this.settling(text, mixed ? 0 : settled, s.seed + i * 7 + j, hit, state.uTime, block);
-        if (block) {
-          pen.fill(box.x, top, box.w, tall * big * 1.08);
-          pen.text(shown, box.x + big * 0.35, top + big * 0.05, tall * k, pen.paper);
-        } else {
-          const colour = tall > 1.1 ? pen.accent : pen.ink;
-          pen.text(shown, box.x + big * 0.35, top + big * 0.08, tall * k, colour);
-        }
-        top += tall * big * 1.02;
+      const pad = box.t * this.PAD;
+      box.lines.forEach((line, j) => {
+        const top = box.y + j * each;
+        let left = box.x;
+        line.forEach(([text, name], part) => {
+          const salt = s.seed + i * 7 + j * 2 + part;
+          const shown = this.settling(text, mixed ? 0 : settled, salt, hit, state.uTime, name);
+          const w = pen.width(text, box.k) + pad * 2;
+          if (name) pen.fill(left, top, w, each);
+          else pen.back(left, top, w, each);
+          const colour = name ? pen.paper : j ? pen.ink : pen.accent;
+          pen.text(shown, left + pad, top + box.t * 0.06, box.k, colour);
+          left += w;
+        });
       });
-      if (size !== 'full') return;
-      // how high that is, between the lowest and the highest there is
-      const room = { x: box.x + big * 0.35, y: top + big * 0.22, w: box.w - big * 0.7, h: big * 0.32 };
-      pen.ladder(room, 12, Math.max(0.05, site.share) * Math.min(1, settled * 1.5), 0.8);
-      pen.box(box.x, box.y, box.w, box.h, 0.08);
     });
   },
 
   /* the point itself: a ring closing on a dot */
   mark(pen, x, y, size, age, stays) {
     const { t, ctx } = pen;
-    const r = t * (size === 'full' ? 0.62 : 0.4);
+    const r = t * (size === 'full' ? 0.4 : 0.32);
     const wide = r * (1 + 2.2 * (1 - GenShow.out(age / 0.8)));
     ctx.beginPath();
     ctx.arc(x, y, wide, 0, 2 * Math.PI);
