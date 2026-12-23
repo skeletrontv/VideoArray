@@ -35,7 +35,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -158,6 +158,20 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   does (`Cameras.live` tells them apart). `Generators.warmUp` checks that WebGL pictures arrive before any is kept
   (a render waits: `settle`). `Generators.drawn` keeps the last picture for a cell asking for the same: anything new
   that decides a picture must be in its key. Defaults must draw what older recipes drew.
+  'dots' / 'vectors' (`js/genart.js` → `GenArt`): shaders in `GenShapes.CODE` like the lines; `GenArt.ITEMS` works out up
+  to 48 rectangles / points in JS (`uItems`) for trails, circuit and network. `GEN_GROUPS` sorts styles for the panel and
+  the gallery: a new style goes in one of them. `uMirror` folds `q` before any shape.
+  'screens' (`js/genscreens.js` → `GenScreens`, `GEN_DESKS`): each desk is a function drawing in 2D with `DeskPen`
+  (sizes in text heights, from the cell's output pixels and `gen.zoom`), everything hashed from the seed and
+  `state.flow` / `hits`; then `CODE.crt` (a whole shader: a string in `CODE` gets no HEAD / TAIL). All names and numbers
+  on them are invented: keep it so. The typefaces load late: `Generators.ready` and `settle` ask, 'livefont' tells.
+- The Live view (`js/panels/liveview.js`, key 8; its key is 'sources', since old saved 'live' means Overlays): covers the
+  preview and draws one recipe with `Generators.paint` in a loop of its own, asleep when held, hidden or rendering
+  (`wakeLive`). Drafts are recipes with `draft` (true, or the id of the sent one they change): whatever lists or plays
+  recipes outside this view goes through `Generators.sent`. Edits in the Live panel go through `liveEditable`, which
+  makes that copy only in the Live view; `sendLive` puts it back under the same id. The panel section is moved between
+  `#right` and the Global group (`moveLiveSection`); what the view replaces has the class `not-in-live`.
+  `tools/liveview-test.js` checks it all.
 - Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 7): `project.inputs` (a device each:
   size, `split`) and `project.cameras` (what cells play, source `{ kind: 'camera', id }`: a `part` of an input, 'whole'
   or a quarter 0–3, with `trim` and `mirror`). The schedule plays a stand-in clip (`Cameras.clipFor`: `live` like a live
@@ -241,7 +255,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
   and `npm test` fails if one is missing. It reads the layout (`measure`) only on scroll, resize and its
   `SCAN_MS` scan, never per animation frame, clears only its bands, and draws nothing in full screen.
-- Keys 1–7 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+- Keys 1–8 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
   (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its

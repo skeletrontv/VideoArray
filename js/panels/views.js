@@ -1,6 +1,6 @@
-/* panels/views.js: the bar along the top and the seven views it switches between: Library, Wall, Scenes, Sequencer,
+/* panels/views.js: the bar along the top and the eight views it switches between: Library, Wall, Scenes, Sequencer,
  * Render, Overlays (what's drawn over the screens: the countdown, panels/countdown.js, and the Global settings) and
- * Cameras (panels/cameras.js, with the Cell settings). Each view shows only the sections it needs in the side panels
+ * Cameras (panels/cameras.js, with the Cell settings) and Live (making live sources, panels/liveview.js). Each view shows only the sections it needs in the side panels
  * (VIEWS: data-keys of the sections and groups); the preview and the transport stay in the middle of every view.
  *
  * Adds to UI: VIEWS, buildViews, setView
@@ -34,6 +34,7 @@ Object.assign(UI, {
     render: { label: 'Render', left: ['project', 'preview'], right: ['g-output'] },
     overlays: { label: 'Overlays', left: ['overlays', 'preview'], right: ['g-global'] },
     cameras: { label: 'Cameras', left: ['cameras', 'preview'], right: ['g-cell'] },
+    sources: { label: 'Live', left: ['sources', 'send'], right: ['live'] },
   },
 
   buildViews() {
@@ -64,6 +65,7 @@ Object.assign(UI, {
     Chrome.state.view = key;
     Chrome.save();
     document.body.dataset.view = key;
+    this.moveLiveSection(key === 'sources'); // the Live sources section has the right panel to itself there
     const shown = new Set([...view.left, ...view.right]);
     for (const node of document.querySelectorAll(
       '#left > section[data-key], #right > section[data-key], #right > .group[data-key]'
@@ -101,5 +103,6 @@ Object.assign(UI, {
     Preview.dirty = true;
     window.dispatchEvent(new Event('resize')); // the middle column's width changed
     if (view.sequencer) this.refreshSequencer();
+    if (key === 'sources' || before === 'sources') this.enterLiveView();
   },
 });

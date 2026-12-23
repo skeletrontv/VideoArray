@@ -253,7 +253,7 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Views, scenes and the sequencer.** The bar along the top switches between seven views (or the keys 1 to 7, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
+14. **Views, scenes and the sequencer.** The bar along the top switches between eight views (or the keys 1 to 8, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
     screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right), **Sequencer** (scenes arranged over time) **Render** (the
     export) and **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings) and **Cameras** (live camera inputs, and the Cell settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
@@ -433,9 +433,24 @@ and the clips fade back in under the year, which stays for as long as _Year for_
 
 ### Live sources
 
-A cell can play a **live source** instead of clips: a picture made fresh every frame, in one of four styles: glitch
-patterns drawn as ASCII characters, lines, 3D shapes, or maps. Make one in **Live sources** (Global group, Scenes and Overlays views) with **+**, then pick it in a cell's
-source picker (under Live sources) or select cells and press **Use in selected cells**.
+A cell can play a **live source** instead of clips: a picture made fresh every frame, in four groups: **Glitch**
+(ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Interface** (invented computer screens) and
+**Maps**.
+
+**The Live view (key 8)** is where they're made:
+
+1. Pick one in the gallery under the preview (it moves while the pointer is on it), or press **+ New**.
+2. Set it up on the right and watch the big preview: **One** picture, **In cells** (your grid, each cell its own way) or
+   **On the wall** (across your screens). It runs with the transport paused; **Test beat** plays it to a made-up beat,
+   **Track** to your music. **Full** fills the screen.
+3. **Send to Scenes** (left): to the source lists only, or straight into picked cells, every cell, the whole wall (one
+   picture over all screens, as a video matrix group) or one of your folders.
+
+Until it's sent it's a _Draft_, seen only here. Changing one that is in Scenes makes an _Edited_ copy: the scenes play it
+as you sent it until you press **Update in Scenes** (or **Save as a new one**, or **Undo the changes**).
+In Scenes, sent ones are in a cell's source picker, and the **Live sources** section (Global group) edits them in place:
+there a change shows in the cells at once.
+
 
 - _Ready-made_ sets a whole look to start from: white ridges, neon map, plucked strings, sunset grid, lava blobs,
   liquid metal, acid voxels, neon city, ASCII blobs, contour survey, hi-fi survey, tape survey, volcano slices, ASCII islands,
@@ -445,6 +460,13 @@ source picker (under Live sources) or select cells and press **Use in selected c
   gyroid. **Auto** changes on beats, as for the ASCII patterns. _Amount_ is how far they bend, move and rise;
   _Density_ how many or how fine; _Thickness_ the lines'; _Edges_ outlines on 3D shapes, past half way instead of
   their faces; _Glow_ the light round them.
+- _Style_ **Pixels**: trails (dots leaving red, white and blue ghosts), barcode, sprites, halftone, mosaic, LED wall.
+  **Vectors**: circuit (mirrored neon outlines), rings, network, weave, shape poster, polygon tunnel, vector field.
+  _Mirror_ folds the picture in 2, 4 or 6; any line, 3D or vector shape can be folded too.
+- _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
+  code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
+  _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
+  (curve, lines, colour fringe, 0 = clean). Nothing on them is real data.
 - _Style_ **Maps**: invented land on a retro terminal, black and white unless you pick colours. _Map_: a contour survey
   (level lines, grid, section line, cursor), stacked slices turning round, height bands (with Finish ASCII, a map in
   characters) or shaded relief in dots. _Land_: mountains, a volcano, islands or a coast; **Reroll** makes another. The
@@ -595,6 +617,8 @@ js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
+js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel and vector shapes
+js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
@@ -632,6 +656,7 @@ js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequen
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
 vendor/vt323.js       VT323 (OFL-1.1): the typeface the maps are lettered in
+vendor/screenfonts.js JetBrains Mono, Chakra Petch, Saira Condensed (OFL-1.1): the typefaces of the screens
 start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)
 make-proxies.bat      drag a folder onto it: 240p proxies in a "proxies" folder (tools/make-proxies.ps1)
 make-playable-copies.bat  drag a folder onto it: H.264 copies of clips Chrome can't play (tools/make-playable.ps1)

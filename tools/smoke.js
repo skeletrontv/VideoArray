@@ -1440,7 +1440,7 @@ async function fillOnePerCell(page) {
         .map((node) => node.dataset.key)
         .join(',');
     const out = {};
-    for (const key of ['library', 'wall', 'scenes', 'sequencer', 'render']) {
+    for (const key of ['library', 'wall', 'scenes', 'sequencer', 'render', 'sources']) {
       document.querySelector(`#view-tabs button[data-view=${key}]`).click();
       out[key] = { shown: shown(), on: Project.data.timeline.on, lanes: !$('#sequencer').hidden };
       if (key === 'library')
@@ -1545,7 +1545,7 @@ async function fillOnePerCell(page) {
     clip.name = 'YTSave.to_YouTube_Media_gnI4jrDU4UA_Free-Vj-Loop-29_001_1080p_with_a_very_long_name.mp4';
     const view = UI.view;
     const outside = [];
-    for (const key of ['library', 'wall', 'scenes', 'sequencer', 'render']) {
+    for (const key of ['library', 'wall', 'scenes', 'sequencer', 'render', 'sources']) {
       UI.setView(key);
       if (key === 'library') {
         UI.browser.sel = [id];

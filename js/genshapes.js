@@ -15,7 +15,23 @@
  */
 'use strict';
 
-const GEN_STYLES = { ascii: 'ASCII', lines: 'Lines', forms: '3D', maps: 'Maps' };
+const GEN_STYLES = {
+  ascii: 'ASCII',
+  lines: 'Lines',
+  forms: '3D',
+  maps: 'Maps',
+  dots: 'Pixels',
+  vectors: 'Vectors',
+  screens: 'Screens',
+};
+
+/* the styles by kind, for the Live view's gallery and the Style picker: [label, the styles in it] */
+const GEN_GROUPS = {
+  glitch: ['Glitch', ['ascii']],
+  generative: ['Generative', ['dots', 'vectors', 'lines', 'forms']],
+  interface: ['Interface', ['screens']],
+  maps: ['Maps', ['maps']],
+};
 
 const GEN_LINEWORK = {
   ridges: 'Ridges',
@@ -49,6 +65,10 @@ const GEN_PALETTES = {
   sunset: ['Sunset', '#4b2bff', '#c02bd6', '#ff4f6d', '#ffb35c'],
   rainbow: ['Rainbow', '#ff3b3b', '#ffd23b', '#2bff88', '#3b7bff'],
   metal: ['Metal', '#4a5560', '#9aa7b3', '#e8eef2', '#ffd9a0'],
+  signal: ['Red, white, blue', '#ff3a20', '#ffffff', '#ffffff', '#2f55ff'],
+  phosphor: ['Phosphor', '#ff3020', '#ff8a1a', '#2bff8a', '#9affd0'],
+  tactical: ['Tactical', '#8a1a28', '#ff7a4a', '#4a8098', '#f3ead8'],
+  marker: ['Highlighter', '#ff3030', '#2f55ff', '#1fc45c', '#f2f2f2'],
 };
 /* what picks the place on the palette; the order is the shaders' uBy */
 const GEN_COLOUR_BY = { shape: 'Shape', light: 'Brightness', down: 'Top to bottom', across: 'Left to right' };
@@ -56,6 +76,9 @@ const GEN_COLOUR_BY = { shape: 'Shape', light: 'Brightness', down: 'Top to botto
 /* ready-made recipes: what they set, over these: [label, settings] */
 const GEN_LOOK_BASE = {
   finish: 'plain',
+  mirror: 'off',
+  crt: 0.4,
+  every: 8,
   colour: '#f4f4f4',
   back: '#000000',
   palette: 'one',
@@ -94,6 +117,21 @@ const GEN_LOOK_BASE = {
   onCallFlicker: 'off',
   onCallDigits: 'off',
   onCallSize: 'off',
+};
+/* and what the ASCII ones set besides */
+const GEN_ASCII_BASE = {
+  style: 'ascii',
+  pattern2: 'none',
+  blend: 'diff',
+  mix: 0.6,
+  amount: 0.8,
+  highlights: 'both',
+  patches: 0.12,
+  base: 0.6,
+  solid: 0.2,
+  chars: 'classic',
+  rows: 40,
+  glitch: 0.3,
 };
 const GEN_LOOKS = {
   ridges: ['White ridges', { style: 'lines', line: 'ridges', glow: 0 }],
@@ -270,6 +308,71 @@ const GEN_LOOKS = {
       glow: 0.45,
     },
   ],
+  /* Glitch */
+  noise: ['Drifting noise', { ...GEN_ASCII_BASE, pattern: 'noise', chars: 'detail', rows: 54 }],
+  rain: [
+    'Green rain',
+    { ...GEN_ASCII_BASE, pattern: 'rain', colour: '#3dff74', chars: 'binary', highlights: 'always' },
+  ],
+  tear: ['Torn signal', { ...GEN_ASCII_BASE, pattern: 'tear', chars: 'blocks', glitch: 0.6, hits: 'often' }],
+  badtape: [
+    'Bad tape',
+    { ...GEN_ASCII_BASE, pattern: 'vhs', chars: 'blocks', palette: 'neon', rows: 48, glitch: 0.4 },
+  ],
+  shards: [
+    'Shards',
+    { ...GEN_ASCII_BASE, pattern: 'shards', pattern2: 'stretch', highlights: 'always', rows: 48 },
+  ],
+  wires: [
+    'Wire collage',
+    { ...GEN_ASCII_BASE, pattern: 'collage', pattern2: 'wireframe', blend: 'max', rows: 60 },
+  ],
+  chaos: [
+    'Glitch storm',
+    { ...GEN_ASCII_BASE, pattern: 'auto', pattern2: 'auto', hits: 'chaos', every: 4, glitch: 0.7 },
+  ],
+  /* Generative: pixels */
+  trails: ['Pixel trails', { style: 'dots', dots: 'trails', palette: 'signal' }],
+  barcode: ['Barcode', { style: 'dots', dots: 'barcode' }],
+  sprites: ['Sprite swarm', { style: 'dots', dots: 'sprites', palette: 'neon' }],
+  halftone: ['Halftone', { style: 'dots', dots: 'halftone', palette: 'ice' }],
+  mosaic: ['Poster mosaic', { style: 'dots', dots: 'mosaic', palette: 'tactical', density: 0.4 }],
+  leds: ['LED wall', { style: 'dots', dots: 'leds', palette: 'fire' }],
+  dotkaleido: [
+    'Pixel kaleidoscope',
+    { style: 'dots', dots: 'trails', palette: 'neon', mirror: 'six', density: 0.7 },
+  ],
+  /* Generative: vectors */
+  circuit: ['Mirror circuit', { style: 'vectors', vector: 'circuit', palette: 'rainbow', drift: 0.3 }],
+  rings: ['Orbit rings', { style: 'vectors', vector: 'rings', palette: 'phosphor' }],
+  network: ['Network', { style: 'vectors', vector: 'network', palette: 'ice' }],
+  weave: ['Weave', { style: 'vectors', vector: 'weave', palette: 'neon' }],
+  tiles: ['Shape poster', { style: 'vectors', vector: 'tiles', palette: 'tactical', glow: 0 }],
+  polygons: ['Polygon tunnel', { style: 'vectors', vector: 'polygons', palette: 'sunset' }],
+  field: ['Vector field', { style: 'vectors', vector: 'field', palette: 'acid' }],
+  /* Interface */
+  mission: ['Mission control', { style: 'screens', desk: 'mission', palette: 'phosphor', back: '#06040c' }],
+  code: ['Code grid', { style: 'screens', desk: 'code', palette: 'marker', crt: 0, glow: 0.15, every: 4 }],
+  nodes: [
+    'Node windows',
+    { style: 'screens', desk: 'nodes', palette: 'tactical', back: '#02020c', crt: 0.2, every: 4 },
+  ],
+  cad: [
+    'CAD drafting',
+    {
+      style: 'screens',
+      desk: 'cad',
+      palette: 'two',
+      colour: '#4f7ba6',
+      colour2: '#ffffff',
+      crt: 0.15,
+      glow: 0.15,
+    },
+  ],
+  console: ['Control desk', { style: 'screens', desk: 'console', palette: 'neon', crt: 0.2 }],
+  hud: ['Target finder', { style: 'screens', desk: 'hud', palette: 'phosphor' }],
+  popups: ['Pop-up windows', { style: 'screens', desk: 'popups', palette: 'signal', crt: 0.3, glow: 0.15 }],
+  desks: ['Every screen', { style: 'screens', desk: 'auto', palette: 'phosphor', every: 16 }],
 };
 
 const GenShapes = {
@@ -277,7 +380,7 @@ const GenShapes = {
 precision highp float;
 uniform vec2 uDim, uCell;
 uniform float uPx, uTime, uBass, uMid, uHigh, uPulse, uSeed, uOwn, uAmount, uDensity, uWidth, uGlow, uEdges, uGlitch;
-uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uBy, uDrift, uField, uN, uFlat;
+uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uBy, uDrift, uField, uN, uFlat, uMirror;
 uniform vec3 uStops[4], uBack;
 const float PI = 3.14159265;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -310,6 +413,13 @@ vec3 palette(float x){
   x *= 3.;
   return x < 1. ? mix(uStops[0], uStops[1], x) : x < 2. ? mix(uStops[1], uStops[2], x - 1.) : mix(uStops[2], uStops[3], x - 2.);
 }
+vec2 folded(vec2 q){ // the picture over itself: left and right, all four quarters, or six slices of a cake
+  if (uMirror < .5) return q;
+  if (uMirror < 1.5) return vec2(abs(q.x), q.y);
+  if (uMirror < 2.5) return abs(q);
+  float w = PI / 3., a = abs(mod(atan(q.y, q.x) + .5 * w, w) - .5 * w);
+  return length(q) * vec2(cos(a), sin(a));
+}
 void main(){
   vec2 p = floor(gl_FragCoord.xy) * uCell + .5 * uCell, at = p / uDim;
   // torn rows after a beat, and blocks out of place in a corrupt hit
@@ -317,7 +427,7 @@ void main(){
   p.x += step(1. - uGlitch * .4, hash(vec2(row, uSeed))) * (hash(vec2(row, uSeed + 1.)) - .5) * uGlitch * .3 * uDim.x;
   vec2 b = floor(at * vec2(14., 10.));
   if (hash(b + floor(uTime * 8.)) < uCorrupt * .6) p += (vec2(hash(b + 3.1), hash(b + 5.7)) - .5) * .4 * uDim;
-  vec3 s = shape((p - .5 * uDim) / min(uDim.x, uDim.y), uFreeze > 0. ? uFreeze : uTime);
+  vec3 s = shape(folded((p - .5 * uDim) / min(uDim.x, uDim.y)), uFreeze > 0. ? uFreeze : uTime);
   float light = clamp(s.x, 0., 1.), cover = clamp(s.z, 0., 1.) * (1. - uBlack), v = light * cover;
   // contrast hits
   v = mix(v, step(.3, v), uThresh);
@@ -743,16 +853,24 @@ vec3 shape(vec2 q, float t){
   },
 
   source(name) {
+    if (typeof this.CODE[name] === 'string') return this.CODE[name]; // a whole shader (the Screens' monitor)
     return this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
   },
 
   /* the recipe's shapes: { name: label } */
   of(gen) {
-    return { lines: GEN_LINEWORK, maps: GEN_MAPS }[gen.style] || GEN_FORMS;
+    return (
+      { lines: GEN_LINEWORK, maps: GEN_MAPS, dots: GEN_DOTS, vectors: GEN_VECTORS, screens: GEN_DESKS }[
+        gen.style
+      ] || GEN_FORMS
+    );
   },
   /* which one it's set to ('auto', or a name) */
   picked(gen) {
-    return { lines: gen.line, maps: gen.map }[gen.style] || gen.form;
+    return (
+      { lines: gen.line, maps: gen.map, dots: gen.dots, vectors: gen.vector, screens: gen.desk }[gen.style] ||
+      gen.form
+    );
   },
 
   rgb(hex) {
@@ -788,7 +906,7 @@ vec3 shape(vec2 q, float t){
     for (const shader of shaders) gl.attachShader(p, shader);
     gl.bindAttribLocation(p, 0, 'a');
     gl.linkProgram(p);
-    made = { gl, p, shaders, ready: false, failed: false, u: {} };
+    made = { name, gl, p, shaders, ready: false, failed: false, u: {} };
     this.programs.set(name, made);
     return made;
   },

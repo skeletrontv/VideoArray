@@ -432,6 +432,11 @@ const Generators = {
       zoom: 0.45, //        0–1: Maps: how close
       lettering: 'full', // Maps: a GEN_LETTERING name
       title: '', //         Maps: the name written on it (none: an invented one)
+      dots: 'trails', //    Pixels: a GEN_DOTS name, or 'auto'
+      vector: 'circuit', // Vectors: a GEN_VECTORS name, or 'auto'
+      desk: 'mission', //   Screens: a GEN_DESKS name, or 'auto'
+      crt: 0.4, //          0–1: Screens: the bulge, lines and colour fringes of an old monitor
+      mirror: 'off', //     folds a line, 3D, pixel or vector shape: a GEN_MIRRORS name
       finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
       density: 0.5, //      0–1: how many lines or pieces, or how fine
       width: 0.25, //       0–1: the lines' thickness
@@ -500,6 +505,7 @@ const Generators = {
         out.chars = pick(out.chars, GEN_CHARSETS, 'classic');
         out.vary = pick(out.vary, GEN_VARY, 'own');
         out.hits = ['off', 'bar', 'big', 'often', 'chaos'].includes(out.hits) ? out.hits : 'often';
+        if (out.draft !== true && typeof out.draft !== 'string') delete out.draft;
         const fresh = this.defaults();
         for (const key of ['colour', 'colour2', 'back'])
           if (!/^#[0-9a-f]{6}$/i.test(out[key])) out[key] = fresh[key];
@@ -507,6 +513,10 @@ const Generators = {
         if (out.line !== 'auto') out.line = pick(out.line, GEN_LINEWORK, 'ridges');
         if (out.form !== 'auto') out.form = pick(out.form, GEN_FORMS, 'blobs');
         if (out.map !== 'auto') out.map = pick(out.map, GEN_MAPS, 'contour');
+        if (out.dots !== 'auto') out.dots = pick(out.dots, GEN_DOTS, 'trails');
+        if (out.vector !== 'auto') out.vector = pick(out.vector, GEN_VECTORS, 'circuit');
+        if (out.desk !== 'auto') out.desk = pick(out.desk, GEN_DESKS, 'mission');
+        out.mirror = pick(out.mirror, GEN_MIRRORS, 'off');
         if (!Places.is(out.land)) out.land = pick(out.land, GEN_LANDS, 'mountains');
         out.at = String(out.at || '').slice(0, 40);
         out.km = clamp(Math.round(out.km) || 30, 4, 200);
@@ -540,6 +550,7 @@ const Generators = {
           'focus',
           'strobe',
           'punch',
+          'crt',
         ])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
@@ -573,9 +584,15 @@ const Generators = {
     return clip;
   },
 
+  /* Those the scenes can play: not the Live view's drafts (gen.draft: true for a new one, or the id of the one it is a
+     changed copy of, until it's sent: panels/liveview.js). */
+  sent(project = Project.data) {
+    return (project.generators || []).filter((gen) => !gen.draft);
+  },
+
   /* every recipe as a stand-in clip, for the Library's file list */
   allClips(project = Project.data) {
-    return (project.generators || []).map((gen) => this.clipFor(project, gen.id));
+    return this.sent(project).map((gen) => this.clipFor(project, gen.id));
   },
 
   /* a layer showing a recipe (or a camera: Cameras.picture) → a picture for Compositor.cells (in place of a deck's or a decoded frame) */
@@ -667,6 +684,16 @@ const Generators = {
     return list;
   },
 
+  /* A made-up beat, so a source can be seen reacting with nothing playing (the Live view's Test beat). */
+  testSound(now, beat) {
+    const since = beat.index < 0 ? 9 : now - beat.time;
+    return {
+      bass: Math.exp(-since * 5),
+      mid: 0.25 + 0.2 * Math.sin(now * 1.7) + (beat.index % 2 ? 0.55 * Math.exp(-since * 6) : 0),
+      high: 0.8 * Math.exp(-((now * 4) % 1) * 3),
+    };
+  },
+
   /* How one cell differs from the others playing `gen` (gen.vary), from a hash of its seed (`cellSeed`; null:
      none) → { time (s added), beats (added to the beat's number), phase (beats the auto changes move by), seed }. */
   variation(gen, cellSeed) {
@@ -688,8 +715,9 @@ const Generators = {
   state(gen, project, now, look = {}) {
     const time = look.t === undefined ? now : look.t;
     const vary = this.variation(gen, look.cell);
-    const values = Sound.values(project, now) || { bass: 0, mid: 0, high: 0 };
     const beat = this.beatAt(project, now);
+    const heard = look.test ? this.testSound(now, beat) : Sound.values(project, now);
+    const values = heard || { bass: 0, mid: 0, high: 0 };
     const since = now - beat.time;
     const pulse = beat.index >= 0 ? Math.exp(-since / 0.13) : 0;
     const seed = vary.seed % 997;
@@ -732,6 +760,17 @@ const Generators = {
       uBy: Object.keys(GEN_COLOUR_BY).indexOf(gen.colourBy),
       uDrift: (Math.max(0, time) * gen.drift * 0.5) % 2,
     };
+    if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens'].includes(gen.style))
+      u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
+    if (gen.style === 'screens') {
+      u.flow = 64 + vary.beats + this.flowAt(project, now, beat); // (beats, as in a survey)
+      // the latest hit of each band: [which one, seconds since]
+      u.hits = {};
+      for (const band of ['bass', 'mid', 'high']) {
+        const hit = Sound.lastHit(project, now, band, beat);
+        u.hits[band] = hit ? [hit.index + vary.beats, now - hit.time] : [0, 9];
+      }
+    }
     if (gen.style === 'maps') {
       // the cursor's stops: a new one every four beats, on its way for the first 0.45 s
       const beats = Math.max(0, beat.index) + vary.beats;
@@ -877,8 +916,10 @@ const Generators = {
     if (!(project.generators || []).length) return;
     for (let tries = 0; tries < 40 && this.setup() && !this.warmUp(this.gl); tries++)
       await new Promise((resolve) => setTimeout(resolve, 50));
-    if (project.generators.some((gen) => gen.style === 'maps')) await GenMaps.loadFont();
-    await Places.ready(project.generators);
+    const used = this.sent(project);
+    if (used.some((gen) => gen.style === 'maps')) await GenMaps.loadFont();
+    if (used.some((gen) => gen.style === 'screens')) await GenScreens.loadFonts();
+    await Places.ready(used);
   },
 
   texture(gl, filter) {
@@ -969,7 +1010,9 @@ const Generators = {
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
     const state = this.state(gen, project, now, look);
-    if (gen.style === 'maps' && !GenMaps.land(gen)) {
+    if (gen.style === 'screens') {
+      GenScreens.paint(ctx, rect, gen, state);
+    } else if (gen.style === 'maps' && !GenMaps.land(gen)) {
       // a real place on its way (Places.load draws again when it's there)
       ctx.fillStyle = gen.back;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
@@ -978,6 +1021,24 @@ const Generators = {
     else if (gen.style === 'maps')
       GenMaps.paint(ctx, rect, gen, state, (box, its) => this.paintPicture(ctx, box, gen, its));
     else this.paintPicture(ctx, rect, gen, state);
+  },
+
+  /* Is everything there to draw `gen` at `time` (its shader, its land, its typeface)? Asks for what isn't. */
+  ready(gen, project, time) {
+    const gl = this.gl;
+    if (!this.warmUp(gl)) return false;
+    if (gen.style === 'ascii') return true;
+    const made = (name) => !!GenShapes.program(gl, name, false) || GenShapes.failed(name);
+    if (gen.style === 'screens') {
+      GenScreens.loadFonts();
+      const needs = [gen.crt > 0 && 'crt', ['cad', 'auto'].includes(gen.desk) && 'contour'].filter(Boolean);
+      return needs.map(made).every(Boolean) && GenScreens.font !== 'loading';
+    }
+    if (gen.style === 'maps') {
+      GenMaps.loadFont();
+      if (GenMaps.font === 'loading' || !GenMaps.land(gen)) return false;
+    }
+    return made(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },
 
   paintPicture(ctx, rect, gen, state) {
@@ -1071,11 +1132,10 @@ const Generators = {
     const { u } = shape;
     gl.uniform2f(u.uDim, w, h);
     gl.uniform2f(u.uCell, w / cols, h / rows);
-    this.set(gl, u, { ...state, uPx: h / rows / Math.min(w, h), uField: target ? 1 : 0, uN: n });
+    this.set(gl, u, { uMirror: 0, ...state, uPx: h / rows / Math.min(w, h), uField: target ? 1 : 0, uN: n });
     this.setColours(gl, u, gen);
-    if (gen.style === 'maps') {
-      GenMaps.bind(gl, u, gen, state, w, h, dot);
-    }
+    if (gen.style === 'maps') GenMaps.bind(gl, u, gen, state, w, h, dot);
+    else GenArt.bind(gl, u, shape.name, gen, state, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   },
 

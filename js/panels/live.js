@@ -1,17 +1,19 @@
-/* panels/live.js: the Live sources section (Global group, in the Scenes and Overlays views). A live source is a
- * generator: a recipe of ASCII glitch patterns, lines, 3D shapes or maps, played by any cell as its source and
- * reacting to the track. This section makes, names and tunes them; the cell's source picker plays them.
+/* panels/live.js: the Live sources section (Global group, in the Scenes and Overlays views; the whole right panel of
+ * the Live view, panels/liveview.js). A live source is a generator: a recipe of ASCII glitch patterns, pixels,
+ * vectors, lines, 3D shapes, screens or maps, played by any cell as its source and reacting to the track. This section
+ * makes, names and tunes them; the cell's source picker plays them.
  *
  * Defines: TRIGGER_INFO
- * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, addLive, removeLive, useLive, liveToBin, refreshPlace
+ * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, useLive, liveToBin, refreshPlace
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
- * draws them. UI.liveId is the one being edited (the interface's, not the project's).
+ * draws them. UI.liveId is the one being edited (the interface's, not the project's). In the Live view edits go to a
+ * draft (liveEditable), elsewhere straight to the recipe the cells play.
  */
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Four styles: ASCII glitch patterns, Lines, 3D shapes (blobs, voxels), and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 /* what each trigger does, for its [i] */
 const TRIGGER_INFO = (key) =>
@@ -34,15 +36,30 @@ const TRIGGER_INFO = (key) =>
   );
 
 Object.assign(UI, {
-  /* the generator being edited, or null */
+  /* the generator being edited, or null: in the Live view a draft too, or the changed copy of a sent one */
   liveGen() {
-    const list = Project.data.generators;
+    if (this.view === 'sources') {
+      const list = Project.data.generators;
+      const gen = list.find((one) => one.id === this.liveId) || list.find((one) => !one.draft) || list[0];
+      return (gen && list.find((one) => one.draft === gen.id)) || gen || null;
+    }
+    const list = Generators.sent();
     return list.find((gen) => gen.id === this.liveId) || list[0] || null;
+  },
+
+  /* The one an edit goes to: in the Live view never one the scenes play, but a draft copy of it (made here). */
+  liveEditable() {
+    const gen = this.liveGen();
+    if (!gen || this.view !== 'sources' || gen.draft) return gen;
+    const copy = { ...JSON.parse(JSON.stringify(gen)), id: uid('g'), draft: gen.id };
+    this.liveId = gen.id;
+    Project.data.generators.push(copy);
+    return copy;
   },
 
   buildLive() {
     const set = (change, options) => {
-      const gen = this.liveGen();
+      const gen = this.liveEditable();
       if (!gen) return;
       change(gen);
       Project.changed('generators', options);
@@ -72,7 +89,37 @@ Object.assign(UI, {
         [['', 'Ready-made…'], ...Object.entries(GEN_LOOKS).map(([key, [label]]) => [key, label])],
         (key) => key && this.applyLiveLook(key)
       ),
-      style: this.select(Object.entries(GEN_STYLES), (value) => set((gen) => (gen.style = value))),
+      style: el(
+        'select',
+        { onchange: (event) => set((gen) => (gen.style = event.target.value)) },
+        Object.values(GEN_GROUPS).map(([label, styles]) =>
+          el(
+            'optgroup',
+            { label },
+            styles.map((value) => el('option', { value }, GEN_STYLES[value]))
+          )
+        )
+      ),
+      dots: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_DOTS)], (value) =>
+        set((gen) => (gen.dots = value))
+      ),
+      vector: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_VECTORS)], (value) =>
+        set((gen) => (gen.vector = value))
+      ),
+      desk: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_DESKS)], (value) =>
+        set((gen) => (gen.desk = value))
+      ),
+      mirror: this.toggles(Object.entries(GEN_MIRRORS), (value) => set((gen) => (gen.mirror = value))),
+      crt: this.amount((value) => set((gen) => (gen.crt = value))),
+      lettersize: this.amount((value) => set((gen) => (gen.zoom = value))),
+      heading: el('input', {
+        type: 'text',
+        maxLength: 24,
+        spellcheck: false,
+        placeholder: 'Invented',
+        onchange: (event) => set((gen) => (gen.title = event.target.value.trim())),
+      }),
+      open: this.button('Open in Live', () => this.setView('sources'), '.small'),
       line: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_LINEWORK)], (value) =>
         set((gen) => (gen.line = value))
       ),
@@ -243,9 +290,14 @@ Object.assign(UI, {
       'div',
       {},
       this.row('Name', controls.name),
-      el('div.buttons', {}, controls.use, controls.reroll),
+      el(
+        'div.buttons',
+        {},
+        (controls.placing = el('span.live-placing.not-in-live', {}, controls.use, controls.open)),
+        controls.reroll
+      ),
       this.toggleRow('Cells', controls.vary),
-      this.row('Folder', controls.bin),
+      (controls.binRow = this.row('Folder', controls.bin)),
       this.row(
         'Ready-made',
         controls.look,
@@ -255,6 +307,30 @@ Object.assign(UI, {
       only('ascii', this.row('Pattern', controls.pattern)),
       only('lines', this.row('Pattern', controls.line)),
       only('forms', this.row('Shape', controls.form)),
+      only('dots', this.row('Pattern', controls.dots)),
+      only('vectors', this.row('Pattern', controls.vector)),
+      only(
+        'screens',
+        this.row('Screen', controls.desk),
+        this.row('Title', controls.heading, this.info('The name written on it. Empty: an invented one.')),
+        this.row('Text size', controls.lettersize, controls.lettersize.readout),
+        this.row(
+          'Monitor',
+          controls.crt,
+          controls.crt.readout,
+          this.info(
+            'An old monitor in front of it: bulging glass, scan lines, colours pulled apart at the edges. 0: none, and lighter to draw.'
+          )
+        )
+      ),
+      only(
+        'dots vectors lines forms',
+        this.toggleRow(
+          'Mirror',
+          controls.mirror,
+          'Folds the picture over itself: left and right, all four quarters, or six slices like a kaleidoscope.'
+        )
+      ),
       only(
         'maps',
         this.row('Map', controls.map),
@@ -371,7 +447,7 @@ Object.assign(UI, {
         this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.'))
       ),
       only(
-        'lines forms maps',
+        'dots vectors lines forms maps',
         this.toggleRow(
           'Finish',
           controls.finish,
@@ -388,17 +464,26 @@ Object.assign(UI, {
         this.row('Blend', controls.blend),
         this.row('B amount', controls.mix, controls.mix.readout)
       ),
-      (controls.changes = this.row('Auto change', controls.every)),
+      (controls.changes = this.row(
+        'Auto change',
+        controls.every,
+        this.info(
+          'How often Auto picks another. Screens also move on by themselves this often: another view, layout or window.'
+        )
+      )),
       this.row(
         'Amount',
         controls.amount,
         controls.amount.readout,
         this.info(
-          'ASCII: how strong the pattern is. Lines and 3D: how far things bend, move and rise. Maps: how high slices stand, how deep the shadows are, and the light that runs up the land after a beat.'
+          'ASCII: how strong the pattern is. Pixels, Vectors, Lines and 3D: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high slices stand, how deep the shadows are, and the light that runs up the land after a beat.'
         )
       ),
-      only('lines forms maps', this.row('Density', controls.density, controls.density.readout)),
-      only('lines maps', this.row('Thickness', controls.width, controls.width.readout)),
+      only(
+        'dots vectors screens lines forms maps',
+        this.row('Density', controls.density, controls.density.readout)
+      ),
+      only('vectors lines maps', this.row('Thickness', controls.width, controls.width.readout)),
       only(
         'forms',
         this.row(
@@ -479,7 +564,7 @@ Object.assign(UI, {
       this.row('Background', controls.back)
     );
     $('#live').append(
-      this.row('Source', controls.pick, controls.add, controls.remove),
+      (controls.pickRow = this.row('Source', controls.pick, controls.add, controls.remove)),
       controls.empty,
       controls.settings
     );
@@ -487,7 +572,8 @@ Object.assign(UI, {
 
   addLive() {
     const gen = Generators.defaults();
-    gen.name = `Glitch ${Project.data.generators.length + 1}`;
+    gen.name = this.liveName('Live source 1');
+    if (this.view === 'sources') gen.draft = true;
     Project.data.generators.push(gen);
     this.liveId = gen.id;
     Project.changed('generators', { apart: true });
@@ -523,10 +609,10 @@ Object.assign(UI, {
 
   /* a ready-made look (GEN_LOOKS) for the one being edited */
   applyLiveLook(key) {
-    const gen = this.liveGen();
+    const gen = this.liveEditable();
     if (!gen) return;
     const [label, settings] = GEN_LOOKS[key];
-    const plainName = /^(Glitch \d+|Glitch)$/.test(gen.name);
+    const plainName = /^(Glitch|Live source)( \d+)?$/.test(gen.name);
     if (plainName || Object.values(GEN_LOOKS).some(([name]) => name === gen.name)) gen.name = label;
     Object.assign(gen, GEN_LOOK_BASE, settings);
     Project.changed('generators', { apart: true });
@@ -534,9 +620,13 @@ Object.assign(UI, {
 
   /* Cells that play it keep its name and draw black, like a clip that isn't loaded. */
   removeLive() {
-    const gen = this.liveGen();
-    if (!gen) return;
-    Project.data.generators = Project.data.generators.filter((other) => other !== gen);
+    const shown = this.liveGen();
+    if (!shown) return;
+    // (a changed copy goes with the one it's of)
+    const gen = Generators.find(Project.data, shown.draft) || shown;
+    Project.data.generators = Project.data.generators.filter(
+      (other) => other !== gen && other.draft !== gen.id
+    );
     for (const bin of Project.data.bins) bin.clipIds = bin.clipIds.filter((id) => id !== gen.id);
     this.liveId = null;
     Schedule.mediaChanged(); // folders that held it play without it
@@ -564,8 +654,9 @@ Object.assign(UI, {
   refreshLive() {
     const controls = this.liveUi;
     if (!controls) return;
-    const list = Project.data.generators;
+    const list = Generators.sent();
     const gen = this.liveGen();
+    this.refreshLiveView(gen);
     controls.pick.textContent = '';
     controls.pick.append(...list.map((g) => el('option', { value: g.id }, g.name)));
     controls.pick.disabled = !list.length;
@@ -581,6 +672,9 @@ Object.assign(UI, {
       'line',
       'form',
       'map',
+      'dots',
+      'vector',
+      'desk',
       'land',
       'pattern',
       'pattern2',
@@ -608,8 +702,12 @@ Object.assign(UI, {
       'punch',
       'finish',
       'lettering',
+      'mirror',
+      'crt',
     ])
       controls[key].show(gen[key]);
+    controls.lettersize.show(gen.zoom);
+    if (document.activeElement !== controls.heading) controls.heading.value = gen.title;
     controls.pace.show(String(gen.pace));
     if (document.activeElement !== controls.title) controls.title.value = gen.title;
     if (document.activeElement !== controls.at) controls.at.value = gen.at;
@@ -630,13 +728,15 @@ Object.assign(UI, {
     const picks = ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
     const survey = gen.style === 'maps' && gen.play === 'survey';
     controls.surveyRows.hidden = !survey;
-    controls.glowRow.hidden = ascii || (gen.style === 'maps' && !survey);
-    controls.changes.hidden = !picks.includes('auto');
-    controls.charsRow.hidden = !ascii && gen.finish !== 'ascii';
-    controls.rowsRow.hidden = !ascii && gen.finish === 'plain';
+    const screens = gen.style === 'screens';
+    const plain = !ascii && (screens || gen.finish === 'plain');
+    controls.glowRow.hidden = ascii || gen.style === 'dots' || (gen.style === 'maps' && !survey);
+    controls.changes.hidden = !screens && !picks.includes('auto');
+    controls.charsRow.hidden = plain || (!ascii && gen.finish !== 'ascii');
+    controls.rowsRow.hidden = plain;
     controls.colourRow.hidden = !['one', 'two'].includes(gen.palette);
     controls.colour2.hidden = gen.palette !== 'two';
-    controls.paletteRows.hidden = gen.palette === 'one';
+    controls.paletteRows.hidden = screens || gen.palette === 'one';
     controls.every.value = String(gen.every);
     controls.rows.value = gen.rows;
     controls.colour.value = gen.colour;

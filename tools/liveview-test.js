@@ -1,0 +1,284 @@
+/* Live view test: the pixel, vector and screen sources (genart.js, genscreens.js) all compile, draw, repeat exactly, move
+ * with time and answer hits, at cell and wall shapes, with mirrors and the monitor; and the Live view
+ * (panels/liveview.js) previews a draft that nothing else sees until it's sent: to the source lists, to cells, over
+ * the wall, into a folder; edits to a sent one stay a copy until they're sent too. The gallery fills, the preview
+ * stops with the view and when it's held. Opens the app in headless Chromium; needs no clips.
+ *
+ * node tools/liveview-test.js (npm test runs it)
+ */
+const { chromium } = require('playwright');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const failures = [];
+function check(ok, message) {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
+  if (!ok) failures.push(message);
+}
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('console', (message) => {
+    if (message.type() === 'error' || /^Live source/.test(message.text())) errors.push(message.text());
+  });
+  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveViewUi && Project.data);
+
+  // ── the sources ──
+  const keys = await page.evaluate(() => {
+    // a picture of a recipe → { hash, lit (share of pixels that aren't its background) }
+    window.shot = (gen, time, w = 480, h = 270) => {
+      const canvas = new OffscreenCanvas(w, h);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, Project.data, time, { t: time, test: true });
+      const { data } = ctx.getImageData(0, 0, w, h);
+      const back = [1, 3, 5].map((i) => parseInt(gen.back.slice(i, i + 2), 16));
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (Math.imul(hash, 31) + (data[i] | (data[i + 1] << 8) | (data[i + 2] << 16))) | 0;
+        if (back.some((value, c) => Math.abs(data[i + c] - value) > 24)) lit++;
+      }
+      return { hash, lit: lit / (w * h) };
+    };
+    window.recipe = (look, more = {}) =>
+      Generators.normalise([
+        { ...Generators.defaults(), ...GEN_LOOK_BASE, ...GEN_LOOKS[look][1], seed: 77, id: 'test', ...more },
+      ])[0];
+    return Object.entries(GEN_LOOKS)
+      .filter(([, [, look]]) => ['dots', 'vectors', 'screens'].includes(look.style))
+      .map(([key]) => key);
+  });
+  check(keys.length >= 20, `there are ${keys.length} ready-made pixel, vector and screen sources`);
+  const wrong = await page.evaluate(async (keys) => {
+    const wrong = [];
+    for (const key of keys) {
+      const gen = recipe(key);
+      await Generators.settle({
+        ...Project.data,
+        generators: [gen],
+        cells: [{ source: { kind: 'gen', id: 'test' } }],
+      });
+      const first = shot(gen, 2.3);
+      const later = shot(gen, 5.9);
+      const again = shot(gen, 2.3);
+      const other = shot({ ...gen, seed: 78 }, 2.3);
+      const tall = shot(gen, 2.3, 160, 420);
+      if (!(first.lit > 0.005)) wrong.push(`${key} is empty (${first.lit})`);
+      if (!(tall.lit > 0.005)) wrong.push(`${key} is empty on a tall screen`);
+      if (first.hash !== again.hash) wrong.push(`${key} doesn't repeat`);
+      if (first.hash === later.hash) wrong.push(`${key} doesn't move`);
+      if (first.hash === other.hash) wrong.push(`${key} ignores its seed`);
+    }
+    return wrong;
+  }, keys);
+  check(
+    !wrong.length,
+    `each draws, fits a tall screen, moves, repeats and has its own seed ${wrong.join('; ')}`
+  );
+
+  const extras = await page.evaluate(() => {
+    const differs = (look, a, b) => shot(recipe(look, a), 2.3).hash !== shot(recipe(look, b), 2.3).hash;
+    return {
+      mirror: differs('weave', { mirror: 'off' }, { mirror: 'four' }),
+      monitor: differs('mission', { crt: 0 }, { crt: 0.8 }),
+      title: differs('mission', { title: '' }, { title: 'Hello' }),
+      size: differs('console', { zoom: 0.2 }, { zoom: 0.8 }),
+      groups: Object.keys(GEN_STYLES).every(
+        (style) => Object.values(GEN_GROUPS).filter(([, list]) => list.includes(style)).length === 1
+      ),
+      looks: Object.values(GEN_LOOKS).every(([, look]) => GEN_STYLES[look.style || 'ascii']),
+    };
+  });
+  for (const [name, ok] of Object.entries(extras)) check(ok, `${name}: as it should be`);
+
+  // ── the view ──
+  await page.evaluate(() => {
+    UI.setView('sources');
+    document.querySelector('[data-look="mission"]').click();
+  });
+  const draft = await page.evaluate(() => {
+    const [gen] = Project.data.generators;
+    return {
+      made: Project.data.generators.length === 1 && gen.draft === true && gen.desk === 'mission',
+      hidden: !document.querySelector(`#cell-source option[value="gen:${gen.id}"]`),
+      panel: document.querySelector('section[data-key="live"]').parentNode.id === 'right',
+      covered: !document.querySelector('#preview-area').offsetParent,
+    };
+  });
+  check(draft.made, 'a gallery picture starts a draft');
+  check(draft.hidden, "a draft isn't in the source lists");
+  check(draft.panel && draft.covered, 'the settings stand alone on the right, the grid is off screen');
+  const lit = () =>
+    page.evaluate(() => {
+      const { canvas } = UI.liveViewUi;
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] + data[i + 1] + data[i + 2] > 90) lit++;
+        hash = (Math.imul(hash, 31) + data[i + 1]) | 0;
+      }
+      return { lit, hash };
+    });
+  await page.waitForFunction(
+    () => [...UI.liveStage.cards.values()].every((c) => c.group !== UI.liveStage.group || c.drawn),
+    null,
+    { timeout: 60000 }
+  );
+  check(true, 'every picture of the open gallery group arrives');
+  const one = await lit();
+  await page.waitForTimeout(700);
+  const two = await lit();
+  check(one.lit > 1000 && one.hash !== two.hash, 'the big preview draws and runs with the transport paused');
+  await page.evaluate(() => UI.liveViewUi.run.click());
+  await page.waitForTimeout(700);
+  const asleep = await page.evaluate(async () => {
+    const real = UI.liveTick;
+    let ticks = 0;
+    UI.liveTick = function (now) {
+      ticks++;
+      return real.call(this, now);
+    };
+    await new Promise((done) => setTimeout(done, 600));
+    UI.liveTick = real;
+    UI.liveViewUi.run.click();
+    return ticks;
+  });
+  check(asleep === 0, `held still, it stops drawing (${asleep} frames)`);
+
+  // another click replaces the untouched draft; after an edit it starts a second one
+  const drafts = await page.evaluate(() => {
+    document.querySelector('[data-look="nodes"]').click();
+    const first = Project.data.generators.length;
+    UI.liveUi.name.value = 'My screen';
+    UI.liveUi.name.dispatchEvent(new Event('change'));
+    document.querySelector('[data-look="code"]').click();
+    return [first, Project.data.generators.length, Project.data.generators.map((gen) => gen.name).join()];
+  });
+  check(drafts[0] === 1 && drafts[1] === 2, `browsing the gallery leaves no pile of drafts (${drafts})`);
+
+  const sent = await page.evaluate(() => {
+    Preview.selected = new Set([1, 2]);
+    const id = UI.sendLive('cells');
+    const { cells } = Project.data;
+    return {
+      listed: !!document.querySelector(`#cell-source option[value="gen:${id}"]`),
+      cells: [0, 1, 2].map((i) => !!cells[i].source && cells[i].source.id === id).join(),
+      draft: 'draft' in Generators.find(Project.data, id),
+    };
+  });
+  check(sent.listed && !sent.draft, 'sent, it is in the source lists');
+  check(sent.cells === 'false,true,true', 'and plays in the picked cells');
+
+  const edit = await page.evaluate(() => {
+    const id = UI.liveId;
+    const crt = () => Generators.find(Project.data, id).crt;
+    const before = crt();
+    UI.liveUi.crt.value = UI.liveUi.crt.max;
+    UI.liveUi.crt.dispatchEvent(new Event('input'));
+    UI.liveUi.crt.dispatchEvent(new Event('change'));
+    const kept = crt() === before;
+    const copies = Project.data.generators.filter((gen) => gen.draft === id).length;
+    const says = UI.liveViewUi.send.textContent;
+    UI.sendLive('list');
+    return {
+      kept,
+      copies,
+      says,
+      after: crt() !== before,
+      left: Project.data.generators.some((gen) => gen.draft === id),
+      same: UI.liveId === id,
+    };
+  });
+  check(edit.kept && edit.copies === 1, 'an edit to a sent one leaves the scenes as they were');
+  check(
+    /Update/.test(edit.says) && edit.after && !edit.left && edit.same,
+    'until Update puts it into the same source'
+  );
+
+  const undone = await page.evaluate(() => {
+    const before = JSON.stringify(Project.data.generators);
+    UI.copyLive();
+    UI.sendLive('all');
+    const all = Project.data.cells.every((cell) => cell.source.id === UI.liveId);
+    Project.undo();
+    Project.undo();
+    return { all, back: JSON.stringify(Project.data.generators) === before };
+  });
+  check(undone.all, 'Every cell fills the grid');
+  check(undone.back, 'one undo each takes back the sending and the making');
+
+  const wall = await page.evaluate(() => {
+    const project = Project.data;
+    project.wall = Object.assign(Wall.defaults(), Wall.plan('cross', project.cells.length));
+    Project.changed('wall');
+    UI.startLive('circuit');
+    const id = UI.sendLive('wall');
+    const members = project.wall.screens.map((screen) => project.cells[screen.cell]);
+    const lead = members.reduce((a, b) => (project.cells.indexOf(a) < project.cells.indexOf(b) ? a : b));
+    return new Set(members.map((cell) => cell.matrix)).size === 1 && !!lead.matrix && lead.source.id === id;
+  });
+  check(wall, 'Whole wall joins the screens into one matrix group playing it');
+
+  const folder = await page.evaluate(() => {
+    Project.data.bins.push({ id: 'bin-x', name: 'X', parent: '', clipIds: [] });
+    Project.changed('bins');
+    UI.startLive('trails');
+    const options = [...UI.liveViewUi.where.options].map((option) => option.value);
+    const id = UI.sendLive('bin:bin-x');
+    return options.includes('bin:bin-x') && Media.bin('bin-x').clipIds.join() === id;
+  });
+  check(folder, 'a folder takes it');
+
+  const renderer = await page.evaluate(async () => {
+    const project = JSON.parse(JSON.stringify(Project.data));
+    project.generators = [recipe('mission'), recipe('circuit', { id: 'two' })];
+    project.cells.forEach((cell, i) => {
+      cell.matrix = '';
+      cell.source = { kind: 'gen', id: i % 2 ? 'two' : 'test' };
+    });
+    await Generators.settle(project);
+    const pixels = (live) => {
+      const canvas = new OffscreenCanvas(project.width, project.height);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const { rects } = Layout.compute(project);
+      Cameras.live = live;
+      Generators.newFrame();
+      for (const i of [0, 1]) Generators.drawCell(ctx, rects[i], project.cells[i], i, project, 3.3);
+      Cameras.live = false;
+      return ctx.getImageData(0, 0, project.width, project.height).data;
+    };
+    const [a, b] = [pixels(true), pixels(false)];
+    return a.every((value, i) => value === b[i]) && a.some((value) => value > 120);
+  });
+  check(renderer, 'the preview and the render draw the same pixels');
+
+  const reopened = await page.evaluate(() => {
+    const copy = Project.normalise(JSON.parse(JSON.stringify(Project.data)));
+    return JSON.stringify(copy.generators) === JSON.stringify(Project.data.generators);
+  });
+  check(reopened, 'saving and opening keeps the recipes and drafts');
+
+  const left = await page.evaluate(() => {
+    UI.setView('scenes');
+    const section = document.querySelector('section[data-key="live"]');
+    return (
+      !!section.closest('.group') && !section.hidden && !!document.querySelector('#preview-area').offsetParent
+    );
+  });
+  check(left, 'back in Scenes the section is in its group and the grid shows');
+
+  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await browser.close();
+  if (failures.length) {
+    console.log(`\n${failures.length} failed`);
+    process.exit(1);
+  }
+  console.log('\nall passed');
+})();

@@ -16,7 +16,7 @@
         >
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
-          <div class="brand-version" title="Version: the date of the latest change">v2026.12.23.6</div>
+          <div class="brand-version" title="Version: the date of the latest change">v2026.12.23.8</div>
           <div class="themes" id="themes"></div>
         </div>
       </header>
@@ -56,6 +56,14 @@
         <h2>Cameras</h2>
         <div id="cameras"></div>
       </section>
+      <section data-key="sources">
+        <h2>Your live sources</h2>
+        <div id="sources"></div>
+      </section>
+      <section data-key="send">
+        <h2>Send to Scenes</h2>
+        <div id="send"></div>
+      </section>
       <section data-key="presets">
         <h2>Presets</h2>
         <div id="presets"></div>
@@ -88,6 +96,7 @@
           <div class="wall-hint"></div>
         </div>
       </div>
+      <div id="live-view"></div>
       <div id="transport">
         <div class="transport-row">
           <button id="to-start" type="button" title="Back to the start (Home)">|◀</button>
@@ -230,6 +239,7 @@
 
     <script src="vendor/mediabunny.js"></script>
     <script src="vendor/vt323.js"></script>
+    <script src="vendor/screenfonts.js"></script>
     <script src="js/store.js"></script>
     <script src="js/core.js"></script>
     <script src="js/schedule.js"></script>
@@ -254,6 +264,8 @@
     <script src="js/genmaps.js"></script>
     <script src="js/genshow.js"></script>
     <script src="js/gencalls.js"></script>
+    <script src="js/genart.js"></script>
+    <script src="js/genscreens.js"></script>
     <script src="js/cameras.js"></script>
     <script src="js/gestures.js"></script>
     <script src="js/trackworker.js"></script>
@@ -297,6 +309,7 @@
     <script src="js/panels/mosh.js"></script>
     <script src="js/panels/look.js"></script>
     <script src="js/panels/live.js"></script>
+    <script src="js/panels/liveview.js"></script>
     <script src="js/panels/cameras.js"></script>
     <script src="js/panels/countdown.js"></script>
     <script src="js/panels/newyear.js"></script>

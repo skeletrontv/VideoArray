@@ -197,6 +197,7 @@ const UI = {
     this.buildFrame();
     this.buildLive();
     this.buildCameras();
+    this.buildLiveView();
     this.buildCountdown();
     this.buildNewYear();
     this.buildCell();

@@ -371,11 +371,11 @@ Object.assign(UI, {
             folder.clipIds.map((id) => option(`clip:${id}`, Media.label(Media.clip(id))))
           )
         ),
-      Project.data.generators.length
+      Generators.sent().length
         ? el(
             'optgroup',
             { label: 'Live sources' },
-            Project.data.generators.map((gen) => option(`gen:${gen.id}`, `≋ ${gen.name}`))
+            Generators.sent().map((gen) => option(`gen:${gen.id}`, `≋ ${gen.name}`))
           )
         : '',
       Project.data.cameras.length
