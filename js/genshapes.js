@@ -369,6 +369,18 @@ const GEN_LOOKS = {
       glow: 0.15,
     },
   ],
+  cadred: [
+    'CAD red light',
+    {
+      style: 'screens',
+      desk: 'cad',
+      palette: 'two',
+      colour: '#ff2a1a',
+      colour2: '#ffd0b0',
+      crt: 0.6,
+      glow: 0.5,
+    },
+  ],
   console: ['Control desk', { style: 'screens', desk: 'console', palette: 'neon', crt: 0.2 }],
   hud: ['Target finder', { style: 'screens', desk: 'hud', palette: 'phosphor' }],
   popups: ['Pop-up windows', { style: 'screens', desk: 'popups', palette: 'signal', crt: 0.3, glow: 0.15 }],

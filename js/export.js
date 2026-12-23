@@ -632,6 +632,7 @@ const Exporter = {
     await Moments.settle(project, report, () => this.cancelled);
     if (this.cancelled) return null;
     await Generators.settle(project);
+    await Bulge.settle();
     const out = this.drawingCanvas(project);
     const base = this.drawingCanvas(project);
     if (Sound.exporting(project)) await Sound.decode(); // (let go of while nothing played it)

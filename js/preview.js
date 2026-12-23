@@ -647,6 +647,7 @@ const Preview = {
     Compositor.releaseUnused(Math.min(now - this.UNUSED_AFTER, this.movedAt), this.source);
     Mosh.release(this.mosh, this.UNUSED_AFTER);
     Combined.release(this.UNUSED_AFTER);
+    Bulge.release(this.shown || Project.data);
   },
 
   /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
