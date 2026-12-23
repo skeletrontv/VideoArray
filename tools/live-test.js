@@ -447,6 +447,8 @@ function check(ok, message) {
     const steps = [1.1, 3.1, 5.1, 7.1, 9.1, 11.1, 13.1, 15.1];
     for (const key of ['survey', 'vfd', 'tape', 'volcano', 'island', 'coast'])
       each(key, make(GEN_LOOKS[key][1]), steps);
+    for (const land of ['islands', 'volcano'])
+      each(`sites ${land}`, make({ ...GEN_LOOKS.sites[1], land }), steps);
     for (const [w, h] of [[480, 270], [160, 90], [304, 540]]) // prettier-ignore
       each(`${w} x ${h}`, make(GEN_LOOKS.vfd[1]), [3.1, 9.1], w, h);
     for (let cell = 0; cell < 6; cell++)
@@ -492,7 +494,62 @@ function check(ok, message) {
         if (data[(y * 960 + x) * 4] > 60) side[1]++;
       }
     const back = GenMaps.place(view, box, GenMaps.under(view, box, 200, 100));
-    const old = Generators.normalise([{ id: 'x', style: 'maps', pace: 3, display: 'x', focus: 9 }])[0];
+    const callouts = (() => {
+      // a hunt: as many callouts as asked, all but one leave, and the camera ends on that one
+      const out = { most: 0, over: 0, ends: 0, inside: true, jump: 0 };
+      const map = { x: 0, y: 0, w: 1300, h: 800 };
+      const pen = new ShowPen(ctx, '#ffffff', '#000000', 28, { uTime: 0 });
+      const own = make({ calls: 'hunt', callCount: 5 });
+      for (let n = 1; n <= 6; n++)
+        for (const p of [0.1, 0.52, 0.69, 0.9]) {
+          const m = GenShow.moment(land, 9, (n * 8 + 1 + p) * 4, 4, 1, 0.2, 1 / 6, [1.625, 1]);
+          const s = { ...m, land, seed: 9, flow: 0, gen: own, state: {}, slices: false };
+          const { list, left } = GenCalls.up(pen, map, s, 'full');
+          if (p === 0.52) {
+            out.most += left;
+            const view = { land, map: '', ...m.cam };
+            const boxes = list.map(({ site }) => {
+              const at = GenMaps.place(view, map, site);
+              if (!at.inside) out.inside = false;
+              return GenCalls.box(pen, map, at.x, at.y, site, own.callShow, 'full');
+            });
+            boxes.forEach((a, i) =>
+              boxes.slice(i + 1).forEach((b) => {
+                if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) out.over++;
+              })
+            );
+          }
+          if (p === 0.9) {
+            const stays = list.filter(({ age, gone }) => age >= 0 && gone < 0);
+            const near = GenShow.moment(land, 9, (n * 8 + 3) * 4, 4, 1, 0.2, 1 / 6, [1.625, 1]).cam;
+            const { site } = stays[0];
+            const far = Math.hypot(GenMaps.wrap(near.x - site.x), GenMaps.wrap(near.y - site.y));
+            if (stays.length === 1 && far < 0.001) out.ends++;
+          }
+        }
+      // on hits, half a second apart: the camera goes there and never jumps
+      let last = null;
+      for (let time = 12; time < 24; time += 0.01) {
+        const calls = Array.from({ length: 14 }, (_, k) => {
+          const index = Math.floor(time * 2) - k;
+          return { index, since: time - index / 2, flow: index };
+        });
+        const { cam } = GenCalls.moment(land, 9, calls, 5, 4, 1, 0.2, 1 / 6, [1.625, 1]);
+        if (last) {
+          const moved = Math.hypot(GenMaps.wrap(cam.x - last.x), GenMaps.wrap(cam.y - last.y));
+          out.jump = Math.max(
+            out.jump,
+            moved / Math.max(cam.span, last.span),
+            Math.abs(cam.spin - last.spin)
+          );
+        }
+        last = cam;
+      }
+      return out;
+    })();
+    const old = Generators.normalise([
+      { id: 'x', style: 'maps', pace: 3, display: 'x', focus: 9, callCount: 40 },
+    ])[0];
     return {
       wrong,
       count,
@@ -501,7 +558,10 @@ function check(ok, message) {
       place: Math.hypot(back.x - 200, back.y - 100) < 0.01,
       sea: count2.sea[1] / count2.sea[0],
       dry: count2.land[1] / count2.land[0],
-      odd: `${old.play} ${old.pace} ${old.display} ${old.screen} ${old.focus}` === 'drift 4 mix both 1',
+      callouts,
+      odd:
+        `${old.play} ${old.pace} ${old.display} ${old.screen} ${old.focus} ${old.calls} ${old.callCount}` ===
+        'drift 4 mix both 1 off 9',
     };
   });
   check(!show.wrong.empty.length, `all ${show.count} moments of the survey draw${names(show.wrong.empty)}`);
@@ -514,6 +574,14 @@ function check(ok, message) {
   check(
     show.place && show.sea < 0.25 && show.dry > 0.35,
     `turned round, its lettering reads the land that's drawn (lit: sea ${show.sea.toFixed(2)}, land ${show.dry.toFixed(2)})`
+  );
+  check(
+    show.callouts.most === 30 && show.callouts.ends === 6 && show.callouts.inside && !show.callouts.over,
+    `callouts narrow down: five up, none over another, then one, where the camera goes (${JSON.stringify(show.callouts)})`
+  );
+  check(
+    show.callouts.jump < 0.3,
+    `on hits its camera never jumps (at most ${show.callouts.jump.toFixed(3)})`
   );
   check(show.odd, 'older map recipes keep drifting, wrong survey settings get defaults');
 
@@ -580,9 +648,11 @@ function check(ok, message) {
     const plain = draw(make({ land: 'mountroyal' }), 2.6).hash;
     const idle = [];
     for (const key of Object.keys(GEN_TRIGGERS)) {
-      const gen = make({ land: 'mountroyal', [key]: 'beat' });
+      const calls = key.startsWith('onCall') ? 'stream' : 'off';
+      const gen = make({ land: 'mountroyal', calls, [key]: 'beat' });
       const one = draw(gen, 2.6).hash;
-      if (one === plain || draw(gen, 2.6).hash !== one) idle.push(key);
+      const still = calls === 'off' ? plain : draw(make({ land: 'mountroyal', calls }), 2.6).hash;
+      if (one === still || draw(gen, 2.6).hash !== one) idle.push(key);
     }
     // a track: thumps on the seconds, ticks between them
     const rate = 44100;

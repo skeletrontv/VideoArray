@@ -30,6 +30,11 @@ const GEN_TRIGGERS = {
   onStrobe: 'Strobe',
   onPick: 'Pick square',
   onData: 'Open data',
+  // (the callouts': GenCalls)
+  onCall: 'Next one',
+  onCallFlicker: 'Flicker',
+  onCallDigits: 'Scramble',
+  onCallSize: 'Grow',
 };
 const GEN_SOURCES = { off: 'Off', beat: 'Beats', bass: 'Bass hits', mid: 'Mid hits', high: 'High hits' };
 
@@ -352,7 +357,10 @@ const GenShow = {
     const { flow, uTime } = state;
     const short = Math.min(box.w, box.h);
     const aspect = slices ? [1, 1] : [box.w / short, box.h / short];
-    const m = this.moment(land, seed, flow, gen.pace, wide, close, square, aspect);
+    const led = GenCalls.leads(gen, state); // hits run the survey
+    const m = led
+      ? GenCalls.moment(land, seed, state.calls, gen.callCount, gen.pace, wide, close, square, aspect)
+      : this.moment(land, seed, flow, gen.pace, wide, close, square, aspect);
     const cam = { ...m.cam };
     // knocked a little by the beats when it is close
     const kick = state.uPulse * 0.012 * cam.span * gen.strobe * (m.magnified - 1) * 0.3;
@@ -385,6 +393,10 @@ const GenShow = {
       this.area(land, seed, Math.max(0, k), gen.pace, wide, close, square, aspect)
     );
     let fresh = this.out((flow * 2 - half) * 1.8);
+    if (led) {
+      where = [m.spot, m.spot].map(({ x, y }) => ({ x, y, side: m.side }));
+      fresh = 1;
+    }
     const pick = state.hits.onPick && !slices ? this.picked(state.hits.onPick, seed) : null;
     if (pick) {
       // the displays read the sound's square
@@ -398,12 +410,22 @@ const GenShow = {
       });
       fresh = pick.k;
     }
-    const [before, now] = where.map((area) => this.measure(land, area));
     const stops = GenShapes.stops(gen);
     const css = (at) => `rgb(${stops.slice(at * 3, at * 3 + 3).map((v) => Math.round(v * 255))})`;
     const pen = new ShowPen(ctx, css(0), gen.back, t, state);
     pen.accent = css(3);
     pen.strobing = gen.strobe;
+    // the callouts; while a hunt is on, the displays read each as it comes
+    const looks = (at) => this.moment(land, seed, Math.max(0, at), gen.pace, wide, close, square, aspect).cam;
+    looks.box = { x: 0, y: 0, w: box.w, h: box.h };
+    const calling = { ...m, land, seed, flow, gen, state, slices };
+    const calls = GenCalls.up(pen, box, calling, size, looks);
+    if (calls.left > 1 && !pick) {
+      const come = calls.list.filter(({ age, gone }) => age >= 0 && gone < 0).slice(-2);
+      where = come.map(({ site }) => ({ x: site.x, y: site.y, side: m.side }));
+      fresh = this.out(come[1].age / 0.6);
+    }
+    const [before, now] = where.map((area) => this.measure(land, area));
     const s = {
       ...m,
       gen,
@@ -418,6 +440,7 @@ const GenShow = {
       area: where[1],
       data: this.between(before, now, fresh),
       pick,
+      calls,
       title: (gen.title || land.name).toUpperCase(),
       tag: `TOPO/${String((seed % 99) + 1).padStart(2, '0')}`,
       blink: uTime % 1.1 < 0.55,
@@ -571,7 +594,8 @@ const GenShow = {
     if (s.index >= 2 || (s.step === 'GRID' && s.p > 0.7)) this.chosen(pen, map, s, over, square, size);
     if (s.step === 'READ' && size !== 'little') this.mosaic(pen, s, over, square);
     if (s.step === 'TURN' && size !== 'little') this.dial(pen, map, s);
-    if (size !== 'little') this.names(pen, view, map, s, full ? 7 : 2);
+    const called = s.gen.calls !== 'off';
+    if (size !== 'little' && !called) this.names(pen, view, map, s, full ? 7 : 2);
     if (s.step === 'READ' && full) this.windows(pen, map, s, over);
     if ((s.step === 'TRACK' || s.step === 'FIND') && size !== 'little' && !s.slices) {
       const [x, y] = [map.x + map.w / 2, map.y + map.h / 2];
@@ -582,6 +606,7 @@ const GenShow = {
       pen.knock(text, x + t * 2, y + t * 0.7);
     }
     this.struck(pen, map, s, over, size);
+    if (called) GenCalls.paint(pen, map, s, s.calls.list, over, size);
     this.caption(pen, map, s, size);
   },
 
@@ -732,7 +757,7 @@ const GenShow = {
     pen.outlined(0.07);
     if (zooming || drawn < 1) return;
     // letters and numbers along two sides, the row and column looked at turned over
-    const now = s.p < 0.7 ? s.area : { column: 0, row: 0 };
+    const now = s.p < 0.7 && s.gen.calls !== 'hunt' ? s.area : { column: 0, row: 0 };
     if (size === 'full')
       for (let i = 0; i < Math.max(columns, rows); i++) {
         if (i < columns) {
@@ -749,7 +774,7 @@ const GenShow = {
           else pen.knock(String(rows - i), left + t * 0.3, y - t * 0.5);
         }
       }
-    if (s.p >= 0.7) return;
+    if (s.p >= 0.7 || s.gen.calls === 'hunt') return; // (a hunt has its callouts)
     // the ones before it fade; each has its height
     const half = Math.floor(s.flow * 2);
     for (let k = 5; k >= 0; k--) {
@@ -938,6 +963,8 @@ const GenShow = {
     if (s.step === 'FOCUS') text = s.block > 1 ? `${String(s.block).padStart(2, '0')} PX` : 'SHARP';
     if (s.step === 'TURN') text = this.degrees(s);
     if (s.step === 'GRID' && s.p < 0.7) text = 'SCAN';
+    if (s.step === 'GRID' && s.calls.left)
+      text = `${String(s.calls.left).padStart(2, '0')} SITE${s.calls.left > 1 ? 'S' : ''}`;
     if (s.step === 'BACK') text = `X${s.magnified.toFixed(1)}`;
     if (!text) return;
     if (s.step === 'FOCUS' && s.block <= 1 && !pen.flash(s.b - s.pace * 0.75, 0.8)) return;

@@ -470,6 +470,13 @@ const Generators = {
       onStrobe: 'off',
       onPick: 'off',
       onData: 'off',
+      calls: 'off', //      callouts on the map: a GEN_CALLS name
+      callCount: 5, //      2–9: how many at a time
+      callShow: 'name+height+place', // what they say: GEN_CALL_WORDS names
+      onCall: 'off', //     (what the sound does to them)
+      onCallFlicker: 'off',
+      onCallDigits: 'off',
+      onCallSize: 'off',
       punch: 0.6, //        0–1: how strongly
       strobe: 0.6, //       0–1: how long things flicker as they come on
       vary: 'own', //       how cells playing it differ: a GEN_VARY name
@@ -509,6 +516,11 @@ const Generators = {
         out.display = pick(out.display, GEN_DISPLAYS, 'mix');
         out.screen = pick(out.screen, GEN_SCREENS, 'both');
         for (const key of Object.keys(GEN_TRIGGERS)) out[key] = pick(out[key], GEN_SOURCES, 'off');
+        out.calls = pick(out.calls, GEN_CALLS, 'off');
+        out.callCount = clamp(Math.round(out.callCount) || 5, 2, 9);
+        out.callShow = Object.keys(GEN_CALL_WORDS)
+          .filter((word) => String(out.callShow).split('+').includes(word))
+          .join('+');
         out.pace = [1, 2, 4, 8].includes(out.pace) ? out.pace : 4;
         out.title = String(out.title || '').slice(0, 24);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
@@ -632,6 +644,29 @@ const Generators = {
     return beat.index + since / Math.max(0.1, length);
   },
 
+  /* The latest `count` hits (Sound.lastHit), the newest first → [{ index, since: seconds, flow: flowAt there }]. */
+  recent(project, now, source, beat, count) {
+    const kept = Sound.liveHits(project, source);
+    if (kept)
+      return kept
+        .slice(-count)
+        .reverse()
+        .map((hit) => ({ index: hit.index, since: Math.max(0, now - hit.clock), flow: hit.flow }));
+    const list = [];
+    let time = now;
+    let before = beat;
+    while (list.length < count) {
+      const hit = Sound.lastHit(project, time, source, before);
+      if (!hit) break;
+      const there = this.beatAt(project, hit.time);
+      list.push({ index: hit.index, since: now - hit.time, flow: this.flowAt(project, hit.time, there) });
+      time = hit.time - 0.001;
+      if (time < 0) break;
+      before = this.beatAt(project, time);
+    }
+    return list;
+  },
+
   /* How one cell differs from the others playing `gen` (gen.vary), from a hash of its seed (`cellSeed`; null:
      none) → { time (s added), beats (added to the beat's number), phase (beats the auto changes move by), seed }. */
   variation(gen, cellSeed) {
@@ -710,6 +745,15 @@ const Generators = {
         for (const key of Object.keys(GEN_TRIGGERS)) {
           const hit = gen[key] === 'off' ? null : Sound.lastHit(project, now, gen[key], beat);
           if (hit) u.hits[key] = [hit.index + vary.beats, now - hit.time];
+        }
+        if (gen.calls !== 'off' && gen.onCall !== 'off') {
+          const recent = this.recent(project, now, gen.onCall, beat, GenCalls.needs(gen));
+          u.calls = recent.map((hit) => ({
+            index: hit.index + vary.beats,
+            since: hit.since,
+            flow: 64 + vary.beats + hit.flow,
+          }));
+          if (!recent.length) u.calls = null; // (on the beats until the first hit)
         }
         u.role =
           look.cell === null || look.cell === undefined ? 1 : seededRandom(Number(look.cell) * 11 + 5)();

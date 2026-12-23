@@ -149,6 +149,10 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   only the tile server for heights; they're kept in `PlaceStore` and by `Bundle`.
   Sound triggers (`GEN_TRIGGERS`, `gen.onZoom`…): `state.hits[key]` is [hit number, seconds since] from
   `Sound.lastHit`; what they do is a function of those two (`GenShow.pushed`, `picked`, `struck`), never a counter.
+  Callouts (`js/gencalls.js` → `GenCalls`, `gen.calls`): `up` lists those showing (`{ site, age, gone }`) from
+  `state.flow` or, with `onCall`, from `state.calls` (`Generators.recent`: the latest hits with the flow at each; a live
+  input keeps its last 24 in `Sound.live.recent`). A hunt on hits `leads` the survey: `GenCalls.moment` stands in for
+  `GenShow.moment` and must give all it gives, without a jump. Sites are kept on the land (`land.hunts`).
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.
   The preview shares `Generators.MOST` pixels a frame between all plain shapes (by `Preview.power`), a render never
   does (`Cameras.live` tells them apart). `Generators.warmUp` checks that WebGL pictures arrive before any is kept

@@ -24,6 +24,12 @@ const TRIGGER_INFO = (key) =>
       onStrobe: 'A run of squares on the map flashes, one after the other.',
       onPick: 'A frame jumps to another square, and the displays show the numbers of the land in it.',
       onData: 'A window with a chart opens over the map for a moment.',
+      onCall:
+        'What brings the next callout. Off: the beats and the survey do. With Narrow down the sound runs the whole survey: each hit brings one, the next hit sends all but one away, the next zooms in on it, one more opens its data, and then it starts over.',
+      onCallFlicker:
+        'The callouts that are up flicker, each on its own. Strength, under Sound triggers, says how long.',
+      onCallDigits: 'Their letters and numbers scramble for a moment.',
+      onCallSize: 'They jump bigger, then settle back.',
     }[key]
   );
 
@@ -130,6 +136,19 @@ Object.assign(UI, {
         key,
         this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
       ]),
+      calls: this.select(Object.entries(GEN_CALLS), (value) => set((gen) => (gen.calls = value))),
+      callCount: this.number({ min: 2, max: 9, step: 1 }, (value) =>
+        set((gen) => (gen.callCount = clamp(Math.round(value) || 5, 2, 9)))
+      ),
+      callShow: Object.fromEntries(
+        Object.keys(GEN_CALL_WORDS).map((word) => [
+          word,
+          el('input', {
+            type: 'checkbox',
+            onchange: () => set((gen) => (gen.callShow = this.callWords())),
+          }),
+        ])
+      ),
       punch: this.amount((value) => set((gen) => (gen.punch = value))),
       title: el('input', {
         type: 'text',
@@ -210,6 +229,11 @@ Object.assign(UI, {
     });
     // rows for some of the styles only (refreshLive hides the others)
     controls.styled = [];
+    // the callouts' triggers sit with the callouts, the others in a fold of their own
+    const triggerRows = (calls) =>
+      controls.triggers
+        .filter(([key]) => key.startsWith('onCall') === calls)
+        .map(([key, pick]) => this.row(GEN_TRIGGERS[key], pick, TRIGGER_INFO(key)));
     const only = (styles, ...rows) => {
       const node = el('div', {}, ...rows);
       controls.styled.push([styles.split(' '), node]);
@@ -300,6 +324,31 @@ Object.assign(UI, {
             controls.strobe.readout,
             this.info('How long squares, windows and displays flicker as they come on.')
           ),
+          this.row(
+            'Callouts',
+            controls.calls,
+            this.info(
+              'Places marked on the map with their name, height and coordinates. Sequence: they flicker on and off one after the other. Narrow down: several appear, all but one flicker away, and the map zooms in on the one that is left. Small cells show less of them. They need Lettering on Full or Map.'
+            )
+          ),
+          (controls.callRows = el(
+            'div',
+            {},
+            this.row('How many', controls.callCount),
+            el(
+              'div.blend-grid',
+              {},
+              Object.entries(GEN_CALL_WORDS).map(([word, label]) =>
+                el('label.check', {}, controls.callShow[word], el('span', {}, label))
+              )
+            ),
+            el(
+              'div.fold.starts-open',
+              { dataset: { key: 'live-calls' } },
+              el('div.fold-head', {}, el('span', {}, 'Callouts on the sound')),
+              el('div.fold-body', {}, triggerRows(true))
+            )
+          )),
           el(
             'div.fold',
             { dataset: { key: 'live-triggers' } },
@@ -307,7 +356,7 @@ Object.assign(UI, {
             el(
               'div.fold-body',
               {},
-              controls.triggers.map(([key, pick]) => this.row(GEN_TRIGGERS[key], pick, TRIGGER_INFO(key))),
+              triggerRows(false),
               this.row(
                 'Strength',
                 controls.punch,
@@ -444,6 +493,14 @@ Object.assign(UI, {
     Project.changed('generators', { apart: true });
   },
 
+  /* the ticked words, as gen.callShow keeps them */
+  callWords() {
+    return Object.entries(this.liveUi.callShow)
+      .filter(([, box]) => box.checked)
+      .map(([word]) => word)
+      .join('+');
+  },
+
   /* how the land being looked up is doing (Places tells when it's there) */
   refreshPlace() {
     const controls = this.liveUi;
@@ -564,6 +621,11 @@ Object.assign(UI, {
     for (const key of ['colour2', 'back']) controls[key].value = gen[key];
     const ascii = gen.style === 'ascii';
     for (const [key, pick] of controls.triggers) pick.value = gen[key];
+    controls.calls.value = gen.calls;
+    controls.callCount.value = gen.callCount;
+    for (const [word, box] of Object.entries(controls.callShow))
+      box.checked = gen.callShow.split('+').includes(word);
+    controls.callRows.hidden = gen.calls === 'off';
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
     const picks = ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
     const survey = gen.style === 'maps' && gen.play === 'survey';

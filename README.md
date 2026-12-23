@@ -439,7 +439,7 @@ source picker (under Live sources) or select cells and press **Use in selected c
 
 - _Ready-made_ sets a whole look to start from: white ridges, neon map, plucked strings, sunset grid, lava blobs,
   liquid metal, acid voxels, neon city, ASCII blobs, contour survey, hi-fi survey, tape survey, volcano slices, ASCII islands,
-  paper coast, Montreal by night, Toronto on tape, maps and data panels.
+  paper coast, Montreal by night, site finder, Toronto on tape, maps and data panels.
 - _Style_ **Lines**: ridges, contour map, warp, strings (plucked by the beats), moiré, tunnel, landscape, loops.
   **3D**: blobs, a liquid ball, voxel blobs, a voxel city whose blocks rise with the sound, a cube field, twist,
   gyroid. **Auto** changes on beats, as for the ASCII patterns. _Amount_ is how far they bend, move and rise;
@@ -470,6 +470,12 @@ source picker (under Live sources) or select cells and press **Use in selected c
   square, with its latitude and longitude. **By coordinates…** takes any other spot (_Position_, _Width_): its heights
   are downloaded once, then kept in the browser and by Save with clips. Data: Terrain Tiles, Overture Maps, ©
   OpenStreetMap contributors (`places/LICENSE.md` says how to credit them).
+- **Callouts** (Maps, _Movement_ Survey): places marked on the map with their name, height and coordinates (tick what
+  they show). **Sequence**: they flicker on and off one after the other. **Narrow down**: several come up (_How many_, 2
+  to 9), all but one flicker away, and the map zooms in on the one that is left. On the sound, each by beats, bass, mid or
+  high hits: _Next one_, _Flicker_, _Scramble_ (their letters and numbers) and _Grow_. With Narrow down, _Next one_ makes
+  the hits run the whole survey: one callout a hit, then a hit that leaves one, a hit that zooms in, a hit that opens
+  its data. The ready-made **Site finder** does that on the beats. Small cells show less of each.
 - **Sound triggers** (Maps, _Movement_ Survey): what each hit sets off: _Zoom in_, _Move_, _Turn_, _Pixelate_, _Strobe_ (a run of squares), _Pick square_ (the displays read it), _Open data_ (a window with a chart). Each follows the beats, or the
   bass, mid or high hits of the track or, in the preview, of a live input. _Strength_ is how far they go. Without sound
   they play a plain pattern on the beats.
@@ -592,6 +598,7 @@ js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their line
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
+js/gencalls.js        GEN_CALLS, GEN_CALL_WORDS, GenCalls: the survey's callouts: places marked, hunts that narrow down to one
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
 js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks
 js/trackworker.js     its background thread: finds faces, hands and bodies (MediaPipe)
