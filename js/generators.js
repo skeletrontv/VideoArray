@@ -1,8 +1,8 @@
 /* generators.js: live sources. A generator is a saved recipe (a glitch pattern, a second layer, hits,
  * highlights, characters, colour) that a cell plays instead of clips: a source of kind 'gen' whose id is one of
  * project.generators. Nothing is written to disk; every frame is drawn from the recipe, the composition time and
- * the track's sound: as ASCII characters (this file's patterns), lines and 3D shapes (`style`; genshapes.js) or maps
- * (genmaps.js).
+ * the track's sound: as ASCII characters (this file's patterns), lines and 3D shapes (`style`; genshapes.js), maps
+ * (genmaps.js) or things under a microscope (genbio.js).
  *
  * Defines: GEN_PATTERNS, GEN_BLENDS, GEN_HITS, GEN_HIGHLIGHTS, GEN_CHARSETS, GEN_VARY, Generators
  *
@@ -437,6 +437,7 @@ const Generators = {
       desk: 'mission', //   Screens: a GEN_DESKS name, or 'auto'
       crt: 0.4, //          0–1: Screens: the bulge, lines and colour fringes of an old monitor
       mirror: 'off', //     folds a line, 3D, pixel or vector shape: a GEN_MIRRORS name
+      ...GEN_BIO_DEFAULTS, // Biology: what, how it's lit, what the sound does (genbio.js)
       ...MAP_DEFAULTS, //   Maps: how they move, their readouts (mapmotion.js)
       finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
       density: 0.5, //      0–1: how many lines or pieces, or how fine
@@ -553,6 +554,7 @@ const Generators = {
         out.pace = [1, 2, 4, 8].includes(out.pace) ? out.pace : 4;
         out.title = String(out.title || '').slice(0, 24);
         MapMotion.normalise(out);
+        GenBio.normalise(out, pick);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
         out.palette = pick(out.palette, GEN_PALETTES, 'one');
         out.colourBy = pick(out.colourBy, GEN_COLOUR_BY, 'shape');
@@ -784,6 +786,7 @@ const Generators = {
     };
     if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens'].includes(gen.style))
       u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
+    if (gen.style === 'bio') GenBio.state(gen, project, now, time, beat, vary, u);
     if (gen.style === 'screens') {
       u.flow = 64 + vary.beats + this.flowAt(project, now, beat); // (beats, as in a survey)
       // the latest hit of each band: [which one, seconds since]
@@ -950,7 +953,7 @@ const Generators = {
     for (let tries = 0; tries < 40 && this.setup() && !this.warmUp(this.gl); tries++)
       await new Promise((resolve) => setTimeout(resolve, 50));
     const used = this.sent(project);
-    if (used.some((gen) => gen.style === 'maps')) await GenMaps.loadFont();
+    if (used.some((gen) => ['maps', 'bio'].includes(gen.style))) await GenMaps.loadFont();
     if (used.some((gen) => gen.style === 'screens')) await GenScreens.loadFonts();
     await Places.ready(used.flatMap((gen) => GenTour.all(gen)));
   },
@@ -1057,7 +1060,10 @@ const Generators = {
       GenShow.paint(ctx, rect, gen, state, (own, box, its, of) => this.paintPicture(own, box, of, its));
     else if (gen.style === 'maps')
       GenMaps.paint(ctx, rect, gen, state, (box, its, of = gen) => this.paintPicture(ctx, box, of, its));
-    else this.paintPicture(ctx, rect, gen, state);
+    else {
+      this.paintPicture(ctx, rect, gen, state);
+      if (gen.style === 'bio') GenBio.over(ctx, rect, gen, state);
+    }
   },
 
   /* a tour's recipe as it is now, the places it goes to next on their way */
@@ -1074,6 +1080,10 @@ const Generators = {
     const gl = this.gl;
     if (!this.warmUp(gl)) return false;
     if (gen.style === 'ascii') return true;
+    if (gen.style === 'bio') {
+      GenMaps.loadFont();
+      if (GenMaps.font === 'loading') return false;
+    }
     const made = (name) => !!GenShapes.program(gl, name, false) || GenShapes.failed(name);
     if (gen.style === 'screens') {
       GenScreens.loadFonts();
@@ -1198,6 +1208,7 @@ const Generators = {
     this.set(gl, u, { uMirror: 0, ...state, uPx: h / rows / Math.min(w, h), uField: target ? 1 : 0, uN: n });
     this.setColours(gl, u, gen);
     if (gen.style === 'maps') GenMaps.bind(gl, u, gen, state, w, h, dot);
+    else if (gen.style === 'bio') GenBio.bind(gl, u, shape.name, gen, state, w, h);
     else GenArt.bind(gl, u, shape.name, gen, state, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   },

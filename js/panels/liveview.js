@@ -539,7 +539,7 @@ Object.assign(UI, {
     stage.turn = (stage.turn || 0) + 1;
     if (missing.length) {
       const card = missing[stage.turn % missing.length][1];
-      card.drawn = this.drawLiveCard(card, 3.1);
+      card.drawn = this.drawLiveCard(card, card.group === 'biology' ? 6.4 : 3.1);
     }
   },
 
