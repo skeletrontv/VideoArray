@@ -1,4 +1,4 @@
-/* Live view test: the pixel, vector and screen sources (genart.js, genscreens.js) all compile, draw, repeat exactly, move
+/* Live view test: the pixel, vector, screen and biology sources (genart.js, genscreens.js, genbio.js) all compile, draw, repeat exactly, move
  * with time and answer hits, at cell and wall shapes, with mirrors and the monitor; and the Live view
  * (panels/liveview.js) previews a draft that nothing else sees until it's sent: to the source lists, to cells, over
  * the wall, into a folder; edits to a sent one stay a copy until they're sent too. The gallery fills, the preview
@@ -51,10 +51,10 @@ function check(ok, message) {
         { ...Generators.defaults(), ...GEN_LOOK_BASE, ...GEN_LOOKS[look][1], seed: 77, id: 'test', ...more },
       ])[0];
     return Object.entries(GEN_LOOKS)
-      .filter(([, [, look]]) => ['dots', 'vectors', 'screens'].includes(look.style))
+      .filter(([, [, look]]) => ['dots', 'vectors', 'screens', 'bio'].includes(look.style))
       .map(([key]) => key);
   });
-  check(keys.length >= 20, `there are ${keys.length} ready-made pixel, vector and screen sources`);
+  check(keys.length >= 38, `there are ${keys.length} ready-made pixel, vector, screen and biology sources`);
   const wrong = await page.evaluate(async (keys) => {
     const wrong = [];
     for (const key of keys) {

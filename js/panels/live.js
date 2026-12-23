@@ -3,7 +3,7 @@
  * vectors, lines, 3D shapes, screens or maps, played by any cell as its source and reacting to the track. This section
  * makes, names and tunes them; the cell's source picker plays them.
  *
- * Defines: TRIGGER_INFO
+ * Defines: TRIGGER_INFO, BIO_INFO
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, useLive, liveToBin,
  * refreshPlace, mapControls, mapFolds, setPlay
  *
@@ -14,7 +14,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 /* what each trigger does, for its [i] */
 const TRIGGER_INFO = (key) =>
@@ -36,6 +36,17 @@ const TRIGGER_INFO = (key) =>
         'The callouts that are up flicker, each on its own. Strength, under Sound triggers, says how long.',
       onCallDigits: 'Their letters and numbers scramble for a moment.',
       onCallSize: 'They jump bigger, then settle back.',
+    }[key]
+  );
+/* …and for Biology's (GEN_BIO_SOUND) */
+const BIO_INFO = (key) =>
+  UI.info(
+    {
+      grow: 'What makes it grow and divide, and turn: the beats, or the hits of a band. Step beats says how many a generation takes. Off: it goes on steadily, at Speed.',
+      swell:
+        'Cells and colonies puff up, veins and walls thicken, pores open, spikes get longer. Amount sets how far for most of them.',
+      stir: 'Things twitch, turn and wave.',
+      flash: 'Some light up on each hit, others the next time.',
     }[key]
   );
 
@@ -113,6 +124,30 @@ Object.assign(UI, {
       desk: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_DESKS)], (value) =>
         set((gen) => (gen.desk = value))
       ),
+      bio: el(
+        'select',
+        { onchange: (event) => set((gen) => (gen.bio = event.target.value)) },
+        el('option', { value: 'auto' }, 'Auto (changes on beats)'),
+        Object.entries(GEN_BIO_GROUPS).map(([label, names]) =>
+          el(
+            'optgroup',
+            { label },
+            names.map((value) => el('option', { value }, GEN_BIO[value]))
+          )
+        )
+      ),
+      scope: this.select(Object.entries(GEN_SCOPES), (value) => set((gen) => (gen.scope = value))),
+      readout: this.toggles(Object.entries(GEN_BIO_READOUTS), (value) => set((gen) => (gen.readout = value))),
+      bioZoom: this.amount((value) => set((gen) => (gen.zoom = value))),
+      bioPace: this.toggles(
+        [1, 2, 4, 8].map((beats) => [beats, String(beats)]),
+        (value) => set((gen) => (gen.pace = Number(value)))
+      ),
+      bioPunch: this.amount((value) => set((gen) => (gen.punch = value))),
+      bioSound: Object.keys(GEN_BIO_SOUND).map((key) => [
+        key,
+        this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
+      ]),
       mirror: this.toggles(Object.entries(GEN_MIRRORS), (value) => set((gen) => (gen.mirror = value))),
       crt: this.amount((value) => set((gen) => (gen.crt = value))),
       lettersize: this.amount((value) => set((gen) => (gen.zoom = value))),
@@ -363,7 +398,45 @@ Object.assign(UI, {
         )
       ),
       only(
-        'dots vectors lines forms',
+        'bio',
+        this.row('Specimen', controls.bio),
+        this.row(
+          'Microscope',
+          controls.scope,
+          this.info(
+            'Glow: lit outlines and insides on black. Electron: grey relief with bright edges, as from an electron microscope; Colours tint it. Stained: ink on a slide, for a light Background. Lines: outlines only.'
+          )
+        ),
+        this.row('Zoom', controls.bioZoom, controls.bioZoom.readout),
+        this.toggleRow(
+          'Readouts',
+          controls.readout,
+          'Scale: a scale bar and the magnification, which follow the view. Full: frames that follow single cells or colonies too, saying what they are doing. The specimens are invented.'
+        ),
+        el(
+          'div.fold.starts-open',
+          { dataset: { key: 'live-bio' } },
+          el('div.fold-head', {}, el('span', {}, 'What the sound does')),
+          el(
+            'div.fold-body',
+            {},
+            controls.bioSound.map(([key, pick]) => this.row(GEN_BIO_SOUND[key], pick, BIO_INFO(key))),
+            this.toggleRow(
+              'Step beats',
+              controls.bioPace,
+              'How many beats (or hits) a step of growth takes: a generation of cells, a ring of a colony.'
+            ),
+            this.row(
+              'Strength',
+              controls.bioPunch,
+              controls.bioPunch.readout,
+              this.info('How strongly they swell, stir and light up.')
+            )
+          )
+        )
+      ),
+      only(
+        'dots vectors lines forms bio',
         this.toggleRow(
           'Mirror',
           controls.mirror,
@@ -543,7 +616,7 @@ Object.assign(UI, {
         this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.'))
       ),
       only(
-        'dots vectors lines forms maps',
+        'dots vectors lines forms maps bio',
         this.toggleRow(
           'Finish',
           controls.finish,
@@ -572,14 +645,14 @@ Object.assign(UI, {
         controls.amount,
         controls.amount.readout,
         this.info(
-          'ASCII: how strong the pattern is. Pixels, Vectors, Lines and 3D: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are.'
+          'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are.'
         )
       ),
       only(
-        'dots vectors screens lines forms maps',
+        'dots vectors screens lines forms maps bio',
         this.row('Density', controls.density, controls.density.readout)
       ),
-      only('vectors lines maps', this.row('Thickness', controls.width, controls.width.readout)),
+      only('vectors lines maps bio', this.row('Thickness', controls.width, controls.width.readout)),
       only(
         'forms',
         this.row(
@@ -952,6 +1025,8 @@ Object.assign(UI, {
       'dots',
       'vector',
       'desk',
+      'bio',
+      'scope',
       'land',
       'pattern',
       'pattern2',
@@ -980,9 +1055,14 @@ Object.assign(UI, {
       'lettering',
       'mirror',
       'crt',
+      'readout',
     ])
       controls[key].show(gen[key]);
     controls.lettersize.show(gen.zoom);
+    controls.bioZoom.show(gen.zoom);
+    controls.bioPunch.show(gen.punch);
+    controls.bioPace.show(String(gen.pace));
+    for (const [key, pick] of controls.bioSound) pick.value = gen[key];
     if (document.activeElement !== controls.heading) controls.heading.value = gen.title;
     controls.pace.show(String(gen.pace));
     for (const key of ['shots', 'on', 'stops', 'aim', 'scanBy', 'pointer', ...Object.keys(MAP_PANELS)])

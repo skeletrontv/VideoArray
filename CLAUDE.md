@@ -35,7 +35,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -201,6 +201,14 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   (sizes in text heights, from the cell's output pixels and `gen.zoom`), everything hashed from the seed and
   `state.flow` / `hits`; then `CODE.crt` (a whole shader: a string in `CODE` gets no HEAD / TAIL). All names and numbers
   on them are invented: keep it so. The typefaces load late: `Generators.ready` and `settle` ask, 'livefont' tells.
+  'bio' (`js/genbio.js` → `GenBio`, shaders in `js/genbioshaders.js`; `gen.bio` / `scope` / `readout`, and `grow`, `swell`,
+  `stir`, `flash`: GEN_SOURCES names): a specimen is one GLSL function `Bit bit(q, t)` (outline distance, height, insides);
+  `SCOPE` lights it the four ways, asking for it three times a pixel for Electron, so keep it cheap. All growth is a function
+  of `state.steps` (`GenBio.state`; from `BEFORE`, a multiple of every cycle's length, 4–9 steps: keep it one if you add a
+  length). Specimens of many bodies: `GenBio.BODIES` → `bindBodies` (a float texture of them, one of which reach each tile);
+  `reach` must cover all a body draws, or its tile's edges show. A colony (`colony`) and branches (`branches`) are worked out once
+  per seed (~40 ms) and kept; reordering their `random()` calls changes saved looks, and the colony's end must stay the
+  start of the next (`tools/bio-test.js` checks for jumps). `branches`' `side` repeats the shaders' widths: change both.
 - The Live view (`js/panels/liveview.js`, key 8; its key is 'sources', since old saved 'live' means Overlays): covers the
   preview and draws one recipe with `Generators.paint` in a loop of its own, asleep when held, hidden or rendering
   (`wakeLive`). Drafts are recipes with `draft` (true, or the id of the sent one they change): whatever lists or plays

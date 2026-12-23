@@ -437,8 +437,8 @@ and the clips fade back in under the year, which stays for as long as _Year for_
 
 ### Live sources
 
-A cell can play a **live source** instead of clips: a picture made fresh every frame, in four groups: **Glitch**
-(ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Interface** (invented computer screens) and
+A cell can play a **live source** instead of clips: a picture made fresh every frame, in five groups: **Glitch**
+(ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Biology** (cells, dishes, plants), **Interface** (invented computer screens) and
 **Maps**.
 
 **The Live view (key 8)** is where they're made:
@@ -466,6 +466,16 @@ there a change shows in the cells at once.
 - _Style_ **Pixels**: trails (dots leaving red, white and blue ghosts), barcode, sprites, halftone, mosaic, LED wall.
   **Vectors**: circuit (mirrored neon outlines), rings, network, weave, shape poster, polygon tunnel, vector field.
   _Mirror_ folds the picture in 2, 4 or 6; any line, 3D or vector shape can be folded too.
+- _Style_ **Biology**: things that grow, under a microscope or in a dish. Nothing is a real sample.
+  - _Specimen_: **Dividing bacteria** (one becomes 128, then the view dives into one of them and it starts over), **Cell
+    division** (nucleus, chromosomes, spindle, two cells), swimming bacteria, blood cells; **Petri dish** (colonies spread, then
+    the view goes on to a new dish), branching mould; plant cells with green grains going round, a slice of a stem, leaf
+    pores that open, leaf veins, diatoms, pollen. **Auto** changes between them on beats.
+  - _Microscope_: **Glow** (lit outlines on black), **Electron** (relief like an electron microscope's; the colours tint it),
+    **Stained** (ink on a slide: pick a light Background) or **Lines**. Any specimen can have any of them.
+  - _What the sound does_: _Grows on_, _Swells on_, _Stirs on_ and _Lights on_ each follow the beats or the hits of bass, mid
+    or high, or nothing. _Step beats_: how many beats a generation takes. _Strength_: how strongly they react.
+  - _Readouts_: a **Scale** bar with the magnification, or **Full**: frames that follow single cells as well.
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
   code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
@@ -663,6 +673,8 @@ js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source draw
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
 js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel and vector shapes
+js/genbio.js          GEN_BIO, GEN_SCOPES, GenBio: their biology: colonies, dishes, branches, the sound, the readouts
+js/genbioshaders.js   (its shaders, one per specimen, and the microscopes)
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
