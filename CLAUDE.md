@@ -35,7 +35,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -474,6 +474,10 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   `Effects.vhsPlan` / `Effects.random`; a change to one of those effects goes in both places, and
   `tools/combined-test.js` compares them. `Preview.compareEffects` (Compare speed) times both on the user's
   machine; here WebGL runs on the processor, so timings here say nothing about it.
+- Bulge (`bulge.js`; `look.bulge`, `look.bulgeAmount`, `cell.bulge`): the last thing `Compositor.finishOver` draws, on the
+  finished picture, preview and render alike: one upload, one quad a bulged cell. It reads the canvas it writes to, so
+  it must run once per finish and only over cells drawn afresh (a clip holds). `GenScreens.flat` keeps a Screens source from
+  bending twice. `tools/bulge-test.js` checks it.
 - What the colour filter colours: `look.filterOn` / `cell.filterOn` (parts joined by '+', `Effects.colours`):
   'clips', 'transitions' (layers marked `transition`, and the mix while a TV transition plays), 'wall' (a group's
   wall clip passes), or 'all' (`Compositor.colourOver`, last in `finish`, over the countdown too; nothing on the

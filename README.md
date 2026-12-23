@@ -191,6 +191,8 @@ and write video, which other browsers don't fully support yet.
    transition plays), _Wall clips_ (spread over a video matrix group), or _Everything_ drawn on the cell, with its
    textures, logos, Frame and countdown. _Reroll noise_ changes the random pattern. Cells can pick their own filter
    and what it colours (_Colours_), or turn the textures off.
+   **Bulged screens** puts every cell on the glass of an old monitor: it swells, its corners round off and its edges
+   darken, with all that's on it. _Bulge_ is how much. For just some cells, set _Bulge_ to On in the Cell group.
 8. **Frame:** camera-monitor overlays on each cell or once over the whole frame: a soft black vignette, a
    border (line, corners, corners + cross, thirds grid) in any colour, a _CAM 01_ label, blinking _● REC_,
    timecode and a camcorder date stamp (edit its text). _Edge_ moves the border and the text in towards the
@@ -616,6 +618,7 @@ js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two whi
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
 js/transitions.js     TRANSITIONS, PIXEL_SORT, Transitions: the generated TV and glitch transitions
+js/bulge.js           Bulge: cells bent like the glass of an old monitor
 js/combined.js        Combined: the preview's effects in one pass on the graphics card (on trial)
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
 js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the sequence (layers, random takeovers),

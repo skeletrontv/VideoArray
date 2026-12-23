@@ -267,6 +267,7 @@ const Scenes = {
     set('filterOn', data.look.filterOn);
     set('swaps', data.swaps.on ? 'on' : 'off');
     set('fourThree', data.fourThree ? 'on' : 'off');
+    set('bulge', data.look.bulge ? 'on' : 'off');
     if (!(data.look.grain > 0 || data.look.dust > 0 || data.look.scanlines > 0 || data.look.vhs > 0))
       set('effects', 'off');
     if (!Effects.frameItemsOn(data) || data.frame.scope !== 'cell') set('frame', 'off');

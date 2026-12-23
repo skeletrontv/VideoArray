@@ -129,6 +129,7 @@ function newCell() {
     swaps: 'auto', //     random swaps: 'auto' (use the composition setting) | 'on' | 'off'
     filter: 'auto', //    colour filter: 'auto' (the composition's) | a FILTERS name
     filterOn: 'auto', //  what its filter colours: 'auto' (as the Look) | see look.filterOn
+    bulge: 'auto', //     an old monitor's bulge: 'auto' (the Look's) | 'on' | 'off'
     effects: 'auto', //   grain, dust, scanlines, VHS: 'auto' | 'off'
     frame: 'auto', //     vignette, border and text when they're per cell: 'auto' | 'off'
     logo: 'auto', //      'auto' (the composition's logo setting) | 'on' | 'off'
@@ -209,6 +210,8 @@ const Project = {
       dust: 0,
       scanlines: 0,
       vhs: 0,
+      bulge: false, //   every cell left on 'auto' on the glass of an old monitor (bulge.js)
+      bulgeAmount: 0.5, // 0–1, for all bulged cells
       seed: newSeed(),
     };
   },

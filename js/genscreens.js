@@ -30,16 +30,16 @@ GenShapes.CODE.crt = `
 precision highp float;
 uniform sampler2D uPicture;
 uniform vec2 uDim, uTex;
-uniform float uCrt, uLine, uTime, uPulse, uGlitch, uSeed;
+uniform float uCrt, uBend, uLine, uTime, uPulse, uGlitch, uSeed;
 uniform vec3 uBack;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 vec3 at(vec2 p){ return texture2D(uPicture, vec2(p.x * uTex.x, 1. - (1. - p.y) * uTex.y)).rgb; }
 void main(){
   vec2 p = gl_FragCoord.xy / uDim, q = p * 2. - 1.;
-  q *= 1. + uCrt * .13 * dot(q.yx, q.yx) * vec2(.8, 1.); // the glass bulges
-  q *= 1. - uCrt * .05;
+  q *= 1. + uBend * .13 * dot(q.yx, q.yx) * vec2(.8, 1.); // the glass bulges
+  q *= 1. - uBend * .05;
   vec2 e = 1. - abs(q);
-  float edge = smoothstep(0., .012, min(e.x, e.y));
+  float edge = uBend > 0. ? smoothstep(0., .012, min(e.x, e.y)) : 1.;
   p = q * .5 + .5;
   vec2 pull = q * dot(q, q) * uCrt * .0018;
   vec3 c = vec3(at(p + pull).r, at(p).g, at(p - pull).b);
@@ -47,7 +47,7 @@ void main(){
   c *= 1. - uCrt * .5 * line * (1. - .45 * max(c.r, max(c.g, c.b)));
   float roll = fract(p.y + uTime * .07);
   c += uCrt * .035 * smoothstep(.9, 1., roll) + uCrt * .03 * (hash(gl_FragCoord.xy + fract(uTime) * 61.) - .5);
-  c *= 1. - uCrt * .38 * smoothstep(.5, 1.9, dot(q, q));
+  c *= 1. - uBend * .38 * smoothstep(.5, 1.9, dot(q, q));
   gl_FragColor = vec4(mix(uBack * (1. - .6 * uCrt), c, edge), 1.);
 }`;
 
@@ -155,6 +155,7 @@ const GenScreens = {
 
   /* the picture through the glass of an old monitor → drawn (false: its program isn't there yet) */
   texture: null,
+  flat: false, // the cell is bulged (bulge.js): the lines and colours here, not the curve
   monitor(ctx, rect, gen, state, picture, w, h, scale) {
     const gl = Generators.gl;
     const shape = GenShapes.program(gl, 'crt', !Cameras.live);
@@ -179,7 +180,7 @@ const GenScreens = {
     gl.uniform2f(u.uTex, w / picture.width, h / picture.height);
     // lines a whole number of drawn pixels apart, so they don't beat against the screen's
     const uLine = Math.max(2, Math.round(Math.max(3, rect.h / 270) * scale));
-    Generators.set(gl, u, { ...state, uCrt: gen.crt, uLine });
+    Generators.set(gl, u, { ...state, uCrt: gen.crt, uBend: this.flat ? 0 : gen.crt, uLine });
     gl.uniform3fv(u.uBack, GenShapes.rgb(gen.back));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     ctx.drawImage(canvas, 0, canvas.height - h, w, h, rect.x, rect.y, rect.w, rect.h);

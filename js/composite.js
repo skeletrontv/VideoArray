@@ -337,8 +337,11 @@ const Compositor = {
     return Logos.isImageSource(source) || Generators.isSource(source);
   },
   drawSelf(ctx, rect, cell, index, project, time) {
-    if (Generators.isSource(cell.source)) Generators.drawCell(ctx, rect, cell, index, project, time);
-    else Logos.drawCell(ctx, rect, cell, index, project, time);
+    if (Generators.isSource(cell.source)) {
+      GenScreens.flat = project.look.bulgeAmount > 0 && Bulge.on(cell, project); // (bent once, not twice)
+      Generators.drawCell(ctx, rect, cell, index, project, time);
+      GenScreens.flat = false;
+    } else Logos.drawCell(ctx, rect, cell, index, project, time);
   },
 
   /* A video matrix group (matrix.js): the lead's layers drawn once, with the lead's settings, into a canvas the
@@ -566,6 +569,7 @@ const Compositor = {
       !project.logos.on &&
       !project.countdown.on &&
       !layout.bezels.length &&
+      !Bulge.any(project) &&
       !Effects.any(project) &&
       project.cells.every(
         (cell) =>
@@ -802,6 +806,7 @@ const Compositor = {
     Scenes.drawTransition(ctx, project, time); // the timeline's scene changes, over everything
     Countdown.draw(ctx, project, layout, time); // the New Year countdown on screens 1–4, over even that
     this.colourOver(ctx, project, layout); // the filters that colour all of it
+    Bulge.draw(ctx, project, layout); // and all of it bends with the cell
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },
