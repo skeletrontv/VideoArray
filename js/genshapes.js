@@ -121,6 +121,7 @@ const GEN_LOOK_BASE = {
   onCallFlicker: 'off',
   onCallDigits: 'off',
   onCallSize: 'off',
+  sequence: 'off',
 };
 /* and what the ASCII ones set besides */
 const GEN_ASCII_BASE = {
@@ -239,6 +240,24 @@ const GEN_LOOKS = {
       onMove: 'bass',
       onPick: 'mid',
     },
+  ],
+  /* maps on the beat (mapmotion.js): a fly-over, and sequences of shots */
+  flyover: ['Fly-over', { style: 'maps', map: 'flight', land: 'mountains' }],
+  descent: ['Descent', { style: 'maps', land: 'mountains', sequence: 'descent' }],
+  glider: [
+    'Night glider',
+    {
+      style: 'maps',
+      land: 'mountroyal',
+      sequence: 'glider',
+      palette: 'two',
+      colour: '#7dff9a',
+      colour2: '#ffffff',
+    },
+  ],
+  warroom: [
+    'War room',
+    { style: 'maps', land: 'coast', sequence: 'warroom', colour: '#4ff0d0', back: '#020a0a' },
   ],
   montreal: [
     'Montreal by night',

@@ -1085,32 +1085,43 @@ const Sound = {
   /* the render's sound as a 16-bit WAV file */
   wav(project) {
     const audio = this.slice(project, 0, project.exportDuration);
-    const channels = audio.numberOfChannels;
-    const frames = audio.length;
-    const bytes = new DataView(new ArrayBuffer(44 + frames * channels * 2));
-    const text = (offset, value) => [...value].forEach((c, i) => bytes.setUint8(offset + i, c.charCodeAt(0)));
+    const channels = Array.from({ length: audio.numberOfChannels }, (_, channel) =>
+      Int16Array.from(audio.getChannelData(channel), (value) => {
+        const v = clamp(value, -1, 1);
+        return v < 0 ? v * 0x8000 : v * 0x7fff;
+      })
+    );
+    return this.wavFile(channels, audio.sampleRate);
+  },
+
+  /* 16-bit samples, a list for each channel → a WAV file */
+  wavFile(channels, rate) {
+    const count = channels.length;
+    const frames = channels[0].length;
+    const header = new DataView(new ArrayBuffer(44));
+    const text = (offset, value) =>
+      [...value].forEach((c, i) => header.setUint8(offset + i, c.charCodeAt(0)));
     text(0, 'RIFF');
-    bytes.setUint32(4, 36 + frames * channels * 2, true);
+    header.setUint32(4, 36 + frames * count * 2, true);
     text(8, 'WAVEfmt ');
-    bytes.setUint32(16, 16, true);
-    bytes.setUint16(20, 1, true);
-    bytes.setUint16(22, channels, true);
-    bytes.setUint32(24, audio.sampleRate, true);
-    bytes.setUint32(28, audio.sampleRate * channels * 2, true);
-    bytes.setUint16(32, channels * 2, true);
-    bytes.setUint16(34, 16, true);
+    header.setUint32(16, 16, true);
+    header.setUint16(20, 1, true);
+    header.setUint16(22, count, true);
+    header.setUint32(24, rate, true);
+    header.setUint32(28, rate * count * 2, true);
+    header.setUint16(32, count * 2, true);
+    header.setUint16(34, 16, true);
     text(36, 'data');
-    bytes.setUint32(40, frames * channels * 2, true);
-    const data = [...Array(channels)].map((_, channel) => audio.getChannelData(channel));
-    let offset = 44;
-    for (let i = 0; i < frames; i++) {
-      for (let channel = 0; channel < channels; channel++) {
-        const v = clamp(data[channel][i], -1, 1);
-        bytes.setInt16(offset, v < 0 ? v * 0x8000 : v * 0x7fff, true);
-        offset += 2;
-      }
+    header.setUint32(40, frames * count * 2, true);
+    // (every computer Chrome runs on keeps the low byte first, as WAV does)
+    let data = channels[0];
+    if (count > 1) {
+      data = new Int16Array(frames * count);
+      channels.forEach((samples, c) => {
+        for (let i = 0; i < frames; i++) data[i * count + c] = samples[i];
+      });
     }
-    return new Blob([bytes.buffer], { type: 'audio/wav' });
+    return new Blob([header, data], { type: 'audio/wav' });
   },
 
   /* the render includes the sound */

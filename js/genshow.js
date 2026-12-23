@@ -17,7 +17,7 @@
  */
 'use strict';
 
-const GEN_PLAYS = { drift: 'Drift', survey: 'Survey', journey: 'Journey' };
+const GEN_PLAYS = { drift: 'On the beat', survey: 'Survey', journey: 'Journey' };
 const GEN_DISPLAYS = { vfd: 'Hi-fi', deck: 'Tape', mix: 'Mix' };
 const GEN_SCREENS = { both: 'Both', data: 'Data', mix: 'Mix' };
 

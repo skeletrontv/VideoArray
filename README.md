@@ -224,6 +224,8 @@ and write video, which other browsers don't fully support yet.
       sound_ (choose the tab that plays, or _Entire screen_, and tick _Share audio_ in Chrome's dialog; with
       headphones too), then _● Record_. Recording starts the preview from
       the top, so what you record lines up with the picture.
+    - _Test track_: five tracks made in the app, a minute each, to try the reactions with (Clicks 120, Layers 100, Deep
+      bass 140, Tech 128, Rush 174 BPM). Picking one sets its BPM, with the 1 on its first beat.
     - _React to live input_ (on once an input opens): the preview reacts to what the input hears right now
       (renders use the track).
     - _Beats_: a steady grid at a BPM (0 = the detected tempo) or the hits detected in the track, with an
@@ -455,7 +457,7 @@ there a change shows in the cells at once.
 
 - _Ready-made_ sets a whole look to start from: white ridges, neon map, plucked strings, sunset grid, lava blobs,
   liquid metal, acid voxels, neon city, ASCII blobs, contour survey, globe to city, two tours, radar map, hi-fi survey, tape survey, volcano slices, ASCII islands,
-  paper coast, Montreal by night, site finder, Toronto on tape, maps and data panels.
+  paper coast, fly-over, descent, night glider, war room, Montreal by night, site finder, Toronto on tape, maps and data panels.
 - _Style_ **Lines**: ridges, contour map, warp, strings (plucked by the beats), moiré, tunnel, landscape, loops.
   **3D**: blobs, a liquid ball, voxel blobs, a voxel city whose blocks rise with the sound, a cube field, twist,
   gyroid. **Auto** changes on beats, as for the ASCII patterns. _Amount_ is how far they bend, move and rise;
@@ -470,21 +472,36 @@ there a change shows in the cells at once.
   (curve, lines, colour fringe, 0 = clean). Nothing on them is real data.
 - _Style_ **Maps**: invented land on a retro terminal, black and white unless you pick colours. _Map_: a contour survey
   (level lines, grid, section line, cursor), stacked slices turning round, height bands (with Finish ASCII, a map in
-  characters) or shaded relief in dots. _Land_: mountains, a volcano, islands or a coast; **Reroll** makes another. The
-  land drifts by at _Speed_; every four beats the cursor moves on and reads the height there; a bright line runs up the
-  land after each beat (_Amount_). _Zoom_ is how close, _Density_ how many lines or slices. _Lettering_: **Full** has
-  readouts round the map (elevation, section, areas, summits), **Map** only names on the map itself, **Off** none. It follows the
-  cell's size: everything from 480 px high, the name and a few big things from 200, below that just the name. _Title_
-  writes your own name on it.
-  _Movement_: **Drift** is all of the above; **Survey** moves the camera in eight steps on the beats (_Step beats_), over
-  and over: **find** a sector along x, then y; **grid**: lines are drawn over it, squares light one after the other and
-  one is picked; **zoom** in, in jumps, as big pixels (_Pixelate_ says how big); **focus**: they shrink until it is sharp;
-  **read**: the square's parts light up and windows open with its sections, slopes and heights; **turn** and **track**
-  round and along; **back** out to the next. The numbers of the square under the cursor drive the displays round the
-  map: _Displays_ **Hi-fi** (lit segments, a spectrum of the heights, level meters, a compass), **Tape** (reels, a counter,
-  needles, a waveform) or a **Mix**. _Cells show_ **Both** (map and data), only **Data** (other displays in each cell), or a **Mix** of
-  such cells. _Strobe_ is how long things flicker as they come on, _Glow_ the light round them. With no track or BPM the
-  beats come at 120 a minute.
+  characters), shaded relief in dots, or a fly-over low across a net laid on the land. _Land_: mountains, a volcano, islands
+  or a coast (or a real place, or one with towns: below); **Reroll** makes another. _Zoom_ is how close, _Density_ how many lines or slices, _Amount_ how high the land
+  stands. _Lettering_: **Full** has readouts, **Map** only names on the map itself, **Off** none. It follows the cell's size:
+  everything from 480 px high, the name and a few big things from 200, below that just the name. _Title_ writes your own name
+  on it.
+  - _Movement_ also lists sequences: shots cut on the 1, all of the same land: **Descent**, **Enhance**, **War room**, **Night glider**,
+    **Map table**, **Place to place** (below). _Shots_ makes them half or twice as long; _Zoom_ moves them all closer or further.
+  - _Movement_ **On the beat**, with _How it moves_ (folded): _Moves_, every how many beats the map makes one; _Step_, how far it goes; _Snap_, how sudden (0 flows
+    from beat to beat); _Jolt_, closer for a moment; _Turn_, for the slices; _Bass lift_ raises the land and thickens the
+    lines; _Drift_, slow movement between the beats (0: only the beat moves it); _Scan_, the light that runs over the land
+    after a move, up it, out from the cursor or across; _Path_, straight on or from summit to summit.
+  - _Cursor and readouts_ (folded): where the cursor goes (searching, on summits, in the middle) and how often, a _Trail_ of
+    where it was, and _Readouts_: **Frame** round the map, or **Panels** over it. Each panel (title, reading, section,
+    summits, sound, scale) has a place: one of eight at the edges, or **Follow the cursor**, **Keep clear of it** (the side
+    furthest from it) or **Roam** (another place each time the cursor goes on). _React_ is how much they flash, swell and
+    scramble with the beat. _Bass lift_ and _Scan_ work in a survey and a journey too. In a sequence each shot has panels of its own unless _Readouts_ is on **Panels**.
+  - What the sequences take from film and TV (the idea, not the pictures): Descent, the wireframe landing in _Alien_ and the
+    flight down to the surface in _Prometheus_; Enhance, the stepped photo search in _Blade Runner_; War room, the big board
+    of _WarGames_; Night glider, the glider's display in _Escape from New York_ and the trench briefing in _Star Wars_; Map
+    table, the turning model of the park in _Westworld_ and the light table in _Oblivion_; Place to place, the title map of _Game of
+    Thrones_.
+  - _Movement_ **Survey** moves the camera in eight steps on the beats (_Step beats_), over
+    and over: **find** a sector along x, then y; **grid**: lines are drawn over it, squares light one after the other and
+    one is picked; **zoom** in, in jumps, as big pixels (_Pixelate_ says how big); **focus**: they shrink until it is sharp;
+    **read**: the square's parts light up and windows open with its sections, slopes and heights; **turn** and **track**
+    round and along; **back** out to the next. The numbers of the square under the cursor drive the displays round the
+    map: _Displays_ **Hi-fi** (lit segments, a spectrum of the heights, level meters, a compass), **Tape** (reels, a counter,
+    needles, a waveform) or a **Mix**. _Cells show_ **Both** (map and data), only **Data** (other displays in each cell), or a **Mix** of
+    such cells. _Strobe_ is how long things flicker as they come on, _Glow_ the light round them. With no track or BPM the
+    beats come at 120 a minute.
 - **Real places** (Maps, _Land_): Montreal (the island, Mount Royal, Old Montreal), Toronto (the city, downtown, the Don
   Valley, Scarborough Bluffs), and more of Quebec (Quebec City, Charlevoix, Saguenay, Tremblant, Orford, the Chic-Chocs,
   Percé, Manicouagan) and Ontario (Ottawa, Niagara, Hamilton, Blue Mountains, Sudbury, Thunder Bay). They come with the
@@ -643,12 +660,15 @@ js/genradar.js        GEN_RADARS, GenRadar: the maps' radar ping
 js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
 js/gencalls.js        GEN_CALLS, GEN_CALL_WORDS, GenCalls: the survey's callouts: places marked, hunts that narrow down to one
+js/mapmotion.js       MAP_DEFAULTS, MAP_SEQUENCES, MapMotion: how they move on the beat, the sequences of shots, the cursor
+js/mappanels.js       MapPanels: their readouts as panels, at a place or moving
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
 js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks
 js/trackworker.js     its background thread: finds faces, hands and bodies (MediaPipe)
 js/cameradelay.js     CameraMemory: the last seconds of a camera, compressed, to show it late
 js/faceclips.js       FaceClips: clips of the faces tracking finds, saved in the library
 js/gestures.js        hand signs read from hand and body points (from Face Sync)
+js/testtracks.js      TEST_TRACKS, TestTracks: five tracks to test the sound with, made in the app
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/clipwriter.js      ClipWriter: drawn pictures → an MP4 (test cards, loops, formatted and face clips)

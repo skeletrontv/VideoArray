@@ -1,6 +1,6 @@
 /* core.js: shared helpers, the project (what the composition is) and the media library (the clips loaded).
  *
- * Defines: $, el, clamp, plural, errorText, BIN_COLOURS, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
+ * Defines: $, el, clamp, mod, plural, errorText, BIN_COLOURS, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
  *          VIDEO_EXTENSIONS, Project, newCell, Media
  *
  * Nothing here draws or plays video: the schedule (schedule.js) and the compositor (composite.js) read these
@@ -30,6 +30,8 @@ function el(tagAndClasses, attributes = {}, ...children) {
 }
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+/* the remainder, never negative */
+const mod = (value, by) => ((value % by) + by) % by;
 
 /* plural(3, 'clip') → "3 clips"; plural(1, 'clip') → "1 clip" */
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;

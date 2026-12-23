@@ -437,6 +437,7 @@ const Generators = {
       desk: 'mission', //   Screens: a GEN_DESKS name, or 'auto'
       crt: 0.4, //          0–1: Screens: the bulge, lines and colour fringes of an old monitor
       mirror: 'off', //     folds a line, 3D, pixel or vector shape: a GEN_MIRRORS name
+      ...MAP_DEFAULTS, //   Maps: how they move, their readouts (mapmotion.js)
       finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
       density: 0.5, //      0–1: how many lines or pieces, or how fine
       width: 0.25, //       0–1: the lines' thickness
@@ -498,7 +499,7 @@ const Generators = {
     return (Array.isArray(list) ? list : [])
       .filter((gen) => gen && typeof gen.id === 'string')
       .map((gen) => {
-        const out = Object.assign(this.defaults(), gen);
+        const out = Object.assign(this.defaults(), MapMotion.older(gen));
         out.name = String(out.name || 'Glitch').slice(0, 40);
         out.pattern = out.pattern === 'auto' ? 'auto' : pick(out.pattern, GEN_PATTERNS, 'noise');
         out.pattern2 = ['none', 'auto'].includes(out.pattern2)
@@ -539,6 +540,7 @@ const Generators = {
           .join('+');
         out.pace = [1, 2, 4, 8].includes(out.pace) ? out.pace : 4;
         out.title = String(out.title || '').slice(0, 24);
+        MapMotion.normalise(out);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
         out.palette = pick(out.palette, GEN_PALETTES, 'one');
         out.colourBy = pick(out.colourBy, GEN_COLOUR_BY, 'shape');
@@ -778,10 +780,7 @@ const Generators = {
       }
     }
     if (gen.style === 'maps') {
-      // the cursor's stops: a new one every four beats, on its way for the first 0.45 s
-      const beats = Math.max(0, beat.index) + vary.beats;
-      u.stop = Math.floor(beats / 4);
-      u.moved = beats % 4 || beat.index < 0 ? 1 : clamp(since / 0.45, 0, 1);
+      MapMotion.state(gen, project, now, look, u);
       // beats gone by, with the part of this one (from a number of whole surveys or journeys, so none is below 0)
       const from = (gen.play === 'journey' ? 80 : 64) + vary.beats;
       const shown = gen.play !== 'drift';
@@ -1029,12 +1028,13 @@ const Generators = {
 
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
+    if (gen.style === 'maps') gen = MapMotion.shot(gen, project, now, look);
     const state = this.state(gen, project, now, look);
     if (gen.style === 'maps') gen = this.touring(gen, state);
     if (gen.style === 'screens') {
       GenScreens.paint(ctx, rect, gen, state);
-    } else if (gen.style === 'maps' && !GenMaps.land(gen)) {
-      // a real place on its way (Places.load draws again when it's there)
+    } else if (gen.style === 'maps' && ((Cameras.live && !GenMaps.ready(gen)) || !GenMaps.land(gen))) {
+      // land on its way (Places.load and the maps' worker draw again when it's there)
       ctx.fillStyle = gen.back;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     } else if (gen.style === 'maps' && gen.play !== 'drift')
@@ -1081,7 +1081,7 @@ const Generators = {
     let shape = null;
     if (gen.style !== 'ascii') {
       const names = Object.keys(GenShapes.of(gen));
-      if (GenShapes.picked(gen) === 'auto') for (const name of names) GenShapes.begin(gl, name); // ready for their beat
+      if (GenShapes.picked(gen) === 'auto' || gen.shot) for (const name of names) GenShapes.begin(gl, name); // ready for their beat
       shape = GenShapes.program(gl, names[state.uPattern], !live);
       if (!shape) {
         // still being made: look again in a moment (one that can't be made stays empty)
@@ -1122,13 +1122,10 @@ const Generators = {
       back,
       finish,
       style,
-      ...(style === 'maps' ? [gen.land, gen.zoom, gen.seed, gen.at, gen.km, gen.streets] : []),
+      ...(style === 'maps' ? MapMotion.key(gen) : []),
     ]);
     if (!this.warmUp(gl) || key !== this.drawn) {
-      if (canvas.width < w || canvas.height < h) {
-        canvas.width = Math.max(canvas.width, w);
-        canvas.height = Math.max(canvas.height, h);
-      }
+      this.fit(canvas, w, h);
       this.drawn = '';
       if (plain) {
         this.shapes++;
@@ -1143,6 +1140,23 @@ const Generators = {
     if (fewer) ctx.imageSmoothingEnabled = false;
     ctx.drawImage(canvas, 0, canvas.height - h, w, h, rect.x, rect.y, rect.w, rect.h);
     ctx.imageSmoothingEnabled = smooth;
+  },
+
+  /* Make the WebGL canvas big enough. All of it is copied each time a picture is taken from it, so it also goes back
+     to the biggest of the last FIT pictures when that is much smaller. */
+  FIT: 240,
+  needed: [0, 0, 0], // the widest, the highest, how many
+  fit(canvas, w, h) {
+    const needed = this.needed;
+    needed[0] = Math.max(needed[0], w);
+    needed[1] = Math.max(needed[1], h);
+    let [width, height] = [Math.max(canvas.width, w), Math.max(canvas.height, h)];
+    if (++needed[2] >= this.FIT) {
+      if (needed[0] * needed[1] < width * height * 0.7) [width, height] = needed;
+      this.needed = [0, 0, 0];
+    }
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
   },
 
   /* a program's uniforms by name, those it has */
