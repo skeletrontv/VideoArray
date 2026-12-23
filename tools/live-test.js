@@ -5,7 +5,8 @@
  * the same in the preview (no deck) and the render (no reader). Every line and 3D shape compiles, draws, moves and
  * repeats; the finishes and palettes show; the preview sleeps when paused on one. Maps (genmaps.js): each map and land
  * draws, moves and repeats, black and white stay so, the lettering reads the land the shader draws, and the render
- * waits for its typeface. Opens the app in headless
+ * waits for its typeface; the maps' survey (genshow.js) draws at every step and size, never jumps, and turns with its
+ * lettering. Opens the app in headless
  * Chromium; needs no clips.
  *
  * node tools/live-test.js (npm test runs it)
@@ -408,6 +409,112 @@ function check(ok, message) {
     `the lettering reads the land that's drawn (lit: sea ${maps.sea.toFixed(2)}, land ${maps.dry.toFixed(2)})`
   );
   check(maps.odd, 'wrong map settings get defaults');
+
+  // the maps' survey (genshow.js)
+  const show = await page.evaluate(() => {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const make = (settings) =>
+      Object.assign(Generators.defaults(), { seed: 7, style: 'maps' }, GEN_LOOK_BASE, settings);
+    const draw = (gen, t, w = 960, h = 540, cell = null) => {
+      ctx.clearRect(0, 0, 960, 540);
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, Project.data, t, { t, cell });
+      const { data } = ctx.getImageData(0, 0, w, h);
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (Math.max(data[i], data[i + 1]) > 60) lit++;
+      }
+      return { hash, lit: (lit * 4) / data.length };
+    };
+    const wrong = { empty: [], changes: [], still: [] };
+    let count = 0;
+    // a step is 4 beats of the 120 BPM grid: 2 s
+    const each = (name, gen, times, w, h, cell) => {
+      let last = 0;
+      for (const t of times) {
+        count++;
+        const one = draw(gen, t, w, h, cell);
+        if (one.lit < 0.01 || one.lit > 0.97) wrong.empty.push(`${name} ${t}`);
+        if (draw(gen, t, w, h, cell).hash !== one.hash) wrong.changes.push(`${name} ${t}`);
+        if (one.hash === last) wrong.still.push(`${name} ${t}`);
+        last = one.hash;
+      }
+    };
+    const steps = [1.1, 3.1, 5.1, 7.1, 9.1, 11.1, 13.1, 15.1];
+    for (const key of ['survey', 'vfd', 'tape', 'volcano', 'island', 'coast'])
+      each(key, make(GEN_LOOKS[key][1]), steps);
+    for (const [w, h] of [[480, 270], [160, 90], [304, 540]]) // prettier-ignore
+      each(`${w} x ${h}`, make(GEN_LOOKS.vfd[1]), [3.1, 9.1], w, h);
+    for (let cell = 0; cell < 6; cell++)
+      each(`data ${cell}`, make({ play: 'survey', screen: 'data' }), [9.1], 480, 270, cell);
+
+    // the camera never jumps, not even from one survey to the next
+    const land = GenMaps.make('islands', 3);
+    let jump = 0;
+    let before = null;
+    let closest = 0;
+    for (let i = 0; i < 32 * 3 * 50; i++) {
+      const { cam, magnified, spot } = GenShow.moment(land, 9, i / 50, 4, 1, 0.2, 1 / 6);
+      if (before) {
+        const moved = Math.hypot(GenMaps.wrap(cam.x - before.x), GenMaps.wrap(cam.y - before.y));
+        jump = Math.max(jump, moved / cam.span, Math.abs(cam.spin - before.spin));
+      }
+      closest = Math.max(closest, magnified);
+      before = cam;
+      if (!spot) break;
+    }
+    // turned, places on the land and in the picture still answer to each other, and the shore is where it's drawn
+    const gen = make({ map: 'relief', land: 'coast', lettering: 'off' });
+    const box = { x: 0, y: 0, w: 960, h: 540 };
+    const state = {
+      ...Generators.state(gen, Project.data, 2.37, { t: 2.37, cell: null }),
+      cam: { x: 0.3, y: 0.6, span: 0.5, spin: 0.8 },
+      closer: 1,
+      block: 1,
+      high: 540,
+    };
+    Generators.drawn = '';
+    Generators.paintPicture(ctx, box, gen, state);
+    const view = GenMaps.view(gen, state, 960, 540);
+    const { data } = ctx.getImageData(0, 0, 960, 540);
+    const count2 = { sea: [0, 0], land: [0, 0] };
+    for (let y = 2; y < 540; y += 3)
+      for (let x = 2; x < 960; x += 3) {
+        const spot = GenMaps.under(view, box, x, y);
+        const h = GenMaps.height(view.land, spot.x, spot.y);
+        if (Math.abs(h - view.land.sea) < 0.03) continue;
+        const side = count2[h < view.land.sea ? 'sea' : 'land'];
+        side[0]++;
+        if (data[(y * 960 + x) * 4] > 60) side[1]++;
+      }
+    const back = GenMaps.place(view, box, GenMaps.under(view, box, 200, 100));
+    const old = Generators.normalise([{ id: 'x', style: 'maps', pace: 3, display: 'x', focus: 9 }])[0];
+    return {
+      wrong,
+      count,
+      jump,
+      closest,
+      place: Math.hypot(back.x - 200, back.y - 100) < 0.01,
+      sea: count2.sea[1] / count2.sea[0],
+      dry: count2.land[1] / count2.land[0],
+      odd: `${old.play} ${old.pace} ${old.display} ${old.screen} ${old.focus}` === 'drift 4 mix both 1',
+    };
+  });
+  check(!show.wrong.empty.length, `all ${show.count} moments of the survey draw${names(show.wrong.empty)}`);
+  check(!show.wrong.changes.length, `each the same every time${names(show.wrong.changes)}`);
+  check(!show.wrong.still.length, `and each moves${names(show.wrong.still)}`);
+  check(
+    show.jump < 0.2 && show.closest > 4.5,
+    `its camera never jumps (at most ${show.jump.toFixed(3)} a 50th of a beat)`
+  );
+  check(
+    show.place && show.sea < 0.25 && show.dry > 0.35,
+    `turned round, its lettering reads the land that's drawn (lit: sea ${show.sea.toFixed(2)}, land ${show.dry.toFixed(2)})`
+  );
+  check(show.odd, 'older map recipes keep drifting, wrong survey settings get defaults');
   await page.evaluate(() => {
     Object.assign(Project.data.generators[0], GEN_LOOK_BASE, GEN_LOOKS.survey[1]);
     Project.data.loop.on = false;

@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Four styles: ASCII glitch patterns, Lines, 3D shapes (blobs, voxels), and Maps: invented land surveyed on a terminal. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Four styles: ASCII glitch patterns, Lines, 3D shapes (blobs, voxels), and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 Object.assign(UI, {
   /* the generator being edited, or null */
@@ -66,6 +66,15 @@ Object.assign(UI, {
       lettering: this.toggles(Object.entries(GEN_LETTERING), (value) =>
         set((gen) => (gen.lettering = value))
       ),
+      play: this.toggles(Object.entries(GEN_PLAYS), (value) => set((gen) => (gen.play = value))),
+      pace: this.toggles(
+        [1, 2, 4, 8].map((beats) => [beats, String(beats)]),
+        (value) => set((gen) => (gen.pace = Number(value)))
+      ),
+      screen: this.toggles(Object.entries(GEN_SCREENS), (value) => set((gen) => (gen.screen = value))),
+      display: this.toggles(Object.entries(GEN_DISPLAYS), (value) => set((gen) => (gen.display = value))),
+      focus: this.amount((value) => set((gen) => (gen.focus = value))),
+      strobe: this.amount((value) => set((gen) => (gen.strobe = value))),
       title: el('input', {
         type: 'text',
         maxLength: 24,
@@ -180,6 +189,42 @@ Object.assign(UI, {
           controls.lettering,
           'Full: readouts round the map as well as names on it. Map: only what is on the map itself. How much there is follows the size of the cell: small cells get the name, one or two big things and no small print.'
         ),
+        this.toggleRow(
+          'Movement',
+          controls.play,
+          'Drift: the map slides by, with a terminal round it. Survey: eight steps on the beats, over and over: find a sector, lay a grid over it and pick a square, zoom in as big pixels, sharpen, read the square on the displays, turn, track along, and back out to the next.'
+        ),
+        (controls.surveyRows = el(
+          'div',
+          {},
+          this.toggleRow(
+            'Beats a step',
+            controls.pace,
+            'How long each step of the survey takes: 4 is a bar. With no track or BPM the beats come at 120 a minute.'
+          ),
+          this.toggleRow(
+            'Cells show',
+            controls.screen,
+            'Map + data: the map with displays beside it. Data: only displays, different ones in each cell. Mix: some cells one, some the other.'
+          ),
+          this.toggleRow(
+            'Displays',
+            controls.display,
+            'Hi-fi: lit segments, a spectrum of the heights, level meters, a compass. Tape: reels, a counter, needles, a waveform. Mix: one or the other for each survey. They need Lettering on Full.'
+          ),
+          this.row(
+            'Pixelate',
+            controls.focus,
+            controls.focus.readout,
+            this.info('How big the pixels get while it zooms in, before it sharpens.')
+          ),
+          this.row(
+            'Strobe',
+            controls.strobe,
+            controls.strobe.readout,
+            this.info('How long squares, windows and displays flicker as they come on.')
+          )
+        )),
         this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.'))
       ),
       only(
@@ -220,7 +265,7 @@ Object.assign(UI, {
           this.info('Outlines on the shapes; past half way the faces fade, until only the outlines are left.')
         )
       ),
-      only('lines forms', this.row('Glow', controls.glow, controls.glow.readout)),
+      (controls.glowRow = this.row('Glow', controls.glow, controls.glow.readout)),
       this.row('Speed', controls.speed, controls.speed.readout),
       this.row(
         'Glitch',
@@ -384,10 +429,16 @@ Object.assign(UI, {
       'edges',
       'drift',
       'zoom',
+      'play',
+      'screen',
+      'display',
+      'focus',
+      'strobe',
       'finish',
       'lettering',
     ])
       controls[key].show(gen[key]);
+    controls.pace.show(String(gen.pace));
     if (document.activeElement !== controls.title) controls.title.value = gen.title;
     controls.look.value = '';
     controls.by.value = gen.colourBy;
@@ -395,6 +446,9 @@ Object.assign(UI, {
     const ascii = gen.style === 'ascii';
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
     const picks = ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
+    const survey = gen.style === 'maps' && gen.play === 'survey';
+    controls.surveyRows.hidden = !survey;
+    controls.glowRow.hidden = ascii || (gen.style === 'maps' && !survey);
     controls.changes.hidden = !picks.includes('auto');
     controls.charsRow.hidden = !ascii && gen.finish !== 'ascii';
     controls.rowsRow.hidden = !ascii && gen.finish === 'plain';

@@ -32,7 +32,10 @@ Object.assign(GenShapes, {
 uniform sampler2D uLand;
 uniform vec2 uAt;
 uniform float uSpan, uSea, uStep, uSweep, uTurn, uRise, uLevels, uDot, uPaper, uFit;
+uniform vec2 uSpin; // the cosine and sine of the angle the picture is turned by
 const float SIDE = 256.;
+// where on the land a place in the picture is
+vec2 on(vec2 q){ return uAt + vec2(uSpin.x * q.x - uSpin.y * q.y, uSpin.y * q.x + uSpin.x * q.y) * uSpan; }
 // (height, slope east, slope north, distance to the shore), smoothed between the land's points
 vec4 land(vec2 p){
   vec2 s = p * SIDE - .5, i = floor(s), f = s - i, g = 1. - f;
@@ -57,7 +60,7 @@ Object.assign(GenShapes.CODE, {
     'LAND',
     `
 vec3 shape(vec2 q, float t){
-  vec4 l = land(uAt + q * uSpan);
+  vec4 l = land(on(q));
   float slope = max(length(l.yz) * uSpan, .02), k = (l.x - uSea) / uStep, n = floor(k + .5), w = inked();
   float major = step(abs(mod(n + 2.5, 5.) - 2.5), .1), s = swept(l.x);
   float line = rule((k - n) * uStep / slope, w * (major > .5 ? 2.2 + uBass + 2. * s * uAmount : 1. + 3. * s * uAmount)) * step(-.5, k);
@@ -101,7 +104,7 @@ vec3 shape(vec2 q, float t){
     'LAND',
     `
 vec3 shape(vec2 q, float t){
-  vec4 l = land(uAt + q * uSpan);
+  vec4 l = land(on(q));
   float n = uField > 0. ? uN - 2. : 10., h = above(l.x), s = swept(l.x);
   float band = min(floor(pow(h, .85) * n), n - 1.), v;
   if (l.x < uSea) {
@@ -131,7 +134,7 @@ float bayer(vec2 a){ // the order the dots of an 8 × 8 square come on in, 0–1
 vec3 shape(vec2 q, float t){
   vec2 dot2 = floor(gl_FragCoord.xy / uDot);
   q += ((dot2 + .5) * uDot - gl_FragCoord.xy) * uCell / min(uDim.x, uDim.y); // the middle of its dot
-  vec4 l = land(uAt + q * uSpan);
+  vec4 l = land(on(q));
   float px = uDot * uPx, ink;
   if (l.x < uSea) {
     float d = l.w * 32. / SIDE / uSpan, f = sqrt(d * 90.) - uBass * .25; // lines further and further apart
@@ -470,7 +473,30 @@ const GenMaps = {
       Math.abs(Math.log(one / wanted)) < Math.abs(Math.log(best / wanted)) ? one : best
     );
     const since = state.uPulse > 0.0005 ? -Math.log(state.uPulse) * 0.13 : 9;
-    if (state.near) return { land, map, step, turn: 0, rise: 0, levels: 0, fit: 1, sweep: -1, ...state.near };
+    const spin = 0;
+    if (state.cam) {
+      // the survey's camera (GenShow): closer in, the lines come at finer heights
+      const { cam, closer } = state;
+      const rounded = [5, 10, 20, 25, 50, 100, 200, 250, 500];
+      // (big pixels show fewer of them, so more appear as it sharpens)
+      const fewer = Math.max(1, (state.block / state.high) * 140);
+      const finer = (step / closer ** 0.75) * fewer;
+      return {
+        land,
+        map,
+        step: rounded.reduce((a, b) =>
+          Math.abs(Math.log(b / finer)) < Math.abs(Math.log(a / finer)) ? b : a
+        ),
+        turn: slices ? ((t * 0.09 - cam.spin) % (2 * Math.PI)) + 2 * Math.PI : 0,
+        fit: clamp(w / h / 1.4, 0.68, 1),
+        rise: (0.12 + 0.4 * gen.amount) * (0.9 + 0.1 * state.uBass),
+        levels: Math.max(4, Math.round(((8 + 20 * gen.density) * (state.small ? 0.7 : 1)) / fewer)),
+        sweep: since < 1 ? since : -1,
+        ...cam,
+      };
+    }
+    if (state.near)
+      return { spin, land, map, step, turn: 0, rise: 0, levels: 0, fit: 1, sweep: -1, ...state.near };
     return {
       land,
       map,
@@ -479,6 +505,7 @@ const GenMaps = {
       span: slices ? Math.min(0.9, span * 1.1) : Math.min(span, Math.min(w, h) / Math.max(w, h)), // never the same land twice
       step,
       turn: slices ? (t * 0.09) % (2 * Math.PI) : 0,
+      spin,
       fit: clamp(w / h / 1.4, 0.68, 1), // the block turns: a narrow cell gets it smaller
       rise: (0.12 + 0.4 * gen.amount) * (0.9 + 0.1 * state.uBass),
       levels: Math.round((8 + 20 * gen.density) * (state.small ? 0.7 : 1)),
@@ -501,6 +528,10 @@ const GenMaps = {
       inside = Math.max(Math.abs(bx), Math.abs(by)) < 1;
       qx = view.fit * 0.5 * (c * bx - s * by);
       qy = view.fit * (0.5 * (s * bx + c * by) * 0.52 + at.h * view.rise * 0.854 - 0.17);
+    } else if (view.spin) {
+      const c = Math.cos(view.spin);
+      const s = Math.sin(view.spin);
+      [qx, qy] = [c * qx + s * qy, c * qy - s * qx];
     }
     const x = map.x + map.w / 2 + qx * side;
     const y = map.y + map.h / 2 - qy * side;
@@ -509,10 +540,11 @@ const GenMaps = {
   /* …and the land at a place in the box (flat maps) */
   under(view, map, x, y) {
     const side = Math.min(map.w, map.h);
-    return {
-      x: view.x + ((x - map.x - map.w / 2) / side) * view.span,
-      y: view.y - ((y - map.y - map.h / 2) / side) * view.span,
-    };
+    const qx = ((x - map.x - map.w / 2) / side) * view.span;
+    const qy = -((y - map.y - map.h / 2) / side) * view.span;
+    const c = Math.cos(view.spin);
+    const s = Math.sin(view.spin);
+    return { x: view.x + c * qx - s * qy, y: view.y + s * qx + c * qy };
   },
 
   /* the shader's side of it (Generators.drawShape); `dot`: a relief's dots, in drawn pixels */
@@ -524,6 +556,7 @@ const GenMaps = {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(u.uLand, 2);
     if (u.uAt) gl.uniform2f(u.uAt, view.x, view.y);
+    if (u.uSpin) gl.uniform2f(u.uSpin, Math.cos(view.spin), Math.sin(view.spin));
     Generators.set(gl, u, {
       uSpan: view.span,
       uSea: land.sea,

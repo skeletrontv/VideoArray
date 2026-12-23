@@ -455,6 +455,12 @@ const Generators = {
       colourBy: 'shape', // what picks the place on the palette: a GEN_COLOUR_BY name
       drift: 0, //          0–1: how fast the colours move along
       rows: 36, //          characters down a cell
+      play: 'drift', //     maps: 'drift' | 'survey' (GenShow: camera moves, focus pulls, a grid, displays)
+      pace: 4, //           beats a step of the survey takes
+      display: 'mix', //    its displays: a GEN_DISPLAYS name
+      screen: 'both', //    what a cell shows of it: a GEN_SCREENS name
+      focus: 0.6, //        0–1: how big the pixels of a focus pull are
+      strobe: 0.6, //       0–1: how long things flicker as they come on
       vary: 'own', //       how cells playing it differ: a GEN_VARY name
       seed: newSeed(),
     };
@@ -485,6 +491,10 @@ const Generators = {
         if (out.map !== 'auto') out.map = pick(out.map, GEN_MAPS, 'contour');
         out.land = pick(out.land, GEN_LANDS, 'mountains');
         out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
+        out.play = pick(out.play, GEN_PLAYS, 'drift');
+        out.display = pick(out.display, GEN_DISPLAYS, 'mix');
+        out.screen = pick(out.screen, GEN_SCREENS, 'both');
+        out.pace = [1, 2, 4, 8].includes(out.pace) ? out.pace : 4;
         out.title = String(out.title || '').slice(0, 24);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
         out.palette = pick(out.palette, GEN_PALETTES, 'one');
@@ -492,7 +502,17 @@ const Generators = {
         out.rows = clamp(Math.round(out.rows) || 36, 6, 200);
         out.every = clamp(Math.round(out.every) || 8, 1, 64);
         const amounts = ['mix', 'amount', 'glitch', 'patches', 'base', 'solid'];
-        for (const key of [...amounts, 'density', 'width', 'glow', 'edges', 'drift', 'zoom'])
+        for (const key of [
+          ...amounts,
+          'density',
+          'width',
+          'glow',
+          'edges',
+          'drift',
+          'zoom',
+          'focus',
+          'strobe',
+        ])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
         return out;
@@ -582,6 +602,20 @@ const Generators = {
     return { index, time: index / 2 };
   },
 
+  /* The same as a number that runs smoothly: 3.5 is halfway from the fourth beat to the fifth. */
+  flowAt(project, time, beat) {
+    if (!Sound.tempoOn(project) && !Sound.active(project)) return Math.max(0, time) * 2;
+    const since = time - beat.time;
+    if (Sound.liveBeats(project)) return Math.max(0, beat.index) + Math.min(0.999, since / 0.5 || 0);
+    const times = Sound.beats(project);
+    if (!times.length) return Math.max(0, time) * 2;
+    if (beat.index < 0) return Math.max(-60, (time - times[0]) * 2);
+    const next = times[beat.index + 1];
+    if (next !== undefined) return beat.index + since / (next - beat.time);
+    const length = beat.index ? beat.time - times[beat.index - 1] : 0.5;
+    return beat.index + since / Math.max(0.1, length);
+  },
+
   /* How one cell differs from the others playing `gen` (gen.vary), from a hash of its seed (`cellSeed`; null:
      none) → { time (s added), beats (added to the beat's number), phase (beats the auto changes move by), seed }. */
   variation(gen, cellSeed) {
@@ -652,6 +686,12 @@ const Generators = {
       const beats = Math.max(0, beat.index) + vary.beats;
       u.stop = Math.floor(beats / 4);
       u.moved = beats % 4 || beat.index < 0 ? 1 : clamp(since / 0.45, 0, 1);
+      if (gen.play === 'survey') {
+        // beats gone by, with the part of this one (64: two whole surveys at most, so none is below 0 before the first)
+        u.flow = 64 + vary.beats + this.flowAt(project, now, beat);
+        u.role =
+          look.cell === null || look.cell === undefined ? 1 : seededRandom(Number(look.cell) * 11 + 5)();
+      }
     }
     // a contrast hit, picked from the beat's number and the seed
     if (beat.index >= 0 && gen.hits !== 'off') {
@@ -862,7 +902,9 @@ const Generators = {
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
     const state = this.state(gen, project, now, look);
-    if (gen.style === 'maps')
+    if (gen.style === 'maps' && gen.play === 'survey')
+      GenShow.paint(ctx, rect, gen, state, (own, box, its) => this.paintPicture(own, box, gen, its));
+    else if (gen.style === 'maps')
       GenMaps.paint(ctx, rect, gen, state, (box, its) => this.paintPicture(ctx, box, gen, its));
     else this.paintPicture(ctx, rect, gen, state);
   },
@@ -887,16 +929,19 @@ const Generators = {
       }
     }
     const plain = !!shape && gen.finish === 'plain';
-    if (plain && live) {
+    if (plain && live && !(state.block > 1)) {
       const light = GenMaps.flat(gen, state) ? 4 : 1; // (a flat map is a few look-ups a pixel)
       const most = (this.MOST[Math.min(Preview.power, this.MOST.length - 1)] * light) / this.lastShapes;
       scale *= Math.min(1, Math.sqrt(most / Math.max(1, rect.w * rect.h * scale * scale)));
     }
-    const w = clamp(Math.round(rect.w * scale), 1, 4096);
-    const h = clamp(Math.round(rect.h * scale), 1, 4096);
+    // a survey out of focus: fewer pixels, the same in the preview and the render, drawn bigger
+    const coarse = state.block > 1;
+    const fewer = coarse && plain;
+    const w = clamp(Math.round(fewer ? rect.w / state.block : rect.w * scale), 1, 4096);
+    const h = clamp(Math.round(fewer ? rect.h / state.block : rect.h * scale), 1, 4096);
     // the character grid comes from the cell's size in output pixels, so the preview and the render agree
     const pixels = !!shape && gen.finish === 'pixels';
-    const rows = gen.rows;
+    const rows = coarse ? Math.max(6, Math.round(gen.rows / Math.sqrt(state.block))) : gen.rows;
     const cols = Math.max(1, Math.round(rect.w / ((rect.h / rows) * (pixels ? 1 : 0.6))));
     const canvas = gl.canvas;
     const { chars, solid, palette, colour, colour2, back, finish, style } = gen;
@@ -925,13 +970,16 @@ const Generators = {
       if (plain) {
         this.shapes++;
         // a relief's dots, whole pixels here too, so they never beat against the screen's
-        const dot = Math.max(1, Math.round(GenMaps.dots(rect, state) * scale));
+        const dot = Math.max(1, coarse ? 1 : Math.round(GenMaps.dots(rect, state) * scale));
         this.drawShape(gl, shape, gen, state, null, w, h, w, h, 0, dot);
       } else this.drawCharacters(gl, shape, gen, state, cols, rows, w, h, pixels);
       if (this.warm) this.drawn = key; // (one that may have come out blank is drawn again)
     }
     // the drawn corner (bottom-left in WebGL, so the canvas's bottom rows) into the cell
+    const smooth = ctx.imageSmoothingEnabled;
+    if (fewer) ctx.imageSmoothingEnabled = false;
     ctx.drawImage(canvas, 0, canvas.height - h, w, h, rect.x, rect.y, rect.w, rect.h);
+    ctx.imageSmoothingEnabled = smooth;
   },
 
   /* a program's uniforms by name, those it has */

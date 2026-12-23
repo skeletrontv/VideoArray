@@ -134,6 +134,12 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   a texture, the lettering (`MapPen`, VT323 from `vendor/vt323.js`, two colours) is drawn in 2D over it in
   `GenMaps.paint`. Shader and lettering share `GenMaps.view(gen, state, w, h)`, `place` / `under` repeat the shader's
   projection (slices too): change both. What `paint` adds to `state` (`small`, `near`) is part of the `drawn` key.
+  Survey (`js/genshow.js` → `GenShow`, `gen.play === 'survey'`; 'drift' is the default and draws as before): eight `STEPS`
+  of `gen.pace` beats, all of it a function of the recipe and `state.flow` (beats with the part gone by,
+  `Generators.flowAt`). `GenShow.moment` is the camera and must never jump, also between cycles (`npm test` checks); it
+  reaches the shader through `state.cam` → `GenMaps.view` (`spin` turns flat maps, `turn` the slices). Big pixels:
+  `state.block` output pixels each, `paintPicture` draws the map that much smaller. Displays are functions on `SET`; new
+  ones get a place in `layout`. New random choices hash with a salt of their own; changing a salt changes saved looks.
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.
   The preview shares `Generators.MOST` pixels a frame between all plain shapes (by `Preview.power`), a render never
   does (`Cameras.live` tells them apart). `Generators.warmUp` checks that WebGL pictures arrive before any is kept
