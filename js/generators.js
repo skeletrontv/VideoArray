@@ -1156,7 +1156,7 @@ const Generators = {
       this.fit(canvas, w, h);
       this.drawn = '';
       if (plain) {
-        this.shapes++;
+        if (live) this.shapes++; // (a render's would leave the next preview frame coarse)
         // a relief's dots, whole pixels here too, so they never beat against the screen's
         const dot = Math.max(1, coarse ? 1 : Math.round(GenMaps.dots(rect, state) * scale));
         this.drawShape(gl, shape, gen, state, null, w, h, w, h, 0, dot);
