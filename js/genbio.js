@@ -281,7 +281,7 @@ const GenBio = {
       for (const cell of cells) cell.h = h0 + (full - h0) * cell.age;
       for (let i = 0; i < 5; i++) this.press(cells);
       let [mx, my] = [0, 0];
-      for (const { x, y } of cells) (mx += x / cells.length), (my += y / cells.length);
+      for (const { x, y } of cells) ((mx += x / cells.length), (my += y / cells.length));
       let out = 0;
       for (const cell of cells) {
         cell.x -= mx;
@@ -602,7 +602,7 @@ const GenBio = {
       const n = nodes.length - 1;
       for (const one of food) {
         const far = (one.x - x) ** 2 + (one.y - y) ** 2;
-        if (far < one.far) (one.far = far), (one.near = n);
+        if (far < one.far) ((one.far = far), (one.near = n));
       }
     };
     if (veins) {
@@ -633,7 +633,7 @@ const GenBio = {
         add(nodes[n].x + step * Math.cos(a), nodes[n].y + step * Math.sin(a), n, turn);
       }
       for (let i = food.length - 1; i >= 0; i--)
-        if (food[i].far < kill * kill) (food[i] = food[food.length - 1]), food.pop();
+        if (food[i].far < kill * kill) ((food[i] = food[food.length - 1]), food.pop());
     }
     // the more a branch feeds, the wider it is
     for (let i = nodes.length - 1; i > 0; i--) {
@@ -644,7 +644,7 @@ const GenBio = {
     const most = nodes.reduce((a, node) => Math.max(a, node.wide), 1);
     const size = this.BRANCH;
     const data = new Uint8Array(size * size * 4);
-    for (let i = 0; i < data.length; i += 4) (data[i] = 255), (data[i + 1] = 255);
+    for (let i = 0; i < data.length; i += 4) ((data[i] = 255), (data[i + 1] = 255));
     const edge = new Float32Array(size * size).fill(Infinity); // how far from the nearest one's side
     const reach = (this.NEAR * size) / 2;
     const px = (v) => ((v + 1) / 2) * size - 0.5;

@@ -126,6 +126,15 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `now` (`liveNow`); the preview's `CellPlayer` and `Exporter.readCells` open no deck or reader for a `clip.live`
   layer and draw it with `Generators.picture` (a 1920 × 1080 picture whose `paint` draws the recipe, cropped like
   a clip). `tools/live-test.js` checks all this.
+  Shaders must get through Direct3D's compiler (Chrome on Windows). Shaded relief didn't (23 December): `ways()` returned
+  early inside a shape that returned early, the compiler never finished and overflowed its stack, the GPU process went down
+  six times, and then Chrome gives no WebGL at all. SwiftShader here shows none of this. So: no early `return` in the maps'
+  helpers, loops only search and leave with `break` (shading after them), pictures are read with `LOOK` (`liveview-test.js`
+  checks the loops). A new shader is worth running through the real compiler: ANGLE's Windows DLLs and `d3dcompiler_47.dll`
+  from an Electron zip, under Wine; over a few seconds is too long. The ASCII patterns are built one or two at a time for
+  that (`Generators.fieldFor`). `GenShapes.AT_ONCE` are made at a time; one the card was lost to is `skipped`
+  (localStorage, by a hash of its code). `Generators.setup` may return null for a while after a loss (`lose`, `RETRY`):
+  don't take that as drawn. The Live view runs Quality Auto itself (`liveJudge`).
   Styles (`gen.style`): 'ascii' (above), or 'lines' / 'forms' (`js/genshapes.js`: `GenShapes.CODE`, one `vec3
 shape(q, t)` each: light, place on the palette, cover). Add a shape at the end of `GEN_LINEWORK` / `GEN_FORMS`
   (Auto picks by number) and to `CODE`; every random choice in it hashes `uOwn` (the recipe or cell) or `uSeed` (the

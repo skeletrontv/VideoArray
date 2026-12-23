@@ -1214,7 +1214,7 @@ const GenScreens = {
         for (let j = 0; j <= 40; j++) {
           const p = point(j / 40);
           if (p[2] > 0) path.push(p);
-          else if (path.length) d.path(path, 1, 0.35), (path = []);
+          else if (path.length) (d.path(path, 1, 0.35), (path = []));
         }
         if (path.length > 1) d.path(path, 1, 0.35);
       };
@@ -1867,18 +1867,18 @@ class DeskPen {
     if (kind === 2) ctx.arc(x + s / 2, y + s / 2, s * 0.42, 0, 7);
     if (kind === 3) ctx.arc(x + s * 0.1, y + s * 0.9, s * 0.75, -Math.PI / 2, 0);
     if (kind === 4) p([0.05, 0.9], [0.35, 0.2], [0.6, 0.7], [0.95, 0.1]);
-    if (kind === 5) p([0.5, 0], [0.5, 1]), p([0, 0.5], [1, 0.5]), p([0.35, 0.15], [0.5, 0], [0.65, 0.15]);
-    if (kind === 6) ctx.rect(x, y, s * 0.6, s * 0.6), ctx.rect(x + s * 0.4, y + s * 0.4, s * 0.6, s * 0.6);
+    if (kind === 5) (p([0.5, 0], [0.5, 1]), p([0, 0.5], [1, 0.5]), p([0.35, 0.15], [0.5, 0], [0.65, 0.15]));
+    if (kind === 6) (ctx.rect(x, y, s * 0.6, s * 0.6), ctx.rect(x + s * 0.4, y + s * 0.4, s * 0.6, s * 0.6));
     if (kind === 7) p([0.5, 0.05], [0.95, 0.9], [0.05, 0.9], [0.5, 0.05]);
     if (kind === 8)
-      ctx.arc(x + s / 2, y + s / 2, s * 0.4, 0.6, 5.6), p([0.7, 0.05], [0.85, 0.28], [0.6, 0.35]);
+      (ctx.arc(x + s / 2, y + s / 2, s * 0.4, 0.6, 5.6), p([0.7, 0.05], [0.85, 0.28], [0.6, 0.35]));
     if (kind === 9) for (const a of [0.1, 0.4, 0.7]) p([0, a + 0.1], [1, a + 0.1]);
     if (kind === 10)
       for (const a of [0, 0.4, 0.8])
         for (const b of [0, 0.4, 0.8]) ctx.rect(x + a * s, y + b * s, s * 0.2, s * 0.2);
     if (kind === 11)
-      ctx.ellipse(x + s / 2, y + s / 2, s * 0.48, s * 0.26, 0, 0, 7),
-        ctx.rect(x + s * 0.4, y + s * 0.4, s * 0.2, s * 0.2);
+      (ctx.ellipse(x + s / 2, y + s / 2, s * 0.48, s * 0.26, 0, 0, 7),
+        ctx.rect(x + s * 0.4, y + s * 0.4, s * 0.2, s * 0.2));
     this.stroke(c, 0.95, 0.08);
   }
   pointer(x, y, s) {

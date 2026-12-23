@@ -59,12 +59,12 @@ vec3 shape(vec2 q, float t){
   BODIES: `
 uniform sampler2D uBodies, uTiles;
 uniform float uTile;
-vec4 row(float id, float n){ return texture2D(uBodies, vec2((id + .5) / 256., (n + .5) / 4.)); }
+vec4 row(float id, float n){ return LOOK(uBodies, vec2((id + .5) / 256., (n + .5) / 4.)); }
 // four of them, the first or second lot
 vec4 near_(vec2 q, float lot){
   vec2 c = floor(q / uTile + 16.);
-  if (c.x < 0. || c.y < 0. || c.x > 31. || c.y > 31.) return vec4(-1.);
-  return texture2D(uTiles, vec2((c.x * 2. + lot + .5) / 64., (c.y + .5) / 32.));
+  vec4 ids = LOOK(uTiles, vec2((c.x * 2. + lot + .5) / 64., (c.y + .5) / 32.));
+  return min(c.x, c.y) < 0. || max(c.x, c.y) > 31. ? vec4(-1.) : ids;
 }
 Bit body(vec2 p, vec2 q, vec4 b, vec4 c, float t); // p: from its middle, along its own axis
 Bit bit(vec2 q, float t){
@@ -73,8 +73,9 @@ Bit bit(vec2 q, float t){
   for (int lot = 0; lot < 2; lot++) {
     vec4 ids = near_(q, float(lot));
     for (int i = 0; i < 4; i++) {
-      float id = ids[i];
-      if (id < 0.) return best;
+      float id = ids.x;
+      ids = ids.yzwx;
+      if (id < 0.) break; // (none after it either)
       vec4 a = row(id, 0.);
       vec2 p = q - a.xy;
       Bit one = body(vec2(dot(p, a.zw), dot(p, vec2(-a.w, a.z))), q, row(id, 1.), row(id, 2.), t);
@@ -119,9 +120,9 @@ float tissue(vec2 q, vec2 size, float loose){
   }
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 o = own + vec2(float(x), float(y)), r = middle(c, o, f, size, loose), way = r - r1;
-    if (x == 0 && y == 0) continue;
-    way = normalize(way);
-    float d = dot(.5 * (r1 + r), way);
+    bool self = x == 0 && y == 0;
+    way = normalize(self ? vec2(1.) : way);
+    float d = self ? 9. : dot(.5 * (r1 + r), way);
     if (d < wall_) { wall_ = d; gOut = way; }
   }
   gCell = c + own;
@@ -191,10 +192,10 @@ Bit body(vec2 p, vec2 q, vec4 b, vec4 c, float t){
     float u = max(back, 0.) / long_, fade = smoothstep(1., .75, u);
     for (int i = 0; i < 3; i++) {
       float f = float(i);
-      if (f > 0. && hash(vec2(c.x * 50., f)) < .45) continue;
+      bool none = f > 0. && hash(vec2(c.x * 50., f)) < .45;
       float way = u * 13. - t * (9. + 5. * c.y) * c.z + f * 2.1, a = r * (1.5 - .35 * f) * min(1., u * 4.) * c.z;
       float slope = a * cos(way) * 13. / long_;
-      tail = min(tail, abs(p.y - a * sin(way) - (f - 1.) * step(.5, f) * r * u * 2.) / sqrt(1. + slope * slope) + (1. - fade) * .02);
+      tail = min(tail, none ? 9. : abs(p.y - a * sin(way) - (f - 1.) * step(.5, f) * r * u * 2.) / sqrt(1. + slope * slope) + (1. - fade) * .02);
     }
   }
   float in_ = (1. - smoothstep(.2, 1., length(p / vec2(h + r * .4, r * .7)))) * (.45 + .3 * c.x) + c.w;
@@ -273,7 +274,7 @@ Bit bit(vec2 q, float t){
   vec2 p = q * turn(uOwn + uSteps * .05) / uSize;
   p += .012 * (1. + 3. * uStir) * (vec2(noise(p * 6. + t * .3), noise(p * 6. + 9. - t * .3)) - .5);
   if (max(abs(p.x), abs(p.y)) > .995) return Bit(9., 0., 0., 9., 0., 1.);
-  vec4 s = texture2D(uBranches, p * .5 + .5);
+  vec4 s = LOOK(uBranches, p * .5 + .5);
   float old = uHead - s.g, here = step(0., old) * step(uTail, s.g);
   float d = s.r * uNear * uSize + .3 * smoothstep(.55, 1., s.r), wide = uSize * (.0028 + .017 * s.b * clamp(old * 3., 0., 1.)) * (1. + .7 * uSwell * uAmount);
   // where it has just grown to, it shines; at the ends it fruits
@@ -297,7 +298,7 @@ Bit bit(vec2 q, float t){
   vec2 p = (q + .004 * uStir * vec2(sin(q.y * 9. + t * 3.), cos(q.x * 8. + t * 2.6))) * turn(.18 * sin(uOwn)) / uSize;
   p *= .97;
   if (max(abs(p.x), abs(p.y)) > .995) return Bit(9., 0., 0., 9., 0., 1.);
-  vec4 s = texture2D(uBranches, p * .5 + .5);
+  vec4 s = LOOK(uBranches, p * .5 + .5);
   float old = uHead - s.g, here = step(0., old) * step(uTail, s.g), d = s.r * uNear * uSize;
   float wide = uSize * (.0012 + .013 * s.b * s.b * clamp(old * 4., 0., 1.)) * (1. + .6 * uSwell * uAmount);
   // the smallest veins close the net between the others, once those are there
@@ -329,8 +330,7 @@ Bit bit(vec2 q, float t){
     float f = float(i), lane = wall_ + s * (.1 + .13 * f), gap = s * .19;
     float u = (dot(at, vec2(-gOut.y, gOut.x)) - (uSteps * .7 + t * .05) * s * (.5 + h) + 3. * f) / gap, c = floor(u);
     float g = hash(vec2(c + f * 40., h * 90.)), size_ = s * (.05 + .025 * g) * (1. + .5 * uStir * step(.5, g));
-    if (g < .22) continue;
-    float far = length(vec2((fract(u) - .5) * gap, (e - lane - s * .07 * (g - .5)) * 1.25)) - size_;
+    float far = g < .22 ? 9. : length(vec2((fract(u) - .5) * gap, (e - lane - s * .07 * (g - .5)) * 1.25)) - size_;
     if (far < grain) { grain = far; own = g; }
   }
   // the nucleus, hung in the middle
@@ -354,7 +354,6 @@ vec3 ring(float r, float a){ // cells in rings, big in the middle, small at the 
   vec2 p = r * vec2(cos(a), sin(a)), r1 = vec2(9.), r2 = vec2(9.), own = vec2(0.);
   for (int k = -1; k <= 1; k++) {
     float n = i + float(k);
-    if (n < 0.) continue;
     float at = A / B * (1. - exp(-B * (n + .5) / fine)), wide = (A - B * at) / fine;
     float many = max(3., floor(2. * PI * at / wide)), j = floor(fract(a / (2. * PI)) * many);
     for (int m = -1; m <= 1; m++) {
@@ -362,7 +361,7 @@ vec3 ring(float r, float a){ // cells in rings, big in the middle, small at the 
       vec2 h = two(vec2(n, c));
       float b = (c + .5 + .7 * (h.x - .5)) / many * 2. * PI, e = at + (h.y - .5) * .5 * wide;
       vec2 v = e * vec2(cos(b), sin(b)) - p;
-      float far = dot(v, v);
+      float far = n < 0. ? 99. : dot(v, v);
       if (far < d1) { d2 = d1; r2 = r1; d1 = far; r1 = v; own = vec2(n, c); } else if (far < d2) { d2 = far; r2 = v; }
     }
   }
@@ -517,6 +516,8 @@ vec3 shape(vec2 q, float t){
   vec3 best = vec3(0., 0., 0.);
   float top = -9., near = 9., count = floor(mix(3., 11., uDensity));
   gLight = normalize(vec3(-.55, .65, .6));
+  vec4 met = vec4(-1.); // which one is on top there: its number, h, kind and own
+  vec3 v = vec3(0.), rd1 = vec3(0., 0., -1.), l1 = gLight;
   vec2 half_ = .5 * uDim / min(uDim.x, uDim.y);
   for (int i = 0; i < 11; i++) {
     float f = float(i);
@@ -529,7 +530,7 @@ vec3 shape(vec2 q, float t){
     float far = length(p), edge = 1.42 * 1.42 - far * far;
     near = min(near, (far - .85) * big);
     float deep = i == 0 ? 0. : -.5 - f * .1;
-    if (edge < 0. || deep + 2. < top) continue;
+    if (edge >= 0. && deep + 2. >= top) {
     gKind = fract(h * 7.3 + (i == 0 ? uOwn * .137 : 0.)); gOwn = h * 9.;
     float turn_ = uSteps * .4 * (h < .5 ? -1. : 1.) + t * .08 + f, lean = g * 6. + .3 * sin(t * .1);
     mat2 A = turn(turn_), B = turn(lean);
@@ -540,19 +541,24 @@ vec3 shape(vec2 q, float t){
     if (d > .02 || x > end) { // just past its edge: the part of a pixel it covers
       float part = clamp(1. - close * big / uPx, 0., 1.);
       if (part > best.z) best = vec3(.7, .5, part);
-      continue;
+    } else if (deep + (sqrt(edge) - x) * big >= top) {
+      top = deep + (sqrt(edge) - x) * big;
+      best.z = 1.;
+      met = vec4(f, h, gKind, gOwn); v = ro + rd * x; rd1 = rd; l1 = l;
     }
-    float z = deep + (sqrt(edge) - x) * big;
-    if (z < top) continue;
-    top = z;
-    vec3 v = ro + rd * x;
+    }
+  }
+  if (met.x > -.5) { // the one on top, lit
+    float f = met.x, h = met.y;
+    gKind = met.z; gOwn = met.w;
+    vec3 rd = rd1, l = l1;
     vec2 e = vec2(.006, -.006);
     vec3 n = normalize(e.xyy * grain(v + e.xyy) + e.yyx * grain(v + e.yyx) + e.yxy * grain(v + e.yxy) + e.xxx * grain(v + e.xxx));
     float rim = pow(1. - max(dot(n, -rd), 0.), 2.), light = max(dot(n, l), 0.), up = (length(v) - .8) * 3.;
     float s = uScope < .5 ? .1 + .3 * light + .8 * rim + .5 * max(0., up)
             : uScope < 1.5 ? .1 + .5 * light + .65 * rim + .25 * max(0., up) + .05 * (hash(gl_FragCoord.xy + floor(uTime * 12.)) - .5)
             : uScope < 2.5 ? .45 + .4 * light : smoothstep(.22, .6, rim);
-    s *= (i == 0 ? 1. : .8) * (1. + uFlash * step(.72, hash(vec2(f, uFlashed)))) ;
+    s *= (f < .5 ? 1. : .8) * (1. + uFlash * step(.72, hash(vec2(f, uFlashed)))) ;
     best = vec3(clamp(s, 0., 1.), clamp(.25 + .5 * fract(h * 5.) * step(.5, f) + .55 * up + .2 * light, 0., 1.), 1.);
   }
   if (best.z > .2) return best;

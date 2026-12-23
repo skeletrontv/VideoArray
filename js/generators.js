@@ -189,26 +189,15 @@ float dust(vec2 c, float t){
   return v;
 }
 
-// collage: the screen split at seams that move on beats, a different line texture in each part
-float collage(vec2 c, vec2 q, float S, float t){
-  vec2 seam = vec2(.2 + .6 * hash(vec2(uSeed, 1.)), .2 + .6 * hash(vec2(uSeed, 2.))) * uGrid;
-  float region = (c.x < seam.x ? 0. : 1.) + (c.y < seam.y ? 0. : 2.);
-  float pick = floor(hash(vec2(region, uSeed + 3.)) * 5.);
-  float v;
-  if (pick < .5) v = wire(q, S, t);
-  else if (pick < 1.5) v = bundles(c, t);
-  else if (pick < 2.5) v = contours(c, q, S, t);
-  else if (pick < 3.5) v = stretch(c, t);
-  else v = dust(c, t);
-  if (abs(c.x - seam.x) < .5 || abs(c.y - seam.y) < .5) { v = .7; gDir = abs(c.x - seam.x) < .5 ? 3. : 1.; }
-  return v;
-}
-
 float pattern(vec2 c, float tt, float id){
   vec2 dim = vec2(uGrid.x, uGrid.y * uAspect);
   float S = min(dim.x, dim.y);
   vec2 q = (vec2(c.x, c.y * uAspect) - .5 * dim) / S;
   float t = tt, v;
+  // collage: the screen split at seams that move on beats, a different line texture (the five below) in each part
+  bool split = id > 23.5;
+  vec2 seam = vec2(.2 + .6 * hash(vec2(uSeed, 1.)), .2 + .6 * hash(vec2(uSeed, 2.))) * uGrid;
+  if (split) id = 19. + min(4., floor(hash(vec2((c.x < seam.x ? 0. : 1.) + (c.y < seam.y ? 0. : 2.), uSeed + 3.)) * 5.));
   if (id < .5) {
     vec2 w = vec2(fbm(q * 3. + vec2(0., t * .15)), fbm(q * 3. + vec2(5.2, -t * .12)));
     v = fbm(q * 4. + w * (1. + uBass * 2.5) + vec2(t * .05, 0.));
@@ -333,8 +322,8 @@ float pattern(vec2 c, float tt, float id){
   else if (id < 20.5) v = bundles(c, t);
   else if (id < 21.5) v = contours(c, q, S, t);
   else if (id < 22.5) v = stretch(c, t);
-  else if (id < 23.5) v = dust(c, t);
-  else v = collage(c, q, S, t);
+  else v = dust(c, t);
+  if (split && (abs(c.x - seam.x) < .5 || abs(c.y - seam.y) < .5)) { v = .7; gDir = abs(c.x - seam.x) < .5 ? 3. : 1.; }
   return v;
 }
 
@@ -750,10 +739,13 @@ const Generators = {
     const names = Object.keys(ascii ? GEN_PATTERNS : GenShapes.of(gen));
     const set = ascii ? gen.pattern : GenShapes.picked(gen);
     const layer = ascii ? gen.pattern2 : 'none';
-    const pick = (salt) => Math.floor(seededRandom(vary.seed + turn * 7919 + salt)() * names.length);
-    const a = set === 'auto' ? pick(1) : names.indexOf(set);
-    let b = layer === 'none' ? -1 : layer === 'auto' ? pick(2) : names.indexOf(layer);
-    if (layer === 'auto' && b === a) b = (b + 5) % names.length;
+    const picked = (n) => {
+      const pick = (salt) => Math.floor(seededRandom(vary.seed + n * 7919 + salt)() * names.length);
+      const a = set === 'auto' ? pick(1) : names.indexOf(set);
+      const b = layer === 'none' ? -1 : layer === 'auto' ? pick(2) : names.indexOf(layer);
+      return [a, layer === 'auto' && b === a ? (b + 5) % names.length : b];
+    };
+    const [a, b] = picked(turn);
     const u = {
       uTime: time * gen.speed + seed + vary.time,
       uBass: values.bass || 0,
@@ -784,6 +776,7 @@ const Generators = {
       uBy: Object.keys(GEN_COLOUR_BY).indexOf(gen.colourBy),
       uDrift: (Math.max(0, time) * gen.drift * 0.5) % 2,
     };
+    if (ascii && (set === 'auto') !== (layer === 'auto')) u.next = picked(turn + 1); // (its shader is made ahead)
     if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens'].includes(gen.style))
       u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
     if (gen.style === 'bio') GenBio.state(gen, project, now, time, beat, vary, u);
@@ -849,12 +842,12 @@ const Generators = {
       if (hit && since < length) {
         const fade = 1 - since / length;
         if (kind === 'invert') u.uInvert = 1;
-        if (kind === 'threshold') (u.uThresh = 1), (u.uCorrupt = 0.1);
-        if (kind === 'blackout') (u.uBlack = 1), (u.uThresh = 1);
+        if (kind === 'threshold') ((u.uThresh = 1), (u.uCorrupt = 0.1));
+        if (kind === 'blackout') ((u.uBlack = 1), (u.uThresh = 1));
         if (kind === 'whiteout') u.uWhite = fade;
         if (kind === 'corrupt') u.uCorrupt = 0.35 + 0.4 * fade;
         if (kind === 'freeze')
-          (u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6);
+          ((u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6));
       }
     }
     return u;
@@ -863,10 +856,20 @@ const Generators = {
   /* ── drawing ── */
 
   gl: null,
-  failed: false,
+  failed: false, //   the browser has refused WebGL several times running (retry() asks again)
+  tries: 0,
+  retryAt: 0, //      when the preview may ask again
+  lostAt: -Infinity, // when the graphics card last let go of it (a reset, a crash)
+  MOST_TRIES: 6,
+  RETRY: [1000, 2000, 4000, 8000, 15000], // ms between tries
 
+  /* The WebGL context, made when first needed, or null: none here, or not back yet after it was lost. Browsers refuse
+     one for a while after the graphics card has been reset, so one refusal isn't the last word. A render doesn't wait
+     between tries. */
   setup() {
+    if (this.gl && this.gl.isContextLost()) this.lose(this.gl); // (its event comes later)
     if (this.gl || this.failed) return this.gl;
+    if (Cameras.live && performance.now() < this.retryAt) return null;
     try {
       const canvas = new OffscreenCanvas(16, 16);
       const gl = canvas.getContext('webgl', {
@@ -877,24 +880,6 @@ const Generators = {
         preserveDrawingBuffer: true,
       });
       if (!gl) throw new Error('no WebGL');
-      const shader = (type, source) => {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, source);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-        return s;
-      };
-      const program = (fs) => {
-        const p = gl.createProgram();
-        gl.attachShader(p, shader(gl.VERTEX_SHADER, GEN_VS));
-        gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
-        gl.bindAttribLocation(p, 0, 'a');
-        gl.linkProgram(p);
-        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-        return { p, u: this.uniforms(gl, p) };
-      };
-      this.field = program(GEN_FIELD_FS);
-      this.glyph = program(GEN_GLYPH_FS);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0);
@@ -904,21 +889,66 @@ const Generators = {
       this.fieldSize = [0, 0];
       this.fbo = gl.createFramebuffer();
       this.atlases = new Map();
-      canvas.addEventListener('webglcontextlost', () => {
-        this.gl = null; // made again on the next draw
-        this.drawn = '';
-        this.warm = false;
-        this.atlases = new Map();
-      });
+      if (gl.isContextLost()) throw new Error('WebGL was lost at once');
+      canvas.addEventListener('webglcontextlost', () => this.lose(gl));
       this.gl = gl;
+      this.tries = 0;
       // the first draws can come out blank while the graphics process starts up: a paused preview looks again
       if (typeof Preview !== 'undefined')
         for (const ms of [300, 1500]) setTimeout(() => (Preview.dirty = true), ms);
     } catch (error) {
-      console.warn('Live sources need WebGL:', error);
-      this.failed = true;
+      this.failed = ++this.tries >= (this.lostAt > 0 ? this.MOST_TRIES : 2); // (never had one: it won't come)
+      this.again(this.RETRY[Math.min(this.tries, this.RETRY.length) - 1]);
+      if (this.failed || this.tries === 1) console.warn('Live sources need WebGL:', error);
     }
     return this.gl;
+  },
+
+  /* The graphics card let go of the context: everything on it is gone. Made again in a moment, not at once, so a card
+     that was given too much gets its breath back; Quality Auto takes a step down. */
+  lose(gl) {
+    if (this.gl !== gl) return;
+    GenShapes.lost(gl);
+    this.gl = null;
+    this.drawn = '';
+    this.warm = false;
+    this.atlases = new Map();
+    const now = performance.now();
+    const often = now - this.lostAt < 60000;
+    this.lostAt = now;
+    this.again(this.RETRY[often ? 2 : 0]);
+    if (typeof Preview !== 'undefined') Preview.strained();
+  },
+
+  /* ask for the context again in `ms` */
+  again(ms) {
+    this.retryAt = performance.now() + ms;
+    setTimeout(() => {
+      if (typeof Preview !== 'undefined') Preview.dirty = true;
+      Bus.emit('livegl');
+    }, ms + 20);
+  },
+
+  /* the user asks (the Live view's Try again) */
+  retry() {
+    GenShapes.forgive();
+    this.failed = false;
+    this.tries = 0;
+    this.retryAt = 0;
+    Bus.emit('livegl');
+  },
+
+  /* the graphics card the browser draws with, as it names it ('' when it doesn't say) */
+  card() {
+    const { gl } = this;
+    const says = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String((says && gl.getParameter(says.UNMASKED_RENDERER_WEBGL)) || '');
+    // "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E9B) Direct3D11 vs_5_0 ps_5_0, D3D11)" → its middle
+    const angle = /^ANGLE \([^,]+, (.+), [^,]*\)$/.exec(name);
+    return (angle ? angle[1] : name)
+      .replace(/ \(0x[^)]*\)| Direct3D.*$|, or similar$/g, '')
+      .replace(/\((R|TM)\)/g, '')
+      .trim();
   },
 
   /* a program's uniforms: name → where it is */
@@ -947,11 +977,14 @@ const Generators = {
     return this.warm;
   },
 
-  /* before a render: wait (2 s at most) until live sources can be drawn */
+  /* before a render: wait (2 s at most, 10 after a loss) until live sources can be drawn */
   async settle(project) {
     if (!(project.generators || []).length) return;
-    for (let tries = 0; tries < 40 && this.setup() && !this.warmUp(this.gl); tries++)
+    // (10 s when the context has just been lost)
+    for (let tries = 0; tries < (this.gl ? 40 : 200) && !this.failed; tries++) {
+      if (performance.now() >= this.retryAt && this.setup() && this.warmUp(this.gl)) break;
       await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     const used = this.sent(project);
     if (used.some((gen) => ['maps', 'bio'].includes(gen.style))) await GenMaps.loadFont();
     if (used.some((gen) => gen.style === 'screens')) await GenScreens.loadFonts();
@@ -1079,12 +1112,18 @@ const Generators = {
   ready(gen, project, time) {
     const gl = this.gl;
     if (!this.warmUp(gl)) return false;
-    if (gen.style === 'ascii') return true;
+    const made = (name) => !!GenShapes.program(gl, name, false) || GenShapes.failed(name);
+    const ascii = gen.style === 'ascii';
+    if (
+      (ascii || (gen.finish !== 'plain' && gen.style !== 'screens')) &&
+      !this.characters(gl, gen, this.state(gen, project, time), false)
+    )
+      return false;
+    if (ascii) return true;
     if (gen.style === 'bio') {
       GenMaps.loadFont();
       if (GenMaps.font === 'loading') return false;
     }
-    const made = (name) => !!GenShapes.program(gl, name, false) || GenShapes.failed(name);
     if (gen.style === 'screens') {
       GenScreens.loadFonts();
       const needs = [gen.crt > 0 && 'crt', ['cad', 'auto'].includes(gen.desk) && 'contour'].filter(Boolean);
@@ -1100,25 +1139,71 @@ const Generators = {
     return made(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },
 
+  /* the shader `gen` needs now can't be used here */
+  broken(gen, project, time) {
+    if (gen.style === 'ascii') {
+      const { uPattern, uPattern2 } = this.state(gen, project, time);
+      return GenShapes.failed(this.fieldFor(gen, [uPattern, uPattern2])) || GenShapes.failed('asciiPixels');
+    }
+    if (gen.style === 'screens') return false; // (drawn without the monitor then)
+    return GenShapes.failed(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
+  },
+
+  waited: -Infinity, // when a picture was last left out because its shader wasn't made yet
+
+  /* The ASCII patterns' shader for these two layers (their numbers). Only the patterns it draws are in it: all 25 take
+     Direct3D's compiler 10 s, one or two a fraction of one. With both layers on auto there would be hundreds of
+     pairs, so those share the whole one. */
+  fieldFor(gen, [a, b]) {
+    if (gen.pattern === 'auto' && gen.pattern2 === 'auto') return 'asciiField';
+    return `asciiField:${a},${gen.mix > 0 ? b : -1}`;
+  },
+  fieldSource(name) {
+    const only = name.split(':')[1];
+    if (!only) return GEN_FIELD_FS;
+    const [a, b] = only.split(',');
+    const fixed = `const float uPattern = ${a}., uPattern2 = ${b}.;`;
+    return GEN_FIELD_FS.replace('uPattern, uPattern2, ', '').replace(
+      '\nuniform vec2',
+      `\n${fixed}\nuniform vec2`
+    );
+  },
+
+  /* Are the programs for characters there: the pixels' (glyph), and with an ASCII `gen` its patterns' (field)? */
+  characters(gl, gen, state, wait) {
+    const ascii = gen.style === 'ascii';
+    this.glyph = GenShapes.program(gl, 'asciiPixels', wait);
+    if (ascii) {
+      this.field = GenShapes.program(gl, this.fieldFor(gen, [state.uPattern, state.uPattern2]), wait);
+      if (this.field && state.next && !wait) GenShapes.begin(gl, this.fieldFor(gen, state.next));
+    }
+    return !!this.glyph && (!ascii || !!this.field);
+  },
+
   paintPicture(ctx, rect, gen, state) {
     const gl = this.gl;
     const transform = ctx.getTransform();
     const low = Compositor.quality === 'low' ? 0.5 : 1;
     let scale = Math.hypot(transform.a, transform.b) * low;
     const live = Cameras.live; // the preview is drawing (Preview.draw)
-    let shape = null;
-    if (gen.style !== 'ascii') {
-      const names = Object.keys(GenShapes.of(gen));
-      if (GenShapes.picked(gen) === 'auto' || gen.shot) for (const name of names) GenShapes.begin(gl, name); // ready for their beat
-      shape = GenShapes.program(gl, names[state.uPattern], !live);
-      if (!shape) {
-        // still being made: look again in a moment (one that can't be made stays empty)
-        if (live && !GenShapes.failed(names[state.uPattern])) setTimeout(() => (Preview.dirty = true), 80);
-        ctx.fillStyle = gen.back;
-        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-        return;
+    const shaped = gen.style !== 'ascii';
+    const names = shaped ? Object.keys(GenShapes.of(gen)) : [];
+    const shape = shaped ? GenShapes.program(gl, names[state.uPattern], !live) : null;
+    const needsCharacters = !shaped || gen.finish !== 'plain';
+    if ((shaped && !shape) || (needsCharacters && !this.characters(gl, gen, state, !live))) {
+      // still being made: look again in a moment (one that can't be made stays empty)
+      const broken = shaped && GenShapes.failed(names[state.uPattern]);
+      if (live && !broken) {
+        this.waited = performance.now();
+        setTimeout(() => (Preview.dirty = true), 80);
       }
+      ctx.fillStyle = gen.back;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      return;
     }
+    // (after the one needed now) the others ready for their beat
+    if (shaped && (GenShapes.picked(gen) === 'auto' || gen.shot))
+      for (const name of names) GenShapes.begin(gl, name, !live);
     const plain = !!shape && gen.finish === 'plain';
     if (plain && live && !(state.block > 1)) {
       const light = GenMaps.flat(gen, state) ? 4 : 1; // (a flat map is a few look-ups a pixel)

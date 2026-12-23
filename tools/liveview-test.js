@@ -2,7 +2,8 @@
  * with time and answer hits, at cell and wall shapes, with mirrors and the monitor; and the Live view
  * (panels/liveview.js) previews a draft that nothing else sees until it's sent: to the source lists, to cells, over
  * the wall, into a folder; edits to a sent one stay a copy until they're sent too. The gallery fills, the preview
- * stops with the view and when it's held. Opens the app in headless Chromium; needs no clips.
+ * stops with the view and when it's held. No shader has the loops that crashed Direct3D's compiler (genshapes.js), a
+ * lost graphics card comes back, and a shader it was lost to is left out. Opens the app in headless Chromium; needs no clips.
  *
  * node tools/liveview-test.js (npm test runs it)
  */
@@ -22,7 +23,7 @@ function check(ok, message) {
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   page.on('console', (message) => {
-    if (message.type() === 'error' || /^Live source/.test(message.text())) errors.push(message.text());
+    if (message.type() === 'error' || /^Live source \w+:/.test(message.text())) errors.push(message.text());
   });
   await page.goto('file://' + path.join(root, 'index.html'));
   await page.evaluate(() => localStorage.clear());
@@ -273,6 +274,77 @@ function check(ok, message) {
     );
   });
   check(left, 'back in Scenes the section is in its group and the grid shows');
+
+  // ── the graphics card ──
+  const loops = await page.evaluate(() => {
+    // the body of each loop: no ways out but break, no picture compared with the pixels next to it
+    const wrong = [];
+    for (const name of ['asciiField', 'asciiPixels', ...Object.keys(GenShapes.CODE)]) {
+      const code = GenShapes.source(name).replace(/\/\/.*|\/\*[^]*?\*\//g, '');
+      for (const { index } of code.matchAll(/\bfor\s*\(/g)) {
+        let i = index;
+        for (let deep = 0; i < code.length; i++) {
+          if ('({'.includes(code[i])) deep++;
+          if (')}'.includes(code[i]) && !--deep && code[i] === '}') break;
+          if (code[i] === ';' && !deep) break;
+        }
+        const way = /\b(return|continue|texture2D)\b/.exec(code.slice(index, i));
+        if (way) wrong.push(`${name}: ${way[0]}`);
+      }
+    }
+    return wrong;
+  });
+  check(!loops.length, `loops in the shaders only leave with break ${loops.join('; ')}`);
+
+  const card = await page.evaluate(async () => {
+    const wait = async (test) => {
+      for (let i = 0; i < 100 && !test(); i++) await new Promise((resolve) => setTimeout(resolve, 100));
+      return test();
+    };
+    const lose = () => Generators.gl.getExtension('WEBGL_lose_context').loseContext();
+    const { note, again } = UI.liveViewUi;
+    const kept = OffscreenCanvas.prototype.getContext;
+    const out = {};
+    Preview.setSetting('quality', 'auto');
+    UI.setView('sources');
+    UI.startLive('lava');
+    await wait(() => Generators.gl && GenShapes.programs.get('blobs')?.ready);
+    // lost, and refused once before it comes back
+    let refuse = 1;
+    OffscreenCanvas.prototype.getContext = function (type, ...rest) {
+      return type === 'webgl' && refuse-- > 0 ? null : kept.call(this, type, ...rest);
+    };
+    lose();
+    out.says = await wait(() => !note.hidden && /Waiting/.test(note.textContent));
+    out.eased = Preview.power >= 2;
+    out.back = await wait(() => Generators.gl && GenShapes.programs.get('blobs')?.ready && note.hidden);
+    // lost while one shader is being made: that one is left out, until asked again
+    const made = GenShapes.programs.get('blobs');
+    made.ready = made.done = false;
+    const making = GenShapes.making;
+    GenShapes.making = () => 1;
+    lose();
+    await wait(() => !Generators.gl);
+    GenShapes.making = making;
+    out.skipped = Object.keys(GenShapes.skipped).join() === 'blobs';
+    out.left = await wait(() => Generators.gl && /left out/.test(note.textContent) && !again.hidden);
+    again.click();
+    out.again = await wait(() => GenShapes.programs.get('blobs')?.ready && note.hidden);
+    // no WebGL at all
+    refuse = Infinity;
+    Object.assign(Generators, { gl: null, lostAt: -Infinity, tries: 0, retryAt: 0 });
+    UI.wakeLive();
+    out.none = await wait(
+      () => Generators.failed && /Restart Chrome/.test(note.textContent) && !again.hidden
+    );
+    refuse = 0;
+    again.click();
+    out.returned = await wait(() => !!Generators.gl && note.hidden);
+    OffscreenCanvas.prototype.getContext = kept;
+    return out;
+  });
+  const failed = Object.keys(card).filter((key) => !card[key]);
+  check(!failed.length, `a lost or refused graphics card is said, and comes back ${failed.join(', ')}`);
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await browser.close();

@@ -63,9 +63,8 @@ float passed(vec2 p){ // how fresh the track here is: 1 under a head, falling be
     vec4 s = uItems[i], w = uItems[i + 1]; // from, to; (age there, age here, half its width, how long it lasts)
     vec2 d = s.zw - s.xy;
     float len = max(length(d), 1e-3), u = dot(p - s.xy, d / len), side = abs(dot(p - s.xy, vec2(-d.y, d.x) / len));
-    if (side > w.z || u < -w.z || u > len + w.z) continue;
-    float age = mix(w.x, w.y, clamp(u / len, 0., 1.)) + 1.6 * max(0., side / w.z - .5) * w.w;
-    v = max(v, exp(-age / w.w));
+    float on = step(side, w.z) * step(-w.z, u) * step(u, len + w.z), age = mix(w.x, w.y, clamp(u / len, 0., 1.)) + 1.6 * max(0., side / w.z - .5) * w.w;
+    v = max(v, on * exp(-age / w.w));
   }
   return v;
 }
@@ -246,7 +245,6 @@ vec3 shape(vec2 q, float t){
   float i = floor(r / step_), s = 0., k = 0.;
   for (int j = 0; j < 2; j++) {
     float ring = i + float(j) + 1.;
-    if (ring > n) continue;
     float h = hash(vec2(ring, uOwn)), h2 = hash(vec2(ring, uOwn + 4.)), kick = hash(vec2(ring, uSeed));
     float spin = a + (h - .5) * t * .25 * (.3 + uAmount * 1.4) + h2 + .04 * uPulse * step(.6, kick);
     float turn_ = fract(spin), d = abs(r - ring * step_), px = uPx / max(r, .02) / (2. * PI);
@@ -257,7 +255,7 @@ vec3 shape(vec2 q, float t){
     else if (h < .88) { on = smoothstep(px, -px, abs(turn_ - .5) - .04 - .1 * uBass); thick_ = step_ * .4; } // a block
     else on = 1.;
     float one = stroke(max(0., d - thick_)) * on * (.5 + .5 * (h < .4 ? uBass : h < .7 ? uMid : uHigh) + .5 * uPulse * step(.6, kick));
-    if (one > s) { s = one; k = h2; }
+    if (one > s && ring <= n) { s = one; k = h2; }
   }
   float hand = fract(a - t * .07), sweep = exp(-hand * 14.) * .3 * step(r, .47) * (.4 + uAmount);
   float cross_ = stroke(min(abs(q.x), abs(q.y))) * .22 * step(r, .49);
@@ -354,10 +352,9 @@ vec3 shape(vec2 q, float t){
     float f = (float(i) + fract(t * .25)) / count;
     if (f > 1.) break;
     float at = .56 * f * f + .01;
-    if (r < at * .9 || r > at * 2.1) continue;
     vec2 p = q * turn((1. - f) * (1. + 4. * uAmount) * sin(t * .21 + uOwn) + t * .1 + .3 * uPulse * f);
     float d = abs(mix(side(p, n), side(p, next), w) - at * (1. + .12 * uBass * sin(f * 9. - t * 3.)));
-    float one = stroke(d) * smoothstep(0., .15, f) * (1. - smoothstep(.85, 1., f));
+    float one = step(at * .9, r) * step(r, at * 2.1) * stroke(d) * smoothstep(0., .15, f) * (1. - smoothstep(.85, 1., f));
     if (one > s) { s = one; k = f; }
   }
   return vec3(1., k, s);
