@@ -1440,7 +1440,7 @@ async function fillOnePerCell(page) {
         .map((node) => node.dataset.key)
         .join(',');
     const out = {};
-    for (const key of ['library', 'wall', 'scenes', 'sequencer', 'render', 'sources']) {
+    for (const key of ['library', 'wall', 'scenes', 'sequencer', 'sources', 'render']) {
       document.querySelector(`#view-tabs button[data-view=${key}]`).click();
       out[key] = { shown: shown(), on: Project.data.timeline.on, lanes: !$('#sequencer').hidden };
       if (key === 'library')
@@ -1459,6 +1459,7 @@ async function fillOnePerCell(page) {
       views.sequencer.lanes &&
       views.sequencer.shown.includes('sequence') &&
       views.render.shown.endsWith('g-output') &&
+      views.sources.shown === 'sources,send,live' &&
       views.saved === 'render',
     `each view shows its own sections, and the Sequencer plays the sequence (${views.scenes.shown} / ${views.sequencer.shown})`
   );
