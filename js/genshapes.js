@@ -72,6 +72,7 @@ const GEN_LOOK_BASE = {
   zoom: 0.45,
   lettering: 'full',
   title: '',
+  sequence: 'off',
 };
 const GEN_LOOKS = {
   ridges: ['White ridges', { style: 'lines', line: 'ridges', glow: 0 }],
@@ -96,6 +97,7 @@ const GEN_LOOKS = {
     'Paper coast',
     { style: 'maps', map: 'relief', land: 'coast', colour: '#000000', back: '#ffffff', zoom: 0.5 },
   ],
+  flyover: ['Fly-over', { style: 'maps', map: 'flight', land: 'mountains' }],
 };
 
 const GenShapes = {

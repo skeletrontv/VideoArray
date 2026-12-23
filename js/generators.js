@@ -429,6 +429,7 @@ const Generators = {
       zoom: 0.45, //        0–1: Maps: how close
       lettering: 'full', // Maps: a GEN_LETTERING name
       title: '', //         Maps: the name written on it (none: an invented one)
+      ...MAP_DEFAULTS, //   Maps: how they move, their readouts (mapmotion.js)
       finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
       density: 0.5, //      0–1: how many lines or pieces, or how fine
       width: 0.25, //       0–1: the lines' thickness
@@ -486,6 +487,7 @@ const Generators = {
         out.land = pick(out.land, GEN_LANDS, 'mountains');
         out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
         out.title = String(out.title || '').slice(0, 24);
+        MapMotion.normalise(out);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
         out.palette = pick(out.palette, GEN_PALETTES, 'one');
         out.colourBy = pick(out.colourBy, GEN_COLOUR_BY, 'shape');
@@ -648,10 +650,7 @@ const Generators = {
       uDrift: (Math.max(0, time) * gen.drift * 0.5) % 2,
     };
     if (gen.style === 'maps') {
-      // the cursor's stops: a new one every four beats, on its way for the first 0.45 s
-      const beats = Math.max(0, beat.index) + vary.beats;
-      u.stop = Math.floor(beats / 4);
-      u.moved = beats % 4 || beat.index < 0 ? 1 : clamp(since / 0.45, 0, 1);
+      MapMotion.state(gen, project, now, look, u);
     }
     // a contrast hit, picked from the beat's number and the seed
     if (beat.index >= 0 && gen.hits !== 'off') {
@@ -861,6 +860,7 @@ const Generators = {
 
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
+    if (gen.style === 'maps') gen = MapMotion.shot(gen, project, now, look);
     const state = this.state(gen, project, now, look);
     if (gen.style === 'maps')
       GenMaps.paint(ctx, rect, gen, state, (box, its) => this.paintPicture(ctx, box, gen, its));
@@ -876,7 +876,7 @@ const Generators = {
     let shape = null;
     if (gen.style !== 'ascii') {
       const names = Object.keys(GenShapes.of(gen));
-      if (GenShapes.picked(gen) === 'auto') for (const name of names) GenShapes.begin(gl, name); // ready for their beat
+      if (GenShapes.picked(gen) === 'auto' || gen.shot) for (const name of names) GenShapes.begin(gl, name); // ready for their beat
       shape = GenShapes.program(gl, names[state.uPattern], !live);
       if (!shape) {
         // still being made: look again in a moment (one that can't be made stays empty)
@@ -914,7 +914,7 @@ const Generators = {
       back,
       finish,
       style,
-      ...(style === 'maps' ? [gen.land, gen.zoom, gen.seed] : []),
+      ...(style === 'maps' ? MapMotion.key(gen) : []),
     ]);
     if (!this.warmUp(gl) || key !== this.drawn) {
       if (canvas.width < w || canvas.height < h) {

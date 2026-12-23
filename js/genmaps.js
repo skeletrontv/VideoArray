@@ -12,6 +12,8 @@
  * `paint`: the map in its part of the cell (`layout`), then the lettering, in output pixels. How much lettering depends
  * on the cell's size: all of it from 480 px high, a few big things from 200, else only the map's tag and name.
  *
+ * How it moves is in mapmotion.js, readouts as panels over the map in mappanels.js.
+ *
  * The typeface (vendor/vt323.js) loads when the first map is drawn; until then there is no lettering. A render waits
  * for it (Generators.settle).
  */
@@ -22,6 +24,7 @@ const GEN_MAPS = {
   slices: 'Stacked slices',
   heights: 'Height bands',
   relief: 'Shaded relief',
+  flight: 'Fly-over',
 };
 const GEN_LANDS = { mountains: 'Mountains', volcano: 'Volcano', islands: 'Islands', coast: 'Coast' };
 const GEN_LETTERING = { full: 'Full', map: 'Map', off: 'Off' };
@@ -31,7 +34,8 @@ Object.assign(GenShapes, {
   LAND: `
 uniform sampler2D uLand;
 uniform vec2 uAt;
-uniform float uSpan, uSea, uStep, uSweep, uTurn, uRise, uLevels, uDot, uPaper, uFit;
+uniform vec2 uCursor; // in the middle: 0, as q
+uniform float uSpan, uSea, uStep, uSweep, uScan, uScanBy, uLift, uTurn, uRise, uLevels, uDot, uPaper, uFit;
 const float SIDE = 256.;
 // (height, slope east, slope north, distance to the shore), smoothed between the land's points
 vec4 land(vec2 p){
@@ -43,8 +47,13 @@ vec4 land(vec2 p){
   return vec4(m.x, (m.yz - .5) * .25 * SIDE, m.w);
 }
 float above(float h){ return clamp((h - uSea) / (1. - uSea), 0., 1.); }
-// the light that runs up the land after a beat
-float swept(float h){ return uSweep < 0. ? 0. : (1. - uSweep) * (1. - smoothstep(0., .09, abs(above(h) - uSweep))); }
+// the light that runs over it after a beat: up the land, out from the cursor, or across
+float swept(float h, vec2 q){
+  if (uSweep < 0.) return 0.;
+  float d = uScanBy < .5 ? above(h) - uSweep : uScanBy < 1.5 ? (length(q - uCursor) - uSweep * 1.1) * 1.6 :
+    q.x + (.5 - uSweep) * uDim.x / min(uDim.x, uDim.y);
+  return uScan * 1.4 * (1. - uSweep * .7) * (1. - smoothstep(0., .09, abs(d)));
+}
 // a hard line d away, w wide
 float rule(float d, float w){ return 1. - smoothstep(w * .5 - .5 * uPx, w * .5 + .5 * uPx, abs(d)); }
 float inked(){ return max(1.2 * uPx, .0011 + .005 * uWidth); }
@@ -59,8 +68,8 @@ Object.assign(GenShapes.CODE, {
 vec3 shape(vec2 q, float t){
   vec4 l = land(uAt + q * uSpan);
   float slope = max(length(l.yz) * uSpan, .02), k = (l.x - uSea) / uStep, n = floor(k + .5), w = inked();
-  float major = step(abs(mod(n + 2.5, 5.) - 2.5), .1), s = swept(l.x);
-  float line = rule((k - n) * uStep / slope, w * (major > .5 ? 2.2 + uBass + 2. * s * uAmount : 1. + 3. * s * uAmount)) * step(-.5, k);
+  float major = step(abs(mod(n + 2.5, 5.) - 2.5), .1), s = swept(l.x, q);
+  float line = rule((k - n) * uStep / slope, w * (major > .5 ? 2.2 + 3. * uLift + 2. * s : 1. + .8 * uLift + 3. * s)) * step(-.5, k);
   if (uSea > 0.) line = max(line * step(0., k), rule((l.x - uSea) / slope, w * 2.6));
   return vec3(1., above(l.x), line);
 }`,
@@ -88,8 +97,9 @@ vec3 shape(vec2 q, float t){
     vec2 up = vec2(c * g.x - s * g.y, (s * g.x + c * g.y) / SE);
     float edge = n < .5 ? 9. : (l.x - level) / max(length(up), .02);
     edge = min(edge, .5 * min((1. - abs(b.x)) / length(vec2(c, s / SE)), (1. - abs(b.y)) / length(vec2(s, c / SE))));
-    float hit = uSweep < 0. ? 0. : (1. - uSweep) * step(abs(level - uSweep), .6 / uLevels), major = step(mod(n, 5.), .1);
-    float line = 1. - smoothstep(0., px, edge - w * (.8 + 1.1 * major + 4. * hit * uAmount));
+    float run = uScanBy < .5 ? (level - uSweep) * uLevels / .6 : uScanBy < 1.5 ? (length(b) - uSweep * 1.4) / .08 : (b.x + 1. - uSweep * 2.) / .08;
+    float hit = uSweep < 0. ? 0. : uScan * (1. - uSweep * .7) * step(abs(run), 1.), major = step(mod(n, 5.), .1);
+    float line = 1. - smoothstep(0., px, edge - w * (.8 + 1.1 * major + 4. * hit));
     return vec3(1., level, line);
   }
   return vec3(0.);
@@ -102,7 +112,7 @@ vec3 shape(vec2 q, float t){
     `
 vec3 shape(vec2 q, float t){
   vec4 l = land(uAt + q * uSpan);
-  float n = uField > 0. ? uN - 2. : 10., h = above(l.x), s = swept(l.x);
+  float n = uField > 0. ? uN - 2. : 10., h = clamp(above(l.x) + .1 * uLift, 0., 1.), s = swept(l.x, q);
   float band = min(floor(pow(h, .85) * n), n - 1.), v;
   if (l.x < uSea) {
     // marks on the water in rows that follow the shore
@@ -139,10 +149,45 @@ vec3 shape(vec2 q, float t){
     ink = max(ink, step((uSea - l.x) / max(length(l.yz) * uSpan, .02), px * 1.5));
     return vec3(1., 0., ink);
   }
-  vec3 n = normalize(vec3(-l.yz * (.08 + .3 * uAmount), 1.));
-  float lit = clamp(.6 + .85 * (dot(n, vec3(-.57, .57, .59)) - .59) + .5 * swept(l.x), 0., 1.);
+  vec3 n = normalize(vec3(-l.yz * (.08 + .3 * uAmount) * (1. + .6 * uLift), 1.));
+  float lit = clamp(.6 + .85 * (dot(n, vec3(-.57, .57, .59)) - .59) + .5 * swept(l.x, q), 0., 1.);
   float on = step(bayer(dot2), lit);
   return vec3(1., above(l.x), uPaper > .5 ? 1. - on : on);
+}`,
+  ],
+
+  /* low over the land: a net laid on it, in perspective. Rows across the way flown, the nearest first: the first one that
+     reaches above a pixel hides what's behind it. Rows and strands stay put on the land (uGone). */
+  flight: [
+    'LAND',
+    `
+uniform vec2 uWay, uGone;
+uniform float uReach, uCam, uHor, uFov;
+vec3 shape(vec2 q, float t){
+  float w = inked(), dz = uReach / uLevels, dx = dz * 1.5, below = -9., before = 0.;
+  vec2 right = vec2(uWay.y, -uWay.x);
+  for (int i = 0; i < 48; i++) {
+    float n = float(i);
+    if (n >= uLevels) break;
+    float z = uReach * .1 + (n + 1. - uGone.x) * dz, deep = z * uFov;
+    vec4 l = texture2D(uLand, uAt + uWay * z + right * q.x * deep);
+    float y = uHor + (max(l.x, uSea) * uRise - uCam) / deep, far = n / uLevels;
+    float tilt = l.x < uSea ? 0. : dot((l.yz - .5) * .25 * SIDE, right) * uRise;
+    float hit = uSweep < 0. ? 0. : uScan * (1. - uSweep * .7) * step(abs(far - uSweep), 1.2 / uLevels);
+    // (the furthest row grows in as it comes over the edge)
+    float wide = w * (1.3 - .7 * far + 4. * hit) * min(1., (uLevels - n - 1. + uGone.x) * 2.);
+    float line = 1. - smoothstep(0., uPx, abs(q.y - y) / sqrt(1. + tilt * tilt) - wide * .5);
+    if (line > 0.) return vec3(1., above(l.x), line);
+    if (q.y < y) {
+      if (i == 0) return vec3(0.);
+      // on the land between this row and the one before: a strand along the way?
+      float at = mix(before, z, clamp((q.y - below) / max(y - below, .0001), 0., 1.)) * uFov;
+      return vec3(1., above(l.x), rule((fract(q.x * at / dx + uGone.y + .5) - .5) * dx / at, w * (1. - .5 * far)));
+    }
+    below = y;
+    before = z;
+  }
+  return vec3(0.);
 }`,
   ],
 });
@@ -457,33 +502,65 @@ const GenMaps = {
     const t = state.uFreeze || state.uTime;
     const map = Object.keys(GEN_MAPS)[state.uPattern];
     const slices = map === 'slices';
-    const random = seededRandom(state.uOwn * 31 + 7);
-    const way = random() * 2 * Math.PI;
-    let x = random() + Math.cos(way) * t * 0.007;
-    let y = random() + Math.sin(way) * t * 0.007;
-    if (slices && land.kind === 'volcano') x = y = 0.5; // it turns round its crater
-    const span = 0.95 + (0.22 - 0.95) * gen.zoom;
+    const flight = map === 'flight';
+    const spanAt = (zoom) => 0.95 + (0.22 - 0.95) * zoom;
+    const at = MapMotion.path({ ...gen, map }, state, land, spanAt(gen.zoom)); // (gen.map can be 'auto')
+    let { x, y } = at;
+    if (slices && land.kind === 'volcano' && gen.aim === 'free') x = y = 0.5; // it turns round its crater
+    const closer = slices || flight ? 1 : 1 - 0.28 * state.punch;
+    const most = Math.min(w, h) / Math.max(w, h); // of a flat map: never the same land twice
+    let span = spanAt(gen.shot ? gen.shot.zoom : gen.zoom);
+    if (slices) span = Math.min(0.9, span * 1.1);
+    else if (!flight) span = Math.min(span, most);
+    if (gen.shot && !slices && !flight) span = most * (1 - 0.78 * gen.shot.zoom); // (a shot's 0: all of it)
+    span = Math.max(0.08, span * closer);
     const lines = (state.small ? 0.6 : 1) * (land.sea ? 0.7 : 1); // fewer in a small cell, and where shores are steep
     // contour lines a round number of metres apart
     const wanted = land.top / ((8 + 38 * gen.density) * lines);
     const step = [10, 20, 25, 50, 100, 200, 250].reduce((best, one) =>
       Math.abs(Math.log(one / wanted)) < Math.abs(Math.log(best / wanted)) ? one : best
     );
-    const since = state.uPulse > 0.0005 ? -Math.log(state.uPulse) * 0.13 : 9;
     if (state.near) return { land, map, step, turn: 0, rise: 0, levels: 0, fit: 1, sweep: -1, ...state.near };
-    return {
+    const view = {
       land,
       map,
-      x: x - Math.floor(x),
-      y: y - Math.floor(y),
-      span: slices ? Math.min(0.9, span * 1.1) : Math.min(span, Math.min(w, h) / Math.max(w, h)), // never the same land twice
+      x: mod(x, 1),
+      y: mod(y, 1),
+      span,
       step,
-      turn: slices ? (t * 0.09) % (2 * Math.PI) : 0,
-      fit: clamp(w / h / 1.4, 0.68, 1), // the block turns: a narrow cell gets it smaller
-      rise: (0.12 + 0.4 * gen.amount) * (0.9 + 0.1 * state.uBass),
+      turn: slices ? (t * gen.glide * 0.6 + state.hops * gen.turn * 0.7) % (2 * Math.PI) : 0,
+      fit: clamp(w / h / 1.4, 0.68, 1) * (1 + 0.12 * state.punch), // the block turns: a narrow cell gets it smaller
+      rise: (0.12 + 0.4 * gen.amount) * (0.85 + 0.5 * state.uLift),
       levels: Math.round((8 + 20 * gen.density) * (state.small ? 0.7 : 1)),
-      sweep: since < 1 ? since : -1,
+      sweep: state.sweep,
     };
+    if (flight) this.fly(view, at, gen, state, span);
+    return view;
+  },
+
+  /* a fly-over's view: how far it sees (`reach`), how high it flies (`cam`), where the horizon is (`hor`) */
+  fly(view, at, gen, state, span) {
+    const { land } = view;
+    view.levels = Math.round((18 + 28 * gen.density) * (state.small ? 0.7 : 1));
+    view.reach = 0.35 + 0.75 * span;
+    view.way = at.way;
+    view.fov = 0.95 * (1 - 0.2 * state.punch);
+    view.rise = view.reach * (0.1 + 0.32 * gen.amount) * (0.9 + 0.35 * state.uLift);
+    view.hor = 0.2;
+    // over the land just ahead, following it loosely
+    let sum = 0;
+    for (let i = 0; i < 8; i++) {
+      const z = (i / 8) * 0.35 * view.reach;
+      sum += Math.max(land.sea, this.height(land, view.x + at.way[0] * z, view.y + at.way[1] * z)) / 8;
+    }
+    view.cam = view.rise * (sum * 0.7 + 0.3) + view.reach * 0.075;
+    const dz = view.reach / view.levels;
+    view.gone = [mod(at.gone / dz, 1), mod(at.aside / (dz * 1.5), 1)];
+  },
+
+  degrees(view) {
+    const angle = view.way ? Math.atan2(view.way[0], view.way[1]) : view.turn;
+    return String(Math.round(mod((angle * 180) / Math.PI, 360)) % 360).padStart(3, '0');
   },
 
   /* A place on the land → where it is in the box `map` of the picture ({ x, y, inside }). */
@@ -501,18 +578,63 @@ const GenMaps = {
       inside = Math.max(Math.abs(bx), Math.abs(by)) < 1;
       qx = view.fit * 0.5 * (c * bx - s * by);
       qy = view.fit * (0.5 * (s * bx + c * by) * 0.52 + at.h * view.rise * 0.854 - 0.17);
+    } else if (view.map === 'flight') {
+      const [e, n] = view.way;
+      const dx = qx * view.span;
+      const dy = qy * view.span;
+      const z = dx * e + dy * n; // ahead
+      const aside = dx * n - dy * e;
+      const deep = Math.max(0.001, z * view.fov);
+      // as high as the net is there: straight between the rows before and behind it
+      const dz = view.reach / view.levels;
+      const first = view.reach * 0.1 - view.gone[0] * dz;
+      const row = Math.floor((z - first) / dz);
+      const on = (k) =>
+        this.height(view.land, at.x + e * (first + k * dz - z), at.y + n * (first + k * dz - z));
+      const part = (z - first) / dz - row;
+      const up = on(row) * (1 - part) + on(row + 1) * part;
+      const rises = (h) => (Math.max(h, view.land.sea) * view.rise - view.cam) / view.fov;
+      qx = aside / deep;
+      qy = view.hor + rises(up) / z;
+      inside = z > view.reach * 0.14 && z < view.reach;
+      // behind nearer land?
+      for (let k = 0.2; inside && k < 0.95; k += 0.1) {
+        const h = this.height(view.land, view.x + dx * k, view.y + dy * k);
+        inside = view.hor + rises(h) / (z * k) < qy + 0.01;
+      }
     }
     const x = map.x + map.w / 2 + qx * side;
     const y = map.y + map.h / 2 - qy * side;
     return { x, y, inside: inside && x > map.x && x < map.x + map.w && y > map.y && y < map.y + map.h };
   },
-  /* …and the land at a place in the box (flat maps) */
+  /* …and the land at a place in the box (on a block of slices or a fly-over: as if it were flat) */
   under(view, map, x, y) {
     const side = Math.min(map.w, map.h);
-    return {
-      x: view.x + ((x - map.x - map.w / 2) / side) * view.span,
-      y: view.y - ((y - map.y - map.h / 2) / side) * view.span,
-    };
+    const qx = (x - map.x - map.w / 2) / side;
+    const qy = (y - map.y - map.h / 2) / side;
+    if (view.map === 'flight') {
+      const [e, n] = view.way;
+      const z = view.reach * clamp(0.55 - qy, 0.15, 1);
+      const aside = qx * z * view.fov;
+      return { x: view.x + e * z + n * aside, y: view.y + n * z - e * aside };
+    }
+    if (view.map === 'slices') {
+      const c = Math.cos(view.turn);
+      const s = Math.sin(view.turn);
+      const a = qx / view.fit;
+      const b = -qy / view.fit / 0.52;
+      return { x: view.x + (c * a + s * b) * view.span, y: view.y + (c * b - s * a) * view.span };
+    }
+    return { x: view.x + qx * view.span, y: view.y - qy * view.span };
+  },
+  /* the land along the section line, `k` (0–1) of the way across the box */
+  across(view, map, k) {
+    const flat = view.map !== 'slices' && view.map !== 'flight';
+    return this.under(view, map, map.x + k * map.w, map.y + map.h * (flat ? this.SECTION : 0.5));
+  },
+  /* how high above the shore, 0–1 */
+  above(land, h) {
+    return Math.max(0, (h - land.sea) / (1 - land.sea));
   },
 
   /* the shader's side of it (Generators.drawShape); `dot`: a relief's dots, in drawn pixels */
@@ -524,11 +646,21 @@ const GenMaps = {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(u.uLand, 2);
     if (u.uAt) gl.uniform2f(u.uAt, view.x, view.y);
+    if (u.uCursor && !state.near) {
+      const [cx, cy] = MapMotion.cursor(view, { x: 0, y: 0, w, h }, gen, state);
+      gl.uniform2f(u.uCursor, ((cx - 0.5) * w) / Math.min(w, h), ((0.5 - cy) * h) / Math.min(w, h));
+    }
+    if (view.map === 'flight') {
+      gl.uniform2f(u.uWay, ...view.way);
+      gl.uniform2f(u.uGone, ...view.gone);
+      Generators.set(gl, u, { uReach: view.reach, uCam: view.cam, uHor: view.hor, uFov: view.fov });
+    }
     Generators.set(gl, u, {
       uSpan: view.span,
       uSea: land.sea,
       uStep: (view.step / land.top) * (1 - land.sea),
-      uSweep: gen.amount > 0 ? view.sweep : -1,
+      uSweep: gen.scan > 0 ? view.sweep : -1,
+      uScanBy: Object.keys(MAP_SCANS).indexOf(gen.scanBy),
       uTurn: view.turn,
       uRise: view.rise,
       uLevels: view.levels,
@@ -546,7 +678,7 @@ const GenMaps = {
 
   /* is it a map seen from straight above (cheap to draw)? */
   flat(gen, state) {
-    return gen.style === 'maps' && Object.keys(GEN_MAPS)[state.uPattern] !== 'slices';
+    return gen.style === 'maps' && !['slices', 'flight'].includes(Object.keys(GEN_MAPS)[state.uPattern]);
   },
 
   /* the recipe's colour at a place on its palette, as the shaders' palette() */
@@ -596,7 +728,8 @@ const GenMaps = {
     const size = short >= 480 ? 'full' : short >= 200 ? 'some' : 'little';
     const t =
       size === 'full' ? clamp(short * 0.026, 16, 60) : Math.max(size === 'some' ? 16 : 11, short * 0.066);
-    if (gen.lettering === 'map' || map === 'slices' || size === 'little') return { size, t, map: rect };
+    const whole = map === 'slices' || map === 'flight' || size === 'little' || MapPanels.on(gen);
+    if (gen.lettering === 'map' || whole) return { size, t, map: rect };
     // (whole pixels: a map that isn't on them is drawn soft)
     const pad = Math.round(t * 1.1);
     if (size === 'some') {
@@ -653,25 +786,33 @@ const GenMaps = {
     const sheet = {
       title: (gen.title || view.land.name).toUpperCase(),
       tag: `TOPO/${String((state.uOwn % 99) + 1).padStart(2, '0')}`,
-      // the cursor goes somewhere new every four beats
-      cursor: this.cursor(state),
+      cursor: MapMotion.cursor(view, plan.map, gen, state),
       blink: state.uTime % 1.1 < 0.55,
     };
+    const panels = MapPanels.on(gen);
+    plan.panels = panels ? MapPanels.place(gen, state, view, plan, rect, sheet.title) : [];
+    this.trail(pen, view, plan, gen, state);
     this.onMap(pen, view, plan, sheet, gen, (box, near) => draw(box, { ...state, near }));
-    if (gen.lettering === 'full') this.around(pen, view, plan, sheet, rect, gen);
+    if (panels) MapPanels.draw(pen, view, plan, sheet, gen, state);
+    else if (gen.lettering === 'full') this.around(pen, view, plan, sheet, rect, gen);
     ctx.restore();
   },
 
-  /* where the cursor is on the map, 0–1 each way */
-  cursor(state) {
-    const stop = (n) => {
-      const random = seededRandom(state.uOwn * 97 + n * 7919);
-      return [0.16 + 0.68 * random(), 0.18 + 0.64 * random()];
-    };
-    const [x0, y0] = stop(state.stop - 1);
-    const [x1, y1] = stop(state.stop);
-    const k = 1 - (1 - state.moved) ** 3;
-    return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k];
+  /* lines back through the places the cursor was (gen.trail: how many) */
+  trail(pen, view, plan, gen, state) {
+    const { map, t, size } = plan;
+    const many = Math.round(gen.trail * 8);
+    if (!many || size === 'little' || gen.pointer === 'off' || gen.pointer === 'centre') return;
+    const last = Math.ceil(state.stops);
+    const at = ([cx, cy]) => [map.x + cx * map.w, map.y + cy * map.h];
+    const points = [at(MapMotion.cursor(view, map, gen, state))];
+    for (let k = 1; k <= many; k++) points.push(at(MapMotion.stop(view, map, gen, state, last - k)));
+    for (let k = 1; k < points.length; k++) {
+      pen.dashes(...points[k], ...points[k - 1]);
+      const [x, y] = points[k];
+      pen.back(x - t * 0.45, y - t * 0.45, t * 0.9, t * 0.9);
+      pen.box(x - t * 0.32, y - t * 0.32, t * 0.64, t * 0.64, 0.12);
+    }
   },
 
   /* ── lettering on the map ── */
@@ -684,18 +825,22 @@ const GenMaps = {
     pen.ctx.beginPath();
     pen.ctx.rect(map.x, map.y, map.w, map.h);
     pen.ctx.clip();
-    if (view.map === 'slices') this.onSlices(pen, view, plan);
-    else {
+    if (view.map === 'slices') {
+      this.onSlices(pen, view, plan);
+      if (gen.pointer === 'summits' && size !== 'little') this.pointer(pen, view, plan, sheet, []);
+    } else {
       if (view.map === 'contour' && full) {
         const names = this.grid(pen, view, map, t);
         this.levelLabels(pen, view, map, t);
         for (const [name, x, y] of names) pen.knock(name, x, y, 0.85);
-        this.section(pen, map, t);
+        if (!MapPanels.on(gen) || gen.placeSection !== 'off') this.section(pen, map, t);
       }
-      const taken = []; // where there is lettering already
-      if (view.map === 'relief' && full && gen.finish === 'plain' && gen.lettering === 'full')
+      const taken = [...plan.panels]; // where there is lettering already
+      const framed = !MapPanels.on(gen);
+      if (view.map === 'relief' && full && framed && gen.finish === 'plain' && gen.lettering === 'full')
         this.detail(pen, view, map, t, taken, draw);
-      if (view.map !== 'relief' && size !== 'little') this.pointer(pen, view, plan, sheet, taken);
+      if ((view.map !== 'relief' || !framed) && gen.pointer !== 'off' && size !== 'little')
+        this.pointer(pen, view, plan, sheet, taken);
       // summits, the highest first, where there's room
       const most = taken.length + (full ? 9 : size === 'some' ? 3 : 0);
       for (const peak of land.peaks) {
@@ -717,7 +862,8 @@ const GenMaps = {
       }
     }
     pen.ctx.restore();
-    if (size === 'little' || (gen.lettering === 'full' && view.map === 'slices' && !full))
+    const stands = view.map === 'slices' || view.map === 'flight';
+    if (size === 'little' || (gen.lettering === 'full' && stands && !full && !MapPanels.on(gen)))
       pen.tag(
         size === 'little' ? sheet.title : `${sheet.tag} ${sheet.title}`,
         map.x + t * 0.4,
@@ -735,7 +881,7 @@ const GenMaps = {
     const r = t * (plan.size === 'full' ? 1.8 : 1.1);
     pen.crosshair(x, y, r);
     taken.push({ x: x - r, y: y - r, w: r * 2, h: r * 2 });
-    if (plan.side) return;
+    if (plan.side || plan.panels.some((panel) => panel.key === 'placeReading')) return;
     const { land } = view;
     const spot = this.under(view, map, x, y);
     const h = this.height(land, spot.x, spot.y);
@@ -844,7 +990,7 @@ const GenMaps = {
         map.x + map.w / 2 + way * Math.max(t * 0.5, Math.min(side * 0.16, map.w / 2 - long - t * 0.4));
       const end = bend + way * long;
       pen.leader(at.x, at.y, bend, y, end);
-      pen.text(text, Math.min(bend, end) + t * 0.15, y - t * 1.05);
+      pen.knock(text, Math.min(bend, end) + t * 0.15, y - t * 1.05);
     });
   },
 
@@ -887,7 +1033,7 @@ const GenMaps = {
     const { t, size, map } = plan;
     if (size === 'little') return;
     if (size === 'some') {
-      if (view.map === 'slices') return;
+      if (view.map === 'slices' || view.map === 'flight') return;
       pen.tag(sheet.tag, rect.x + t * 0.3, rect.y + t * 0.2, t * 0.3);
       const from = rect.x + t * 0.9 + pen.width(sheet.tag) + t * 0.6;
       pen.text(sheet.title, from, rect.y + t * 0.22);
@@ -895,6 +1041,7 @@ const GenMaps = {
       return;
     }
     if (view.map === 'slices') return this.aroundSlices(pen, view, plan, sheet, rect);
+    if (view.map === 'flight') return this.aroundFlight(pen, view, plan, sheet, rect);
     if (view.map === 'relief') return this.aroundRelief(pen, view, plan, sheet, rect);
     const { land } = view;
     const right = rect.x + rect.w - plan.pad;
@@ -1051,8 +1198,7 @@ const GenMaps = {
     const km = (view.span * this.KM).toFixed(1);
     pen.tag(sheet.tag, rect.x + t * 2.1, low - t * 3.9, t * 0.35);
     pen.text(`${km} x ${km} KM`, rect.x + t * 2.1, low - t * 2.3);
-    const degrees = Math.round(((((view.turn * 180) / Math.PI) % 360) + 360) % 360);
-    pen.text(`VIEW ${String(degrees).padStart(3, '0')} DEG`, rect.x + t * 2.1, low - t * 1.1);
+    pen.text(`VIEW ${this.degrees(view)} DEG`, rect.x + t * 2.1, low - t * 1.1);
     if (rect.w < rect.h * 1.2) return;
     // the heights of the slices
     const x = rect.x + rect.w - t * 6.4;
@@ -1067,6 +1213,36 @@ const GenMaps = {
       if (major) pen.text(String(Math.round((i / n) * land.top)), x + t * 2.4, y - t * 0.5);
     }
     if (view.sweep >= 0) pen.fill(x - t * 0.8, top + tall * (1 - view.sweep) - t * 0.15, t * 0.5, t * 0.3);
+  },
+
+  aroundFlight(pen, view, plan, sheet, rect) {
+    const { t } = plan;
+    const gap = t * 0.9;
+    const x = rect.x + t * 2.1;
+    pen.corners(rect.x + gap, rect.y + gap, rect.w - gap * 2, rect.h - gap * 2, t * 1.5);
+    const big = Math.min(3.4, (rect.w * 0.4) / pen.width(sheet.title));
+    pen.knock(sheet.title, x, rect.y + t * 1.5, big);
+    pen.tag(sheet.tag, x, rect.y + t * (1.9 + big), t * 0.35);
+    // the way flown, on a strip, and the height over the land
+    const mid = rect.x + rect.w / 2;
+    const y = rect.y + rect.h - t * 3.6;
+    const way = Number(this.degrees(view));
+    const wide = Math.min(rect.w * 0.2, t * 9);
+    pen.back(mid - wide, y - t * 0.3, wide * 2, t * 2.3);
+    for (let d = Math.ceil((way - 40) / 10) * 10; d <= way + 40; d += 10) {
+      const at = mid + ((d - way) / 40) * wide;
+      pen.line(at, y, at, y + t * (d % 30 ? 0.4 : 0.8), 0.08);
+      if (d % 30 === 0 && Math.abs(d - way) > 9)
+        pen.text(String(mod(d, 360)).padStart(3, '0'), at - pen.width('000') / 2, y + t * 0.9);
+    }
+    pen.tag(this.degrees(view), mid - pen.width('000') / 2 - t * 0.25, y + t * 0.6, t * 0.25);
+    const { land } = view;
+    const below = this.metres(land, Math.max(land.sea, this.height(land, view.x, view.y)));
+    const high = Math.max(below, this.metres(land, view.cam / view.rise));
+    const text = [`ALT ${String(high).padStart(4, '0')} M`, `GND ${String(below).padStart(4, '0')} M`];
+    text.forEach((line, i) =>
+      pen.knock(line, rect.x + rect.w - t * 2.1 - pen.width(line), rect.y + t * (1.8 + i * 1.2))
+    );
   },
 
   aroundRelief(pen, view, plan, sheet, rect) {
@@ -1114,9 +1290,9 @@ const GenMaps = {
   },
 
   /* a scale bar ending at `right` */
-  scale(pen, view, map, right, y, t) {
+  scale(pen, view, map, right, y, t, room = t * 14) {
     const km = Math.min(map.w, map.h) / (view.span * this.KM);
-    const length = [1, 2, 3, 5].filter((n) => n * km < t * 14).pop() || 1;
+    const length = [1, 2, 3, 5].filter((n) => n * km < room).pop() || 1;
     const text = `${length} KM`;
     const x = right - pen.width(text) - t * 0.4 - length * km;
     pen.box(x, y + t * 0.28, length * km, t * 0.45, 0.08);
@@ -1131,7 +1307,7 @@ const GenMaps = {
    for others for a moment (from the beat's number, so a render agrees). */
 class MapPen {
   constructor(ctx, ink, paper, t, state) {
-    Object.assign(this, { ctx, ink, paper, t, state });
+    Object.assign(this, { ctx, ink, paper, t, state, mess: 0 }); // mess: 0–1, characters scrambled
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
   }
@@ -1151,7 +1327,7 @@ class MapPen {
     this.text(text, x - this.width(text, k), y, k);
   }
   garble(text) {
-    const share = Math.max(this.state.uGlitch * 0.5, this.state.uCorrupt * 0.6);
+    const share = Math.max(this.state.uGlitch * 0.5, this.state.uCorrupt * 0.6, this.mess);
     if (share < 0.02) return text;
     const random = seededRandom(this.state.uSeed * 53 + text.length * 7 + Math.floor(this.state.uTime * 12));
     return [...text]

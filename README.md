@@ -438,7 +438,7 @@ patterns drawn as ASCII characters, lines, 3D shapes, or maps. Make one in **Liv
 source picker (under Live sources) or select cells and press **Use in selected cells**.
 
 - _Ready-made_ sets a whole look to start from: white ridges, neon map, plucked strings, sunset grid, lava blobs,
-  liquid metal, acid voxels, neon city, ASCII blobs, contour survey, volcano slices, ASCII islands, paper coast.
+  liquid metal, acid voxels, neon city, ASCII blobs, contour survey, volcano slices, ASCII islands, paper coast, fly-over.
 - _Style_ **Lines**: ridges, contour map, warp, strings (plucked by the beats), moiré, tunnel, landscape, loops.
   **3D**: blobs, a liquid ball, voxel blobs, a voxel city whose blocks rise with the sound, a cube field, twist,
   gyroid. **Auto** changes on beats, as for the ASCII patterns. _Amount_ is how far they bend, move and rise;
@@ -446,12 +446,27 @@ source picker (under Live sources) or select cells and press **Use in selected c
   their faces; _Glow_ the light round them.
 - _Style_ **Maps**: invented land on a retro terminal, black and white unless you pick colours. _Map_: a contour survey
   (level lines, grid, section line, cursor), stacked slices turning round, height bands (with Finish ASCII, a map in
-  characters) or shaded relief in dots. _Land_: mountains, a volcano, islands or a coast; **Reroll** makes another. The
-  land drifts by at _Speed_; every four beats the cursor moves on and reads the height there; a bright line runs up the
-  land after each beat (_Amount_). _Zoom_ is how close, _Density_ how many lines or slices. _Lettering_: **Full** has
-  readouts round the map (elevation, section, areas, summits), **Map** only names on the map itself, **Off** none. It follows the
-  cell's size: everything from 480 px high, the name and a few big things from 200, below that just the name. _Title_
-  writes your own name on it.
+  characters), shaded relief in dots, or a fly-over low across a net laid on the land. _Land_: mountains, a volcano, islands
+  or a coast; **Reroll** makes another. _Zoom_ is how close, _Density_ how many lines or slices, _Amount_ how high the land
+  stands. _Lettering_: **Full** has readouts, **Map** only names on the map itself, **Off** none. It follows the cell's size:
+  everything from 480 px high, the name and a few big things from 200, below that just the name. _Title_ writes your own name
+  on it.
+  - _Sequence_ plays shots, cut on the 1, all of the same land: **Descent**, **Enhance**, **War room**, **Night glider**,
+    **Map table**, **Journey** (below). _Shots_ makes them half or twice as long; _Zoom_ moves them all closer or further.
+  - _Movement_ (folded): _Moves_, every how many beats the map makes one; _Step_, how far it goes; _Snap_, how sudden (0 flows
+    from beat to beat); _Punch_, closer for a moment; _Turn_, for the slices; _Bass lift_ raises the land and thickens the
+    lines; _Drift_, slow movement between the beats (0: only the beat moves it); _Scan_, the light that runs over the land
+    after a move, up it, out from the cursor or across; _Path_, straight on or from summit to summit.
+  - _Cursor and readouts_ (folded): where the cursor goes (searching, on summits, in the middle) and how often, a _Trail_ of
+    where it was, and _Readouts_: **Frame** round the map, or **Panels** over it. Each panel (title, reading, section,
+    summits, sound, scale) has a place: one of eight at the edges, or **Follow the cursor**, **Keep clear of it** (the side
+    furthest from it) or **Roam** (another place each time the cursor goes on). _React_ is how much they flash, swell and
+    scramble with the beat. In a sequence each shot has panels of its own unless _Readouts_ is on **Panels**.
+  - What the sequences take from film and TV (the idea, not the pictures): Descent, the wireframe landing in _Alien_ and the
+    flight down to the surface in _Prometheus_; Enhance, the stepped photo search in _Blade Runner_; War room, the big board
+    of _WarGames_; Night glider, the glider's display in _Escape from New York_ and the trench briefing in _Star Wars_; Map
+    table, the turning model of the park in _Westworld_ and the light table in _Oblivion_; Journey, the title map of _Game of
+    Thrones_.
 - _Finish_ (Lines, 3D and Maps): **Plain**, or drawn coarse as **Pixels** or **ASCII** (_Rows_ says how many down a cell).
 - _Colours_, for all four styles: one colour, two, or a palette (fire, ice, acid, neon, sunset, rainbow, metal).
   _Coloured by_ picks what decides the place on it (the shape, its brightness, top to bottom, left to right),
@@ -569,6 +584,8 @@ js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source draw
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
+js/mapmotion.js       MAP_DEFAULTS, MAP_SEQUENCES, MapMotion: how they move on the beat, the sequences of shots, the cursor
+js/mappanels.js       MapPanels: their readouts as panels, at a place or moving
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
 js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks
 js/trackworker.js     its background thread: finds faces, hands and bodies (MediaPipe)

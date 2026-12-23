@@ -2,7 +2,8 @@
  * generator: a recipe of ASCII glitch patterns, lines, 3D shapes or maps, played by any cell as its source and
  * reacting to the track. This section makes, names and tunes them; the cell's source picker plays them.
  *
- * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, addLive, removeLive, useLive, liveToBin
+ * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, addLive, removeLive, useLive, liveToBin,
+ * mapControls, mapFolds
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's).
@@ -73,6 +74,7 @@ Object.assign(UI, {
         placeholder: 'Invented',
         onchange: (event) => set((gen) => (gen.title = event.target.value.trim())),
       }),
+      ...this.mapControls(set),
       finish: this.toggles(Object.entries(GEN_FINISHES), (value) => set((gen) => (gen.finish = value))),
       density: this.amount((value) => set((gen) => (gen.density = value))),
       width: this.amount((value) => set((gen) => (gen.width = value))),
@@ -168,11 +170,19 @@ Object.assign(UI, {
       only('forms', this.row('Shape', controls.form)),
       only(
         'maps',
-        this.row('Map', controls.map),
+        this.row(
+          'Sequence',
+          controls.sequence,
+          this.info(
+            'Shots cut on the beat, all of the same land: Descent goes down from high above to one summit; Enhance searches closer and closer in hard steps; War room joins up targets over the whole country; Night glider flies low in the dark; Map table turns a model round; Journey goes from place to place.\n\nLand, Title, colours and the Movement sliders stay yours; Zoom moves every shot closer or further. Each shot brings its own panels, unless Readouts is set to Panels: then yours stay.'
+          )
+        ),
+        (controls.paceRow = this.row('Shots', controls.pace)),
+        (controls.mapRow = this.row('Map', controls.map)),
         this.row(
           'Land',
           controls.land,
-          this.info('Invented land, worked out from the recipe: Reroll makes another. It drifts by at Speed.')
+          this.info('Invented land, worked out from the recipe: Reroll makes another.')
         ),
         this.row('Zoom', controls.zoom, controls.zoom.readout),
         this.toggleRow(
@@ -180,7 +190,8 @@ Object.assign(UI, {
           controls.lettering,
           'Full: readouts round the map as well as names on it. Map: only what is on the map itself. How much there is follows the size of the cell: small cells get the name, one or two big things and no small print.'
         ),
-        this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.'))
+        this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.')),
+        ...this.mapFolds(controls)
       ),
       only(
         'lines forms maps',
@@ -206,7 +217,7 @@ Object.assign(UI, {
         controls.amount,
         controls.amount.readout,
         this.info(
-          'ASCII: how strong the pattern is. Lines and 3D: how far things bend, move and rise. Maps: how high slices stand, how deep the shadows are, and the light that runs up the land after a beat.'
+          'ASCII: how strong the pattern is. Lines and 3D: how far things bend, move and rise. Maps: how high the land stands, how deep its shadows are.'
         )
       ),
       only('lines forms maps', this.row('Density', controls.density, controls.density.readout)),
@@ -295,6 +306,108 @@ Object.assign(UI, {
       controls.empty,
       controls.settings
     );
+  },
+
+  /* the maps' own controls: the sequence, how it moves, the readouts (MAP_DEFAULTS says what each does) */
+  mapControls(set) {
+    const own = {};
+    const choice = (key, options, number = false) =>
+      (own[key] = this.select(options, (value) => set((gen) => (gen[key] = number ? Number(value) : value))));
+    choice('sequence', [
+      ['off', 'Off'],
+      ...Object.entries(MAP_SEQUENCES).map(([key, [label]]) => [key, label]),
+    ]);
+    const paces = [
+      ['0.5', 'Half as long'],
+      ['1', 'Normal length'],
+      ['2', 'Twice as long'],
+    ];
+    choice('pace', paces, true);
+    const beats = [1, 2, 4, 8, 16].map((n) => [String(n), n === 1 ? 'Every beat' : `Every ${n} beats`]);
+    choice('on', beats, true);
+    choice('stops', beats, true);
+    choice('aim', Object.entries(MAP_AIMS));
+    choice('scanBy', Object.entries(MAP_SCANS));
+    choice('pointer', Object.entries(MAP_POINTERS));
+    for (const key of Object.keys(MAP_PANELS)) choice(key, Object.entries(MAP_PLACES));
+    own.layout = this.toggles(Object.entries(MAP_LAYOUTS), (value) => set((gen) => (gen.layout = value)));
+    for (const key of MAP_AMOUNTS) own[key] = this.amount((value) => set((gen) => (gen[key] = value)));
+    return own;
+  },
+
+  /* …their rows, in two folds */
+  mapFolds(controls) {
+    const fold = (key, name, ...rows) =>
+      el(
+        'div.fold',
+        { dataset: { key } },
+        el('div.fold-head', {}, el('span', {}, name)),
+        el('div.fold-body', {}, ...rows)
+      );
+    const slider = (name, key, text) => this.row(name, controls[key], controls[key].readout, this.info(text));
+    controls.placeRows = el(
+      'div',
+      {},
+      ...Object.entries(MAP_PANELS).map(([key, name]) => this.row(name, controls[key])),
+      slider(
+        'React',
+        'react',
+        'How much the panels follow the music: some turn over on a beat, all swell a little, and moving ones scramble until they arrive.'
+      )
+    );
+    return [
+      fold(
+        'map-movement',
+        'Movement',
+        this.row(
+          'Moves',
+          controls.on,
+          this.info('How often the map makes a move: a step, a turn, a punch in, a scan.')
+        ),
+        slider('Step', 'step', 'How far the map travels with each move.'),
+        slider(
+          'Snap',
+          'snap',
+          'How sudden a move is. 0: it takes until the next one, so the map keeps flowing.'
+        ),
+        slider('Punch', 'punch', 'Closer for a moment on each move.'),
+        slider('Turn', 'turn', 'How far stacked slices turn with each move.'),
+        slider(
+          'Bass lift',
+          'lift',
+          'Bass raises the land and thickens the lines (with no track: each beat does).'
+        ),
+        slider(
+          'Drift',
+          'glide',
+          'Slow movement that goes on between the beats. Speed sets its pace. At 0 only the beat moves the map.'
+        ),
+        slider('Scan', 'scan', 'The light that runs over the land after each move.'),
+        (controls.scanRow = this.row('Scan goes', controls.scanBy)),
+        (controls.pathRow = this.row(
+          'Path',
+          controls.aim,
+          this.info('Summit to summit: each move goes to another summit. Fly-overs always go straight on.')
+        ))
+      ),
+      fold(
+        'map-readouts',
+        'Cursor and readouts',
+        (controls.pointerRow = this.row('Cursor', controls.pointer)),
+        this.row(
+          'Goes on',
+          controls.stops,
+          this.info('How often the cursor, and the panels that move, go somewhere new.')
+        ),
+        slider('Trail', 'trail', 'Lines back through the places the cursor was.'),
+        this.toggleRow(
+          'Readouts',
+          controls.layout,
+          'Frame: round the map, always in the same place. Panels: over the map, each where you put it: at an edge or corner, beside the cursor, keeping clear of it, or roaming to another place each time the cursor goes on. They show with Lettering on Full.'
+        ),
+        controls.placeRows
+      ),
+    ];
   },
 
   addLive() {
@@ -388,13 +501,31 @@ Object.assign(UI, {
       'lettering',
     ])
       controls[key].show(gen[key]);
+    for (const key of [
+      'sequence',
+      'pace',
+      'on',
+      'stops',
+      'aim',
+      'scanBy',
+      'pointer',
+      ...Object.keys(MAP_PANELS),
+    ])
+      controls[key].value = String(gen[key]);
+    for (const key of ['layout', ...MAP_AMOUNTS]) controls[key].show(gen[key]);
+    const shots = gen.sequence !== 'off';
+    controls.paceRow.hidden = !shots;
+    // (a shot brings its own)
+    for (const row of ['mapRow', 'scanRow', 'pathRow', 'pointerRow']) controls[row].hidden = shots;
+    controls.placeRows.hidden = gen.layout !== 'panels';
     if (document.activeElement !== controls.title) controls.title.value = gen.title;
     controls.look.value = '';
     controls.by.value = gen.colourBy;
     for (const key of ['colour2', 'back']) controls[key].value = gen[key];
     const ascii = gen.style === 'ascii';
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
-    const picks = ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
+    const picks =
+      gen.style === 'maps' && shots ? [] : ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
     controls.changes.hidden = !picks.includes('auto');
     controls.charsRow.hidden = !ascii && gen.finish !== 'ascii';
     controls.rowsRow.hidden = !ascii && gen.finish === 'plain';

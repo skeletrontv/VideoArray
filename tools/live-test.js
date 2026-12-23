@@ -5,7 +5,7 @@
  * the same in the preview (no deck) and the render (no reader). Every line and 3D shape compiles, draws, moves and
  * repeats; the finishes and palettes show; the preview sleeps when paused on one. Maps (genmaps.js): each map and land
  * draws, moves and repeats, black and white stay so, the lettering reads the land the shader draws, and the render
- * waits for its typeface. Opens the app in headless
+ * waits for its typeface. How maps move, their sequences and panels (mapmotion.js, mappanels.js). Opens the app in headless
  * Chromium; needs no clips.
  *
  * node tools/live-test.js (npm test runs it)
@@ -42,6 +42,8 @@ function check(ok, message) {
     gen.pattern = 'collage';
     gen.pattern2 = 'stretch';
     gen.hits = 'chaos';
+    gen.seed = 11; // (at random, a blackout hit fell on a moment checked now and then)
+    Project.data.cells.forEach((cell, i) => (cell.seed = i + 1));
     Preview.selected = new Set([0]);
     UI.useLive();
     const cell = Project.data.cells[0];
@@ -360,11 +362,12 @@ function check(ok, message) {
     // where the lettering says the shore is, the picture has it: the relief's sea is empty paper, but for its lines
     const gen = Object.assign(Generators.defaults(), GEN_LOOK_BASE, { seed: 7, style: 'maps' });
     Object.assign(gen, { map: 'relief', land: 'coast', lettering: 'off' });
-    draw({ map: 'relief', land: 'coast', lettering: 'off' }, 2.37);
+    // (at a moment with open sea in view: near a shore the water is drawn too, as lines)
+    draw({ map: 'relief', land: 'coast', lettering: 'off' }, 5.1);
     const box = { x: 0, y: 0, w: 960, h: 540 };
     const view = GenMaps.view(
       gen,
-      Generators.state(gen, Project.data, 2.37, { t: 2.37, cell: null }),
+      Generators.state(gen, Project.data, 5.1, { t: 5.1, cell: null }),
       960,
       540
     );
@@ -408,6 +411,127 @@ function check(ok, message) {
     `the lettering reads the land that's drawn (lit: sea ${maps.sea.toFixed(2)}, land ${maps.dry.toFixed(2)})`
   );
   check(maps.odd, 'wrong map settings get defaults');
+
+  // how maps move (mapmotion.js) and their panels (mappanels.js), on the steady 120 BPM grid
+  const moves = await page.evaluate(() => {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const recipe = (settings) => {
+      const base = Object.assign(Generators.defaults(), GEN_LOOK_BASE, {
+        seed: 42,
+        style: 'maps',
+        vary: 'off',
+      });
+      return Generators.normalise([Object.assign(base, settings)])[0];
+    };
+    const box = { x: 0, y: 0, w: 960, h: 540 };
+    const draw = (gen, t) => {
+      Generators.drawn = '';
+      Generators.paint(ctx, box, gen, Project.data, t, { t });
+      const { data } = ctx.getImageData(0, 0, 960, 540);
+      let hash = 0;
+      for (let i = 0; i < data.length; i += 4) hash = (hash * 31 + data[i]) >>> 0;
+      return hash;
+    };
+    const still = { snap: 1, punch: 0, lift: 0, glide: 0, scan: 0, lettering: 'off' };
+    const out = { beat: [], quiet: [], shots: [], jumps: [], cuts: [] };
+    for (const map of Object.keys(GEN_MAPS)) {
+      // only the beat moves it: the same between two beats, another picture after the next
+      const gen = recipe({ map, land: 'mountains', ...still, step: 1, turn: 1 });
+      const [a, b, c] = [4.2, 4.45, 4.7].map((t) => draw(gen, t));
+      if (a !== b || b === c) out.beat.push(map);
+      const none = recipe({ map, land: 'mountains', ...still, step: 0, turn: 0 });
+      if (draw(none, 4.2) !== draw(none, 9.33)) out.quiet.push(map);
+    }
+    for (const [name, [, shots]] of Object.entries(MAP_SEQUENCES)) {
+      const gen = recipe({ sequence: name });
+      const length = shots.reduce((sum, shot) => sum + shot.beats, 0) / 2;
+      const seen = new Set();
+      for (let t = 0.1; t < length; t += 0.5) {
+        const now = MapMotion.shot(gen, Project.data, t, { t }).shot;
+        const before = MapMotion.shot(gen, Project.data, Math.max(0, t - 0.2), { t }).shot;
+        if (now.index !== before.index && Math.floor(t * 2) % 4) out.cuts.push(name);
+        seen.add(now.index);
+      }
+      if (seen.size !== shots.length) out.shots.push(name);
+      const first = draw(gen, 5.3);
+      draw(gen, 11.9);
+      if (draw(gen, 5.3) !== first) out.jumps.push(name);
+    }
+    // panels: at a side they stay, apart from each other and inside; the others go somewhere else
+    const places = (settings, t) => {
+      const gen = recipe({ layout: 'panels', ...settings });
+      const state = Generators.state(gen, Project.data, t, { t });
+      const plan = GenMaps.layout(gen, 'contour', box);
+      return MapPanels.place(gen, state, GenMaps.view(gen, state, 960, 540), plan, box, 'SOMEWHERE');
+    };
+    const keys = Object.keys(MAP_PANELS);
+    const all = (place) => Object.fromEntries(keys.map((key) => [key, place]));
+    const spots = (list) => list.map((panel) => `${Math.round(panel.x)},${Math.round(panel.y)}`).join(' ');
+    const fixed = Object.fromEntries(keys.map((key, i) => [key, ['tl', 'tl', 'br', 'br', 'top', 'left'][i]]));
+    const apart = (list) =>
+      list.every(
+        (a, i) =>
+          a.x >= 0 &&
+          a.y >= 0 &&
+          a.x + a.w <= 960 &&
+          a.y + a.h <= 540 &&
+          list.every(
+            (b, j) => i === j || a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h
+          )
+      );
+    out.fixed = new Set([1.4, 3.4, 7.9].map((t) => spots(places(fixed, t)))).size === 1;
+    out.apart = [fixed, all('tr'), all('roam'), all('clear')].every((one) => apart(places(one, 3.45)));
+    out.moving = ['roam', 'clear', 'cursor'].filter(
+      (place) => new Set([1.4, 3.4, 5.4, 7.4].map((t) => spots(places({ placeSound: place }, t)))).size < 3
+    );
+    // a fly-over's summits are where its net is drawn
+    // (a fine net: between two rows of a coarse one there is nothing to see)
+    const flight = recipe({ map: 'flight', lettering: 'off', density: 1 });
+    out.off = [];
+    let summits = 0;
+    for (const t of [3.4, 8.9, 14.4]) {
+      draw(flight, t);
+      const view = GenMaps.view(flight, Generators.state(flight, Project.data, t, { t }), 960, 540);
+      for (const peak of view.land.peaks) {
+        const at = GenMaps.place(view, box, peak);
+        if (!at.inside || at.x < 9 || at.y < 9 || at.x > 950 || at.y > 530) continue;
+        summits++;
+        const { data } = ctx.getImageData(at.x - 8, at.y - 8, 16, 16);
+        if (!data.some((v, i) => i % 4 === 0 && v > 60)) out.off.push(peak.name);
+      }
+    }
+    out.summits = summits;
+    // with a typed BPM the cuts are on its 1s, wherever the first beat is
+    const audio = { ...Project.data.audio, on: true, bpm: 133, downbeat: 1.03, count: 8 };
+    const timed = { ...Project.data, audio };
+    const tempo = recipe({ sequence: 'enhance' });
+    let last = null;
+    out.timed = 0;
+    for (let t = 3; t < 20; t += 0.02) {
+      const { index } = MapMotion.shot(tempo, timed, t, { t }).shot;
+      if (last !== null && index !== last) out.timed += Sound.countAt(timed, t).position % 4 ? -99 : 1;
+      last = index;
+    }
+    const odd = recipe({ aim: 'x', placeTitle: 'x', sequence: 'x', on: 3, punch: 9, pace: 7, layout: 0 });
+    out.odd = `${odd.aim} ${odd.placeTitle} ${odd.sequence} ${odd.on} ${odd.punch} ${odd.pace} ${odd.layout}`;
+    return out;
+  });
+  check(!moves.beat.length, `a map can move only on the beat${names(moves.beat)}`);
+  check(!moves.quiet.length, `and with its movement at 0 it stays${names(moves.quiet)}`);
+  check(
+    !moves.shots.length && !moves.cuts.length,
+    `sequences play every shot, cut on the 1${names([...moves.shots, ...moves.cuts])}`
+  );
+  check(moves.timed > 6, `at a typed BPM too (${moves.timed} cuts)`);
+  check(!moves.jumps.length, `a sequence is the same wherever it's entered${names(moves.jumps)}`);
+  check(moves.fixed && moves.apart, 'panels at a side stay there, clear of each other and inside the cell');
+  check(!moves.moving.length, `panels that move do${names(moves.moving)}`);
+  check(
+    moves.summits > 2 && !moves.off.length,
+    `a fly-over's ${moves.summits} summits sit on its land${names(moves.off)}`
+  );
+  check(moves.odd === 'free tl off 1 1 1 frame', `wrong movement settings get defaults (${moves.odd})`);
   await page.evaluate(() => {
     Object.assign(Project.data.generators[0], GEN_LOOK_BASE, GEN_LOOKS.survey[1]);
     Project.data.loop.on = false;
