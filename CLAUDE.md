@@ -118,6 +118,15 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `now` (`liveNow`); the preview's `CellPlayer` and `Exporter.readCells` open no deck or reader for a `clip.live`
   layer and draw it with `Generators.picture` (a 1920 × 1080 picture whose `paint` draws the recipe, cropped like
   a clip). `tools/live-test.js` checks all this.
+  Styles (`gen.style`): 'ascii' (above), or 'lines' / 'forms' (`js/genshapes.js`: `GenShapes.CODE`, one `vec3
+  shape(q, t)` each: light, place on the palette, cover). Add a shape at the end of `GEN_LINEWORK` / `GEN_FORMS`
+  (Auto picks by number) and to `CODE`; every random choice in it hashes `uOwn` (the recipe or cell) or `uSeed` (the
+  beat). Each is its own program, compiled when first needed: the preview shows the background until it's done
+  (`KHR_parallel_shader_compile`), a render waits. 'plain' is one pass; 'pixels' / 'ascii' write pass 1's texture.
+  The preview shares `Generators.MOST` pixels a frame between all plain shapes (by `Preview.power`), a render never
+  does (`Cameras.live` tells them apart). `Generators.warmUp` checks that WebGL pictures arrive before any is kept
+  (a render waits: `settle`). `Generators.drawn` keeps the last picture for a cell asking for the same: anything new
+  that decides a picture must be in its key. Defaults must draw what older recipes drew.
 - Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 7): `project.inputs` (a device each:
   size, `split`) and `project.cameras` (what cells play, source `{ kind: 'camera', id }`: a `part` of an input, 'whole'
   or a quarter 0–3, with `trim` and `mirror`). The schedule plays a stand-in clip (`Cameras.clipFor`: `live` like a live

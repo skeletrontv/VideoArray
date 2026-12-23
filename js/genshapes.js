@@ -1,0 +1,629 @@
+/* genshapes.js: the live sources' Lines and 3D styles (generators.js has the ASCII one, and draws them all).
+ *
+ * Defines: GEN_STYLES, GEN_LINEWORK, GEN_FORMS, GEN_FINISHES, GEN_PALETTES, GEN_COLOUR_BY, GEN_LOOKS, GenShapes
+ *
+ * A shape is a piece of shader code (GenShapes.CODE) with one function: vec3 shape(vec2 q, float t) → how lit (0–1),
+ * where on the palette (0–1) and how much of the background it covers (0–1). q is the place in the picture, 0 in the
+ * middle, 1 the shorter side, y up; t the seconds. HEAD gives it noise, strokes and the uniforms: the sound (uBass,
+ * uMid, uHigh, uPulse: 1 on a beat, then falling), uSeed (new each beat), uOwn (the recipe's, or the cell's) and the
+ * sliders. TAIL does what they share: torn rows, hits, colours, and the three finishes: plain pixels, or one value a
+ * character for the glyph pass of generators.js (ASCII, Pixels).
+ *
+ * Each shape is a program of its own, made when first needed: one big shader takes seconds to compile on some
+ * graphics cards. The preview doesn't wait for one (Chrome compiles in the background); a render does.
+ */
+'use strict';
+
+const GEN_STYLES = { ascii: 'ASCII', lines: 'Lines', forms: '3D' };
+
+const GEN_LINEWORK = {
+  ridges: 'Ridges',
+  topo: 'Contour map',
+  warp: 'Warp',
+  strings: 'Strings',
+  moire: 'Moiré',
+  tunnel: 'Tunnel',
+  terrain: 'Landscape',
+  loops: 'Loops',
+};
+const GEN_FORMS = {
+  blobs: 'Blobs',
+  liquid: 'Liquid ball',
+  voxels: 'Voxel blobs',
+  city: 'Voxel city',
+  cubes: 'Cube field',
+  twist: 'Twist',
+  gyroid: 'Gyroid',
+};
+const GEN_FINISHES = { plain: 'Plain', pixels: 'Pixels', ascii: 'ASCII' };
+
+/* name → [label, four colours along it] ('one' and 'two' use the recipe's own) */
+const GEN_PALETTES = {
+  one: ['One colour'],
+  two: ['Two colours'],
+  fire: ['Fire', '#b3123f', '#ff3b1f', '#ff9a00', '#ffe97a'],
+  ice: ['Ice', '#2b4bff', '#1fa8ff', '#6ff3ff', '#ffffff'],
+  acid: ['Acid', '#00b35a', '#7dff00', '#e6ff00', '#ff4fd8'],
+  neon: ['Neon', '#ff2bd6', '#8a3bff', '#1fa2ff', '#2bffd5'],
+  sunset: ['Sunset', '#4b2bff', '#c02bd6', '#ff4f6d', '#ffb35c'],
+  rainbow: ['Rainbow', '#ff3b3b', '#ffd23b', '#2bff88', '#3b7bff'],
+  metal: ['Metal', '#4a5560', '#9aa7b3', '#e8eef2', '#ffd9a0'],
+};
+/* what picks the place on the palette; the order is the shaders' uBy */
+const GEN_COLOUR_BY = { shape: 'Shape', light: 'Brightness', down: 'Top to bottom', across: 'Left to right' };
+
+/* ready-made recipes: what they set, over these: [label, settings] */
+const GEN_LOOK_BASE = {
+  finish: 'plain',
+  colour: '#f4f4f4',
+  back: '#000000',
+  palette: 'one',
+  colourBy: 'shape',
+  drift: 0,
+  hits: 'off',
+  glitch: 0,
+  amount: 0.6,
+  speed: 1,
+  density: 0.5,
+  width: 0.25,
+  glow: 0.3,
+  edges: 0.3,
+};
+const GEN_LOOKS = {
+  ridges: ['White ridges', { style: 'lines', line: 'ridges', glow: 0 }],
+  topo: ['Neon map', { style: 'lines', line: 'topo', palette: 'neon', drift: 0.2 }],
+  strings: ['Plucked strings', { style: 'lines', line: 'strings', palette: 'fire', density: 0.35 }],
+  grid: [
+    'Sunset grid',
+    { style: 'lines', line: 'terrain', palette: 'sunset', colourBy: 'down', back: '#0a0418', glow: 0.5 },
+  ],
+  lava: ['Lava blobs', { style: 'forms', form: 'blobs', palette: 'fire', glow: 0.6 }],
+  chrome: ['Liquid metal', { style: 'forms', form: 'liquid', palette: 'metal', colourBy: 'light' }],
+  voxels: ['Acid voxels', { style: 'forms', form: 'voxels', palette: 'acid', drift: 0.2 }],
+  city: ['Neon city', { style: 'forms', form: 'city', palette: 'neon', edges: 0.7 }],
+  asciiblob: ['ASCII blobs', { style: 'forms', form: 'blobs', finish: 'ascii', chars: 'detail', rows: 54 }],
+};
+
+const GenShapes = {
+  HEAD: `
+precision highp float;
+uniform vec2 uDim, uCell;
+uniform float uPx, uTime, uBass, uMid, uHigh, uPulse, uSeed, uOwn, uAmount, uDensity, uWidth, uGlow, uEdges, uGlitch;
+uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uBy, uDrift, uField, uN;
+uniform vec3 uStops[4], uBack;
+const float PI = 3.14159265;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash3(vec3 p){ return hash(p.xy + p.z * vec2(7.31, 3.77)); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y); }
+float fbm(vec2 p){ return .55 * noise(p) + .28 * noise(p * 2.03 + vec2(17.1, 9.2)) + .17 * noise(p * 4.1 + vec2(3.7, 28.3)); }
+vec3 gLight; // where the light is: moved with the eye, so it stays over your shoulder
+mat2 turn(float a){ float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
+// half a line's width: a share of the picture, never thinner than a pixel can show
+float thick(){ return max(.0008 + .012 * uWidth * uWidth, .6 * uPx); }
+// a line d away: its core, and its glow
+float stroke(float d){ float w = thick(); return max(1. - smoothstep(w - .5 * uPx, w + uPx, d), uGlow * .55 * exp(-d / (.006 + .03 * uGlow))); }
+// a surface with normal n seen along rd: lit from above on one side, its rim caught by uGlow
+float lit(vec3 n, vec3 rd){
+  float d = dot(n, gLight), s = pow(max(dot(reflect(-gLight, n), -rd), 0.), 24.);
+  return .18 + .12 * d + .6 * max(d, 0.) + .5 * s + uGlow * .8 * pow(1. - max(dot(n, -rd), 0.), 3.);
+}
+// a cube's face with its edges drawn: f, the place on it (0-1 each way); px, a pixel's size there
+float faced(float light, vec2 f, float px){
+  vec2 e = min(f, 1. - f);
+  float edge = 1. - smoothstep(.03, .05 + px, min(e.x, e.y));
+  return mix(light, 1., edge * uEdges) * mix(1., .08 + .92 * edge, max(0., uEdges * 2. - 1.));
+}
+`,
+
+  TAIL: `
+vec3 palette(float x){
+  x = 1. - abs(1. - mod(x + uDrift, 2.)); // there and back, so it can move along for ever
+  x *= 3.;
+  return x < 1. ? mix(uStops[0], uStops[1], x) : x < 2. ? mix(uStops[1], uStops[2], x - 1.) : mix(uStops[2], uStops[3], x - 2.);
+}
+void main(){
+  vec2 p = floor(gl_FragCoord.xy) * uCell + .5 * uCell, at = p / uDim;
+  // torn rows after a beat, and blocks out of place in a corrupt hit
+  float row = floor(at.y * 48.);
+  p.x += step(1. - uGlitch * .4, hash(vec2(row, uSeed))) * (hash(vec2(row, uSeed + 1.)) - .5) * uGlitch * .3 * uDim.x;
+  vec2 b = floor(at * vec2(14., 10.));
+  if (hash(b + floor(uTime * 8.)) < uCorrupt * .6) p += (vec2(hash(b + 3.1), hash(b + 5.7)) - .5) * .4 * uDim;
+  vec3 s = shape((p - .5 * uDim) / min(uDim.x, uDim.y), uFreeze > 0. ? uFreeze : uTime);
+  float light = clamp(s.x, 0., 1.), cover = clamp(s.z, 0., 1.) * (1. - uBlack), v = light * cover;
+  // contrast hits
+  v = mix(v, step(.3, v), uThresh);
+  v = mix(v, 1. - v, uInvert);
+  v = max(v, uWhite);
+  float k = clamp(s.y, 0., 1.);
+  if (uField > 0.) { // one value a character (generators.js, pass 2), brighter: characters come out darker
+    v = mix(v, sqrt(v), cover);
+    gl_FragColor = vec4(clamp(floor(v * (uN - 1.) + .5), 0., uN - 1.) / 255., v > .01 ? .25 + .75 * v : 0., k, 0.);
+    return;
+  }
+  vec3 col = palette(uBy < .5 ? k : uBy < 1.5 ? v : uBy < 2.5 ? 1. - at.y : at.x);
+  bool hit = uThresh + uInvert + uWhite > 0.;
+  gl_FragColor = vec4(hit ? mix(uBack, mix(col, vec3(1.), uWhite), v) : mix(uBack, col * light, cover), 1.);
+}
+`,
+
+  /* where the blobs are now (blobs, voxels) and how far p is from them */
+  BLOBS: `
+vec4 ball[7];
+void place(float t){
+  for (int i = 0; i < 7; i++) {
+    float f = float(i), h = hash(vec2(f, uOwn));
+    vec3 c = vec3(sin(t * (.31 + h * .4) + f * 2.1), sin(t * (.43 + h * .3) + f * 4.3), sin(t * (.37 - h * .2) + f * 1.3));
+    ball[i] = vec4(c * vec3(1.05, .75, .75) * (.45 + .6 * uAmount), (.2 + .3 * h) * (.85 + .35 * uBass) + .12 * uPulse * step(.5, hash(vec2(f, uSeed))));
+  }
+}
+float blobs(vec3 p){
+  float d = 9.;
+  for (int i = 0; i < 7; i++) {
+    float e = length(p - ball[i].xyz) - ball[i].w, h = clamp(.5 + .5 * (d - e) / .38, 0., 1.);
+    d = mix(d, e, h) - .38 * h * (1. - h);
+  }
+  return d;
+}
+`,
+
+  /* marching a ray to where map(p) is 0, for the shapes that define map: shape() through 'march' */
+  MARCH: `
+vec3 march(vec3 ro, vec3 rd, float reach, float far){
+  // only inside the ball the shape is in
+  float b = dot(ro, rd), c = dot(ro, ro) - reach * reach, h = b * b - c, near = 9.;
+  if (h < 0.) return vec3(0.);
+  h = sqrt(h);
+  float halo = uGlow * .5 * smoothstep(0., 1., h); // gone at the ball's edge
+  float x = max(0., -b - h), end = min(far, -b + h);
+  for (int i = 0; i < 56; i++) {
+    float d = map(ro + rd * x);
+    near = min(near, d);
+    if (d < .0015 * x || x > end) break;
+    x += d * .85;
+  }
+  if (x > end) return vec3(1., .5, halo * exp(-near * 7.));
+  vec3 p = ro + rd * x;
+  vec2 e = vec2(.004, -.004);
+  vec3 n = normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
+  float rim = pow(1. - max(dot(n, -rd), 0.), 2.);
+  float light = mix(lit(n, rd), smoothstep(.25, .7, rim), max(0., uEdges * 1.6 - .6));
+  return vec3(light, .5 + .5 * dot(n, normalize(vec3(.5, .8, .3))), 1.);
+}
+`,
+
+  /* name → its code: [the shared parts it uses…, its own] */
+  CODE: {
+    /* rows of hills, each hiding those behind it */
+    ridges: [
+      `
+float hill(float x, float i, float t){
+  float n = noise(vec2(x * 7. + i * 1.7 + uOwn, t * .5 + i * .31)) * noise(vec2(x * 17. - i * 2.3, t * .8 + i));
+  float edge = exp(-x * x * 7.);
+  return edge * (n * (.12 + .5 * uAmount) * (.6 + .7 * uBass + .3 * uPulse) + .02 * uHigh * noise(vec2(x * 90., i + floor(t * 20.))));
+}
+vec3 shape(vec2 q, float t){
+  float n = floor(mix(14., 64., uDensity)), gap = .84 / n, from = floor((q.y + .46 - .3) / gap);
+  float s = 0., at = 0.;
+  for (int k = 0; k < 24; k++) { // from the nearest row that can reach up here
+    float i = max(from, 0.) + float(k), base = -.46 + i * gap;
+    if (i >= n || base > q.y + .05) break;
+    float h = hill(q.x, i, t), d = q.y - base - h;
+    if (abs(d) < .05) {
+      float one = stroke(abs(d) / sqrt(1. + pow((hill(q.x + .002, i, t) - h) / .002, 2.)));
+      if (one > s) { s = one; at = i / n; }
+    }
+    if (d < 0.) break; // behind this hill
+  }
+  return vec3(1., at, s);
+}`,
+    ],
+
+    /* the level lines of slowly changing hills */
+    topo: [
+      `
+float field(vec2 q, float t){ return fbm(q * 2.4 + uOwn + vec2(t * .06, -t * .04)) + .25 * uAmount * noise(q * 7. - t * .15) + .06 * uPulse * noise(q * 3. + uSeed); }
+vec3 shape(vec2 q, float t){
+  float k = mix(6., 34., uDensity), f = field(q, t);
+  vec2 g = vec2(field(q + vec2(.002, 0.), t) - f, field(q + vec2(0., .002), t) - f) / .002;
+  float level = floor(f * k), d = abs(fract(f * k) - .5) / max(k * length(g), .5);
+  float s = stroke(d) * (mod(level, 5.) < .5 ? 1. : .55 + .45 * uBass);
+  return vec3(1., clamp(f * 1.6 - .45, 0., 1.), s);
+}`,
+    ],
+
+    /* parallel lines pulled out of shape */
+    warp: [
+      `
+float field(vec2 q, float t){
+  q *= turn(uOwn + .15 * sin(t * .1));
+  vec2 w = vec2(noise(q * 2.2 + vec2(t * .13, uOwn)), noise(q * 2.2 + vec2(uOwn, -t * .11))) - .5;
+  float bulge = exp(-dot(q, q) * 9.) * (.15 * uPulse + .25 * uBass);
+  return q.y * (1. - bulge) + (.1 + .9 * uAmount) * (noise(q * 1.8 + w * 2.5 + t * .1) - .5);
+}
+vec3 shape(vec2 q, float t){
+  float k = mix(10., 70., uDensity), f = field(q, t);
+  vec2 g = vec2(field(q + vec2(.002, 0.), t) - f, field(q + vec2(0., .002), t) - f) / .002;
+  float d = abs(fract(f * k) - .5) / max(k * length(g), .5);
+  return vec3(1., clamp(f + .5, 0., 1.), stroke(d) * min(1., .45 + length(g)));
+}`,
+    ],
+
+    /* strings held at both sides, plucked by the beats */
+    strings: [
+      `
+float bow(float x, float i, float t){
+  float h = hash(vec2(i, uOwn)), mode = 1. + floor(h * 5.), hit = step(.45, hash(vec2(i, uSeed)));
+  float band = h < .4 ? uBass : h < .7 ? uMid : uHigh;
+  float swing = (.1 + .8 * band + 1.3 * uPulse * hit) * (.25 + uAmount);
+  return swing * sin(PI * mode * x) * sin(t * (5. + 9. * h) + i) + .15 * uAmount * sin(PI * (mode + 6.) * x) * sin(t * 13. + i * 2.);
+}
+vec3 shape(vec2 q, float t){
+  float n = floor(mix(5., 40., uDensity)), x = clamp(q.x * min(uDim.x, uDim.y) / uDim.x + .5, 0., 1.);
+  float y = (q.y + .5) * n - .5, s = 0., k = 0.;
+  for (int j = -2; j <= 2; j++) {
+    float i = floor(y + .5) + float(j);
+    if (i < 0. || i >= n) continue;
+    float at = bow(x, i, t), slope = (bow(x + .002, i, t) - at) / .002 / n;
+    float one = stroke(abs(y - i - at) / n / sqrt(1. + slope * slope));
+    if (one > s) { s = one; k = i / max(n - 1., 1.); }
+  }
+  return vec3(1., k, s);
+}`,
+    ],
+
+    /* two sets of rings sliding over each other */
+    moire: [
+      `
+float rings(vec2 q, float k, float t){
+  float f = length(q) * k - t;
+  return stroke(abs(fract(f) - .5) / k);
+}
+vec3 shape(vec2 q, float t){
+  float k = mix(12., 60., uDensity);
+  vec2 a = vec2(sin(t * .23 + uOwn), cos(t * .19)) * (.05 + .35 * uAmount), b = -a.yx * (1. + .5 * uBass);
+  float one = rings(q - a, k, t * .5 + uPulse * .5), two = rings((q - b) * turn(t * .05) * vec2(1., 1. + .3 * uAmount), k, -t * .4);
+  return vec3(1., clamp(.5 + length(q - a) - length(q - b), 0., 1.), abs(one - two));
+}`,
+    ],
+
+    /* a tube of rings and rails, bending away */
+    tunnel: [
+      `
+vec3 shape(vec2 q, float t){
+  vec2 c = vec2(sin(t * .31 + uOwn), cos(t * .27)) * .22 * uAmount, p = q;
+  for (int i = 0; i < 3; i++) p = q - c * (1. - smoothstep(0., .6, length(p))); // further in, further over
+  float corner = .5 + .5 * sin(t * .13 + uOwn), r = max(mix(length(p), max(abs(p.x), abs(p.y)), corner), .004);
+  float z = .22 / r + t * .5 + uPulse * .12, k = mix(2., 7., uDensity), n = floor(mix(6., 28., uDensity));
+  float ring = abs(fract(z * k) - .5) / k * r * r / .22;
+  float a = (atan(p.y, p.x) + .4 * uAmount * sin(z * .7)) / (2. * PI) * n, rail = abs(fract(a) - .5) / n * 2. * PI * r;
+  float s = max(stroke(ring), stroke(rail) * .7) * smoothstep(.01, .16, r) * (.7 + .5 * uBass);
+  return vec3(1., fract(z * .12), s);
+}`,
+    ],
+
+    /* a grid laid over hills, flown over */
+    terrain: [
+      `
+float ground(vec2 p){
+  float side = smoothstep(.3, 4., abs(p.x));
+  return (noise(p * .55 + uOwn) * 1.5 + .4 * noise(p * 1.7)) * side * (.2 + 1.2 * uAmount) * (.8 + .4 * uBass);
+}
+vec3 shape(vec2 q, float t){
+  vec3 ro = vec3(.6 * sin(t * .11), 1.5, t * 1.3), rd = normalize(vec3(q.x, q.y - .12, .75));
+  float x = .4, was = x, gap = mix(1.1, .3, uDensity), s = 0., k = 0.;
+  for (int i = 0; i < 60; i++) {
+    vec3 p = ro + rd * x;
+    if (p.y < ground(p.xz)) {
+      for (int j = 0; j < 5; j++) { float mid = .5 * (was + x); p = ro + rd * mid; if (p.y < ground(p.xz)) x = mid; else was = mid; }
+      p = ro + rd * x;
+      vec2 e = abs(fract(p.xz / gap) - .5) * gap;
+      // how flat the ground lies to the eye there: lines across it draw closer together
+      float up = ground(p.xz), w = 1. / x;
+      vec2 g = vec2(ground(p.xz + vec2(.02, 0.)) - up, ground(p.xz + vec2(0., .02)) - up) / .02;
+      float flat_ = clamp(abs(dot(vec3(-g.x, 1., -g.y), rd)), .04, 1.);
+      vec2 near = (.5 * gap - e) * w * vec2(flat_ / length(vec2(flat_, rd.y - g.y * rd.z)), flat_);
+      s = max(stroke(near.x), stroke(near.y)) * exp(-x * .09) * 1.25;
+      k = clamp(p.y * .55, 0., 1.);
+      break;
+    }
+    if (x > 22.) break;
+    was = x;
+    x += .07 + x * .055;
+  }
+  return vec3(1., k, s);
+}`,
+    ],
+
+    /* one long curve winding round itself, turning in space */
+    loops: [
+      `
+vec3 curve(float a, float t){
+  float m = 2. + floor(hash(vec2(uOwn, 1.)) * 3.), n = m + 1. + floor(uDensity * 3.);
+  vec3 p = vec3(sin(m * a + t * .3), sin(n * a), cos((m + n) * .5 * a + t * .2)) * (.75 + .25 * sin(a * 5. + t) * uAmount * (.3 + uBass + uPulse));
+  p.xz *= turn(t * .25); p.yz *= turn(.5 + .2 * sin(t * .2));
+  return p * .36;
+}
+vec3 shape(vec2 q, float t){
+  float best = 9., k = 0., deep = 0.;
+  vec3 a = curve(0., t);
+  a.xy /= 1. - .6 * a.z;
+  for (int i = 1; i <= 110; i++) {
+    float f = float(i) / 110.;
+    vec3 b = curve(f * 2. * PI, t);
+    b.xy /= 1. - .6 * b.z;
+    vec2 u = b.xy - a.xy, w = q - a.xy;
+    float h = clamp(dot(w, u) / max(dot(u, u), 1e-6), 0., 1.), d = length(w - u * h);
+    if (d < best) { best = d; k = f; deep = mix(a.z, b.z, h); }
+    a = b;
+  }
+  return vec3(1., 1. - abs(1. - 2. * k), stroke(best) * clamp(.65 + deep, .25, 1.));
+}`,
+    ],
+
+    blobs: [
+      'BLOBS',
+      `
+float map(vec3 p){ return blobs(p) + max(0., uDensity - .5) * .07 * sin(p.x * 14.) * sin(p.y * 14.) * sin(p.z * 14.); }`,
+      'MARCH',
+      `
+vec3 shape(vec2 q, float t){
+  place(t);
+  vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(q * .8, -1.));
+  gLight = normalize(vec3(-.5, .8, .6));
+  ro.xz *= turn(t * .2); rd.xz *= turn(t * .2); gLight.xz *= turn(t * .2);
+  return march(ro, rd, 2.1, 7.);
+}`,
+    ],
+
+    /* a ball of something heavy: waves run over it, beats raise spikes */
+    liquid: [
+      `
+float gT;
+float map(vec3 p){
+  float r = length(p);
+  vec3 n = p / max(r, .001);
+  float f = mix(2.5, 9., uDensity);
+  float w = sin(n.x * f + gT) * sin(n.y * f * 1.1 + gT * 1.3) * sin(n.z * f * .9 - gT * .8);
+  float fine = sin(n.x * f * 2.3 - gT * 2.) * sin(n.y * f * 2.1 + gT) * sin(n.z * f * 2.2);
+  return (r - .95 - .12 * uBass - (.06 + .38 * uAmount) * w * (.7 + .5 * uBass) - .3 * uPulse * uAmount * abs(fine)) * .55;
+}`,
+      'MARCH',
+      `
+vec3 shape(vec2 q, float t){
+  gT = t + uOwn;
+  vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(q * .8, -1.));
+  gLight = normalize(vec3(-.5, .8, .6));
+  ro.xz *= turn(t * .3); rd.xz *= turn(t * .3); gLight.xz *= turn(t * .3);
+  ro.xy *= turn(t * .1); rd.xy *= turn(t * .1); gLight.xy *= turn(t * .1);
+  return march(ro, rd, 1.75, 7.);
+}`,
+    ],
+
+    /* the blobs again, built of cubes */
+    voxels: [
+      'BLOBS',
+      `
+vec3 shape(vec2 q, float t){
+  place(t);
+  vec3 ro = vec3(0., 1.6, 4.), rd = normalize(vec3(q.x * .85, q.y * .85 - .4, -1.));
+  float a = t * .22;
+  ro.xz *= turn(a); rd.xz *= turn(a);
+  rd += step(abs(rd), vec3(1e-4)) * 1e-4;
+  float half_ = floor(mix(5., 15., uDensity)), size = 1.7 / half_;
+  vec3 t0 = (-1.7 - ro) / rd, t1 = (1.7 - ro) / rd, lo = min(t0, t1), hi = max(t0, t1);
+  float x = max(lo.x, max(lo.y, lo.z)), end = min(hi.x, min(hi.y, hi.z));
+  if (x > end) return vec3(0.);
+  vec3 n = step(vec3(x), lo) * -sign(rd), way = sign(rd);
+  vec3 at = clamp(floor((ro + rd * (x + 1e-4)) / size), -half_, half_ - 1.);
+  vec3 next = ((at + max(way, 0.)) * size - ro) / rd, by = size / abs(rd);
+  float near = 9.;
+  for (int i = 0; i < 92; i++) {
+    float d = blobs((at + .5) * size);
+    near = min(near, d);
+    if (d < 0.) {
+      vec3 f = fract((ro + rd * x) / size), an = abs(n);
+      vec2 face = an.x > .5 ? f.yz : an.y > .5 ? f.xz : f.xy;
+      vec3 l = normalize(vec3(-.5, .8, .6));
+      l.xz *= turn(a); // (the light stays where you are)
+      float light = .22 + .78 * max(dot(n, l), 0.) + uGlow * .35 * hash3(at + uSeed) * uPulse;
+      return vec3(faced(light, face, x * uPx / size), clamp(at.y / half_ * .6 + .4 + .2 * hash3(at), 0., 1.), 1.);
+    }
+    vec3 m = step(next, min(next.yzx, next.zxy));
+    if (m.x + m.y + m.z > 1.5) m = m.x > .5 ? vec3(1., 0., 0.) : vec3(0., 1., 0.);
+    x = dot(m, next);
+    if (x > end) break;
+    n = -way * m; at += way * m; next += by * m;
+  }
+  return vec3(1., .5, uGlow * .4 * exp(-near * 6.));
+}`,
+    ],
+
+    /* blocks on a plain, their heights the sound's, flown over */
+    city: [
+      `
+float tall(vec2 c){
+  float h = hash(c + uOwn), band = h < .4 ? uBass : h < .75 ? uMid : uHigh;
+  float up = hash(c * 1.7 + 3.) * noise(c * .23 + uOwn) * 3.2;
+  return .1 + up * (.25 + uAmount * (.7 + .8 * band)) + .7 * uPulse * uAmount * step(.86, hash(c + uSeed));
+}
+vec3 shape(vec2 q, float t){
+  vec3 ro = vec3(3. * sin(t * .07) + .5, 4.6, t * 1.1), rd = normalize(vec3(q.x, q.y - .42, .85));
+  rd.xz *= turn(.35 * sin(t * .09));
+  rd += step(abs(rd), vec3(1e-4)) * 1e-4;
+  float size = mix(1.3, .45, uDensity);
+  vec2 at = floor(ro.xz / size), way = sign(rd.xz), by = size / abs(rd.xz), next = ((at + max(way, 0.)) * size - ro.xz) / rd.xz;
+  vec3 n = vec3(0., 1., 0.);
+  float x = 0.;
+  for (int i = 0; i < 84; i++) {
+    float out_ = min(next.x, next.y), h = tall(at);
+    float hit = -1.;
+    if (ro.y + rd.y * x < h) hit = x;
+    else if (ro.y + rd.y * out_ < h) { hit = (h - ro.y) / rd.y; n = vec3(0., 1., 0.); }
+    if (hit >= 0.) {
+      vec3 p = ro + rd * hit;
+      vec2 f = fract(p.xz / size);
+      vec2 face = n.y > .5 ? f : vec2(abs(n.x) > .5 ? f.y : f.x, fract((h - p.y) / size));
+      float light = n.y > .5 ? .95 : abs(n.x) > .5 ? .5 : .28;
+      light *= mix(1., .35 + .65 * clamp(p.y / max(h, .01), 0., 1.), .7);
+      return vec3(faced(light, face, hit * uPx / size), clamp(h * .42, 0., 1.), exp(-max(0., hit - 5.) * .13));
+    }
+    if (x > 26.) break;
+    x = out_;
+    if (next.x < next.y) { at.x += way.x; next.x += by.x; n = vec3(-way.x, 0., 0.); }
+    else { at.y += way.y; next.y += by.y; n = vec3(0., 0., -way.y); }
+  }
+  return vec3(0.);
+}`,
+    ],
+
+    /* cubes hanging in space, swelling with the sound, flown through */
+    cubes: [
+      `
+vec3 shape(vec2 q, float t){
+  vec3 ro = vec3(.5 + .3 * sin(t * .2), .5 + .3 * cos(t * .17), t * .9), rd = normalize(vec3(q * turn(t * .08), .75));
+  rd.xz *= turn(.4 * sin(t * .1));
+  rd += step(abs(rd), vec3(1e-4)) * 1e-4;
+  vec3 at = floor(ro), way = sign(rd), by = 1. / abs(rd), next = (at + max(way, 0.) - ro) / rd;
+  for (int i = 0; i < 46; i++) {
+    float h = hash3(at + uOwn);
+    if (h < .15 + .45 * uDensity) {
+      float k = h / (.15 + .45 * uDensity), band = k < .4 ? uBass : k < .7 ? uMid : uHigh;
+      float s = .1 + .14 * uAmount + .16 * uAmount * band + .1 * uPulse * step(.6, hash3(at + uSeed));
+      vec3 c = at + .5, a = (c - way * s - ro) / rd, b = (c + way * s - ro) / rd;
+      float x = max(a.x, max(a.y, a.z)), end = min(b.x, min(b.y, b.z));
+      if (x < end && x > .9) {
+        vec3 an = step(vec3(x), a), n = -way * an, f = (ro + rd * x - c) / s * .5 + .5;
+        vec2 face = an.x > .5 ? f.yz : an.y > .5 ? f.xz : f.xy;
+        float light = .2 + .8 * max(dot(n, normalize(vec3(-.5, .8, -.6))), 0.) + .15 * abs(n.x);
+        return vec3(faced(light, face, x * uPx / s), k, exp(-max(0., x - 2.) * .16) * smoothstep(.9, 1.5, x));
+      }
+    }
+    vec3 m = step(next, min(next.yzx, next.zxy));
+    if (m.x + m.y + m.z > 1.5) m = m.x > .5 ? vec3(1., 0., 0.) : vec3(0., 1., 0.);
+    at += way * m; next += by * m;
+  }
+  return vec3(0.);
+}`,
+    ],
+
+    /* a bar of soft corners, wrung */
+    twist: [
+      `
+float gT;
+float map(vec3 p){
+  float a = p.y * (.4 + 2.6 * uAmount) * sin(gT * .4) + gT * .5 + .5 * uPulse * sin(p.y * 3.);
+  p.xz *= turn(a);
+  float ribs = .035 * sin(p.y * mix(4., 30., uDensity) + gT * 2.) * (.6 + uBass);
+  vec3 d = abs(p) - vec3(.5 + .14 * uBass, 1.35, .5 + .14 * uBass);
+  return (length(max(d, 0.)) + min(max(d.x, max(d.y, d.z)), 0.) - .12 + ribs) * .55;
+}`,
+      'MARCH',
+      `
+vec3 shape(vec2 q, float t){
+  gT = t + uOwn;
+  vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(q * .9, -1.));
+  gLight = normalize(vec3(-.5, .8, .6));
+  mat2 one = turn(.6 + t * .13), two = turn(.4 * sin(t * .2));
+  ro.xy *= one; rd.xy *= one; gLight.xy *= one;
+  ro.yz *= two; rd.yz *= two; gLight.yz *= two;
+  return march(ro, rd, 1.75, 7.);
+}`,
+    ],
+
+    /* an endless sponge of two rooms that never meet, cut into a ball */
+    gyroid: [
+      `
+float gT;
+float map(vec3 p){
+  float f = mix(3., 9., uDensity);
+  vec3 g = p * f + vec3(0., 0., gT);
+  float wall = abs(dot(sin(g), cos(g.yzx))) / f - .035 - .05 * uAmount * (.5 + uBass) - .02 * uPulse;
+  return max(wall * .6, length(p) - 1.3 - .08 * uPulse);
+}`,
+      'MARCH',
+      `
+vec3 shape(vec2 q, float t){
+  gT = t * .6 + uOwn;
+  vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(q * .8, -1.));
+  gLight = normalize(vec3(-.5, .8, .6));
+  ro.xz *= turn(t * .25); rd.xz *= turn(t * .25); gLight.xz *= turn(t * .25);
+  ro.xy *= turn(.4); rd.xy *= turn(.4); gLight.xy *= turn(.4);
+  return march(ro, rd, 1.45, 6.);
+}`,
+    ],
+  },
+
+  source(name) {
+    return this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
+  },
+
+  /* the recipe's shapes: { name: label } */
+  of(gen) {
+    return gen.style === 'lines' ? GEN_LINEWORK : GEN_FORMS;
+  },
+  /* which one it's set to ('auto', or a name) */
+  picked(gen) {
+    return gen.style === 'lines' ? gen.line : gen.form;
+  },
+
+  rgb(hex) {
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  },
+
+  /* the four colours of a recipe's palette, one after another (uStops) */
+  stops(gen) {
+    if (gen.palette === 'one') return [1, 2, 3, 4].flatMap(() => this.rgb(gen.colour));
+    if (gen.palette !== 'two') return GEN_PALETTES[gen.palette].slice(1).flatMap((hex) => this.rgb(hex));
+    const [a, b] = [this.rgb(gen.colour), this.rgb(gen.colour2)];
+    return [0, 1 / 3, 2 / 3, 1].flatMap((share) => a.map((value, i) => value + (b[i] - value) * share));
+  },
+
+  /* ── the programs ── */
+
+  programs: new Map(), // name → { gl, p, shaders, ready, u } or { failed }
+
+  /* Start making `name`'s program (once per WebGL context). */
+  begin(gl, name) {
+    let made = this.programs.get(name);
+    if (made && made.gl === gl) return made;
+    const shaders = [
+      [gl.VERTEX_SHADER, GEN_VS],
+      [gl.FRAGMENT_SHADER, this.source(name)],
+    ].map(([type, source]) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      return shader;
+    });
+    const p = gl.createProgram();
+    for (const shader of shaders) gl.attachShader(p, shader);
+    gl.bindAttribLocation(p, 0, 'a');
+    gl.linkProgram(p);
+    made = { gl, p, shaders, ready: false, failed: false, u: {} };
+    this.programs.set(name, made);
+    return made;
+  },
+
+  failed(name) {
+    const made = this.programs.get(name);
+    return !!made && made.failed;
+  },
+
+  /* → the program, or null: it doesn't compile here, or (unless `wait`) it isn't done yet */
+  program(gl, name, wait) {
+    const made = this.begin(gl, name);
+    if (made.ready) return made;
+    if (made.failed) return null;
+    const later = gl.getExtension('KHR_parallel_shader_compile');
+    if (!wait && later && !gl.getProgramParameter(made.p, later.COMPLETION_STATUS_KHR)) return null;
+    if (!gl.getProgramParameter(made.p, gl.LINK_STATUS)) {
+      made.failed = !gl.isContextLost();
+      if (made.failed) console.warn(`Live source ${name}:`, gl.getShaderInfoLog(made.shaders[1]));
+      return null;
+    }
+    made.u = Generators.uniforms(gl, made.p);
+    made.ready = true;
+    return made;
+  },
+};

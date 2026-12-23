@@ -2,7 +2,8 @@
  * same picture every time for the same moment, draws the same picture in the render as a direct draw, moves
  * with time and the beats, and in loop mode starts on what the end leads into. Cells playing one recipe differ
  * (recipe.vary) and stay deterministic; a recipe in one of your folders plays through swaps like a clip, drawn
- * the same in the preview (no deck) and the render (no reader). Opens the app in headless
+ * the same in the preview (no deck) and the render (no reader). Every line and 3D shape compiles, draws, moves and
+ * repeats; the finishes and palettes show; the preview sleeps when paused on one. Opens the app in headless
  * Chromium; needs no clips.
  *
  * node tools/live-test.js (npm test runs it)
@@ -54,6 +55,8 @@ function check(ok, message) {
   check(setup.option, "the cell's source picker lists the live source");
   check(setup.panel, 'the Live sources panel shows it');
 
+  await page.evaluate(() => Generators.settle(Project.data)); // as a render does
+
   // draw the cells straight into a full-size canvas, and hash cell 1's pixels
   const draw = (time, loop = false, index = 0) =>
     page.evaluate(
@@ -90,32 +93,37 @@ function check(ok, message) {
   check(a.hash === b.hash, 'the same moment draws the same picture');
   check(a.hash !== later.hash, 'a later moment draws a different picture');
 
-  // the render: Exporter.render one frame into an output that keeps cell 1's pixels
-  const rendered = await page.evaluate(async () => {
-    const project = Project.data;
-    const frame = Math.round(2.4 * project.fps);
-    let result = null;
-    const output = {
-      async start(p, canvas) {
-        this.canvas = canvas;
+  // the render: Exporter.render one frame into an output that keeps one cell's pixels
+  const renderCell = (time, index) =>
+    page.evaluate(
+      async ({ time, index }) => {
+        const project = Project.data;
+        const frame = Math.round(time * project.fps);
+        let result = null;
+        const output = {
+          async start(p, canvas) {
+            this.canvas = canvas;
+          },
+          async add() {
+            const layout = Layout.compute(project);
+            const r = layout.rects[index];
+            const data = this.canvas.getContext('2d').getImageData(r.x, r.y, r.w, r.h).data;
+            let hash = 0;
+            for (let i = 0; i < data.length; i += 4)
+              hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+            result = hash;
+          },
+          async finish() {
+            return 'test';
+          },
+          abort() {},
+        };
+        await Exporter.render(project, output, () => {}, { first: frame, last: frame + 1, total: frame + 1 });
+        return { hash: result, time: frame / project.fps };
       },
-      async add() {
-        const layout = Layout.compute(project);
-        const r = layout.rects[0];
-        const data = this.canvas.getContext('2d').getImageData(r.x, r.y, r.w, r.h).data;
-        let hash = 0;
-        for (let i = 0; i < data.length; i += 4)
-          hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
-        result = hash;
-      },
-      async finish() {
-        return 'test';
-      },
-      abort() {},
-    };
-    await Exporter.render(project, output, () => {}, { first: frame, last: frame + 1, total: frame + 1 });
-    return { hash: result, time: frame / project.fps };
-  });
+      { time, index }
+    );
+  const rendered = await renderCell(2.4, 0);
   const direct = await draw(rendered.time);
   check(rendered.hash === direct.hash, 'the render draws the same picture as a direct draw of that moment');
 
@@ -176,30 +184,7 @@ function check(ok, message) {
   check(folder.listed, "the Library's file list shows live sources, to drag into folders");
   const fromBin = await draw(3.1, false, 2);
   check(fromBin.lit > 0.005, `a live source from a folder draws (${(fromBin.lit * 100).toFixed(1)}% lit)`);
-  const renderedBin = await page.evaluate(async () => {
-    const project = Project.data;
-    const frame = Math.round(3.1 * project.fps);
-    let result = null;
-    const output = {
-      async start(p, canvas) {
-        this.canvas = canvas;
-      },
-      async add() {
-        const r = Layout.compute(project).rects[2];
-        const data = this.canvas.getContext('2d').getImageData(r.x, r.y, r.w, r.h).data;
-        let hash = 0;
-        for (let i = 0; i < data.length; i += 4)
-          hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
-        result = hash;
-      },
-      async finish() {
-        return 'test';
-      },
-      abort() {},
-    };
-    await Exporter.render(project, output, () => {}, { first: frame, last: frame + 1, total: frame + 1 });
-    return { hash: result, time: frame / project.fps };
-  });
+  const renderedBin = await renderCell(3.1, 2);
   const directBin = await draw(renderedBin.time, false, 2);
   check(renderedBin.hash === directBin.hash, "the render draws a folder's live source as a direct draw does");
   const preview = await page.evaluate(async () => {
@@ -228,6 +213,128 @@ function check(ok, message) {
     );
   });
   check(reactions, 'saved reactions that are missing or null get their defaults');
+
+  // lines and 3D (genshapes.js): each shape on its own, small
+  const shapes = await page.evaluate(() => {
+    const canvas = new OffscreenCanvas(240, 135);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const rect = { x: 0, y: 0, w: 240, h: 135 };
+    const draw = (settings, t) => {
+      const gen = Object.assign(Generators.defaults(), { seed: 7, hits: 'off', glitch: 0 }, settings);
+      Generators.drawn = ''; // really draw, don't show the last one again
+      Generators.paint(ctx, rect, gen, Project.data, t, { t, cell: null });
+      const { data } = ctx.getImageData(0, 0, 240, 135);
+      let hash = 0;
+      let lit = 0;
+      let colour = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (Math.max(data[i], data[i + 1], data[i + 2]) > 60) lit++;
+        colour = Math.max(colour, Math.abs(data[i] - data[i + 2]));
+      }
+      return { hash, colour, lit: lit / (data.length / 4) };
+    };
+    const all = [
+      ...Object.keys(GEN_LINEWORK).map((line) => ({ style: 'lines', line })),
+      ...Object.keys(GEN_FORMS).map((form) => ({ style: 'forms', form })),
+    ];
+    const wrong = { empty: [], changes: [], still: [] };
+    for (const settings of all) {
+      const name = settings.line || settings.form;
+      const one = draw(settings, 2.37);
+      if (one.lit < 0.01) wrong.empty.push(name);
+      if (draw(settings, 2.37).hash !== one.hash) wrong.changes.push(name);
+      if (draw(settings, 4.9).hash === one.hash) wrong.still.push(name);
+    }
+    const blobs = { style: 'forms', form: 'blobs' };
+    const finishes = Object.keys(GEN_FINISHES).map((finish) => draw({ ...blobs, finish }, 2.37));
+    const palettes = Object.keys(GEN_PALETTES).map((palette) => draw({ ...blobs, palette }, 2.37));
+    const ascii = [draw({ pattern: 'plasma' }, 2.37), draw({ pattern: 'plasma', palette: 'fire' }, 2.37)];
+    const fresh = Generators.normalise([
+      { id: 'old', name: 'Old', pattern: 'rain', colour: '#00ff00' },
+      { id: 'odd', style: 'x', line: 'x', form: 'x', palette: 'x', back: 'red', density: 9 },
+    ]);
+    return {
+      wrong,
+      count: all.length,
+      finishes:
+        finishes.every((one) => one.lit > 0.01) && new Set(finishes.map((one) => one.hash)).size === 3,
+      palettes: new Set(palettes.map((one) => one.hash)).size === palettes.length,
+      ascii: ascii[0].colour < 10 && ascii[1].colour > 60,
+      old: fresh[0].style === 'ascii' && fresh[0].palette === 'one' && fresh[0].back === '#000000',
+      odd: fresh[1].style === 'ascii' && fresh[1].back === '#000000' && fresh[1].density === 1,
+    };
+  });
+  const names = (list) => (list.length ? ` (not ${list.join(', ')})` : '');
+  check(
+    !shapes.wrong.empty.length,
+    `all ${shapes.count} line and 3D shapes draw${names(shapes.wrong.empty)}`
+  );
+  check(!shapes.wrong.changes.length, `each the same every time${names(shapes.wrong.changes)}`);
+  check(!shapes.wrong.still.length, `and each moves${names(shapes.wrong.still)}`);
+  check(shapes.finishes, 'Plain, Pixels and ASCII each draw a shape their own way');
+  check(shapes.palettes, 'every palette colours it differently');
+  check(shapes.ascii, 'palettes colour the ASCII patterns too');
+  check(
+    shapes.old && shapes.odd,
+    'recipes from before stay ASCII in their one colour; wrong values get defaults'
+  );
+
+  // in cells: the render, the loop point, and a paused preview that goes to sleep
+  await page.evaluate(() => {
+    const gen = Project.data.generators[0];
+    Object.assign(gen, {
+      style: 'forms',
+      form: 'auto',
+      finish: 'plain',
+      palette: 'neon',
+      drift: 0.3,
+      vary: 'own',
+    });
+    Project.data.loop.on = false;
+    Project.changed('generators');
+  });
+  const shapeRender = await renderCell(2.4, 0);
+  const shapeDirect = await draw(shapeRender.time);
+  check(
+    shapeDirect.lit > 0.005 && shapeRender.hash === shapeDirect.hash,
+    'the render draws a 3D shape the same'
+  );
+  const shapeStart = await draw(0, true);
+  const shapeEnd = await draw(length, true);
+  check(shapeStart.hash === shapeEnd.hash, 'its loop meets too');
+  await page.waitForTimeout(2500); // (past the looks after WebGL starts)
+  const asleep = await page.evaluate(async () => {
+    let frames = 0;
+    const real = Preview.draw;
+    Preview.draw = function (...args) {
+      frames++;
+      return real.apply(this, args);
+    };
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    Preview.draw = real;
+    return { frames, shown: Generators.lastShapes };
+  });
+  check(
+    asleep.frames === 0,
+    `paused on 3D shapes the preview draws nothing (${asleep.frames} frames in 1 s)`
+  );
+
+  // a ready-made look, from the panel
+  const look = await page.evaluate(() => {
+    UI.liveId = Project.data.generators[0].id;
+    UI.applyLiveLook('topo');
+    const gen = UI.liveGen();
+    const shown = (node) => !node.hidden;
+    return (
+      gen.style === 'lines' &&
+      gen.palette === 'neon' &&
+      UI.liveUi.line.value === 'topo' &&
+      UI.liveUi.styled.every(([styles, node]) => shown(node) === styles.includes('lines')) &&
+      !shown(UI.liveUi.colourRow)
+    );
+  });
+  check(look, "a ready-made look sets the recipe, and the panel shows that style's controls");
 
   // a deleted generator: the cell keeps its source and draws black
   const gone = await page.evaluate(() => {

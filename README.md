@@ -418,11 +418,22 @@ in turn), or pick it in a cell's source picker.
 
 ### Live sources
 
-A cell can play a **live source** instead of clips: glitch patterns drawn as ASCII characters, made fresh every
-frame. Make one in **Live sources** (Global group, Scenes and Overlays views) with **+**, then pick it in a cell's
+A cell can play a **live source** instead of clips: a picture made fresh every frame, in one of three styles: glitch
+patterns drawn as ASCII characters, lines, or 3D shapes. Make one in **Live sources** (Global group, Scenes and Overlays views) with **+**, then pick it in a cell's
 source picker (under Live sources) or select cells and press **Use in selected cells**.
 
-- _Pattern_: 25 of them, from noise, tear, VHS, datamosh, pixel sort and bytes to the line patterns (wireframe,
+- _Ready-made_ sets a whole look to start from: white ridges, neon map, plucked strings, sunset grid, lava blobs,
+  liquid metal, acid voxels, neon city, ASCII blobs.
+- _Style_ **Lines**: ridges, contour map, warp, strings (plucked by the beats), moiré, tunnel, landscape, loops.
+  **3D**: blobs, a liquid ball, voxel blobs, a voxel city whose blocks rise with the sound, a cube field, twist,
+  gyroid. **Auto** changes on beats, as for the ASCII patterns. _Amount_ is how far they bend, move and rise;
+  _Density_ how many or how fine; _Thickness_ the lines'; _Edges_ outlines on 3D shapes, past half way instead of
+  their faces; _Glow_ the light round them.
+- _Finish_ (Lines and 3D): **Plain**, or drawn coarse as **Pixels** or **ASCII** (_Rows_ says how many down a cell).
+- _Colours_, for all three styles: one colour, two, or a palette (fire, ice, acid, neon, sunset, rainbow, metal).
+  _Coloured by_ picks what decides the place on it (the shape, its brightness, top to bottom, left to right),
+  _Drift_ moves the colours along, and _Background_ is the colour behind.
+- ASCII's _Pattern_: 25 of them, from noise, tear, VHS, datamosh, pixel sort and bytes to the line patterns (wireframe,
   line bundles, contours, stretch, dust, collage), drawn with `| - / \` where their lines run. **Auto** picks a
   new one every few beats (_Auto change_). _Layer B_ mixes in a second pattern (lighten, add, difference, XOR,
   multiply, cut out).
@@ -430,7 +441,7 @@ source picker (under Live sources) or select cells and press **Use in selected c
   blackout, a white flash, corruption, a freeze) for a fraction of a second on some beats.
 - _Highlights_: only small patches, just after a beat, go bright by default; everything else stays at the _Base
   level_. _Solid highs_ fills the brightest characters so they read as white.
-- _Characters_, _Colour_ and _Rows_ (characters down a cell) set the look.
+- _Characters_ and _Rows_ (characters down a cell) set how the ASCII looks.
 - _Cells_: how cells playing the same live source differ. **Same**: all alike. **Offset**: each cell at its own
   moment, with its own hits and its auto changes on a different beat. **Own** (the default): each also picks its
   own patterns and noise. Every cell still hits on the beat.
@@ -439,7 +450,8 @@ source picker (under Live sources) or select cells and press **Use in selected c
   lasts 30 s in a playlist, and transitions, blends and matrix groups work on it as on any clip.
 
 They react to the track's analysis (bass, mid, high and the beats), or to a typed BPM; with neither they follow a
-steady 120 BPM. Nothing is decoded, so a live cell costs the graphics card no video decoding, and the render
+steady 120 BPM. In a grid full of plain line or 3D shapes the preview works them out a little smaller to stay
+smooth, and smaller still when Quality Auto steps down; the render draws every pixel. Nothing is decoded, so a live cell costs the graphics card no video decoding, and the render
 draws exactly what the preview shows. Filters, the Look, the Frame and video matrix groups work on them as on
 clips.
 
@@ -530,7 +542,8 @@ js/walldetect.js      Wall.detect: finding the screens in the photo and squaring
 js/matrix.js          MATRIX_GROUPS, Matrix: video matrix groups (one picture cropped to each member's screen)
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
-js/generators.js      GEN_PATTERNS, Generators: live sources (ASCII glitch patterns drawn with WebGL, a cell source)
+js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
+js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
 js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks
 js/trackworker.js     its background thread: finds faces, hands and bodies (MediaPipe)

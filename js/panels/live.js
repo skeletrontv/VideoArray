@@ -1,8 +1,8 @@
 /* panels/live.js: the Live sources section (Global group, in the Scenes and Overlays views). A live source is a
- * generator: a recipe of glitch patterns drawn as ASCII characters, played by any cell as its source and
+ * generator: a recipe of ASCII glitch patterns, lines or 3D shapes, played by any cell as its source and
  * reacting to the track. This section makes, names and tunes them; the cell's source picker plays them.
  *
- * Adds to UI: buildLive, refreshLive, liveGen, addLive, removeLive, useLive, liveToBin
+ * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, addLive, removeLive, useLive, liveToBin
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's).
@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: glitch patterns drawn as ASCII characters, made fresh every frame instead of played from a file. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Three styles: ASCII glitch patterns, Lines, and 3D shapes (blobs, voxels). Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 Object.assign(UI, {
   /* the generator being edited, or null */
@@ -47,6 +47,37 @@ Object.assign(UI, {
         () => set((gen) => (gen.seed = newSeed()), { apart: true }),
         'Reroll: new hits and patterns'
       ),
+      look: this.select(
+        [['', 'Ready-made…'], ...Object.entries(GEN_LOOKS).map(([key, [label]]) => [key, label])],
+        (key) => key && this.applyLiveLook(key)
+      ),
+      style: this.toggles(Object.entries(GEN_STYLES), (value) => set((gen) => (gen.style = value))),
+      line: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_LINEWORK)], (value) =>
+        set((gen) => (gen.line = value))
+      ),
+      form: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_FORMS)], (value) =>
+        set((gen) => (gen.form = value))
+      ),
+      finish: this.toggles(Object.entries(GEN_FINISHES), (value) => set((gen) => (gen.finish = value))),
+      density: this.amount((value) => set((gen) => (gen.density = value))),
+      width: this.amount((value) => set((gen) => (gen.width = value))),
+      glow: this.amount((value) => set((gen) => (gen.glow = value))),
+      edges: this.amount((value) => set((gen) => (gen.edges = value))),
+      palette: this.select(
+        Object.entries(GEN_PALETTES).map(([value, [label]]) => [value, label]),
+        (value) => set((gen) => (gen.palette = value))
+      ),
+      by: this.select(Object.entries(GEN_COLOUR_BY), (value) => set((gen) => (gen.colourBy = value))),
+      drift: this.amount((value) => set((gen) => (gen.drift = value))),
+      colour2: el('input', {
+        type: 'color',
+        title: 'The other end',
+        onchange: (event) => set((gen) => (gen.colour2 = event.target.value)),
+      }),
+      back: el('input', {
+        type: 'color',
+        onchange: (event) => set((gen) => (gen.back = event.target.value)),
+      }),
       pattern: this.select([['auto', 'Auto (changes on beats)'], ...names], (value) =>
         set((gen) => (gen.pattern = value))
       ),
@@ -97,6 +128,13 @@ Object.assign(UI, {
       ),
       empty: el('p.hint', {}, 'No live sources yet: + makes one.'),
     });
+    // rows for some of the styles only (refreshLive hides the others)
+    controls.styled = [];
+    const only = (styles, ...rows) => {
+      const node = el('div', {}, ...rows);
+      controls.styled.push([styles.split(' '), node]);
+      return node;
+    };
     controls.settings = el(
       'div',
       {},
@@ -104,16 +142,52 @@ Object.assign(UI, {
       el('div.buttons', {}, controls.use, controls.reroll),
       this.toggleRow('Cells', controls.vary),
       this.row('Folder', controls.bin),
-      this.row('Pattern', controls.pattern),
       this.row(
-        'Layer B',
-        controls.pattern2,
-        this.info('A second pattern mixed in by the blend: Auto picks one with each change.')
+        'Ready-made',
+        controls.look,
+        this.info('Sets the style, shape and colours of this live source. Then change what you like.')
       ),
-      this.row('Blend', controls.blend),
-      this.row('B amount', controls.mix, controls.mix.readout),
-      this.row('Auto change', controls.every),
-      this.row('Amount', controls.amount, controls.amount.readout),
+      this.toggleRow('Style', controls.style),
+      only('ascii', this.row('Pattern', controls.pattern)),
+      only('lines', this.row('Pattern', controls.line)),
+      only('forms', this.row('Shape', controls.form)),
+      only(
+        'lines forms',
+        this.toggleRow(
+          'Finish',
+          controls.finish,
+          'Pixels and ASCII draw it coarse, in squares or characters (Rows says how many down a cell). They are also the lightest to draw.'
+        )
+      ),
+      only(
+        'ascii',
+        this.row(
+          'Layer B',
+          controls.pattern2,
+          this.info('A second pattern mixed in by the blend: Auto picks one with each change.')
+        ),
+        this.row('Blend', controls.blend),
+        this.row('B amount', controls.mix, controls.mix.readout)
+      ),
+      (controls.changes = this.row('Auto change', controls.every)),
+      this.row(
+        'Amount',
+        controls.amount,
+        controls.amount.readout,
+        this.info('ASCII: how strong the pattern is. Lines and 3D: how far things bend, move and rise.')
+      ),
+      only('lines forms', this.row('Density', controls.density, controls.density.readout)),
+      only('lines', this.row('Thickness', controls.width, controls.width.readout)),
+      only(
+        'forms',
+        this.row(
+          'Edges',
+          controls.edges,
+          controls.edges.readout,
+          this.info('Outlines on the shapes; past half way the faces fade, until only the outlines are left.')
+        )
+      ),
+      only('lines forms', this.row('Glow', controls.glow, controls.glow.readout)),
       this.row('Speed', controls.speed, controls.speed.readout),
       this.row(
         'Glitch',
@@ -128,34 +202,60 @@ Object.assign(UI, {
           'Moments of high contrast on beats: invert, threshold, blackout, a white flash, corruption or a freeze, for a fraction of a second.'
         )
       ),
-      this.row(
-        'Highlights',
-        controls.highlights,
-        this.info('Where and when characters may go bright. Everything else stays at the base level.')
-      ),
-      this.row(
-        'Patches',
-        controls.patches,
-        controls.patches.readout,
-        this.info('How much of the picture a highlight may cover.')
-      ),
-      this.row(
-        'Base level',
-        controls.base,
-        controls.base.readout,
-        this.info('The brightest anything gets outside a highlight.')
-      ),
-      this.row(
-        'Solid highs',
-        controls.solid,
-        controls.solid.readout,
-        this.info(
-          'The brightest highlighted characters fill their cell, so highlights read as white, not grey text.'
+      only(
+        'ascii',
+        this.row(
+          'Highlights',
+          controls.highlights,
+          this.info('Where and when characters may go bright. Everything else stays at the base level.')
+        ),
+        this.row(
+          'Patches',
+          controls.patches,
+          controls.patches.readout,
+          this.info('How much of the picture a highlight may cover.')
+        ),
+        this.row(
+          'Base level',
+          controls.base,
+          controls.base.readout,
+          this.info('The brightest anything gets outside a highlight.')
+        ),
+        this.row(
+          'Solid highs',
+          controls.solid,
+          controls.solid.readout,
+          this.info(
+            'The brightest highlighted characters fill their cell, so highlights read as white, not grey text.'
+          )
         )
       ),
-      this.row('Characters', controls.chars),
-      this.row('Colour', controls.colour),
-      this.row('Rows', controls.rows, this.info('Characters down a cell: more rows, finer characters.'))
+      (controls.charsRow = this.row('Characters', controls.chars)),
+      (controls.rowsRow = this.row(
+        'Rows',
+        controls.rows,
+        this.info('Characters or pixels down a cell: more rows, finer ones.')
+      )),
+      this.row('Colours', controls.palette),
+      (controls.colourRow = this.row('Colour', controls.colour, controls.colour2)),
+      (controls.paletteRows = el(
+        'div',
+        {},
+        this.row(
+          'Coloured by',
+          controls.by,
+          this.info(
+            'What picks the colour. Shape: each line, or the height and angle of a 3D shape. Brightness: dark to light. Or across the picture.'
+          )
+        ),
+        this.row(
+          'Drift',
+          controls.drift,
+          controls.drift.readout,
+          this.info('How fast the colours move along.')
+        )
+      )),
+      this.row('Background', controls.back)
     );
     $('#live').append(
       this.row('Source', controls.pick, controls.add, controls.remove),
@@ -169,6 +269,17 @@ Object.assign(UI, {
     gen.name = `Glitch ${Project.data.generators.length + 1}`;
     Project.data.generators.push(gen);
     this.liveId = gen.id;
+    Project.changed('generators', { apart: true });
+  },
+
+  /* a ready-made look (GEN_LOOKS) for the one being edited */
+  applyLiveLook(key) {
+    const gen = this.liveGen();
+    if (!gen) return;
+    const [label, settings] = GEN_LOOKS[key];
+    const plainName = /^(Glitch \d+|Glitch)$/.test(gen.name);
+    if (plainName || Object.values(GEN_LOOKS).some(([name]) => name === gen.name)) gen.name = label;
+    Object.assign(gen, GEN_LOOK_BASE, settings);
     Project.changed('generators', { apart: true });
   },
 
@@ -216,10 +327,33 @@ Object.assign(UI, {
     controls.pick.value = gen.id;
     controls.use.disabled = !Preview.selected.size;
     if (document.activeElement !== controls.name) controls.name.value = gen.name;
-    for (const key of ['pattern', 'pattern2', 'blend', 'hits', 'highlights', 'chars'])
+    for (const key of [
+      'line',
+      'form',
+      'pattern',
+      'pattern2',
+      'blend',
+      'hits',
+      'highlights',
+      'chars',
+      'palette',
+    ])
       controls[key].value = gen[key];
-    for (const key of ['mix', 'amount', 'glitch', 'patches', 'base', 'solid', 'speed'])
+    const sliders = ['mix', 'amount', 'glitch', 'patches', 'base', 'solid', 'speed'];
+    for (const key of [...sliders, 'density', 'width', 'glow', 'edges', 'drift', 'style', 'finish'])
       controls[key].show(gen[key]);
+    controls.look.value = '';
+    controls.by.value = gen.colourBy;
+    for (const key of ['colour2', 'back']) controls[key].value = gen[key];
+    const ascii = gen.style === 'ascii';
+    for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
+    const picks = ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
+    controls.changes.hidden = !picks.includes('auto');
+    controls.charsRow.hidden = !ascii && gen.finish !== 'ascii';
+    controls.rowsRow.hidden = !ascii && gen.finish === 'plain';
+    controls.colourRow.hidden = !['one', 'two'].includes(gen.palette);
+    controls.colour2.hidden = gen.palette !== 'two';
+    controls.paletteRows.hidden = gen.palette === 'one';
     controls.every.value = String(gen.every);
     controls.rows.value = gen.rows;
     controls.colour.value = gen.colour;

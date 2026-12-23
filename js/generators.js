@@ -1,7 +1,7 @@
 /* generators.js: live sources. A generator is a saved recipe (a glitch pattern, a second layer, hits,
  * highlights, characters, colour) that a cell plays instead of clips: a source of kind 'gen' whose id is one of
  * project.generators. Nothing is written to disk; every frame is drawn from the recipe, the composition time and
- * the track's sound, as ASCII characters.
+ * the track's sound: as ASCII characters (this file's patterns), or as lines and 3D shapes (`style`; genshapes.js).
  *
  * Defines: GEN_PATTERNS, GEN_BLENDS, GEN_HITS, GEN_HIGHLIGHTS, GEN_CHARSETS, GEN_VARY, Generators
  *
@@ -16,6 +16,8 @@
  * size in output pixels and recipe.rows, so the preview and the render get the same grid): the pattern, layer B,
  * hits and highlights → glyph index, brightness and a highlight flag. Pass 2 runs per pixel: the glyph from an
  * atlas, the brightest highlighted cells filled solid. The result is copied into the cell with drawImage.
+ * A line or 3D shape is one pass of its own, or takes the place of pass 1 (its finish: ASCII or Pixels). What was drawn
+ * last is kept while the next asks for exactly the same (`drawn`): cells playing one recipe alike cost one drawing.
  * In loop mode, near time 0 the state at time + duration is drawn under the state at time, fading out over the
  * loop's blend, so at(0) matches at(duration).
  *
@@ -373,25 +375,33 @@ void main(){
   gate = max(gate, uWhite);
   float hl = smoothstep(.6, .95, v) * gate;
   bright = min(bright, uBase) + max(bright - uBase, 0.) * hl;
-  gl_FragColor = vec4(idx / 255., bright, 0., hl);
+  gl_FragColor = vec4(idx / 255., bright, v, hl);
 }`;
 
 // Pass 2: per pixel, the cell's glyph.
 const GEN_GLYPH_FS = `
 precision highp float;
 uniform sampler2D uField, uAtlas;
-uniform vec2 uCell, uTex;
-uniform float uSlots, uSolid;
-uniform vec3 uColour;
+uniform vec2 uCell, uTex, uGrid;
+uniform float uSlots, uSolid, uPalette, uPixels, uBy, uDrift;
+uniform vec3 uColour, uStops[4], uBack;
 void main(){
   vec2 cp = gl_FragCoord.xy / uCell, c = floor(cp), l = fract(cp);
   vec4 f = texture2D(uField, (c + .5) / uTex);
   float idx = floor(f.r * 255. + .5);
   float a = texture2D(uAtlas, vec2((idx + clamp(l.x, .02, .98)) / uSlots, clamp(l.y, .02, .98))).a;
-  vec3 col = mix(uColour, vec3(1.), smoothstep(.55, 1., f.g) * f.a); // highlights go to white
+  vec3 base = uColour;
+  if (uPalette > 0.) { // as in genshapes.js
+    vec2 at = c / uGrid;
+    float x = uBy < .5 ? f.b : uBy < 1.5 ? f.g : uBy < 2.5 ? 1. - at.y : at.x;
+    x = 3. * (1. - abs(1. - mod(x + uDrift, 2.)));
+    base = x < 1. ? mix(uStops[0], uStops[1], x) : x < 2. ? mix(uStops[1], uStops[2], x - 1.) : mix(uStops[2], uStops[3], x - 2.);
+  }
+  if (uPixels > 0.) { gl_FragColor = vec4(mix(uBack, base, f.g), 1.); return; }
+  vec3 col = mix(base, vec3(1.), smoothstep(.55, 1., f.g) * f.a); // highlights go to white
   vec3 lit = col * f.g;
   float fill = uSolid > 0. ? smoothstep(1. - uSolid, 1., f.g) * f.a : 0.; // the brightest fill in solid
-  gl_FragColor = vec4(mix(lit * a, lit * (1. - .3 * a), fill), 1.);
+  gl_FragColor = vec4(mix(lit * a, lit * (1. - .3 * a), fill) + uBack * (1. - max(a * f.g, fill)), 1.);
 }`;
 
 /* how cells playing one recipe differ */
@@ -409,6 +419,14 @@ const Generators = {
     return {
       id: uid('g'),
       name: 'Glitch',
+      style: 'ascii', //    a GEN_STYLES name
+      line: 'ridges', //    Lines: a GEN_LINEWORK name, or 'auto'
+      form: 'blobs', //     3D: a GEN_FORMS name, or 'auto'
+      finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
+      density: 0.5, //      0–1: how many lines or pieces, or how fine
+      width: 0.25, //       0–1: the lines' thickness
+      glow: 0.3, //         0–1: light round lines and shapes
+      edges: 0.3, //        0–1: 3D: outlines, over the faces, then instead of them
       pattern: 'auto', //   a GEN_PATTERNS name, or 'auto': a new one every `every` beats
       pattern2: 'none', //  layer B: 'none' | 'auto' | a GEN_PATTERNS name
       blend: 'diff', //     how layer B combines: a GEN_BLENDS name
@@ -424,6 +442,11 @@ const Generators = {
       solid: 0.2, //        0–1: the brightest highlighted characters fill their cell
       chars: 'classic', //  a GEN_CHARSETS name
       colour: '#f4f4f4',
+      colour2: '#ff3b1f', // the far end of palette 'two'
+      back: '#000000', //   the background
+      palette: 'one', //    a GEN_PALETTES name
+      colourBy: 'shape', // what picks the place on the palette: a GEN_COLOUR_BY name
+      drift: 0, //          0–1: how fast the colours move along
       rows: 36, //          characters down a cell
       vary: 'own', //       how cells playing it differ: a GEN_VARY name
       seed: newSeed(),
@@ -446,10 +469,19 @@ const Generators = {
         out.chars = pick(out.chars, GEN_CHARSETS, 'classic');
         out.vary = pick(out.vary, GEN_VARY, 'own');
         out.hits = ['off', 'bar', 'big', 'often', 'chaos'].includes(out.hits) ? out.hits : 'often';
-        out.colour = /^#[0-9a-f]{6}$/i.test(out.colour) ? out.colour : '#f4f4f4';
+        const fresh = this.defaults();
+        for (const key of ['colour', 'colour2', 'back'])
+          if (!/^#[0-9a-f]{6}$/i.test(out[key])) out[key] = fresh[key];
+        out.style = pick(out.style, GEN_STYLES, 'ascii');
+        if (out.line !== 'auto') out.line = pick(out.line, GEN_LINEWORK, 'ridges');
+        if (out.form !== 'auto') out.form = pick(out.form, GEN_FORMS, 'blobs');
+        out.finish = pick(out.finish, GEN_FINISHES, 'plain');
+        out.palette = pick(out.palette, GEN_PALETTES, 'one');
+        out.colourBy = pick(out.colourBy, GEN_COLOUR_BY, 'shape');
         out.rows = clamp(Math.round(out.rows) || 36, 6, 200);
         out.every = clamp(Math.round(out.every) || 8, 1, 64);
-        for (const key of ['mix', 'amount', 'glitch', 'patches', 'base', 'solid'])
+        const amounts = ['mix', 'amount', 'glitch', 'patches', 'base', 'solid'];
+        for (const key of [...amounts, 'density', 'width', 'glow', 'edges', 'drift'])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
         return out;
@@ -555,7 +587,7 @@ const Generators = {
     return out;
   },
 
-  /* Pass 1's uniforms for `gen`: `now` is the composition time (the sound and the beats), look.t the pattern's
+  /* What `gen` draws, as the shaders' uniforms: `now` is the composition time (the sound and the beats), look.t the pattern's
      own time (a cell's offset, a clip layer's time; now when unset), look.cell the cell's seed (gen.vary). */
   state(gen, project, now, look = {}) {
     const time = look.t === undefined ? now : look.t;
@@ -566,11 +598,14 @@ const Generators = {
     const pulse = beat.index >= 0 ? Math.exp(-since / 0.13) : 0;
     const seed = vary.seed % 997;
     const turn = Math.floor((Math.max(0, beat.index) + vary.phase) / gen.every); // auto changes
-    const names = Object.keys(GEN_PATTERNS);
+    const ascii = gen.style === 'ascii';
+    const names = Object.keys(ascii ? GEN_PATTERNS : GenShapes.of(gen));
+    const set = ascii ? gen.pattern : GenShapes.picked(gen);
+    const layer = ascii ? gen.pattern2 : 'none';
     const pick = (salt) => Math.floor(seededRandom(vary.seed + turn * 7919 + salt)() * names.length);
-    let a = gen.pattern === 'auto' ? pick(1) : names.indexOf(gen.pattern);
-    let b = gen.pattern2 === 'none' ? -1 : gen.pattern2 === 'auto' ? pick(2) : names.indexOf(gen.pattern2);
-    if (gen.pattern2 === 'auto' && b === a) b = (b + 5) % names.length;
+    const a = set === 'auto' ? pick(1) : names.indexOf(set);
+    let b = layer === 'none' ? -1 : layer === 'auto' ? pick(2) : names.indexOf(layer);
+    if (layer === 'auto' && b === a) b = (b + 5) % names.length;
     const u = {
       uTime: time * gen.speed + seed + vary.time,
       uBass: values.bass || 0,
@@ -593,6 +628,13 @@ const Generators = {
       uHighs: Object.keys(GEN_HIGHLIGHTS).indexOf(gen.highlights),
       uPatches: gen.patches,
       uBase: gen.base,
+      uOwn: seed,
+      uDensity: gen.density,
+      uWidth: gen.width,
+      uGlow: gen.glow,
+      uEdges: gen.edges,
+      uBy: Object.keys(GEN_COLOUR_BY).indexOf(gen.colourBy),
+      uDrift: (Math.max(0, time) * gen.drift * 0.5) % 2,
     };
     // a contrast hit, picked from the beat's number and the seed
     if (beat.index >= 0 && gen.hits !== 'off') {
@@ -651,12 +693,7 @@ const Generators = {
         gl.bindAttribLocation(p, 0, 'a');
         gl.linkProgram(p);
         if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-        const u = {};
-        for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
-          const info = gl.getActiveUniform(p, i);
-          u[info.name] = gl.getUniformLocation(p, info.name);
-        }
-        return { p, u };
+        return { p, u: this.uniforms(gl, p) };
       };
       this.field = program(GEN_FIELD_FS);
       this.glyph = program(GEN_GLYPH_FS);
@@ -671,6 +708,8 @@ const Generators = {
       this.atlases = new Map();
       canvas.addEventListener('webglcontextlost', () => {
         this.gl = null; // made again on the next draw
+        this.drawn = '';
+        this.warm = false;
         this.atlases = new Map();
       });
       this.gl = gl;
@@ -682,6 +721,39 @@ const Generators = {
       this.failed = true;
     }
     return this.gl;
+  },
+
+  /* a program's uniforms: name → where it is */
+  uniforms(gl, p) {
+    const u = {};
+    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+      const { name } = gl.getActiveUniform(p, i);
+      u[name.replace('[0]', '')] = gl.getUniformLocation(p, name);
+    }
+    return u;
+  },
+
+  warm: false, // the WebGL canvas's pictures have been seen to arrive
+
+  /* Do they yet? On a busy machine the first ones can come out blank while the graphics process starts up: a white
+     pixel sent through says. */
+  warmUp(gl) {
+    if (this.warm) return true;
+    const probe = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.clearColor(1, 1, 1, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    this.drawn = '';
+    probe.drawImage(gl.canvas, 0, 0, 1, 1, 0, 0, 1, 1);
+    this.warm = probe.getImageData(0, 0, 1, 1).data[0] > 200;
+    return this.warm;
+  },
+
+  /* before a render: wait (2 s at most) until live sources can be drawn */
+  async settle(project) {
+    if (!(project.generators || []).length) return;
+    for (let tries = 0; tries < 40 && this.setup() && !this.warmUp(this.gl); tries++)
+      await new Promise((resolve) => setTimeout(resolve, 50));
   },
 
   texture(gl, filter) {
@@ -755,35 +827,112 @@ const Generators = {
     ctx.globalAlpha = 1;
   },
 
+  drawn: '', // what the WebGL canvas holds: everything that decided it
+  /* The most pixels a preview frame works out for all its plain line and 3D shapes together, by Preview.power: past
+     it they are worked out smaller and drawn bigger (a render does every pixel). Shared by how many the last frame had. */
+  MOST: [900000, 450000, 200000],
+  shapes: 0, //     drawn this frame
+  lastShapes: 1, // and the frame before
+  newFrame() {
+    if (this.shapes) this.lastShapes = this.shapes;
+    this.shapes = 0;
+  },
+
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
     const gl = this.gl;
     const transform = ctx.getTransform();
-    const scale = Math.hypot(transform.a, transform.b) * (Compositor.quality === 'low' ? 0.5 : 1);
+    const low = Compositor.quality === 'low' ? 0.5 : 1;
+    let scale = Math.hypot(transform.a, transform.b) * low;
+    const state = this.state(gen, project, now, look);
+    const live = Cameras.live; // the preview is drawing (Preview.draw)
+    let shape = null;
+    if (gen.style !== 'ascii') {
+      const names = Object.keys(GenShapes.of(gen));
+      if (GenShapes.picked(gen) === 'auto') for (const name of names) GenShapes.begin(gl, name); // ready for their beat
+      shape = GenShapes.program(gl, names[state.uPattern], !live);
+      if (!shape) {
+        // still being made: look again in a moment (one that can't be made stays empty)
+        if (live && !GenShapes.failed(names[state.uPattern])) setTimeout(() => (Preview.dirty = true), 80);
+        ctx.fillStyle = gen.back;
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        return;
+      }
+    }
+    const plain = !!shape && gen.finish === 'plain';
+    if (plain && live) {
+      const most = this.MOST[Math.min(Preview.power, this.MOST.length - 1)] / this.lastShapes;
+      scale *= Math.min(1, Math.sqrt(most / Math.max(1, rect.w * rect.h * scale * scale)));
+    }
     const w = clamp(Math.round(rect.w * scale), 1, 4096);
     const h = clamp(Math.round(rect.h * scale), 1, 4096);
     // the character grid comes from the cell's size in output pixels, so the preview and the render agree
+    const pixels = !!shape && gen.finish === 'pixels';
     const rows = gen.rows;
-    const cols = Math.max(1, Math.round(rect.w / ((rect.h / rows) * 0.6)));
+    const cols = Math.max(1, Math.round(rect.w / ((rect.h / rows) * (pixels ? 1 : 0.6))));
     const canvas = gl.canvas;
-    if (canvas.width < w || canvas.height < h) {
-      canvas.width = Math.max(canvas.width, w);
-      canvas.height = Math.max(canvas.height, h);
+    const { chars, solid, palette, colour, colour2, back, finish, style } = gen;
+    const key = JSON.stringify([
+      state,
+      w,
+      h,
+      cols,
+      rows,
+      chars,
+      solid,
+      palette,
+      colour,
+      colour2,
+      back,
+      finish,
+      style,
+    ]);
+    if (!this.warmUp(gl) || key !== this.drawn) {
+      if (canvas.width < w || canvas.height < h) {
+        canvas.width = Math.max(canvas.width, w);
+        canvas.height = Math.max(canvas.height, h);
+      }
+      this.drawn = '';
+      if (plain) {
+        this.shapes++;
+        this.drawShape(gl, shape, gen, state, null, w, h, w, h);
+      } else this.drawCharacters(gl, shape, gen, state, cols, rows, w, h, pixels);
+      if (this.warm) this.drawn = key; // (one that may have come out blank is drawn again)
     }
+    // the drawn corner (bottom-left in WebGL, so the canvas's bottom rows) into the cell
+    ctx.drawImage(canvas, 0, canvas.height - h, w, h, rect.x, rect.y, rect.w, rect.h);
+  },
+
+  /* a program's uniforms by name, those it has */
+  set(gl, u, values) {
+    for (const [name, value] of Object.entries(values)) if (u[name] != null) gl.uniform1f(u[name], value);
+  },
+  setColours(gl, u, gen) {
+    gl.uniform3fv(u.uStops, GenShapes.stops(gen));
+    gl.uniform3fv(u.uBack, GenShapes.rgb(gen.back));
+  },
+
+  /* A line or 3D shape, one value for each of cols × rows pixels of a w × h picture; into `target` (pass 1's texture:
+     values for the glyph pass, `n` characters to pick from) or, with null, the canvas. */
+  drawShape(gl, shape, gen, state, target, cols, rows, w, h, n = 0) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.viewport(0, 0, cols, rows);
+    gl.useProgram(shape.p);
+    const { u } = shape;
+    gl.uniform2f(u.uDim, w, h);
+    gl.uniform2f(u.uCell, w / cols, h / rows);
+    this.set(gl, u, { ...state, uPx: h / rows / Math.min(w, h), uField: target ? 1 : 0, uN: n });
+    this.setColours(gl, u, gen);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  },
+
+  /* Two passes: a value for each of cols × rows characters (an ASCII pattern, or `shape`), then their pixels. */
+  drawCharacters(gl, shape, gen, state, cols, rows, w, h, pixels) {
     if (this.fieldSize[0] < cols || this.fieldSize[1] < rows) {
       this.fieldSize = [Math.max(this.fieldSize[0], cols), Math.max(this.fieldSize[1], rows)];
+      const [fw, fh] = this.fieldSize;
       gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        this.fieldSize[0],
-        this.fieldSize[1],
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        null
-      );
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fieldTex, 0);
     }
@@ -792,16 +941,15 @@ const Generators = {
     const atlas = this.atlas(gl, gen.chars, Math.max(3, Math.round(cw)), Math.max(4, Math.round(ch)));
 
     // pass 1: the characters
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.viewport(0, 0, cols, rows);
-    gl.useProgram(this.field.p);
-    const u = this.field.u;
-    gl.uniform2f(u.uGrid, cols, rows);
-    const set = (name, value) => u[name] != null && gl.uniform1f(u[name], value);
-    set('uAspect', ch / cw);
-    set('uN', atlas.n);
-    for (const [name, value] of Object.entries(this.state(gen, project, now, look))) set(name, value);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (shape) this.drawShape(gl, shape, gen, state, this.fbo, cols, rows, w, h, atlas.n);
+    else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+      gl.viewport(0, 0, cols, rows);
+      gl.useProgram(this.field.p);
+      gl.uniform2f(this.field.u.uGrid, cols, rows);
+      this.set(gl, this.field.u, { ...state, uAspect: ch / cw, uN: atlas.n });
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
 
     // pass 2: the pixels
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -815,15 +963,21 @@ const Generators = {
     gl.uniform1i(g.uField, 0);
     gl.uniform1i(g.uAtlas, 1);
     gl.uniform2f(g.uCell, cw, ch);
+    gl.uniform2f(g.uGrid, cols, rows);
     gl.uniform2f(g.uTex, this.fieldSize[0], this.fieldSize[1]);
-    gl.uniform1f(g.uSlots, atlas.slots);
-    gl.uniform1f(g.uSolid, gen.solid);
-    const colour = [1, 3, 5].map((i) => parseInt(gen.colour.slice(i, i + 2), 16) / 255);
-    gl.uniform3fv(g.uColour, colour);
+    const { uBy, uDrift } = state;
+    const uPalette = gen.palette === 'one' ? 0 : 1;
+    this.set(gl, g, {
+      uSlots: atlas.slots,
+      uSolid: gen.solid,
+      uPalette,
+      uPixels: pixels ? 1 : 0,
+      uBy,
+      uDrift,
+    });
+    gl.uniform3fv(g.uColour, GenShapes.rgb(gen.colour));
+    this.setColours(gl, g, gen);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
-
-    // the drawn corner (bottom-left in WebGL, so the canvas's bottom rows) into the cell
-    ctx.drawImage(canvas, 0, canvas.height - h, w, h, rect.x, rect.y, rect.w, rect.h);
   },
 };

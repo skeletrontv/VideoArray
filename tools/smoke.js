@@ -3063,7 +3063,12 @@ async function fillOnePerCell(page) {
 
   // Quality Low (Q): half size at most, the colour filters applied over the finished cells, kept with the computer
   const quality = await qol.evaluate(async () => {
-    const wait = () => new Promise((resolve) => setTimeout(resolve, 300));
+    // until the change is drawn (seconds, on a busy machine) and every cell has its picture
+    const wait = async () => {
+      const until = performance.now() + 8000;
+      do await new Promise((resolve) => setTimeout(resolve, 300));
+      while (performance.now() < until && (Preview.dirty || !Preview.settled));
+    };
     const look = { ...Project.data.look };
     Project.data.look.filter = 'red';
     Project.changed('look');

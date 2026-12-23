@@ -659,6 +659,7 @@ const Preview = {
     Compositor.light = this.power >= 4;
     Compositor.combined = this.settings.effects === 'combined' ? Combined : null; // (never in the render)
     Cameras.live = true; // (their feeds: nor these)
+    Generators.newFrame();
     Countdown.live = true; // the countdown reads the computer's clock here, never in the render
     try {
       this.drawFrame(options);
