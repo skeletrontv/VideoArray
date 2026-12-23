@@ -16,20 +16,23 @@
 const GenCity = {
   MOST: 640, //  buildings
   GROUND: 26, // squares of ground each way
+  REAL: 0.62, // km round a spot where the buildings are the real ones
   EACH: 6, //    metres round each street kept clear
 
-  of(land, spot, seed) {
+  /* `town`: where the land has no streets, invent some (GenTraffic.town) */
+  of(land, spot, seed, town = false) {
+    town = town && !land.lines;
     land.cities ||= new Map();
-    const key = `${spot.x.toFixed(4)},${spot.y.toFixed(4)},${seed}`;
+    const key = `${spot.x.toFixed(4)},${spot.y.toFixed(4)},${seed},${town}`;
     let city = land.cities.get(key);
     if (city) return city;
-    city = this.make(land, spot, seed);
+    city = this.make(land, spot, seed, town);
     if (land.cities.size > 7) land.cities.delete(land.cities.keys().next().value);
     land.cities.set(key, city);
     return city;
   },
 
-  make(land, { x: x0, y: y0 }, seed) {
+  make(land, { x: x0, y: y0 }, seed, town) {
     const km = GenMaps.km(land);
     const random = seededRandom((seed * 131 + Math.round(x0 * 9973) * 17 + Math.round(y0 * 9973)) >>> 0);
     const S = Places.SQUARES;
@@ -40,8 +43,16 @@ const GenCity = {
     let dense = 0;
     for (let k = 0; k < 9; k++)
       dense += (square(land.built, x0 + ((k % 3) - 1) / S, y0 + (Math.floor(k / 3) - 1) / S) * per) / 9;
-    const lived = dense > 60 && !!land.lines;
-    const R = lived ? clamp(Math.sqrt(520 / (Math.PI * dense)), 0.33, 0.9) : clamp(km * 0.07, 0.9, 5);
+    if (town) dense = 1300;
+    // the real buildings, where they are known one by one
+    const real = land.blocksIn;
+    const known = !!real && Math.max(Math.abs(x0 - real.x), Math.abs(y0 - real.y)) < real.half - 0.3 / km;
+    const lived = known || (dense > 60 && !!(land.lines || town));
+    const R = known
+      ? this.REAL
+      : lived
+        ? clamp(Math.sqrt(520 / (Math.PI * dense)), 0.33, 0.9)
+        : clamp(km * 0.07, 0.9, 5);
     const on = (x, y) => [x0 + (x * R) / km, y0 + (y * R) / km]; // a place in the model → on the land
 
     // the ground: its heights, made steeper where it's gentle
@@ -80,19 +91,70 @@ const GenCity = {
       ways: [[], [], []],
       buildings: [],
       tallest: [],
+      known,
+      heart: town ? random() : 0,
     };
     for (let j = 0; j < G; j++)
       for (let i = 0; i < G; i++) {
         const [x, y] = [((i + 0.5) / G) * 2 - 1, ((j + 0.5) / G) * 2 - 1];
         if (Math.hypot(x, y) < 1) city.squares.push({ i, j, x, y, wet: water(x, y) });
       }
-    if (land.lines) this.ways(city, land.lines, x0, y0, km / R);
-    if (lived) this.build(city, { random, square, on, dense, water, land });
+    const lines = land.lines || (town ? GenTraffic.town(city, { x0, y0, km, random, water }) : null);
+    if (lines) {
+      this.ways(city, lines, x0, y0, km / R);
+      city.lines = { lists: lines, x0, y0, scale: km / R }; // (GenTraffic.routes)
+    }
+    if (known) this.stand(city, land.blocks, x0, y0, km);
+    else if (lived) this.build(city, { random, square, on, dense, water, land });
     // (towers no higher than half the disc is wide)
     const highest = Math.max(0.01, ...city.buildings.map(({ high }) => high));
     if (highest > 0.5) for (const one of city.buildings) one.high *= 0.5 / highest;
     city.tallest = [...city.buildings].sort((a, b) => b.metres - a.metres).slice(0, 12);
     return city;
+  },
+
+  /* the real buildings (land.blocks) inside the disc: the biggest of them */
+  stand(city, blocks, x0, y0, km) {
+    const { R } = city;
+    const m = 1 / 1000 / R;
+    const near = [];
+    for (const one of blocks) {
+      const [x, y] = [((one.x - x0) * km) / R, ((one.y - y0) * km) / R];
+      if (Math.hypot(x, y) < 0.97) near.push([one.area * one.metres, x, y, one]);
+    }
+    near.sort((a, b) => b[0] - a[0]);
+    for (const [, x, y, one] of near.slice(0, this.MOST)) {
+      // which way it stands: along its longest side
+      let [ux, uy, longest] = [1, 0, 0];
+      one.outline.forEach(([ax, ay], i) => {
+        const [bx, by] = one.outline[(i + 1) % one.outline.length];
+        const long = Math.hypot(bx - ax, by - ay);
+        if (long > longest) [ux, uy, longest] = [(bx - ax) / long, (by - ay) / long, long];
+      });
+      let [wide, deep] = [0, 0];
+      for (const [px, py] of one.outline) {
+        wide = Math.max(wide, Math.abs(px * ux + py * uy));
+        deep = Math.max(deep, Math.abs(py * ux - px * uy));
+      }
+      const { metres, name, guessed, outline } = one;
+      city.buildings.push({
+        x,
+        y,
+        ux,
+        uy,
+        wide: wide * m,
+        deep: deep * m,
+        z: city.ground(x, y),
+        metres,
+        high: metres * m * (1.3 + 5 / metres),
+        far: Math.hypot(x, y),
+        own: 0,
+        steps: 0,
+        outline: outline.map(([px, py]) => [x + px * m, y + py * m]),
+        name,
+        guessed,
+      });
+    }
   },
 
   /* the streets inside the disc, in short pieces that follow the ground */
@@ -163,7 +225,10 @@ const GenCity = {
         }
       if (water(x, y)) return false;
       for (const [px, py] of spots) mark(px, py, 2.5 * m);
-      const most = square(land.tall, ...on(x, y)) || 12;
+      // (an invented town's towers stand round its middle)
+      const most = city.heart
+        ? 14 + (60 + 110 * city.heart) * Math.exp(-((Math.hypot(x, y) / 0.38) ** 2))
+        : square(land.tall, ...on(x, y)) || 12;
       const metres = Math.max(
         5,
         (5 + Math.max(0, most - 5) * random() ** (most > 40 ? 2.2 : 1.2)) * (0.9 + 0.2 * random())
@@ -223,8 +288,10 @@ const GenCity = {
     };
   },
 
-  /* `s`: { rise (0–1.6: how far out buildings have come up), lift (× their height), rings (how far out each radar
-     ring is), look (buildings lit up: a Map of building → 0–1), colours (8, low to high), small } */
+  /* `s`: { rise (0–1.6: how far out buildings have come up), open (the same of the ground, else as `rise`), ways
+     (GenTraffic.paint's settings: the roads draw themselves and carry traffic; none: plain ones), lines (contour lines
+     for the ground, not a net), lift (× their height), rings (how far out each radar
+     ring is), look (buildings lit up: a Map of building → 0–1), colours (8, low to high), small, fewer (a middling cell) } */
   paint(pen, box, city, view, s) {
     const { ctx, t } = pen;
     const eye = this.eye(view, box);
@@ -232,9 +299,14 @@ const GenCity = {
     const [c, sn] = [Math.cos(turn), Math.sin(turn)];
     const away = ({ x, y }) => sn * x + c * y; // (the camera is at the low end)
     this.ground(pen, city, eye, away, s);
-    const shown = s.small
-      ? city.buildings.filter((_, i) => i % 3 === 0 || city.tallest.includes(_))
-      : city.buildings;
+    // fewer in a small cell (the real ones: the biggest)
+    const share = s.small ? 1 / 3 : s.fewer ? 1 / 2 : 1;
+    const shown =
+      share === 1
+        ? city.buildings
+        : city.known
+          ? city.buildings.slice(0, Math.ceil(city.buildings.length * share))
+          : city.buildings.filter((one, i) => i % (1 / share) === 0 || city.tallest.includes(one));
     const list = shown.map((one) => [away(one), one]).sort((a, b) => b[0] - a[0]);
     const line = Math.max(1, t * 0.055);
     ctx.lineJoin = 'round';
@@ -262,6 +334,8 @@ const GenCity = {
       [-1, -1],
       [1, -1],
     ].map(([a, b]) => [one.x + one.ux * a * w - one.uy * b * d, one.y + one.uy * a * w + one.ux * b * d]);
+    if (one.outline) corners.splice(0, 4, ...one.outline);
+    const count = corners.length;
     const low = corners.map(([x, y]) => eye(x, y, foot));
     const high = corners.map(([x, y]) => eye(x, y, top));
     ctx.beginPath();
@@ -270,8 +344,8 @@ const GenCity = {
       ctx.closePath();
     };
     const sides = [];
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % count;
       const [a, b, b2] = [low[i], low[j], high[j]];
       // the sides that look this way
       if ((b[0] - a[0]) * (b2[1] - a[1]) - (b[1] - a[1]) * (b2[0] - a[0]) < 0)
@@ -287,7 +361,7 @@ const GenCity = {
     }
     // floors
     const tall = Math.abs(high[0][1] - low[0][1]);
-    const floors = s.small ? 0 : Math.min(14, Math.floor(tall / (pen.t * 0.42)));
+    const floors = s.small ? 0 : Math.min(count > 6 || s.fewer ? 6 : 14, Math.floor(tall / (pen.t * 0.42)));
     for (let k = 1; k < floors; k++)
       for (const [a, b, b2, a2] of sides) {
         const at = k / floors;
@@ -303,8 +377,8 @@ const GenCity = {
     const { ctx, t } = pen;
     const G = this.GROUND;
     const at = (i, j) => eye((i / G) * 2 - 1, (j / G) * 2 - 1, city.heights[j * (G + 1) + i]);
-    const open = s.rise * 1.6; // how far out it has been drawn
-    const hilly = city.relief / 1000 / city.R > 0.05;
+    const open = (s.open ?? s.rise) * 1.6; // how far out it has been drawn
+    const hilly = !s.lines && city.relief / 1000 / city.R > 0.05;
     const grid = [];
     for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) grid.push(at(i, j));
     const squares = city.squares.filter(({ x, y }) => Math.hypot(x, y) < open);
@@ -329,6 +403,7 @@ const GenCity = {
         ctx.lineWidth = line;
         if (!one.wet) ctx.stroke();
       }
+    else if (s.lines) this.contours(pen, city, eye, open, s);
     else {
       ctx.beginPath();
       for (const one of squares) if (!one.wet) outline(one);
@@ -346,6 +421,10 @@ const GenCity = {
       ctx.lineTo(a[0] + (b[0] - a[0]) * 0.5, a[1] + (b[1] - a[1]) * 0.5);
     }
     pen.dim(0.55, () => pen.stroke(0.07));
+    if (s.ways) {
+      GenTraffic.paint(pen, city, eye, s.ways);
+      return;
+    }
     // streets: small, main, metro
     [
       [1, 0.07, 0.45],
@@ -363,6 +442,62 @@ const GenCity = {
       }
       pen.dim(alpha, () => pen.stroke(wide, kind === 2 ? pen.accent : pen.ink));
     });
+  },
+
+  /* the ground as the map it came out of: lines of the same height, every fifth a strong one */
+  contours(pen, city, eye, open, s) {
+    city.contours ||= this.trace(city);
+    const { ctx } = pen;
+    for (const strong of [false, true]) {
+      ctx.beginPath();
+      for (const [ax, ay, bx, by, z, level] of city.contours) {
+        if ((level % 5 === 0) !== strong || Math.hypot(ax, ay) > open) continue;
+        const [a, b] = [eye(ax, ay, z), eye(bx, by, z)];
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+      }
+      pen.dim(strong ? 0.75 : 0.4, () => pen.stroke(strong ? 0.09 : 0.055, s.colours[strong ? 5 : 3]));
+    }
+  },
+  /* → [x0, y0, x1, y1, z, its number] each */
+  trace({ heights: rough, squares }) {
+    const G = this.GROUND;
+    // (smoothed a little: heights in whole metres make jagged lines)
+    const heights = rough.map((v, k) => {
+      const [i, j] = [k % (G + 1), Math.floor(k / (G + 1))];
+      let [sum, count] = [0, 0];
+      for (let b = Math.max(0, j - 1); b <= Math.min(G, j + 1); b++)
+        for (let a = Math.max(0, i - 1); a <= Math.min(G, i + 1); a++, count++) sum += rough[b * (G + 1) + a];
+      return sum / count;
+    });
+    const [low, high] = [Math.min(...heights), Math.max(...heights)];
+    const step = Math.max(0.004, (high - low) / 16);
+    const at = (v) => (v / G) * 2 - 1;
+    const out = [];
+    for (const { i, j, wet } of squares) {
+      if (wet) continue;
+      const k = j * (G + 1) + i;
+      const corners = [
+        [i, j, heights[k]],
+        [i + 1, j, heights[k + 1]],
+        [i + 1, j + 1, heights[k + G + 2]],
+        [i, j + 1, heights[k + G + 1]],
+      ];
+      const all = corners.map((c) => c[2]);
+      const last = Math.floor((Math.max(...all) - low) / step);
+      for (let level = Math.ceil((Math.min(...all) - low) / step); level <= last; level++) {
+        const z = low + level * step;
+        const cuts = [];
+        corners.forEach(([x0, y0, a], n) => {
+          const [x1, y1, b] = corners[(n + 1) % 4];
+          if (a < z === b < z) return;
+          const q = (z - a) / (b - a);
+          cuts.push(at(x0 + (x1 - x0) * q), at(y0 + (y1 - y0) * q));
+        });
+        for (let n = 0; n + 3 < cuts.length; n += 4) out.push([...cuts.slice(n, n + 4), z, level]);
+      }
+    }
+    return out;
   },
 
   /* a circle on the ground `r` out → points of the picture */

@@ -464,7 +464,14 @@ const Generators = {
       colourBy: 'shape', // what picks the place on the palette: a GEN_COLOUR_BY name
       drift: 0, //          0–1: how fast the colours move along
       rows: 36, //          characters down a cell
-      play: 'drift', //     maps: 'drift' | 'survey' (GenShow: camera moves, focus pulls, a grid, displays) | 'journey'
+      play: 'drift', //     maps: a GEN_PLAYS name (GenShow: camera moves, focus pulls, a grid, displays)
+      link: '', //          maps: the id of the one whose place and spot it shows (GenLink)
+      scroll: 'right', //   endless scroll: a GEN_WAYS name
+      scrollSpeed: 0.4, //  0–1
+      start: 'map', //      city: a GEN_STARTS name: what it rises out of
+      ground: 'net', //     a wireframe's ground: a GEN_GROUNDS name
+      traffic: 0, //        0–1: cars and trains in a wireframe city
+      marks: true, //       callouts on a globe, a wireframe and an endless scroll
       change: 'cut', //     maps: how one picture takes over from another: a GEN_CHANGES name
       radar: 'off', //      maps: rings going out: a GEN_RADARS name (how many beats apart)
       pace: 4, //           beats a step of the survey takes
@@ -529,6 +536,11 @@ const Generators = {
         out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
         out.play = pick(out.play, GEN_PLAYS, 'drift');
         out.change = pick(out.change, GEN_CHANGES, 'cut');
+        out.link = typeof out.link === 'string' ? out.link : '';
+        out.scroll = pick(out.scroll, GEN_WAYS, 'right');
+        out.start = pick(out.start, GEN_STARTS, 'map');
+        out.ground = pick(out.ground, GEN_GROUNDS, 'net');
+        out.marks = out.marks !== false;
         out.radar = pick(String(out.radar), GEN_RADARS, 'off');
         out.display = pick(out.display, GEN_DISPLAYS, 'mix');
         out.screen = pick(out.screen, GEN_SCREENS, 'both');
@@ -559,6 +571,8 @@ const Generators = {
           'strobe',
           'punch',
           'crt',
+          'scrollSpeed',
+          'traffic',
         ])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
@@ -1028,8 +1042,10 @@ const Generators = {
 
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
+    const linked = GenLink.follow(gen, project, now, look);
+    if (linked) gen = linked.gen;
     if (gen.style === 'maps') gen = MapMotion.shot(gen, project, now, look);
-    const state = this.state(gen, project, now, look);
+    const state = (linked && linked.state) || this.state(gen, project, now, look);
     if (gen.style === 'maps') gen = this.touring(gen, state);
     if (gen.style === 'screens') {
       GenScreens.paint(ctx, rect, gen, state);
@@ -1066,6 +1082,8 @@ const Generators = {
     }
     if (gen.style === 'maps') {
       GenMaps.loadFont();
+      const linked = GenLink.follow(gen, project, time, {});
+      if (linked) gen = linked.gen;
       const now = GenTour.is(gen.land) ? this.touring(gen, this.state(gen, project, time)) : gen;
       if (GenMaps.font === 'loading' || !GenMaps.land(now)) return false;
     }

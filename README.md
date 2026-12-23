@@ -524,6 +524,20 @@ there a change shows in the cells at once.
 - **Invented places with towns** (Maps, _Land_): Harbour city, River delta and Mountain towns have rivers, roads, streets,
   a metro, buildings and names, on an invented world of their own. **Tour: Real places** and **Tour: Invented places** go
   somewhere else with each journey or survey (a drifting map every 32 beats).
+- **City rises** (Maps, _Movement_, or _Style_: **Wireframe city**): a wireframe as a live source of its own. The map from
+  above tips over, main roads, streets and train lines draw themselves, the buildings stand up, and cars and trains run
+  while the view circles it; then the next place. _Rises from_: its map, or nothing. _Ground_: contours or a net.
+  _Traffic_: how much (a Journey's city has it too). Land without towns gets an invented one. Round downtown Montreal
+  the buildings are the real ones, as simple blocks (Land: **Downtown Montreal**, and near there in the other Montreal
+  places): footprints from Overture Maps, 7 in 10 of the heights estimated from the buildings beside them (shown as ~).
+- **Endless scroll** (Maps, _Movement_): the land goes by to the right, left, up or down (_Goes_, _Pace_) without end;
+  what stands out on it is locked on to as it comes into view, followed, and let go at the other side. With _Map_ on
+  Fly-over it is a flight over hills. A real place ends, so its map goes to and fro.
+- **Callouts** On / Off (City rises, Endless scroll, Journey): the labels on buildings, trains, tracked places and the
+  globe.
+- **Linked to** (Maps): a map and a wireframe, or two maps, on the same land and the same spot. A linked wireframe starts
+  to rise once its map has picked a place and circles it until the next; linked surveys keep in step. _Add a linked
+  wireframe_ / _map_ makes the partner. Put them in cells side by side.
 - **Transition** (Maps): how one picture takes over from the next, in a journey, on a tour and when _Map_ is on Auto:
   pixels, a scan line, squares, a radar circle, strips, a torn signal, or a mix.
 - **Radar ping** (Maps, Survey and Journey): rings going out from the place it is looking for; what is marked on the map
@@ -657,6 +671,10 @@ js/genglobe.js        GenGlobe: the maps' globe, the Earth or an invented world
 js/geninvent.js       GEN_COUNTRIES, GenInvent: invented places with towns, roads, streets, buildings and names
 js/gencity.js         GenCity: a piece of a map as a wireframe model with buildings
 js/genradar.js        GEN_RADARS, GenRadar: the maps' radar ping
+js/gentraffic.js      GenTraffic: the wireframe's roads and train lines, its cars and trains, streets for a new town
+js/genwire.js         GEN_STARTS, GEN_GROUNDS, GenWire: the wireframe city as a source of its own
+js/genscroll.js       GEN_WAYS, GenScroll: the endless scroll and what it tracks
+js/genlink.js         GenLink: live sources that share a place and the spot picked in it
 js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
 js/gencalls.js        GEN_CALLS, GEN_CALL_WORDS, GenCalls: the survey's callouts: places marked, hunts that narrow down to one

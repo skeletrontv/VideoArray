@@ -17,7 +17,13 @@
  */
 'use strict';
 
-const GEN_PLAYS = { drift: 'On the beat', survey: 'Survey', journey: 'Journey' };
+const GEN_PLAYS = {
+  drift: 'On the beat',
+  survey: 'Survey',
+  scroll: 'Endless scroll',
+  journey: 'Journey',
+  city: 'City rises',
+};
 const GEN_DISPLAYS = { vfd: 'Hi-fi', deck: 'Tape', mix: 'Mix' };
 const GEN_SCREENS = { both: 'Both', data: 'Data', mix: 'Mix' };
 
@@ -65,7 +71,7 @@ const GenShow = {
   /* ── the sequence ── */
 
   /* what cycle `n` looks at: the summit (or the crater), the square of the grid it is in, which way it turns */
-  target(land, seed, n, close, side, reach, among = null) {
+  target(land, seed, n, close, side, reach, among = null, gen = {}) {
     const peaks = among || (land.real ? this.within(land) : land.peaks);
     const hash = (salt) => this.hash(seed, n, salt);
     const spots = land.crater && !among ? [land.rim, land.crater, ...peaks] : peaks;
@@ -73,7 +79,7 @@ const GenShow = {
     const pick = (k) => Math.floor(this.hash(seed, k, 1) * spots.length);
     let i = pick(n);
     if (i === pick(n - 1)) i = (i + 1 + Math.floor(hash(2) * (spots.length - 1))) % spots.length;
-    const spot = spots[i] || { x: 0.5, y: 0.5 };
+    const spot = (gen.sites && gen.sites(n)) || spots[i] || { x: 0.5, y: 0.5 }; // (GenLink's, when linked)
     const turn = (hash(5) < 0.5 ? -1 : 1) * [0.5, 0.75, 1, 1.5][Math.floor(hash(6) * 4)] * (Math.PI / 2);
     const trackFirst = hash(11) < 0.4;
     // which square of the grid it falls in; a real place ends, so there the grid stays inside it
@@ -121,14 +127,14 @@ const GenShow = {
 
   /* The survey at `flow` beats → { n (cycle), step (its name), p (0–1 through it), b (beats into it), spot, wide /
      close (spans), cell (a square's side on the land), cam: { x, y, span, spin }, block (0–1: how big the pixels) }. */
-  moment(land, seed, flow, pace, wide, close, square, aspect = [1, 1]) {
+  moment(land, seed, flow, pace, wide, close, square, aspect = [1, 1], gen = {}) {
     const whole = Math.max(0, flow) / pace;
     const n = Math.floor(whole / 8);
     const index = Math.floor(whole) % 8;
     const p = whole % 1;
     const reach = aspect.map((a) => Math.min(0.5, (wide * a) / 2));
-    const spot = this.target(land, seed, n, close, square * wide, reach);
-    const last = this.target(land, seed, n - 1, close, square * wide, reach);
+    const spot = this.target(land, seed, n, close, square * wide, reach, null, gen);
+    const last = this.target(land, seed, n - 1, close, square * wide, reach, null, gen);
     const at = (i) => clamp(whole - n * 8 - i, 0, 1); // how much of step i is done
     const side = square * wide;
     const { ease, out } = this;
@@ -185,6 +191,9 @@ const GenShow = {
     };
   },
 
+  /* what works out the camera for a recipe's movement: each has a `moment` */
+  mover: (gen) => ({ journey: GenJourney, city: GenWire, scroll: GenScroll })[gen.play] || GenShow,
+
   /* the camera as the sound pushes it: closer for a moment, or off to one side or round until the next hit */
   pushed(cam, gen, state, land, aspect, slices) {
     const { onZoom, onMove, onTurn } = state.hits;
@@ -214,10 +223,10 @@ const GenShow = {
   },
 
   /* The area whose numbers show in half beat `half`: the grid's squares one after the other, then the target. */
-  area(land, seed, half, pace, wide, close, square, aspect, journey) {
-    const m = (journey ? GenJourney : this).moment(land, seed, half / 2, pace, wide, close, square, aspect);
+  area(land, seed, half, pace, wide, close, square, aspect, gen) {
+    const m = this.mover(gen).moment(land, seed, half / 2, pace, wide, close, square, aspect, gen);
     if (m.stage && m.stage !== 'map') return { x: m.spot.x, y: m.spot.y, side: m.side };
-    if (m.step === 'FIND' || m.step === 'TRACK') return { x: m.cam.x, y: m.cam.y, side: m.side };
+    if (['FIND', 'TRACK', 'SCROLL'].includes(m.step)) return { x: m.cam.x, y: m.cam.y, side: m.side };
     const { x, y } = m.spot;
     if (m.step !== 'GRID' || m.p >= 0.7) return { x, y, side: m.side };
     const column = Math.floor(this.hash(seed, half, 21) * 8) - 4 - m.spot.column;
@@ -369,22 +378,18 @@ const GenShow = {
   /* What the recipe shows at `flow` beats → { gen, state, land, seed, m (the moment), frame, its (the state its map is
      drawn with), cam, block }. */
   shot(gen, state, flow, box, size) {
+    const kind = Object.keys(GEN_MAPS)[state.uPattern];
+    if (gen.play === 'scroll') gen = { ...gen, flying: kind === 'flight' };
+    // (a city rises out of a map seen from straight above)
+    if (gen.play === 'city' && ['slices', 'flight'].includes(kind))
+      state = { ...state, uPattern: Object.keys(GEN_MAPS).indexOf('contour') };
     const land = GenMaps.land(gen);
     const seed = state.uOwn;
     const frame = this.views(gen, state, box);
     const { wide, close, square, aspect, slices } = frame;
     const m = GenCalls.leads(gen, state) // hits run the survey
-      ? GenCalls.moment(land, seed, state.calls, gen.callCount, gen.pace, wide, close, square, aspect)
-      : (gen.play === 'journey' ? GenJourney : this).moment(
-          land,
-          seed,
-          flow,
-          gen.pace,
-          wide,
-          close,
-          square,
-          aspect
-        );
+      ? GenCalls.moment(land, seed, state.calls, gen.callCount, gen.pace, wide, close, square, aspect, gen)
+      : this.mover(gen).moment(land, seed, flow, gen.pace, wide, close, square, aspect, gen);
     const cam = { ...m.cam };
     // knocked a little by the beats when it is close
     const kick = state.uPulse * 0.012 * cam.span * gen.strobe * (m.magnified - 1) * 0.3;
@@ -398,10 +403,13 @@ const GenShow = {
     const rough = hit ? gen.punch * Math.max(0, 1 - Math.floor(hit[1] / 0.07) / 8) : 0;
     const coarse = Math.max(m.block, rough);
     const block = coarse > 0 && biggest >= 2 ? Math.max(1, Math.round(biggest * coarse ** 1.5)) : 1;
+    // (a fly-over's net lies on the land, so it needs the way come; over a real place it goes on over its mirror image)
+    const low = kind === 'flight' ? { low: !!cam.low, far: [cam.x, cam.y] } : null;
+    const lap = low && land.real ? 2 : 1;
     const its = {
       ...state,
       small: size === 'full' ? 0 : 1,
-      cam: { x: cam.x - Math.floor(cam.x), y: cam.y - Math.floor(cam.y), span: cam.span, spin: cam.spin },
+      cam: { x: mod(cam.x, lap), y: mod(cam.y, lap), span: cam.span, spin: cam.spin, ...low },
       closer: m.magnified,
       high: Math.min(box.w, box.h),
       block,
@@ -420,10 +428,22 @@ const GenShow = {
     let into = 99;
     let from = gen;
     let n = 0;
+    if (gen.earlier) {
+      // linked to another (GenLink)
+      if (gen.since >= long || state.flow - gen.since < 1) return null;
+      const old = gen.earlier();
+      if (!GenMaps.land(old.gen)) return null;
+      const shot = this.shot(old.gen, old.state, old.state.flow, box, size);
+      return { shot, k: gen.since / long, n: m.n, moved: true };
+    }
     if (gen.play === 'journey') {
       const start = Object.keys(GenJourney.STAGES).map(Number).findLast((step) => step <= m.j); // prettier-ignore
       into = (m.whole - start) * gen.pace;
       n = m.n * 10 + start;
+    } else if (gen.play === 'city') {
+      // (from its map to its model it changes by itself)
+      n = m.n;
+      into = m.whole * gen.pace;
     } else if (gen.tour) ({ n, into } = GenTour.cycle(gen, flow));
     if (n > 0 && into < long && flow - into > 0.01) {
       if (gen.tour) from = GenTour.at(gen.tour, GenTour.cycle(gen, flow - into - 0.01).n);
@@ -449,6 +469,7 @@ const GenShow = {
     const shot = this.shot(gen, state, state.flow, box, size);
     const { land, seed, m, its, cam, block } = shot;
     const { wide, close, square, aspect, slices } = shot.frame;
+    gen = shot.gen;
     const { flow, uTime } = state;
     const led = GenCalls.leads(gen, state);
     const stage = m.stage || 'map';
@@ -485,7 +506,7 @@ const GenShow = {
 
     const half = Math.floor(flow * 2);
     let where = [half - 1, half].map((k) =>
-      this.area(land, seed, Math.max(0, k), gen.pace, wide, close, square, aspect, gen.play === 'journey')
+      this.area(land, seed, Math.max(0, k), gen.pace, wide, close, square, aspect, gen)
     );
     let fresh = this.out((flow * 2 - half) * 1.8);
     if (led) {
@@ -507,19 +528,15 @@ const GenShow = {
     }
     // the callouts; while a hunt is on, the displays read each as it comes
     const looks = (at) =>
-      (gen.play === 'journey' ? GenJourney : this).moment(
-        land,
-        seed,
-        Math.max(0, at),
-        gen.pace,
-        wide,
-        close,
-        square,
-        aspect
-      ).cam;
+      this.mover(gen).moment(land, seed, Math.max(0, at), gen.pace, wide, close, square, aspect, gen).cam;
     looks.box = { x: 0, y: 0, w: box.w, h: box.h };
     const calling = { ...m, land, seed, flow, gen, state, slices };
     const calls = stage === 'map' ? GenCalls.up(pen, box, calling, size, looks) : { list: [], left: 0 };
+    if (gen.play === 'scroll') {
+      const seen = GenMaps.view(gen, its, box.w, box.h);
+      calls.tracked = gen.marks ? GenScroll.tracked(land, gen, { cam }, seen, looks.box) : [];
+      calls.list = GenScroll.calls(calls.tracked, land, looks.box, size === 'little' ? 2 : gen.callCount);
+    }
     if (calls.left > 1 && !pick) {
       const come = calls.list.filter(({ age, gone }) => age >= 0 && gone < 0).slice(-2);
       where = come.map(({ site }) => ({ x: site.x, y: site.y, side: m.side }));
@@ -702,6 +719,11 @@ const GenShow = {
     const [c, sn] = [Math.cos(turn), Math.sin(turn)];
     const short = Math.min(map.w, map.h);
     const over = (dx, dy, up = s.slices ? 1.05 : 0) => {
+      if (view.map === 'flight') {
+        const at = GenMaps.place(view, map, { x: s.spot.x + dx, y: s.spot.y + dy });
+        // (what's behind the camera is nowhere: a canvas leaves out lines to NaN)
+        return at.ahead ? [at.x, at.y] : [NaN, NaN];
+      }
       const qx = (s.spot.x + dx - s.raw.x) / view.span;
       const qy = (s.spot.y + dy - s.raw.y) / view.span;
       let x = c * qx - sn * qy;
@@ -722,13 +744,14 @@ const GenShow = {
         over(x + near, y - near, up),
       ];
     };
-    if (full && s.magnified < 1.05) this.sweepLine(pen, map, s);
-    if (full && !s.slices && Math.abs(s.cam.spin) < 0.001) this.rulers(pen, map, s);
+    if (full && s.magnified < 1.05 && s.step !== 'SCROLL') this.sweepLine(pen, map, s);
+    if (full && !s.slices && view.map !== 'flight' && Math.abs(s.cam.spin) < 0.001) this.rulers(pen, map, s);
     if (s.step === 'GRID' || (s.step === 'ZOOM' && s.p < 0.6)) this.grid(pen, map, s, over, square, size);
     if (s.index >= 2 || (s.step === 'GRID' && s.p > 0.7)) this.chosen(pen, map, s, over, square, size);
     if (s.step === 'READ' && size !== 'little') this.mosaic(pen, s, over, square);
     if (s.step === 'TURN' && size !== 'little') this.dial(pen, map, s);
-    const called = s.gen.calls !== 'off';
+    const scroll = s.step === 'SCROLL';
+    const called = scroll ? s.gen.marks : s.gen.calls !== 'off';
     if (size !== 'little' && !called) this.names(pen, view, map, s, full ? 7 : 2);
     if (s.step === 'READ' && full) this.windows(pen, map, s, over);
     if ((s.step === 'TRACK' || s.step === 'FIND') && size !== 'little' && !s.slices) {
@@ -741,6 +764,10 @@ const GenShow = {
     }
     this.struck(pen, map, s, over, size);
     this.radar(pen, map, s, over, size);
+    if (scroll) {
+      const own = s.calls.tracked.map((one) => ({ ...one, px: one.px + map.x, py: one.py + map.y }));
+      GenScroll.locks(pen, map, own, size);
+    }
     if (called) GenCalls.paint(pen, map, s, s.calls.list, over, size);
     this.caption(pen, map, s, size);
   },
@@ -1090,6 +1117,7 @@ const GenShow = {
   caption(pen, map, s, size) {
     const { t } = pen;
     const full = size === 'full';
+    const scroll = s.step === 'SCROLL';
     const x = map.x + (full ? t * 3 : t * 0.4);
     const k = full ? 3.2 : size === 'some' ? 2 : 1.4;
     const y = map.y + map.h - t * (k + (full ? 0.8 : 0.3));
@@ -1100,6 +1128,7 @@ const GenShow = {
     if (s.step === 'GRID' && s.p < 0.7) text = 'SCAN';
     if (s.step === 'GRID' && s.calls.left)
       text = `${String(s.calls.left).padStart(2, '0')} SITE${s.calls.left > 1 ? 'S' : ''}`;
+    if (scroll && s.gen.marks) text = `${String(s.calls.tracked.length).padStart(2, '0')} LOCK`;
     if (s.step === 'BACK') text = `X${s.magnified.toFixed(1)}`;
     if (!text) return;
     if (s.step === 'FOCUS' && s.block <= 1 && !pen.flash(s.b - s.pace * 0.75, 0.8)) return;

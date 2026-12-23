@@ -806,7 +806,7 @@ const GenMaps = {
       // (big pixels show fewer of them, so more appear as it sharpens)
       const fewer = Math.max(1, (state.block / state.high) * 140);
       const finer = (step / closer ** 0.75) * fewer;
-      return {
+      const seen = {
         land,
         map,
         step: rounded.reduce((a, b) =>
@@ -819,6 +819,18 @@ const GenMaps = {
         sweep: state.sweep,
         ...cam,
       };
+      if (flight) {
+        // it flies up the picture; to look at a place, from a little before it
+        const way = [-Math.sin(cam.spin), Math.cos(cam.spin)];
+        const back = cam.low ? 0 : 0.45 * (0.35 + 0.75 * cam.span);
+        [seen.x, seen.y] = [seen.x - way[0] * back, seen.y - way[1] * back];
+        const [fx, fy] = [cam.far[0] - way[0] * back, cam.far[1] - way[1] * back];
+        const gone = fx * way[0] + fy * way[1];
+        const aside = fx * way[1] - fy * way[0];
+        seen.spin = 0;
+        this.fly(seen, { way, gone, aside }, gen, state, cam.span);
+      }
+      return seen;
     }
     if (state.near)
       return { spin, land, map, step, turn: 0, rise: 0, levels: 0, fit: 1, sweep: -1, ...state.near };
@@ -928,6 +940,7 @@ const GenMaps = {
     let qx = (lap * this.wrap((at.x - view.x) / lap, lap === 2 ? null : view.land)) / view.span;
     let qy = (lap * this.wrap((at.y - view.y) / lap, lap === 2 ? null : view.land)) / view.span;
     let inside = true;
+    let ahead = true;
     if (view.map === 'slices') {
       // as the shader's: turned, then seen at an angle
       const bx = qx / 0.5;
@@ -955,6 +968,7 @@ const GenMaps = {
       const rises = (h) => (Math.max(h, view.land.sea) * view.rise - view.cam) / view.fov;
       qx = aside / deep;
       qy = view.hor + rises(up) / z;
+      ahead = z > view.reach * 0.1;
       inside = z > view.reach * 0.14 && z < view.reach;
       // behind nearer land?
       for (let k = 0.2; inside && k < 0.95; k += 0.1) {
@@ -968,7 +982,12 @@ const GenMaps = {
     }
     const x = map.x + map.w / 2 + qx * side;
     const y = map.y + map.h / 2 - qy * side;
-    return { x, y, inside: inside && x > map.x && x < map.x + map.w && y > map.y && y < map.y + map.h };
+    return {
+      x,
+      y,
+      ahead,
+      inside: inside && x > map.x && x < map.x + map.w && y > map.y && y < map.y + map.h,
+    };
   },
   /* …and the land at a place in the box (on a block of slices or a fly-over: as if it were flat) */
   under(view, map, x, y) {

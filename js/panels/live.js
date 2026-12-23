@@ -95,7 +95,7 @@ Object.assign(UI, {
       ),
       style: el(
         'select',
-        { onchange: (event) => set((gen) => (gen.style = event.target.value)) },
+        { onchange: (event) => set((gen) => this.setStyle(gen, event.target.value)) },
         Object.values(GEN_GROUPS).map(([label, styles]) =>
           el(
             'optgroup',
@@ -181,6 +181,20 @@ Object.assign(UI, {
       ),
       play: this.select(Object.entries(GEN_PLAYS), (value) => set((gen) => this.setPlay(gen, value))),
       change: this.select(Object.entries(GEN_CHANGES), (value) => set((gen) => (gen.change = value))),
+      link: this.select([], (value) => set((gen) => this.setLink(gen, value))),
+      partner: this.button('Add a linked wireframe', () => this.addPartner(), '.small'),
+      scroll: this.toggles(Object.entries(GEN_WAYS), (value) => set((gen) => (gen.scroll = value))),
+      scrollSpeed: this.amount((value) => set((gen) => (gen.scrollSpeed = value))),
+      start: this.toggles(Object.entries(GEN_STARTS), (value) => set((gen) => (gen.start = value))),
+      ground: this.toggles(Object.entries(GEN_GROUNDS), (value) => set((gen) => (gen.ground = value))),
+      traffic: this.amount((value) => set((gen) => (gen.traffic = value))),
+      marks: this.toggles(
+        [
+          ['on', 'On'],
+          ['off', 'Off'],
+        ],
+        (value) => set((gen) => (gen.marks = value === 'on'))
+      ),
       // (listed, since an object puts its number keys first)
       radar: this.select(
         ['off', '1', '2', '4', '8'].map((value) => [value, GEN_RADARS[value]]),
@@ -302,6 +316,8 @@ Object.assign(UI, {
       controls.styled.push([styles.split(' '), node]);
       return node;
     };
+    // the wireframe city: the maps' own drawing with a movement of its own, so its land, displays and sound are theirs too
+    $('option[value=maps]', controls.style).after(el('option', { value: 'wire' }, 'Wireframe city'));
     controls.play.append(
       el(
         'optgroup',
@@ -392,10 +408,49 @@ Object.assign(UI, {
           'Movement',
           controls.play,
           this.info(
-            'On the beat: the map makes a move every few beats, with a terminal round it or panels over it; the sliders under How it moves say how. Survey: eight steps on the beats, over and over: find a sector, lay a grid over it and pick a square, zoom in as big pixels, sharpen, read the square on the displays, turn, track along, and back out to the next. Journey: ten steps from a turning globe to a region, its map, several sites, the one that is picked, and a wireframe model of it that builds up and turns.\n\nSequences are shots cut on the beat, all of the same land: Descent goes down from high above to one summit; Enhance searches closer and closer in hard steps; War room joins up targets over the whole country; Night glider flies low in the dark; Map table turns a model round; Place to place stops to look at each. Zoom moves every shot closer or further, and each shot brings its own panels, unless Readouts is set to Panels: then yours stay.'
+            'City rises: the map from above, then its roads, train lines and buildings stand up out of it, traffic runs, and the view circles it; then the next place. Endless scroll: the land goes by without end, and what stands out on it is locked on to and called out.\n\nOn the beat: the map makes a move every few beats, with a terminal round it or panels over it; the sliders under How it moves say how. Survey: eight steps on the beats, over and over: find a sector, lay a grid over it and pick a square, zoom in as big pixels, sharpen, read the square on the displays, turn, track along, and back out to the next. Journey: ten steps from a turning globe to a region, its map, several sites, the one that is picked, and a wireframe model of it that builds up and turns.\n\nSequences are shots cut on the beat, all of the same land: Descent goes down from high above to one summit; Enhance searches closer and closer in hard steps; War room joins up targets over the whole country; Night glider flies low in the dark; Map table turns a model round; Place to place stops to look at each. Zoom moves every shot closer or further, and each shot brings its own panels, unless Readouts is set to Panels: then yours stay.'
           )
         ),
         (controls.shotsRow = this.row('Shots', controls.shots)),
+        this.row(
+          'Linked to',
+          controls.link,
+          this.info(
+            'Follows another map or wireframe: the same land, and the spot that one picks. A wireframe starts to rise the moment its map has picked a place, and circles it until the next. Put the two in cells side by side; for one after the other in the same cell, Movement: Journey or City rises does it by itself. Survey and City rises follow the spot, the other movements only share the land.\n\nThe button makes the partner: a wireframe for a map, a map for a wireframe.'
+          )
+        ),
+        el('div.buttons', {}, controls.partner),
+        (controls.scrollRows = el(
+          'div',
+          {},
+          this.toggleRow(
+            'Goes',
+            controls.scroll,
+            'Which way the view travels. Invented land goes on for ever. A real place ends, so there the view goes to and fro, a little further along each time; Map: Fly-over keeps going.'
+          ),
+          this.row('Pace', controls.scrollSpeed, controls.scrollSpeed.readout)
+        )),
+        (controls.wireRows = el(
+          'div',
+          {},
+          (controls.startRow = this.toggleRow(
+            'Rises from',
+            controls.start,
+            'Its map: starts as the map seen from above, tips over, and the city stands up out of it. Nothing: the ground draws itself first.'
+          )),
+          this.toggleRow('Ground', controls.ground),
+          this.row(
+            'Traffic',
+            controls.traffic,
+            controls.traffic.readout,
+            this.info('Cars along the roads and trains on their lines. 0: none.')
+          )
+        )),
+        (controls.marksRow = this.toggleRow(
+          'Callouts',
+          controls.marks,
+          'Small labels on what is picked out: places as they scroll by, the tallest buildings and the trains of a city, sites on the globe.'
+        )),
         this.row(
           'Transition',
           controls.change,
@@ -441,13 +496,13 @@ Object.assign(UI, {
               'Rings going out from the place it is looking for; whatever is marked on the map blips as one passes over it. To have the sound send them, pick a band for Radar ping under Sound triggers.'
             )
           ),
-          this.row(
+          (controls.callsRow = this.row(
             'Callouts',
             controls.calls,
             this.info(
               'Places marked on the map with their name, height and coordinates. Sequence: they flicker on and off one after the other. Narrow down: several appear, all but one flicker away, and the map zooms in on the one that is left. Small cells show less of them. They need Lettering on Full or Map.'
             )
-          ),
+          )),
           (controls.callRows = el(
             'div',
             {},
@@ -618,6 +673,41 @@ Object.assign(UI, {
     gen.sequence = shots ? value.slice(6) : 'off';
   },
 
+  /* Style: a GEN_STYLES name, or 'wire', the maps' style with its city movement */
+  setStyle(gen, value) {
+    if (value === 'wire') {
+      Object.assign(gen, { style: 'maps', play: 'city', sequence: 'off', ground: 'lines' });
+      gen.traffic ||= 0.6;
+    } else {
+      if (value === 'maps' && gen.style === 'maps' && gen.play === 'city') gen.play = 'survey';
+      gen.style = value;
+    }
+  },
+
+  /* follow another one; a movement that can't go where it goes becomes one that can */
+  setLink(gen, id) {
+    gen.link = id;
+    if (id && gen.play === 'drift') this.setPlay(gen, 'survey');
+  },
+
+  /* a new one linked to this one, looking like it: a wireframe for a map, a map for a wireframe */
+  addPartner() {
+    const from = this.liveGen();
+    if (!from) return;
+    // (a changed copy that isn't sent yet stands for the one it is of)
+    const id = typeof from.draft === 'string' ? from.draft : from.id;
+    const wire = from.play !== 'city';
+    const gen = { ...structuredClone(from), id: uid('g'), seed: newSeed(), link: id, sequence: 'off' };
+    delete gen.draft;
+    if (this.view === 'sources') gen.draft = true;
+    if (wire) this.setStyle(gen, 'wire');
+    else gen.play = 'survey';
+    gen.name = this.liveName(`${from.name} ${wire ? 'wireframe' : 'map'}`.slice(0, 36));
+    Project.data.generators.push(gen);
+    this.liveId = gen.id;
+    Project.changed('generators', { apart: true });
+  },
+
   /* the maps' own controls: how it moves, the readouts (MAP_DEFAULTS says what each does) */
   mapControls(set) {
     const own = {};
@@ -743,6 +833,35 @@ Object.assign(UI, {
       .filter(([, box]) => box.checked)
       .map(([word]) => word)
       .join('+');
+  },
+
+  /* the rows for the maps' movements */
+  refreshMoves(gen, list) {
+    const controls = this.liveUi;
+    const { play } = gen;
+    if (gen.style === 'maps' && play === 'city') controls.style.value = 'wire';
+    for (const key of ['scroll', 'scrollSpeed', 'start', 'ground', 'traffic']) controls[key].show(gen[key]);
+    controls.marks.show(gen.marks ? 'on' : 'off');
+    const city = play === 'city';
+    controls.scrollRows.hidden = play !== 'scroll';
+    controls.wireRows.hidden = !city && play !== 'journey';
+    controls.startRow.hidden = !city;
+    controls.marksRow.hidden = !['city', 'journey', 'scroll'].includes(play);
+    // (an endless scroll and a wireframe have callouts of their own)
+    controls.callsRow.hidden = city || play === 'scroll';
+    controls.callRows.hidden = city || (play === 'scroll' ? !gen.marks : gen.calls === 'off');
+    const others = list.filter((other) => GenLink.allowed(gen, other, Project.data));
+    const same = [gen.id, ...others.flatMap(({ id, name }) => [id, name])];
+    if (this.whenChanged('live-links', same)) {
+      controls.link.textContent = '';
+      controls.link.append(
+        el('option', { value: '' }, 'Nothing'),
+        ...others.map(({ id, name }) => el('option', { value: id }, name))
+      );
+    }
+    controls.link.value = others.some(({ id }) => id === gen.link) ? gen.link : '';
+    controls.land.disabled = !!controls.link.value; // (it has the other's)
+    controls.partner.textContent = city ? 'Add a linked map' : 'Add a linked wireframe';
   },
 
   /* how the land being looked up is doing (Places tells when it's there) */
@@ -894,7 +1013,7 @@ Object.assign(UI, {
     controls.callCount.value = gen.callCount;
     for (const [word, box] of Object.entries(controls.callShow))
       box.checked = gen.callShow.split('+').includes(word);
-    controls.callRows.hidden = gen.calls === 'off';
+    this.refreshMoves(gen, list);
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
     const picks =
       gen.style === 'maps' && shots ? [] : ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];

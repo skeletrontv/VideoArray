@@ -163,6 +163,17 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   original in `.tour`): `GenMaps.land` takes only resolved recipes. `GenInvent` makes lands with `Places.make`, so
   `land.real` means "has edges, a shore and coordinates", not "exists" (`land.invented` does); reordering its
   `random()` calls changes saved maps. `GenRadar.out` is the rings, from `state.flow` or `state.pings`.
+  Movements: `GenShow.mover(gen)` gives what has the `moment` for `gen.play` (GenShow, GenJourney, GenWire, GenScroll); each
+  takes the recipe last and must give all GenShow's gives. Wireframe city (`js/genwire.js`, `gen.play === 'city'`; the
+  panel lists it as a style, 'wire', but its style is 'maps'): `GenWire.city` says how much of the model is there
+  (`grown`, `rise`, `rolling`, `under`: its map still showing), GenCity / GenTraffic draw it. Traffic is a function of
+  `state.flow`. `GenCity.of(…, town)` invents a town where a land has no `lines`. Real buildings: `PLACE_BLOCKS`,
+  `places/<id>-blocks.js` (`pack.py`'s `BLOCKS`) → `land.blocks`, on every real land that has that spot on it.
+  Scroll (`js/genscroll.js`): the camera's place goes on past 1; `GenScroll.tracked` works out what's locked on to from
+  where it is, never from the frame before; `picked` is settled once per land so nothing changes in mid-crossing.
+  `GenMaps.view` with a camera and 'flight' needs `cam.far` (the way come, not wrapped), or the net slides over the land.
+  Links (`js/genlink.js`, `gen.link`): `GenLink.follow` swaps a recipe for one with its leader's land, `sites(n)` (asked for
+  in `GenShow.target`, by leader and followers alike) and, for a wireframe, `led` (cycle, beats since the pick, flow).
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.
   In the preview a land not made yet comes from a worker (`GenMaps.ready`, `startWorker`: from the functions' source, so
   what it lists may use nothing else) and the cell shows the background meanwhile; a render makes it on the spot. Slices

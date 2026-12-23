@@ -833,6 +833,152 @@ function check(ok, message) {
     `the globe's land is where it is on Earth (${trip.globe.join()})`
   );
 
+  // the wireframe city, the endless scroll, and sources linked to each other (genwire, gentraffic, genscroll, genlink)
+  const more = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const make = (settings) =>
+      Object.assign(Generators.defaults(), GEN_LOOK_BASE, { seed: 7, style: 'maps', pace: 1 }, settings);
+    const draw = (gen, t, w = 960, h = 540, project = Project.data) => {
+      ctx.clearRect(0, 0, 960, 540);
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, project, t, { t, cell: null });
+      const { data } = ctx.getImageData(0, 0, w, h);
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (data[i] > 60) lit++;
+      }
+      return { hash, lit: (lit * 4) / data.length };
+    };
+    const wrong = { empty: [], changes: [], still: [], same: [] };
+    const every = (gen, t, name, w, h) => {
+      const one = draw(gen, t, w, h);
+      if (one.lit < 0.003) wrong.empty.push(name);
+      if (draw(gen, t, w, h).hash !== one.hash) wrong.changes.push(name);
+      if (draw(gen, t + 0.06, w, h).hash === one.hash) wrong.still.push(name);
+    };
+    const city = (settings) => make({ play: 'city', land: 'mountains', traffic: 0.7, ground: 'lines', ...settings }); // prettier-ignore
+    for (const [w, h] of [[960, 540], [240, 135]]) // prettier-ignore
+      for (let step = 0; step < 8; step++) {
+        every(city(), (step + 0.5) / 2, `${GenWire.STEPS[step]} ${w}`, w, h);
+        every(city({ start: 'city' }), (step + 0.5) / 2, `${GenWire.STEPS[step]} from nothing ${w}`, w, h);
+      }
+    for (const settings of [{ traffic: 0 }, { marks: false }, { ground: 'net' }])
+      if (draw(city(settings), 2.75).hash === draw(city(), 2.75).hash) wrong.same.push(Object.keys(settings)[0]); // prettier-ignore
+    const land = GenMaps.land(city());
+    const spots = [0, 1, 2].map((n) => GenWire.moment(land, 7, n * 8, 1, 0.6, 0.12, 1 / 6, [1.7, 1]).spot);
+    const towns = spots.map((spot) => GenCity.of(land, spot, 7, true));
+    // downtown Montreal's own buildings
+    const real = make({ play: 'city', land: 'downtownmontreal' });
+    await Places.ready([real]);
+    const montreal = GenMaps.land(real);
+    const middle = GenCity.of(montreal, { x: 0.5, y: 0.5 }, 7, true);
+
+    // the scroll: as fast all the way, and inside a real place
+    let uneven = 0;
+    let out = 0;
+    for (const scroll of Object.keys(GEN_WAYS)) {
+      every(make({ play: 'scroll', scroll }), 3, `scroll ${scroll}`);
+      every(make({ play: 'scroll', scroll, map: 'flight' }), 3, `fly ${scroll}`);
+      const gen = make({ play: 'scroll', scroll });
+      const at = (flow, of) => GenScroll.moment(of, 7, flow, 1, 0.6, 0.12, 1 / 6, [1.7, 1], gen).cam;
+      const speed = GenScroll.speed(gen, 0.6);
+      for (let i = 0; i < 4000; i++) {
+        const [a, b] = [at(i / 10, land), at((i + 1) / 10, land)];
+        uneven = Math.max(uneven, Math.abs(Math.hypot(b.x - a.x, b.y - a.y) / speed / 0.1 - 1));
+        const { x, y, span } = at(i / 10, montreal);
+        const reach = [(span * 1.7) / 2, span / 2];
+        if (Math.min(x - reach[0], 1 - x - reach[0], y - reach[1], 1 - y - reach[1]) < -1e-6) out++;
+      }
+    }
+    // what's tracked comes in at one side, crosses with the land, and goes at the other
+    const gen = { ...make({ play: 'scroll', map: 'contour' }), flying: false };
+    const box = { x: 0, y: 0, w: 960, h: 540 };
+    const seen = new Map();
+    for (let i = 0; i < 900; i++) {
+      const { cam } = GenScroll.moment(land, 7, 64 + i / 10, 1, 0.5, 0.12, 1 / 6, [16 / 9, 1], gen);
+      const { step, ...view } = { land, map: 'contour', ...cam, step: 0 };
+      for (const one of GenScroll.tracked(land, gen, { cam }, view, box)) {
+        const list = seen.get(one.peak) || [[]];
+        const last = list[list.length - 1];
+        // (the land comes round again: another crossing)
+        if (last.length && last[last.length - 1][0] < i - 1) list.push([[i, one.px, one.py]]);
+        else last.push([i, one.px, one.py]);
+        seen.set(one.peak, list);
+      }
+    }
+    const crossings = [...seen.values()]
+      .flat()
+      .filter((list) => list[0][0] > 0 && list[list.length - 1][0] < 899);
+    const crossed = crossings.filter(
+      (list) =>
+        list[0][1] > 860 &&
+        list[list.length - 1][1] < 100 &&
+        list.every(([, x, y], k) => !k || (x < list[k - 1][1] && Math.abs(y - list[k - 1][2]) < 0.01))
+    ).length;
+
+    // links: the same land and the same spot; round in a circle is refused, and does no harm
+    const leader = { ...make({ play: 'survey', land: 'harbour', pace: 2 }), id: 'one', vary: 'own' };
+    const map = { ...make({ play: 'survey', map: 'relief', seed: 90, link: 'one' }), id: 'two' };
+    const wire = { ...make({ play: 'city', seed: 91, link: 'two', pace: 4 }), id: 'three' };
+    const project = { ...Project.data, generators: [leader, map, wire], cells: [{ seed: 5, source: { kind: 'gen', id: 'one' } }] }; // prettier-ignore
+    const spotOf = (one, t, look = { t, cell: null }) => {
+      const linked = GenLink.follow(one, project, t, look);
+      const state = linked.state || Generators.state(linked.gen, project, t, look);
+      const shot = GenShow.shot(linked.gen, state, state.flow, { w: 960, h: 540 }, 'full');
+      return { land: shot.land, n: shot.m.n, whole: shot.m.whole, x: shot.m.spot.x, y: shot.m.spot.y };
+    };
+    let apart = 0;
+    for (let t = 0; t < 60; t += 1.7) {
+      const [a, b, c] = [spotOf(leader, t, { t, cell: 5 }), spotOf(map, t), spotOf(wire, t)];
+      if (a.land !== b.land || a.land !== c.land || a.x !== b.x || a.y !== b.y) apart++;
+      // (the wireframe goes on to a place once it's picked)
+      const before = GenLink.follow(leader, project, t, { t, cell: 5 }).gen.sites(c.n);
+      if (c.x !== before.x || c.y !== before.y || a.n - c.n > 1 || c.n > a.n) apart++;
+    }
+    const round = GenLink.allowed(leader, wire, project);
+    leader.link = 'three';
+    draw(wire, 3, 960, 540, project);
+    const kept = Generators.normalise([{ ...wire, scroll: 'x', scrollSpeed: 5, start: 'y', marks: false }])[0]; // prettier-ignore
+    return {
+      wrong,
+      towns: towns.map(({ buildings }) => buildings.length),
+      trains: towns.map((one) => GenTraffic.routes(one)[2].length),
+      blocks: montreal.blocks.length,
+      middle: [middle.known, middle.buildings.length, middle.tallest[0].metres],
+      far: middle.buildings.filter(({ far }) => far > 1).length,
+      uneven,
+      out,
+      crossings: [crossed, crossings.length],
+      apart,
+      round,
+      kept: `${kept.link} ${kept.scroll} ${kept.scrollSpeed} ${kept.start} ${kept.marks} ${kept.traffic}`,
+    };
+  });
+  check(!more.wrong.empty.length, `the wireframe city and the scroll draw at every step${names(more.wrong.empty)}`); // prettier-ignore
+  check(!more.wrong.changes.length, `each the same every time${names(more.wrong.changes)}`);
+  check(!more.wrong.still.length, `and each moves${names(more.wrong.still)}`);
+  check(!more.wrong.same.length, `traffic, callouts and the ground can be switched${names(more.wrong.same)}`);
+  check(
+    Math.min(...more.towns) > 80 && Math.min(...more.trains) > 0,
+    `a land without towns gets one, with train lines (${more.towns.join(', ')} buildings)`
+  );
+  check(
+    more.blocks > 9000 && more.middle[0] && more.middle[1] > 300 && more.middle[2] > 150 && !more.far,
+    `downtown Montreal stands in its real buildings (${more.middle[1]} in the middle, the highest ${more.middle[2]} m)`
+  );
+  check(more.uneven < 0.001, `the scroll keeps its pace (${more.uneven.toFixed(4)} off)`);
+  check(!more.out, `and stays inside a real place (${more.out} moments outside)`);
+  check(
+    more.crossings[0] === more.crossings[1] && more.crossings[1] > 3,
+    `what it tracks crosses the picture from side to side (${more.crossings.join(' of ')})`
+  );
+  check(!more.apart, `linked sources show the same place and spot (${more.apart} moments apart)`);
+  check(!more.round, "a link that goes round in a circle isn't offered");
+  check(more.kept === 'two right 1 map false 0', `their settings are kept (${more.kept})`);
+
   // anywhere else: the heights are downloaded once, then kept, and saved with the clips
   let asked = [];
   const tile = await page.evaluate(() => {

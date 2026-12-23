@@ -20,6 +20,7 @@ const PLACES = {
   montreal: ['Montreal', 'Montreal', 45.535, -73.66, 48, 'Montreal'],
   mountroyal: ['Mount Royal and downtown', 'Montreal', 45.508, -73.583, 9, 'Mount Royal'],
   oldmontreal: ['Old Montreal and the islands', 'Montreal', 45.508, -73.545, 6, 'Old Montreal'],
+  downtownmontreal: ['Downtown Montreal', 'Montreal', 45.5015, -73.567, 4, 'Downtown Montreal'],
   toronto: ['Toronto', 'Toronto', 43.7, -79.4, 46, 'Toronto'],
   downtowntoronto: ['Downtown and the islands', 'Toronto', 43.648, -79.385, 8, 'Downtown Toronto'],
   donvalley: ['Don Valley', 'Toronto', 43.695, -79.355, 10, 'Don Valley'],
@@ -39,6 +40,9 @@ const PLACES = {
   sudbury: ['Sudbury basin', 'Ontario', 46.6, -81.15, 76, 'Sudbury Basin'],
   thunderbay: ['Thunder Bay, Sleeping Giant', 'Ontario', 48.38, -89.0, 56, 'Thunder Bay'],
 };
+
+/* the places whose buildings come one by one, for the wireframe (places/<id>-blocks.js, tools/places/pack.py) */
+const PLACE_BLOCKS = ['downtownmontreal'];
 
 /* the heights of places typed in, by "latitude,longitude,km" */
 const PlaceStore = new BrowserStore('videoarray-places', 'heights');
@@ -131,7 +135,8 @@ const Places = {
     if (this.waiting[id]) this.waiting[id](data);
   },
 
-  async packed(id) {
+  /* what places/<id>.js brings */
+  async script(id) {
     const data = await new Promise((resolve, reject) => {
       this.waiting[id] = resolve;
       const script = el('script', { src: `places/${id}.js` });
@@ -140,6 +145,11 @@ const Places = {
       document.head.append(script);
     });
     delete this.waiting[id];
+    return data;
+  },
+
+  async packed(id) {
+    const data = await this.script(id);
     const [, , lat, lon, km, title] = PLACES[id];
     const [heights, water, built, ...streets] = await Promise.all(
       [data.heights, data.water, data.built, ...data.streets].map((text) => this.inflate(text))
@@ -171,7 +181,65 @@ const Places = {
       land.tall = built.subarray(count * 2);
     }
     this.name(land, data.names);
+    await this.standBlocks(land);
     return land;
+  },
+
+  blocks: new Map(), // id → the promise of its buildings
+
+  /* The real buildings on a land that has some: land.blocks = [{ x, y (0–1), outline: [east, north, …] metres from there,
+     metres, guessed (its height isn't known), area (m²), name }], and land.blocksIn: { x, y, half } where they are. */
+  async standBlocks(land) {
+    for (const id of PLACE_BLOCKS) {
+      const [, , lat, lon, km] = PLACES[id];
+      const across = Math.cos((land.lat * Math.PI) / 180);
+      const to = (east, north) => [
+        0.5 + ((lon + east - land.lon) * 111.32 * across) / land.km,
+        0.5 + ((lat + north - land.lat) * 111.32) / land.km,
+      ];
+      const [x, y] = to(0, 0);
+      if (Math.min(x, y, 1 - x, 1 - y) < 0) continue;
+      if (!this.blocks.has(id)) this.blocks.set(id, this.readBlocks(id));
+      const list = await this.blocks.get(id).catch((error) => console.warn(`No buildings of ${id}:`, error));
+      if (!list) continue;
+      land.blocksIn = { x, y, half: km / 2 / land.km };
+      const wide = 111320 * Math.cos((lat * Math.PI) / 180);
+      land.blocks = list.map((one) => {
+        const [bx, by] = to(one.east / wide, one.north / 111320);
+        return { ...one, x: bx, y: by };
+      });
+    }
+  },
+
+  async readBlocks(id) {
+    const data = await this.script(`${id}-blocks`);
+    const from = this.numbers(await this.inflate(data.blocks));
+    const out = [];
+    let at = 1;
+    for (let n = 0; n < from[0]; n++) {
+      const count = from[at++];
+      const high = from[at++];
+      const points = [];
+      let [x, y] = [0, 0];
+      for (let i = 0; i < count; i++) points.push([(x += from[at++]) / 2, (y += from[at++]) / 2]);
+      const east = points.reduce((sum, p) => sum + p[0], 0) / count;
+      const north = points.reduce((sum, p) => sum + p[1], 0) / count;
+      let area = 0;
+      points.forEach(([px, py], i) => {
+        const [qx, qy] = points[(i + 1) % count];
+        area += (px * qy - qx * py) / 2;
+      });
+      out.push({
+        east,
+        north,
+        outline: points.map(([px, py]) => [px - east, py - north]),
+        metres: (high >> 1) / 2,
+        guessed: !!(high & 1),
+        area: Math.abs(area),
+        name: data.names[n] || '',
+      });
+    }
+    return out;
   },
 
   async inflate(text) {

@@ -167,6 +167,12 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
   await third.locator('#project-actions input[type=file]').setInputFiles(zipFile);
   await settled(third, 4);
   check((await third.evaluate(() => JSON.stringify(Project.data))) === before, 'opens from a file:// page');
+  // (the clips can be there a moment before it says it's done)
+  await third
+    .waitForFunction(() => !/^Opening/.test(document.querySelector('#project-status').textContent), null, {
+      timeout: 12000,
+    })
+    .catch(() => {});
   const note = await status(third);
   check(/open it again next time/.test(note), `says when the zip can't be remembered (${note})`);
   await third.evaluate(() => Project.replace(Project.defaults()));

@@ -42,7 +42,7 @@ const GenCalls = {
   ago: (calls, back) => (calls[back] ? calls[back].since : 99),
 
   /* GenShow.moment's answer, from the hits */
-  moment(land, seed, calls, count, pace, wide, close, square, aspect = [1, 1]) {
+  moment(land, seed, calls, count, pace, wide, close, square, aspect = [1, 1], gen = {}) {
     const { ease, out, mix } = GenShow;
     const turns = count + 3;
     const [{ index, since }] = calls;
@@ -55,7 +55,7 @@ const GenCalls = {
       const [rx, ry] = reach(span);
       return { x: clamp(x, rx, 1 - rx), y: clamp(y, ry, 1 - ry), span, spin };
     };
-    const target = (k) => GenShow.target(land, seed, k, close, side, reach(wide));
+    const target = (k) => GenShow.target(land, seed, k, close, side, reach(wide), null, gen);
     const [spot, last] = [target(n), target(n - 1)];
     const sectorOf = (at) => ({ x: -(at.column + 0.5) * side, y: -(at.row + 0.5) * side });
     const over = (at) => inside({ x: at.x + sectorOf(at).x, y: at.y + sectorOf(at).y, span: wide, spin: 0 });
@@ -372,8 +372,10 @@ const GenCalls = {
         ? [dx, dy]
         : [ox + GenMaps.wrap(dx - ox, s.land), oy + GenMaps.wrap(dy - oy, s.land)];
       if (s.slices && Math.max(Math.abs(ux - ox), Math.abs(uy - oy)) > s.raw.span / 2) return;
-      const [x, y] = over(ux, uy, s.slices ? site.h : 0);
-      if (x < map.x || x > map.x + map.w || y < map.y || y > map.y + map.h) return;
+      const [x, y] = site.at
+        ? [map.x + site.at[0], map.y + site.at[1]] // (GenScroll knows where)
+        : over(ux, uy, s.slices ? site.h : 0);
+      if (!(x >= map.x && x <= map.x + map.w && y >= map.y && y <= map.y + map.h)) return;
       const box = this.box(pen, map, x, y, site, gen.callShow, size, grown);
       this.mark(pen, x, y, size, age, site.stays);
       // one crowded out by an older one is only its mark (as the camera backs out, they come together)

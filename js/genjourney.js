@@ -148,9 +148,10 @@ const GenTour = {
 
   /* the real places a tour goes to: cities and country in turn */
   places(seed) {
-    const cities = Object.keys(PLACES).filter((id) => PLACES[id][4] <= 10);
+    // (one added later: left out, so the tours people have go where they went)
+    const cities = Object.keys(PLACES).filter((id) => PLACES[id][4] <= 10 && id !== 'downtownmontreal');
     const wild = Object.keys(PLACES).filter(
-      (id) => !cities.includes(id) && !['montreal', 'toronto'].includes(id)
+      (id) => !cities.includes(id) && !['montreal', 'toronto', 'downtownmontreal'].includes(id)
     );
     const random = seededRandom(seed * 41 + 23);
     const take = (list) => list.splice(Math.floor(random() * list.length), 1)[0];
@@ -179,7 +180,7 @@ const GenTour = {
 
   /* which cycle it is at `flow` beats, and how many beats into it */
   cycle(gen, flow) {
-    const beats = gen.play === 'journey' ? gen.pace * 10 : gen.play === 'survey' ? gen.pace * 8 : this.DRIFT;
+    const beats = { journey: 10, survey: 8, city: 8, scroll: 16 }[gen.play] * gen.pace || this.DRIFT;
     const n = Math.floor(Math.max(0, flow) / beats);
     return { n, into: flow - n * beats };
   },
@@ -228,7 +229,7 @@ const GenJourney = {
   },
 
   /* GenShow.moment's answer (and `stage`, `j`, `q`: how far through step j) */
-  moment(land, seed, flow, pace, wide, close, square, aspect = [1, 1]) {
+  moment(land, seed, flow, pace, wide, close, square, aspect = [1, 1], gen = {}) {
     const { ease, out, mix } = GenShow;
     const whole = Math.max(0, flow) / pace;
     const n = Math.floor(whole / 10);
@@ -236,7 +237,7 @@ const GenJourney = {
     const q = whole % 1;
     const side = square * wide;
     const reach = aspect.map((a) => Math.min(0.5, (wide * a) / 2));
-    const spot = GenShow.target(land, seed, n, close, side, reach, this.among(land));
+    const spot = GenShow.target(land, seed, n, close, side, reach, this.among(land), gen);
     const sector = { x: -(spot.column + 0.5) * side, y: -(spot.row + 0.5) * side };
     const at = (i) => clamp(whole - n * 10 - i, 0, 1);
     const stage = j < 3 ? 'globe' : j < 7 ? 'map' : 'city';
@@ -322,6 +323,7 @@ const GenJourney = {
 
   /* from straight above, as the map was, to the side; then round it */
   city(m, land, gen, box, seed) {
+    if (gen.play === 'city') return GenWire.city(m, land, gen, box, seed);
     const { ease, mix } = GenShow;
     const model = GenCity.of(land, m.spot, seed);
     const after = m.whole - 7;
@@ -338,6 +340,8 @@ const GenJourney = {
         size: mix(from, wide * (1 + 0.16 * Math.sin(after * 1.3)), tip),
       },
       rise: clamp((after - 0.12) / 0.8, 0, 1),
+      grown: [1, 1, 1],
+      rolling: clamp((after - 0.8) / 0.8, 0, 1),
     };
   },
 
@@ -372,7 +376,13 @@ const GenJourney = {
       GenGlobe.paint(pen, box, world, view, small);
       coarse = Math.ceil(clamp(dive * 1.5 - 0.45, 0, 1) * 6) / 6;
     } else {
-      const { model, view, rise } = this.city(m, land, gen, box, seed);
+      const { model, view, rise, open, grown, rolling, under } = this.city(m, land, gen, box, seed);
+      if (under > 0) {
+        // still over its map, which fades as the model draws itself
+        draw(ctx, box, s.its, gen);
+        ctx.fillStyle = gen.back;
+        pen.dim(1 - under, () => ctx.fillRect(box.x, box.y, box.w, box.h));
+      }
       view.size *= closer;
       view.turn += swing * 1.4;
       const look = new Map();
@@ -380,11 +390,21 @@ const GenJourney = {
       const kick = onCity ? 1 + 1.1 * punch * Math.exp(-onCity[1] / 0.16) : 1;
       GenCity.paint(pen, box, model, view, {
         rise,
+        open,
+        lines: gen.ground === 'lines',
+        ways: (gen.play === 'city' || gen.traffic > 0) && {
+          grown,
+          rolling,
+          traffic: gen.traffic,
+          flow: state.flow,
+          small,
+        },
         lift: kick * (1 + 0.12 * state.uBass),
         rings: GenRadar.out(gen, state).filter((k) => k < 1),
         look,
         colours: Array.from({ length: 8 }, (_, i) => GenMaps.colourAt(gen, i / 7)),
         small,
+        fewer: gen.traffic > 0 && short < 400,
       });
     }
     ctx.restore();
@@ -469,7 +489,7 @@ const GenJourney = {
     const sites = [];
     const each = Math.max(0.5, gen.pace / 6);
     const beats = m.whole * gen.pace;
-    if (m.j < 2) {
+    if (m.j < 2 && gen.marks) {
       const dots = GenGlobe.dots(world);
       const count = dots.length / 3;
       const now = Math.floor(beats / each);
@@ -555,7 +575,8 @@ const GenJourney = {
     const { ctx, t } = pen;
     const { gen, state, land, seed } = s;
     const full = size === 'full';
-    const { model, view, after } = this.city(m, land, gen, box, seed);
+    const { model, view, after, rolling, rise } = this.city(m, land, gen, box, seed);
+    const sunk = rise < 1 && after > 1; // (going down again)
     const eye = GenCity.eye(view, box);
     const line = (points) => {
       ctx.beginPath();
@@ -584,8 +605,8 @@ const GenJourney = {
     const marks = model.buildings.length
       ? model.tallest.slice(0, full ? 5 : 2).map((one, i) => ({
           at: [one.x, one.y, one.z + one.high],
-          height: `${Math.round(one.metres)} M`,
-          name: `BLDG ${String(((seed + i * 37) % 90) + 10)}`,
+          height: `${one.guessed ? '~' : ''}${Math.round(one.metres)} M`,
+          name: (one.name || `BLDG ${String(((seed + i * 37) % 90) + 10)}`).toUpperCase(),
         }))
       : this.peaks(model, land, m.spot).map(({ x, y, peak }) => ({
           at: [x, y, model.ground(x, y)],
@@ -596,7 +617,7 @@ const GenJourney = {
     const reading = m.j === 9;
     marks.forEach(({ at, height, name }, i) => {
       const age = beats - i * Math.max(0.5, gen.pace / 5);
-      if (age < 0 || reading) return;
+      if (age < 0 || reading || !gen.marks || sunk) return;
       const [x, y] = eye(...at);
       const [px, py] = [at[0], at[1]].map((v) => (v * model.R) / GenMaps.km(land)); // prettier-ignore
       const place = land.real ? Places.coordinates(land, m.spot.x + px, m.spot.y + py) : ['', ''];
@@ -611,6 +632,8 @@ const GenJourney = {
       pen.dot(x, y, t * 0.16, pen.accent);
       this.label(pen, box, x, y - t * 0.2, site, size, age);
     });
+    if (gen.traffic > 0 && rolling > 0.5 && !reading && gen.marks && full)
+      this.trains(pen, box, model, eye, state);
     if (reading && model.buildings.length) {
       const one = this.read(model, seed, m.n);
       // a level that runs up it
@@ -621,7 +644,7 @@ const GenJourney = {
       pen.stroke(0.16, pen.accent);
       const [x, y] = eye(one.x, one.y, one.z + one.high);
       const site = {
-        name: s.spot.name || s.title,
+        name: (one.name || s.spot.name || s.title).toUpperCase(),
         height: `${Math.round(one.metres)} M`,
         place: ['', ''],
         single: true,
@@ -636,9 +659,22 @@ const GenJourney = {
       this.caption(
         pen,
         box,
-        m.j === 7 ? 'BUILD' : `${String(Math.round(turned) % 360).padStart(3, '0')} DEG`,
+        m.j === 7 ? m.word : `${String(Math.round(turned) % 360).padStart(3, '0')} DEG`,
         size
       );
+  },
+
+  /* trains followed by a callout */
+  trains(pen, box, model, eye, state) {
+    const list = GenTraffic.trains(GenTraffic.routes(model), state.flow).slice(0, 2);
+    for (const { route, number, head, aside } of list) {
+      const [x, y] = eye(...GenTraffic.along(route, head, aside));
+      const end = Math.min(head, route.long - head) / GenTraffic.PACE / 1.5; // beats from either end
+      const site = { name: `TRAIN ${number}`, height: '54 KM/H', place: ['', ''], single: true };
+      site.right = x < box.x + box.w * 0.7;
+      site.up = false;
+      if (end > 0) this.label(pen, box, x, y, site, 'full', end);
+    }
   },
 
   /* summits inside the model */

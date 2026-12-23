@@ -162,6 +162,8 @@ def pack(key, label, lat, lon, km):
     if km <= 12:
         small |= {'residential', 'unclassified', 'pedestrian', 'living_street'}
     metro = {'subway', 'light_rail'}
+    if km <= 5:
+        metro |= {'standard_gauge'}  # (close enough to see the railway too)
     table = rows('theme=transportation/type=segment', box, ['geometry', 'class'], main | small | metro)
     kinds = [[], [], []]
     for shape, name in zip(shapes(table), table['class'].to_pylist()):
@@ -251,7 +253,63 @@ def pack(key, label, lat, lon, km):
     print(f'{key}: {low:.0f} to {metres.max():.0f} m, {count.sum()} buildings, {len(names)} names')
 
 
+# whose buildings are kept one by one, for the wireframe (places/<id>-blocks.js: Places.blocks)
+BLOCKS = ['downtownmontreal']
+
+
+def pack_blocks(key, label, lat, lon, km):
+    """each building's outline in half metres from the middle, its height, and its name if it is a tall one"""
+    round_ = math.cos(math.radians(lat))
+    each = 111320 * 2  # half metres a degree
+    half = km / 2 / 111.32
+    box = (lon - half / round_, lon + half / round_, lat - half, lat + half)
+    table = rows('theme=buildings/type=building', box, ['geometry', 'height', 'num_floors', 'names', 'is_underground'])
+    found = []
+    for shape, row in zip(shapes(table), table.drop(['geometry', 'bbox']).to_pylist()):
+        if row['is_underground'] or shape.is_empty:
+            continue
+        shape = shapely.transform(shape, lambda a: (a - [lon, lat]) * [round_ * each, each])
+        shape = max(getattr(shape, 'geoms', [shape]), key=lambda part: part.area)
+        # (rough is enough: corners 2 m from a straight line go, and sheds)
+        outline = shapely.simplify(shapely.Polygon(shape.exterior), 4)
+        if outline.area < 45 * 4:
+            continue
+        floors = row['num_floors']
+        high = row['height'] or (floors * 3.6 + 1 if floors else 0)
+        found.append([shapely.orient_polygons(outline), high, (row['names'] or {}).get('primary') or ''])
+    # no height given: the usual one of the nearest that have one, less for a small one
+    middles = np.array([[one[0].centroid.x, one[0].centroid.y] for one in found])
+    known = np.array([one[1] for one in found], float)
+    has = np.flatnonzero(known > 0)
+    guessed = 0
+    out, text = [len(found)], {}
+    for k, (outline, high, name) in enumerate(found):
+        guess = not high
+        if guess:
+            guessed += 1
+            near = has[np.argsort(((middles[has] - middles[k]) ** 2).sum(1))[:7]]
+            high = float(np.clip(np.median(known[near]), 6, 9 + math.sqrt(outline.area / 4) * 0.8))
+        points = np.rint(shapely.get_coordinates(outline)[:-1]).astype(int)
+        out += [len(points), round(high * 2) * 2 + guess]
+        x = y = 0
+        for px, py in points.tolist():
+            out += [px - x, py - y]
+            x, y = px, py
+        if name and high > 30:
+            text[k] = name
+    (ROOT / 'places' / f'{key}-blocks.js').write_text(
+        f'/* {label}: its buildings. Overture Maps, © OpenStreetMap contributors (ODbL).'
+        ' Packed by tools/places/pack.py. */\n'
+        f'Places.arrived({json.dumps(key + "-blocks")}, {{\n'
+        f'lat: {lat},\nlon: {lon},\nkm: {km},\nblocks: "{packed(numbers(out))}",\n'
+        f'names: {json.dumps(text, ensure_ascii=False)},\n}});\n'
+    )
+    print(f'{key}: {len(found)} buildings, {guessed} heights guessed, the highest {known.max():.0f} m')
+
+
 if __name__ == '__main__':
     known = places()
     for one in sys.argv[1:] or known:
         pack(one, *known[one])
+        if one in BLOCKS:
+            pack_blocks(one, *known[one])
