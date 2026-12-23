@@ -585,10 +585,10 @@ const GEN_LOOKS = {
 };
 
 /* The shaders below, and those other files add to CODE, must also get through Direct3D's compiler: Chrome on Windows
-   translates them for it, and it works a loop out one step inside the other. Ways out of the middle of a loop (return,
-   continue) and pictures read there with texture2D made it run out of stack, which took Chrome's graphics process down,
-   and after a few times Chrome gives no page the graphics card. So: a loop only finds the place and leaves with break;
-   what is there is worked out after it, once; and pictures are read with LOOK (tools/live-test.js checks). */
+   translates them for it. Ways out of the middle (an early return in a function, called from one with its own) once
+   kept it busy until it ran out of stack, which took Chrome's graphics process down, and after a few times Chrome gives
+   no page the graphics card. So: a loop only finds the place and leaves with break; what is there is worked out after
+   it, once; and pictures are read with LOOK (tools/liveview-test.js checks the loops). */
 const GenShapes = {
   HEAD: `
 #extension GL_EXT_shader_texture_lod : enable
@@ -1073,7 +1073,7 @@ vec3 shape(vec2 q, float t){
   },
 
   source(name) {
-    if (name === 'asciiField') return GEN_FIELD_FS; // the ASCII patterns and their pixels (generators.js)
+    if (name.startsWith('asciiField')) return Generators.fieldSource(name); // the ASCII patterns and their pixels (generators.js)
     if (name === 'asciiPixels') return GEN_GLYPH_FS;
     if (typeof this.CODE[name] === 'string') return this.CODE[name]; // a whole shader (the Screens' monitor)
     return this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;

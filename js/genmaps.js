@@ -77,9 +77,8 @@ float rule(float d, float w){ return 1. - smoothstep(w * .5 - .5 * uPx, w * .5 +
 float inked(){ return max(1.2 * uPx, .0011 + .005 * uWidth); }
 // (main road, small street, metro) at a place on the land, 0–1 each; "wide": how much wider to draw them
 vec3 ways(vec2 p, float wide){
-  if (uWays < .5) return vec3(0.);
   vec3 d = (1. - LOOK(uStreets, p).rgb) * 5. / 1024. / uSpan;
-  vec3 near = step(d, vec3(4.6 / 1024. / uSpan)) * inside(p);
+  vec3 near = step(d, vec3(4.6 / 1024. / uSpan)) * inside(p) * step(.5, uWays); // (no way out before this: see relief)
   // (never thinner than what its points can hold: close up, streets have a width)
   float w = inked(), least = 1. / 1024. / uSpan;
   vec3 broad = max(w * vec3(1.5, .8, 2.4), least * vec3(1.5, 1.1, 1.3)) + wide;
@@ -203,25 +202,28 @@ vec3 shape(vec2 q, float t){
   q += ((dot2 + .5) * uDot - gl_FragCoord.xy) * uCell / min(uDim.x, uDim.y); // the middle of its dot
   vec4 l = land(on(q));
   float px = uDot * uPx, ink;
-  if (inside(on(q)) < .5) return vec3(0.);
   if (wetness(l) > 0.) {
     float d = (uReal > .5 ? wetness(l) : l.w * 32. / SIDE) / uSpan, f = sqrt(d * 90.) - uBass * .25; // lines further and further apart
     ink = step(abs(fract(f) - .5) * 2. * sqrt(max(d, .0001) * 90.) / 90., px * .55) * step(f, 6.);
     ink = max(ink, step(uReal > .5 ? d : (uSea - l.x) / max(length(l.yz) * uSpan, .02), px * 1.5));
-    return vec3(1., 0., ink);
+    return vec3(1., 0., ink * inside(on(q)));
   }
   vec3 n = normalize(vec3(-l.yz * (.08 + .3 * uAmount) * (1. + .6 * uLift), 1.));
   float lit = clamp(.6 + .85 * (dot(n, vec3(-.57, .57, .59)) - .59) + .5 * swept(l.x, q), 0., 1.);
-  float lit1 = step(bayer(dot2), lit);
+  bool on_ = lit >= bayer(dot2);
+  float k = above(l.x);
   if (uWays > .5) {
     // streets are cut out of the light, with the metro and the main roads drawn in the gap
     vec3 gap = ways(on(q), px * 2.), line = ways(on(q), 0.);
-    lit1 *= 1. - step(.5, max(gap.x, gap.z));
-    lit1 = mix(lit1, 1. - lit1, step(.5, line.y) * step(max(gap.x, gap.z), .5));
-    lit1 = max(lit1, step(.5, max(line.x, line.z)));
-    if (line.z > .5) return vec3(1., 1., uPaper > .5 ? 1. - lit1 : lit1);
+    // (ways() used to return early where there are no streets, and so did this outside the land: together they kept
+    // Direct3D's compiler busy until it ran out of stack)
+    float near = max(gap.x, gap.z);
+    if (near >= .5) on_ = false;
+    if (line.y >= .5 && near <= .5) on_ = !on_;
+    if (max(line.x, line.z) >= .5) on_ = true;
+    if (line.z > .5) k = 1.;
   }
-  return vec3(1., above(l.x), uPaper > .5 ? 1. - lit1 : lit1);
+  return inside(on(q)) < .5 ? vec3(0.) : vec3(1., k, on_ != (uPaper > .5) ? 1. : 0.);
 }`,
   ],
 
@@ -235,10 +237,9 @@ uniform vec2 uWay, uGone;
 vec2 fold(vec2 p){ return uReal > .5 ? 1. - abs(mod(p, 2.) - 1.) : p; }
 // main roads and the metro on the ground, "deep" away
 float roads(vec2 p, float deep){
-  if (uWays < .5) return 0.;
   vec3 d = (1. - LOOK(uStreets, fold(p)).rgb) * 5. / 1024. / deep;
   float least = 1. / 1024. / deep;
-  return max(rule(d.x, max(inked() * 1.2, least)) * step(d.x, 4.6 * least), rule(d.z, max(inked() * 2., least)) * step(d.z, 4.6 * least));
+  return step(.5, uWays) * max(rule(d.x, max(inked() * 1.2, least)) * step(d.x, 4.6 * least), rule(d.z, max(inked() * 2., least)) * step(d.z, 4.6 * least));
 }
 uniform float uReach, uCam, uHor, uFov, uPeak, uSteep;
 vec3 shape(vec2 q, float t){

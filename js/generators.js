@@ -189,26 +189,15 @@ float dust(vec2 c, float t){
   return v;
 }
 
-// collage: the screen split at seams that move on beats, a different line texture in each part
-float collage(vec2 c, vec2 q, float S, float t){
-  vec2 seam = vec2(.2 + .6 * hash(vec2(uSeed, 1.)), .2 + .6 * hash(vec2(uSeed, 2.))) * uGrid;
-  float region = (c.x < seam.x ? 0. : 1.) + (c.y < seam.y ? 0. : 2.);
-  float pick = floor(hash(vec2(region, uSeed + 3.)) * 5.);
-  float v;
-  if (pick < .5) v = wire(q, S, t);
-  else if (pick < 1.5) v = bundles(c, t);
-  else if (pick < 2.5) v = contours(c, q, S, t);
-  else if (pick < 3.5) v = stretch(c, t);
-  else v = dust(c, t);
-  if (abs(c.x - seam.x) < .5 || abs(c.y - seam.y) < .5) { v = .7; gDir = abs(c.x - seam.x) < .5 ? 3. : 1.; }
-  return v;
-}
-
 float pattern(vec2 c, float tt, float id){
   vec2 dim = vec2(uGrid.x, uGrid.y * uAspect);
   float S = min(dim.x, dim.y);
   vec2 q = (vec2(c.x, c.y * uAspect) - .5 * dim) / S;
   float t = tt, v;
+  // collage: the screen split at seams that move on beats, a different line texture (the five below) in each part
+  bool split = id > 23.5;
+  vec2 seam = vec2(.2 + .6 * hash(vec2(uSeed, 1.)), .2 + .6 * hash(vec2(uSeed, 2.))) * uGrid;
+  if (split) id = 19. + min(4., floor(hash(vec2((c.x < seam.x ? 0. : 1.) + (c.y < seam.y ? 0. : 2.), uSeed + 3.)) * 5.));
   if (id < .5) {
     vec2 w = vec2(fbm(q * 3. + vec2(0., t * .15)), fbm(q * 3. + vec2(5.2, -t * .12)));
     v = fbm(q * 4. + w * (1. + uBass * 2.5) + vec2(t * .05, 0.));
@@ -333,8 +322,8 @@ float pattern(vec2 c, float tt, float id){
   else if (id < 20.5) v = bundles(c, t);
   else if (id < 21.5) v = contours(c, q, S, t);
   else if (id < 22.5) v = stretch(c, t);
-  else if (id < 23.5) v = dust(c, t);
-  else v = collage(c, q, S, t);
+  else v = dust(c, t);
+  if (split && (abs(c.x - seam.x) < .5 || abs(c.y - seam.y) < .5)) { v = .7; gDir = abs(c.x - seam.x) < .5 ? 3. : 1.; }
   return v;
 }
 
@@ -750,10 +739,13 @@ const Generators = {
     const names = Object.keys(ascii ? GEN_PATTERNS : GenShapes.of(gen));
     const set = ascii ? gen.pattern : GenShapes.picked(gen);
     const layer = ascii ? gen.pattern2 : 'none';
-    const pick = (salt) => Math.floor(seededRandom(vary.seed + turn * 7919 + salt)() * names.length);
-    const a = set === 'auto' ? pick(1) : names.indexOf(set);
-    let b = layer === 'none' ? -1 : layer === 'auto' ? pick(2) : names.indexOf(layer);
-    if (layer === 'auto' && b === a) b = (b + 5) % names.length;
+    const picked = (n) => {
+      const pick = (salt) => Math.floor(seededRandom(vary.seed + n * 7919 + salt)() * names.length);
+      const a = set === 'auto' ? pick(1) : names.indexOf(set);
+      const b = layer === 'none' ? -1 : layer === 'auto' ? pick(2) : names.indexOf(layer);
+      return [a, layer === 'auto' && b === a ? (b + 5) % names.length : b];
+    };
+    const [a, b] = picked(turn);
     const u = {
       uTime: time * gen.speed + seed + vary.time,
       uBass: values.bass || 0,
@@ -784,6 +776,7 @@ const Generators = {
       uBy: Object.keys(GEN_COLOUR_BY).indexOf(gen.colourBy),
       uDrift: (Math.max(0, time) * gen.drift * 0.5) % 2,
     };
+    if (ascii && (set === 'auto') !== (layer === 'auto')) u.next = picked(turn + 1); // (its shader is made ahead)
     if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens'].includes(gen.style))
       u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
     if (gen.style === 'bio') GenBio.state(gen, project, now, time, beat, vary, u);
@@ -1121,7 +1114,10 @@ const Generators = {
     if (!this.warmUp(gl)) return false;
     const made = (name) => !!GenShapes.program(gl, name, false) || GenShapes.failed(name);
     const ascii = gen.style === 'ascii';
-    if ((ascii || (gen.finish !== 'plain' && gen.style !== 'screens')) && !this.characters(gl, ascii, false))
+    if (
+      (ascii || (gen.finish !== 'plain' && gen.style !== 'screens')) &&
+      !this.characters(gl, gen, this.state(gen, project, time), false)
+    )
       return false;
     if (ascii) return true;
     if (gen.style === 'bio') {
@@ -1145,18 +1141,43 @@ const Generators = {
 
   /* the shader `gen` needs now can't be used here */
   broken(gen, project, time) {
-    if (gen.style === 'ascii') return GenShapes.failed('asciiField') || GenShapes.failed('asciiPixels');
+    if (gen.style === 'ascii') {
+      const { uPattern, uPattern2 } = this.state(gen, project, time);
+      return GenShapes.failed(this.fieldFor(gen, [uPattern, uPattern2])) || GenShapes.failed('asciiPixels');
+    }
     if (gen.style === 'screens') return false; // (drawn without the monitor then)
     return GenShapes.failed(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },
 
   waited: -Infinity, // when a picture was last left out because its shader wasn't made yet
 
-  /* Are the programs for characters there: the pixels' (glyph), and with `pattern` the ASCII patterns' (field)? */
-  characters(gl, pattern, wait) {
+  /* The ASCII patterns' shader for these two layers (their numbers). Only the patterns it draws are in it: all 25 take
+     Direct3D's compiler 10 s, one or two a fraction of one. With both layers on auto there would be hundreds of
+     pairs, so those share the whole one. */
+  fieldFor(gen, [a, b]) {
+    if (gen.pattern === 'auto' && gen.pattern2 === 'auto') return 'asciiField';
+    return `asciiField:${a},${gen.mix > 0 ? b : -1}`;
+  },
+  fieldSource(name) {
+    const only = name.split(':')[1];
+    if (!only) return GEN_FIELD_FS;
+    const [a, b] = only.split(',');
+    const fixed = `const float uPattern = ${a}., uPattern2 = ${b}.;`;
+    return GEN_FIELD_FS.replace('uPattern, uPattern2, ', '').replace(
+      '\nuniform vec2',
+      `\n${fixed}\nuniform vec2`
+    );
+  },
+
+  /* Are the programs for characters there: the pixels' (glyph), and with an ASCII `gen` its patterns' (field)? */
+  characters(gl, gen, state, wait) {
+    const ascii = gen.style === 'ascii';
     this.glyph = GenShapes.program(gl, 'asciiPixels', wait);
-    if (pattern) this.field = GenShapes.program(gl, 'asciiField', wait);
-    return !!this.glyph && (!pattern || !!this.field);
+    if (ascii) {
+      this.field = GenShapes.program(gl, this.fieldFor(gen, [state.uPattern, state.uPattern2]), wait);
+      if (this.field && state.next && !wait) GenShapes.begin(gl, this.fieldFor(gen, state.next));
+    }
+    return !!this.glyph && (!ascii || !!this.field);
   },
 
   paintPicture(ctx, rect, gen, state) {
@@ -1169,7 +1190,7 @@ const Generators = {
     const names = shaped ? Object.keys(GenShapes.of(gen)) : [];
     const shape = shaped ? GenShapes.program(gl, names[state.uPattern], !live) : null;
     const needsCharacters = !shaped || gen.finish !== 'plain';
-    if ((shaped && !shape) || (needsCharacters && !this.characters(gl, !shaped, !live))) {
+    if ((shaped && !shape) || (needsCharacters && !this.characters(gl, gen, state, !live))) {
       // still being made: look again in a moment (one that can't be made stays empty)
       const broken = shaped && GenShapes.failed(names[state.uPattern]);
       if (live && !broken) {
