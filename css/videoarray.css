@@ -3140,3 +3140,7 @@ body[data-view='sources'] .not-in-live {
 #send button:disabled {
   opacity: 0.45;
 }
+/* the preview gets the ruler's room: a live source runs on by itself */
+body[data-view='sources'] #ruler {
+  display: none;
+}

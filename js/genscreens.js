@@ -1561,7 +1561,7 @@ const GenScreens = {
       }
       said
         .slice(0, 2)
-        .forEach((text, i) => d.text(text, x + t * 3.4, ty + i * t * 1.2, { c: 3, k: 0.9, font: 'mono' }));
+        .forEach((text, i) => d.text(text, x + t * 3.4, ty + i * t * 1.2, { c: 2, k: 0.9, font: 'mono' }));
       if (buttons.length === 1) {
         const done = clamp(age / (3 + 4 * d.hash(id, 86)), 0, 1);
         const by = y + h - t * 3.1;
