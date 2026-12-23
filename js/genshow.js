@@ -1,7 +1,7 @@
 /* genshow.js: the Maps style's animated survey: camera moves in steps on the beats, focus pulls from big pixels to
  * sharp, a grid that picks an area, and that area's data on displays like a hi-fi's and a tape recorder's.
  *
- * Defines: GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen
+ * Defines: GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GEN_TRIGGERS, GEN_SOURCES, GenShow, ShowPen
  *
  * A cycle is eight steps (STEPS) of `gen.pace` beats each: find a sector, lay a grid over it and pick a square, zoom
  * in, focus, read it, turn round it, track along it, and back out. `GenShow.at(gen, state, land, …)` is the whole of
@@ -19,7 +19,19 @@
 
 const GEN_PLAYS = { drift: 'Drift', survey: 'Survey' };
 const GEN_DISPLAYS = { vfd: 'Hi-fi', deck: 'Tape', mix: 'Mix' };
-const GEN_SCREENS = { both: 'Map + data', data: 'Data', mix: 'Mix' };
+const GEN_SCREENS = { both: 'Both', data: 'Data', mix: 'Mix' };
+
+/* what the sound can set off, and what in the sound does it (Sound.lastHit) */
+const GEN_TRIGGERS = {
+  onZoom: 'Zoom in',
+  onMove: 'Move',
+  onTurn: 'Turn',
+  onPixels: 'Pixelate',
+  onStrobe: 'Strobe',
+  onPick: 'Pick square',
+  onData: 'Open data',
+};
+const GEN_SOURCES = { off: 'Off', beat: 'Beats', bass: 'Bass hits', mid: 'Mid hits', high: 'High hits' };
 
 const GenShow = {
   STEPS: ['FIND', 'GRID', 'ZOOM', 'FOCUS', 'READ', 'TURN', 'TRACK', 'BACK'],
@@ -38,8 +50,8 @@ const GenShow = {
   /* ── the sequence ── */
 
   /* what cycle `n` looks at: the summit (or the crater), the square of the grid it is in, which way it turns */
-  target(land, seed, n, close) {
-    const { peaks } = land;
+  target(land, seed, n, close, side, reach) {
+    const peaks = land.real ? this.within(land) : land.peaks;
     const hash = (salt) => this.hash(seed, n, salt);
     const spots = land.crater ? [land.rim, land.crater, ...peaks] : peaks;
     // never the last one again
@@ -49,11 +61,17 @@ const GenShow = {
     const spot = spots[i] || { x: 0.5, y: 0.5 };
     const turn = (hash(5) < 0.5 ? -1 : 1) * [0.5, 0.75, 1, 1.5][Math.floor(hash(6) * 4)] * (Math.PI / 2);
     const trackFirst = hash(11) < 0.4;
+    // which square of the grid it falls in; a real place ends, so there the grid stays inside it
+    const square = (at, wanted, edge) => {
+      if (!land.real) return wanted;
+      return Math.round((at - clamp(at - (wanted + 0.5) * side, edge, 1 - edge)) / side - 0.5);
+    };
     return {
       x: spot.x,
       y: spot.y,
-      column: Math.floor(hash(3) * 6) - 3,
-      row: Math.floor(hash(4) * 4) - 2,
+      name: spot.name || '',
+      column: square(spot.x, Math.floor(hash(3) * 6) - 3, reach[0]),
+      row: square(spot.y, Math.floor(hash(4) * 4) - 2, reach[1]),
       turn,
       trackFirst,
       ...this.along(land, spot, close, trackFirst ? 0 : turn, [
@@ -63,6 +81,12 @@ const GenShow = {
     };
   },
 
+  /* a real place's names it can get close to without leaving it */
+  within(land) {
+    land.within ||= land.peaks.filter(({ x, y }) => Math.min(x, y, 1 - x, 1 - y) > 0.08);
+    return land.within;
+  },
+
   /* Where to track to, along the picture's sides as they lie by then: where the ground is highest, never out over
      the open sea. → { along, up }: the two legs as [east, north], in close views */
   along(land, spot, close, angle, [far, high]) {
@@ -70,26 +94,32 @@ const GenShow = {
     const ways = [1, -1].flatMap((a) =>
       [1, -1].map((b) => ({ along: [c * a * far, s * a * far], up: [-s * b * high, c * b * high] }))
     );
-    const ends = ({ along, up }) =>
-      GenMaps.height(land, spot.x + (along[0] + up[0]) * close, spot.y + (along[1] + up[1]) * close);
+    const ends = ({ along, up }) => {
+      const x = spot.x + (along[0] + up[0]) * close;
+      const y = spot.y + (along[1] + up[1]) * close;
+      if (!land.real) return GenMaps.height(land, x, y);
+      const out = Math.max(0, close / 2 - Math.min(x, y, 1 - x, 1 - y));
+      return GenMaps.height(land, x, y) - (GenMaps.wet(land, x, y) ? 1 : 0) - out * 50;
+    };
     return ways.reduce((a, b) => (ends(b) > ends(a) ? b : a));
   },
 
   /* The survey at `flow` beats → { n (cycle), step (its name), p (0–1 through it), b (beats into it), spot, wide /
      close (spans), cell (a square's side on the land), cam: { x, y, span, spin }, block (0–1: how big the pixels) }. */
-  moment(land, seed, flow, pace, wide, close, square) {
+  moment(land, seed, flow, pace, wide, close, square, aspect = [1, 1]) {
     const whole = Math.max(0, flow) / pace;
     const n = Math.floor(whole / 8);
     const index = Math.floor(whole) % 8;
     const p = whole % 1;
-    const spot = this.target(land, seed, n, close);
-    const last = this.target(land, seed, n - 1, close);
+    const reach = aspect.map((a) => Math.min(0.5, (wide * a) / 2));
+    const spot = this.target(land, seed, n, close, square * wide, reach);
+    const last = this.target(land, seed, n - 1, close, square * wide, reach);
     const at = (i) => clamp(whole - n * 8 - i, 0, 1); // how much of step i is done
     const side = square * wide;
     const { ease, out } = this;
     // the sector: its middle is where the grid puts the target in its square
     const sector = { x: -(spot.column + 0.5) * side, y: -(spot.row + 0.5) * side };
-    const from = { x: GenMaps.wrap(last.x - spot.x), y: GenMaps.wrap(last.y - spot.y) };
+    const from = { x: GenMaps.wrap(last.x - spot.x, land), y: GenMaps.wrap(last.y - spot.y, land) };
     // like a plotter: along first, then up or down (all from the target, so nothing jumps where the land repeats)
     const find = at(0);
     let x = this.mix(from.x, sector.x, ease(clamp(find * 1.8, 0, 1)));
@@ -110,6 +140,12 @@ const GenShow = {
     spin *= 1 - ease(back);
     const near = zoom * (1 - ease(back));
     const span = wide * (close / wide) ** near * (1 - 0.1 * at(4) * (1 - back));
+    if (land.real) {
+      // not past its edges
+      const [rx, ry] = aspect.map((a) => Math.min(0.5, (span * a) / 2));
+      x = clamp(spot.x + x, rx, 1 - rx) - spot.x;
+      y = clamp(spot.y + y, ry, 1 - ry) - spot.y;
+    }
     // big pixels: more with each jump in, fewer with each beat of the focus, a moment of them on the way out
     const sharper = Math.floor(at(3) * 8) / 8;
     let block = index === 2 ? Math.floor(jumps + 1) / 4 : index === 3 ? 1 - sharper : 0;
@@ -134,9 +170,37 @@ const GenShow = {
     };
   },
 
+  /* the camera as the sound pushes it: closer for a moment, or off to one side or round until the next hit */
+  pushed(cam, gen, state, land, aspect, slices) {
+    const { onZoom, onMove, onTurn } = state.hits;
+    const { punch } = gen;
+    const own = state.uOwn;
+    const swing = ([index, since], salt) => {
+      const to = (n) => this.hash(own, n, salt) - 0.5;
+      return this.mix(to(index - 1), to(index), this.out(since / 0.4)) * punch;
+    };
+    if (onZoom) cam.span *= 1 - 0.45 * punch * Math.exp(-onZoom[1] / 0.22);
+    if (onMove) {
+      cam.x += swing(onMove, 91) * cam.span * 0.8;
+      cam.y += swing(onMove, 92) * cam.span * 0.6;
+    }
+    if (onTurn) cam.spin += swing(onTurn, 93) * 1.6;
+    if (!land.real) return;
+    const [rx, ry] = aspect.map((a) => Math.min(0.5, (cam.span * a) / 2));
+    if (slices) return;
+    cam.x = clamp(cam.x, rx, 1 - rx);
+    cam.y = clamp(cam.y, ry, 1 - ry);
+  },
+
+  /* where the sound's own square is on the map (0–1 each way), and how far it has come from the last one */
+  picked([index, since], own) {
+    const at = (n) => [0.2 + 0.6 * this.hash(own, n, 94), 0.22 + 0.5 * this.hash(own, n, 95)];
+    return { at: at(index), last: at(index - 1), k: this.out(since / 0.15) };
+  },
+
   /* The area whose numbers show in half beat `half`: the grid's squares one after the other, then the target. */
-  area(land, seed, half, pace, wide, close, square) {
-    const m = this.moment(land, seed, half / 2, pace, wide, close, square);
+  area(land, seed, half, pace, wide, close, square, aspect) {
+    const m = this.moment(land, seed, half / 2, pace, wide, close, square, aspect);
     if (m.step === 'FIND' || m.step === 'TRACK') return { x: m.cam.x, y: m.cam.y, side: m.side };
     const { x, y } = m.spot;
     if (m.step !== 'GRID' || m.p >= 0.7) return { x, y, side: m.side };
@@ -167,7 +231,7 @@ const GenShow = {
         const gy = (GenMaps.height(land, px, py + e) - h) / e;
         heights.push(h);
         slope += Math.hypot(gx, gy);
-        if (h < land.sea) wet++;
+        if (GenMaps.wet(land, px, py, h)) wet++;
         ways[Math.floor((Math.atan2(gy, gx) / (2 * Math.PI) + 1) * 12) % 12] += Math.hypot(gx, gy);
       }
     const middle = GenMaps.height(land, x, y);
@@ -195,6 +259,10 @@ const GenShow = {
       east: line(1, 0),
       north: line(0, 1),
     };
+    if (land.real) Object.assign(out, Places.counts(land, x, y, side));
+    // a flat piece of town says more by its buildings than by its heights
+    out.town = land.built && out.built > 1 && out.high - out.low < 25 ? 1 : 0;
+    if (out.town) out.bands = scaled(Places.across(land, x, y, side, 16));
     if (land.areasRead.size > 200) land.areasRead.clear();
     land.areasRead.set(key, out);
     return out;
@@ -282,15 +350,22 @@ const GenShow = {
     const square = slices ? 0.25 : 1 / this.GRID;
     const seed = state.uOwn;
     const { flow, uTime } = state;
-    const m = this.moment(land, seed, flow, gen.pace, wide, close, square);
+    const short = Math.min(box.w, box.h);
+    const aspect = slices ? [1, 1] : [box.w / short, box.h / short];
+    const m = this.moment(land, seed, flow, gen.pace, wide, close, square, aspect);
     const cam = { ...m.cam };
     // knocked a little by the beats when it is close
     const kick = state.uPulse * 0.012 * cam.span * gen.strobe * (m.magnified - 1) * 0.3;
     cam.x += kick * (this.hash(seed, state.uSeed, 31) - 0.5);
     cam.y += kick * (this.hash(seed, state.uSeed, 32) - 0.5);
+    this.pushed(cam, gen, state, land, aspect, slices);
     // how big its pixels are, in output pixels, whole ones
     const biggest = Math.min(box.w, box.h) * 0.055 * gen.focus;
-    const block = m.block > 0 && biggest >= 2 ? Math.max(1, Math.round(biggest * m.block ** 1.5)) : 1;
+    const hit = state.hits.onPixels;
+    // (in steps, like the survey's own)
+    const rough = hit ? gen.punch * Math.max(0, 1 - Math.floor(hit[1] / 0.07) / 8) : 0;
+    const coarse = Math.max(m.block, rough);
+    const block = coarse > 0 && biggest >= 2 ? Math.max(1, Math.round(biggest * coarse ** 1.5)) : 1;
     const its = {
       ...state,
       small: size === 'full' ? 0 : 1,
@@ -306,9 +381,23 @@ const GenShow = {
     if (gen.lettering === 'off' || GenMaps.font !== 'ready') return;
 
     const half = Math.floor(flow * 2);
-    const where = [half - 1, half].map((k) =>
-      this.area(land, seed, Math.max(0, k), gen.pace, wide, close, square)
+    let where = [half - 1, half].map((k) =>
+      this.area(land, seed, Math.max(0, k), gen.pace, wide, close, square, aspect)
     );
+    let fresh = this.out((flow * 2 - half) * 1.8);
+    const pick = state.hits.onPick && !slices ? this.picked(state.hits.onPick, seed) : null;
+    if (pick) {
+      // the displays read the sound's square
+      const view = GenMaps.view(gen, its, box.w, box.h);
+      const frame = { x: 0, y: 0, w: box.w, h: box.h };
+      const side = cam.span * 0.2;
+      const snap = (v) => (Math.round((v / side) * 6) / 6) * side; // (moving by small steps, so it's measured less)
+      where = [pick.last, pick.at].map(([px, py]) => {
+        const spot = GenMaps.under(view, frame, px * box.w, py * box.h);
+        return { x: snap(spot.x), y: snap(spot.y), side };
+      });
+      fresh = pick.k;
+    }
     const [before, now] = where.map((area) => this.measure(land, area));
     const stops = GenShapes.stops(gen);
     const css = (at) => `rgb(${stops.slice(at * 3, at * 3 + 3).map((v) => Math.round(v * 255))})`;
@@ -327,7 +416,8 @@ const GenShow = {
       cam: its.cam,
       raw: cam,
       area: where[1],
-      data: this.between(before, now, this.out((flow * 2 - half) * 1.8)),
+      data: this.between(before, now, fresh),
+      pick,
       title: (gen.title || land.name).toUpperCase(),
       tag: `TOPO/${String((seed % 99) + 1).padStart(2, '0')}`,
       blink: uTime % 1.1 < 0.55,
@@ -491,7 +581,82 @@ const GenShow = {
       const text = `${Math.round(s.data.height)} M`;
       pen.knock(text, x + t * 2, y + t * 0.7);
     }
+    this.struck(pen, map, s, over, size);
     this.caption(pen, map, s, size);
+  },
+
+  /* what the sound sets off on the map: squares strobing in a run, a square picked and read, windows of data */
+  struck(pen, map, s, over, size) {
+    const { t } = pen;
+    const { onStrobe, onData } = s.state.hits;
+    const { punch } = s.gen;
+    if (onStrobe && punch) {
+      const [index, since] = onStrobe;
+      const side = s.magnified > 2.2 ? s.side / 5 : s.side;
+      const short = Math.min(map.w, map.h);
+      const middle = [s.raw.x - s.spot.x, s.raw.y - s.spot.y].map((v) => Math.round(v / side));
+      const reach = [map.w, map.h].map((long) => ((long / short) * s.cam.span) / side / 2);
+      const run = 3 + Math.round(5 * punch);
+      let from = [this.hash(s.seed, index, 96) * 2 - 1, this.hash(s.seed, index, 97) * 2 - 1];
+      from = from.map((v, i) => middle[i] + Math.round(v * reach[i] * 0.8));
+      for (let k = 0; k < run; k++) {
+        const age = since - k * 0.035;
+        // one after the other, each a step from the last
+        if (k)
+          from[this.hash(s.seed, index * 16 + k, 98) < 0.6 ? 0 : 1] +=
+            this.hash(s.seed, index, 99) < 0.5 ? -1 : 1;
+        if (age < 0 || age > 0.22 || Math.floor(age / 0.045) % 2) continue;
+        const near = (a, b) => over((from[0] + a) * side, (from[1] + b) * side);
+        const corners = [near(-0.46, -0.46), near(0.46, -0.46), near(0.46, 0.46), near(-0.46, 0.46)];
+        pen.shape(corners, 0.35 + 0.5 * punch, k % 4 === 3 ? pen.accent : pen.ink);
+      }
+    }
+    if (s.pick) {
+      const { at, last, k } = s.pick;
+      const [x, y] = [0, 1].map((i) => this.mix(last[i], at[i], k));
+      const px = map.x + x * map.w;
+      const py = map.y + y * map.h;
+      const r = Math.min(map.w, map.h) * 0.1;
+      const since = s.state.hits.onPick[1];
+      pen.corners(px - r, py - r, r * 2, r * 2, r * 0.6);
+      if (since < 0.3 && Math.floor(since / 0.05) % 2 === 0)
+        pen.dim(0.6, () => pen.fill(px - r, py - r, r * 2, r * 2, pen.accent));
+      if (size !== 'little') {
+        const water = GenMaps.wet(s.land, s.area.x, s.area.y);
+        const text = water ? 'WATER' : `${Math.round(s.data.height)} M`;
+        pen.tag(text, px - r, py + r + t * 0.3, t * 0.25);
+      }
+      if (size === 'full') {
+        pen.dashes(map.x, py, px - r, py);
+        pen.dashes(px, map.y, px, py - r);
+      }
+    }
+    if (onData && size === 'full' && s.step !== 'READ') {
+      const [index, since] = onData;
+      const slots = this.slots(pen, map);
+      const keys = this.WINDOWS;
+      const slot = slots[Math.floor(this.hash(s.seed, index, 100) * 4)];
+      const one = keys[index % 4];
+      const length = 0.35 + 0.9 * punch;
+      if (since < length && (since > 0.25 || Math.floor(since / 0.045) % 2 === 0))
+        this.window(pen, s, one, slot, map.x + map.w / 2, map.y + map.h / 2, since * 4);
+    }
+  },
+
+  WINDOWS: [
+    ['PROFILE W-E', 'east'],
+    ['ASPECT', 'ways'],
+    ['PROFILE S-N', 'north'],
+    ['HEIGHTS', 'bands'],
+  ],
+  /* the four corners windows open in */
+  slots(pen, map) {
+    const { t } = pen;
+    const w = Math.min(t * 12, map.w * 0.27);
+    const h = t * 6.2;
+    const [left, right] = [map.x + t * 3, map.x + map.w - w - t];
+    const [high, low] = [map.y + t * 2.4, map.y + map.h - h - t * 1.2];
+    return [[left, high], [right, high], [right, low], [left, low]].map(([x, y]) => ({ x, y, w, h })); // prettier-ignore
   },
 
   /* a bright line crossing the map as it searches */
@@ -506,17 +671,18 @@ const GenShow = {
   rulers(pen, map, s) {
     const { t } = pen;
     const short = Math.min(map.w, map.h);
-    const km = short / (s.cam.span * GenMaps.KM);
-    const each = [0.1, 0.2, 0.5, 1, 2, 5].find((one) => one * km > t * 0.7) || 5;
+    const KM = GenMaps.km(s.land);
+    const km = short / (s.cam.span * KM);
+    const each = [0.1, 0.2, 0.5, 1, 2, 5, 10].find((one) => one * km > t * 0.7) || 10;
     const deep = t * 1.25;
     pen.back(map.x, map.y, map.w, deep);
     pen.back(map.x, map.y, deep * 1.7, map.h);
     const run = (from, length, at) => {
-      const middle = from * GenMaps.KM;
+      const middle = from * KM;
       const reach = length / 2 / km;
       for (let k = Math.ceil((middle - reach) / each); k * each < middle + reach; k++) {
         const major = ((k % 5) + 5) % 5 === 0;
-        const value = (((k * each) % GenMaps.KM) + GenMaps.KM) % GenMaps.KM;
+        const value = (((k * each) % KM) + KM) % KM;
         at((k * each - middle) * km + length / 2, major, value.toFixed(each < 1 ? 1 : 0));
       }
     };
@@ -599,12 +765,9 @@ const GenShow = {
       if (age < 1 && pen.flash(age / 2)) pen.shape(corners, 0.85);
       else pen.shape(corners, 0.3 / (1 + age * 0.5));
       if (size !== 'full') continue;
-      const metres = GenMaps.metres(
-        s.land,
-        GenMaps.height(s.land, s.spot.x + area.column * s.side, s.spot.y + area.row * s.side)
-      );
+      const read = GenMaps.reading(s.land, s.spot.x + area.column * s.side, s.spot.y + area.row * s.side);
       const [x, y] = over(area.column * s.side, area.row * s.side);
-      pen.knock(metres > 0 ? String(metres) : 'SEA', x - t * 0.8, y - t * 0.5);
+      pen.knock(read, x - t * 0.8, y - t * 0.5);
     }
   },
 
@@ -695,10 +858,13 @@ const GenShow = {
     if (s.step === 'GRID' || s.step === 'ZOOM' || s.block > 4) return;
     const { t } = pen;
     const taken = [];
-    for (const peak of s.land.peaks) {
+    // (where it's going comes first)
+    const first = s.land.real && s.index > 2 ? s.land.peaks.filter((peak) => peak.name === s.spot.name) : [];
+    for (const peak of [...first, ...s.land.peaks]) {
+      if (first.length && peak === first[0] && taken.length) continue;
       if (taken.length >= most) break;
       const at = GenMaps.place(view, map, peak);
-      const text = `${peak.name} ${peak.metres}`;
+      const text = GenMaps.called(peak);
       const box = { x: at.x + t * 0.7, y: at.y - t * 0.55, w: pen.width(text) + t * 0.4, h: t };
       if (!at.inside || at.x < map.x + t * 3 || box.x + box.w > map.x + map.w - t) continue;
       if (at.y < map.y + t * 2 || at.y > map.y + map.h - t * 3) continue;
@@ -711,53 +877,53 @@ const GenShow = {
       taken.push(box);
       const age = s.index === 0 || s.step === 'READ' ? s.b - taken.length * 0.35 : 9;
       if (!pen.flash(age, 0.6)) continue;
-      pen.triangle(at.x, at.y, t * 0.4);
+      GenMaps.mark(pen, at, peak, t * 0.4);
       pen.tag(text, box.x, box.y, t * 0.2);
     }
   },
 
   /* little windows of numbers opening round the square, and closing again */
   windows(pen, map, s, over) {
-    const { t } = pen;
-    const w = Math.min(t * 12, map.w * 0.27);
-    const h = t * 6.2;
     const [mx, my] = over(0, 0);
-    const left = map.x + t * 3;
-    const right = map.x + map.w - w - t;
-    const low = map.y + map.h - h - t * 1.2;
-    const list = [
-      ['PROFILE W-E', left, map.y + t * 2.4, 'east'],
-      ['ASPECT', right, map.y + t * 2.4, 'ways'],
-      ['PROFILE S-N', right, low, 'north'],
-      ['HEIGHTS', left, low, 'bands'],
-    ];
+    const slots = this.slots(pen, map);
     const first = Math.floor(this.hash(s.seed, s.n, 61) * 4);
-    list.forEach((_, i) => {
-      const [title, x, y, key] = list[(first + i) % 4];
+    slots.forEach((_, i) => {
+      const k = (first + i) % 4;
       const opened = s.b - 0.4 - (i * s.pace) / 6;
       const closes = s.pace - 0.15 - s.b - (3 - i) * 0.12;
       if (closes < 0 || !pen.flash(opened, 0.5)) return;
-      const k = this.out(opened / 0.5);
-      const [cx, cy] = [x < mx ? x + w : x, y + h / 2];
-      pen.line(mx, my, mx + (cx - mx) * k, my + (cy - my) * k, 0.08);
-      const tall = h * k;
-      const top = y + (h - tall) / 2;
-      pen.back(x, top, w, tall);
-      pen.box(x, top, w, tall, 0.1);
-      if (k < 0.95) return;
-      pen.fill(x, y, w, t * 1.15);
-      pen.text(title, x + t * 0.3, y + t * 0.08, 1, pen.paper);
-      const values = s.data[key];
-      const grow = this.out((opened - 0.4) / 0.8);
-      const room = { x: x + t * 0.4, y: y + t * 1.5, w: w - t * 0.8, h: h - t * 1.9 };
-      const step = room.w / values.length;
-      pen.bars(
-        values.map((v, j) => {
-          const high = Math.max(t * 0.06, v * room.h * grow);
-          return [room.x + j * step, room.y + room.h - high, step * (values.length > 20 ? 0.6 : 0.75), high];
-        })
-      );
+      this.window(pen, s, this.WINDOWS[k], slots[k], mx, my, opened);
     });
+  },
+  /* one, `opened` beats ago, with a line to what it's about */
+  window(pen, s, [title, key], { x, y, w, h }, mx, my, opened) {
+    const { t } = pen;
+    const k = this.out(opened / 0.5);
+    const [cx, cy] = [x < mx ? x + w : x, y + h / 2];
+    pen.line(mx, my, mx + (cx - mx) * k, my + (cy - my) * k, 0.08);
+    const tall = h * k;
+    const top = y + (h - tall) / 2;
+    pen.back(x, top, w, tall);
+    pen.box(x, top, w, tall, 0.1);
+    if (k < 0.95) return;
+    pen.fill(x, y, w, t * 1.15);
+    pen.text(
+      key === 'bands' && s.data.town > 0.5 ? 'BUILDINGS W-E' : title,
+      x + t * 0.3,
+      y + t * 0.08,
+      1,
+      pen.paper
+    );
+    const values = s.data[key];
+    const grow = this.out((opened - 0.4) / 0.8);
+    const room = { x: x + t * 0.4, y: y + t * 1.5, w: w - t * 0.8, h: h - t * 1.9 };
+    const step = room.w / values.length;
+    pen.bars(
+      values.map((v, j) => {
+        const high = Math.max(t * 0.06, v * room.h * grow);
+        return [room.x + j * step, room.y + room.h - high, step * (values.length > 20 ? 0.6 : 0.75), high];
+      })
+    );
   },
 
   /* the big words in the corner: what it is doing, how close it is, how sharp */
@@ -795,13 +961,17 @@ const GenShow = {
       const { x, y, w, h } = plan.head;
       const mid = y + (h - t) / 2;
       const from = x + pen.tag(s.tag, x, mid - t * 0.15, t * 0.4, 1.25) + t * 0.8;
-      pen.text(s.title, from, mid - t * 0.3, 1.5);
+      const title = s.index > 2 && s.land.real && s.spot.name ? `${s.title} / ${s.spot.name}` : s.title;
+      pen.text(title, from, mid - t * 0.3, 1.5);
       const km = (v) => ((v - Math.floor(v)) * GenMaps.KM).toFixed(2).padStart(5, '0');
-      const facts = [`E ${km(s.raw.x)}`, `N ${km(s.raw.y)}`, `X${s.magnified.toFixed(1)}`, this.degrees(s)];
+      const place = s.land.real
+        ? Places.coordinates(s.land, s.raw.x, s.raw.y)
+        : [`E ${km(s.raw.x)}`, `N ${km(s.raw.y)}`];
+      const facts = [...place, `X${s.magnified.toFixed(1)}`, this.degrees(s)];
       let right = x + w;
       for (const fact of facts.reverse()) {
         right -= pen.width(fact) + t * 1.2;
-        if (right < from + pen.width(s.title, 1.5) + t) break;
+        if (right < from + pen.width(title, 1.5) + t) break;
         pen.text(fact, right + t * 1.2, mid);
       }
     }
@@ -864,15 +1034,27 @@ const GenShow = {
     height(pen, box, s, plan) {
       const { t } = pen;
       const label = plan.size === 'little' ? 0 : t * 1.1;
+      // where people live it goes round: the height, the buildings, the tallest of them
+      const facts = [['ELEVATION', 'M', s.data.height]];
+      if (s.land.built && s.data.built > 1) facts.push(['BUILDINGS', '/KM2', s.data.built]);
+      if (s.land.built && s.data.tall > 9) facts.push(['TALLEST', 'M', s.data.tall]);
+      const still = s.step === 'GRID' || s.step === 'FIND';
+      const [name, unit, value] = facts[still ? 0 : Math.floor(s.flow / 2) % facts.length];
       if (label) {
-        pen.text('ELEVATION', box.x, box.y);
-        pen.textRight('M', box.x + box.w, box.y);
+        pen.text(name, box.x, box.y);
+        pen.textRight(unit, box.x + box.w, box.y);
       }
       const h = Math.min(box.h - label * 1.3, (box.w / 4) * 1.75);
       const w = h * 0.52;
       const left = box.x + box.w - w * 4.35;
-      pen.segments(String(Math.round(s.data.height)).padStart(4, ' '), left, box.y + label * 1.2, w, h);
-      if (left - box.x < t * 4 || !label) return;
+      pen.segments(
+        String(Math.min(9999, Math.round(value))).padStart(4, ' '),
+        left,
+        box.y + label * 1.2,
+        w,
+        h
+      );
+      if (left - box.x < t * 4 || !label || name !== 'ELEVATION') return;
       const low = box.y + label * 1.2;
       pen.text(`MAX ${Math.round(s.data.high)}`, box.x, low + h * 0.12, 0.85);
       pen.text(`MIN ${Math.round(s.data.low)}`, box.x, low + h * 0.12 + t, 0.85);
@@ -884,8 +1066,9 @@ const GenShow = {
       const label = plan.size === 'full' ? t * 1.2 : 0;
       const foot = plan.size === 'full' ? t * 1.05 : 0;
       if (label) {
-        pen.text('HEIGHT SPECTRUM', box.x, box.y);
-        pen.textRight('%', box.x + box.w, box.y);
+        const town = s.data.town > 0.5;
+        pen.text(town ? 'BUILDINGS W-E' : 'HEIGHT SPECTRUM', box.x, box.y);
+        pen.textRight(town ? `${Math.round(s.data.built)}/KM2` : '%', box.x + box.w, box.y);
       }
       const columns = 16;
       const rows = plan.size === 'little' ? 7 : 14;
@@ -911,7 +1094,10 @@ const GenShow = {
       pen.bars(hot, pen.accent);
       if (!foot) return;
       for (let i = 0; i < 4; i++) {
-        const metres = Math.round(this.mix(s.data.low, s.data.high, i / 3));
+        const metres =
+          s.data.town > 0.5
+            ? Math.round((s.area.side * s.land.km * i * 1000) / 3)
+            : Math.round(this.mix(s.data.low, s.data.high, i / 3));
         const x = this.mix(room.x, room.x + room.w - t * 1.6, i / 3);
         pen.text(String(metres), x, room.y + room.h + t * 0.05, 0.85);
       }
@@ -920,13 +1106,20 @@ const GenShow = {
     /* level meters: how steep, how rough, how wet */
     levels(pen, box, s, plan) {
       const { t, state } = pen;
-      const rows = [
-        ['SLOPE', s.data.slope, state.uMid],
-        ['RELIEF', s.data.relief, state.uBass],
-        s.land.sea
-          ? ['WATER', s.data.wet, state.uHigh]
-          : ['ROUGH', s.data.slope * s.data.relief * 1.6, state.uHigh],
-      ];
+      const city = s.land.built && s.data.built + s.data.streets > 8;
+      const rows = city
+        ? [
+            ['ROADS', s.data.streets / 22, state.uMid],
+            ['BUILT', Math.sqrt(s.data.built / 3500), state.uBass],
+            ['WATER', s.data.wet, state.uHigh],
+          ]
+        : [
+            ['SLOPE', s.data.slope, state.uMid],
+            ['RELIEF', s.data.relief, state.uBass],
+            s.land.sea || s.land.real
+              ? ['WATER', s.data.wet, state.uHigh]
+              : ['ROUGH', s.data.slope * s.data.relief * 1.6, state.uHigh],
+          ];
       const scale = plan.size === 'full' && box.h > t * 5 ? t : 0;
       const label = plan.size === 'little' ? 0 : pen.width('RELIEF ');
       const each = (box.h - scale) / rows.length;
@@ -1204,14 +1397,6 @@ class ShowPen extends MapPen {
     ctx.closePath();
     ctx.fillStyle = colour;
     this.dim(alpha, () => ctx.fill());
-  }
-
-  dot(x, y, r, colour = this.ink) {
-    const { ctx } = this;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
-    ctx.fillStyle = colour;
-    ctx.fill();
   }
 
   /* a row of `count` segments lit up to `level` (0–1); past `hot` in the second colour */

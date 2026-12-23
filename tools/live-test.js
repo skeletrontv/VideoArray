@@ -6,7 +6,8 @@
  * repeats; the finishes and palettes show; the preview sleeps when paused on one. Maps (genmaps.js): each map and land
  * draws, moves and repeats, black and white stay so, the lettering reads the land the shader draws, and the render
  * waits for its typeface; the maps' survey (genshow.js) draws at every step and size, never jumps, and turns with its
- * lettering. Opens the app in headless
+ * lettering. Real places (places.js) open, read true and stop at their edges, one typed in is downloaded once (a fake
+ * server), and the sound triggers follow the hits. Opens the app in headless
  * Chromium; needs no clips.
  *
  * node tools/live-test.js (npm test runs it)
@@ -515,6 +516,181 @@ function check(ok, message) {
     `turned round, its lettering reads the land that's drawn (lit: sea ${show.sea.toFixed(2)}, land ${show.dry.toFixed(2)})`
   );
   check(show.odd, 'older map recipes keep drifting, wrong survey settings get defaults');
+
+  // real places (places.js), packed with the app, and what the sound sets off
+  const real = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const make = (settings) =>
+      Object.assign(
+        Generators.defaults(),
+        GEN_LOOK_BASE,
+        { seed: 7, style: 'maps', play: 'survey' },
+        settings
+      );
+    const draw = (gen, t) => {
+      ctx.clearRect(0, 0, 960, 540);
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w: 960, h: 540 }, gen, Project.data, t, { t, cell: null });
+      const { data } = ctx.getImageData(0, 0, 960, 540);
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (data[i] > 60) lit++;
+      }
+      return { hash, lit: (lit * 4) / data.length };
+    };
+    const wrong = [];
+    for (const [id, [, , lat, lon, km]] of Object.entries(PLACES)) {
+      await Places.load(id).catch(() => {});
+      const land = Places.lands.get(id);
+      const finite = land && land.h.every((v) => v >= 0 && v <= 1);
+      const named =
+        land && land.peaks.length > 1 && land.peaks.every(({ x, y }) => x > 0 && x < 1 && y > 0 && y < 1);
+      if (!finite || !named || land.lat !== lat || land.lon !== lon || land.km !== km) wrong.push(id);
+    }
+    // Mount Royal: its height, the river beside it, downtown's streets and buildings, and none of that in the river
+    await Places.load('mountroyal');
+    const land = Places.lands.get('mountroyal');
+    const at = (lat, lon) => {
+      const degrees = land.km / 111.32;
+      const round = Math.cos((land.lat * Math.PI) / 180);
+      return [((lon - land.lon) * round) / degrees + 0.5, (lat - land.lat) / degrees + 0.5];
+    };
+    const summit = Number(GenMaps.reading(land, ...at(45.5086, -73.5897)));
+    const river = GenMaps.reading(land, ...at(45.5165, -73.543));
+    const town = Places.counts(land, ...at(45.503, -73.571), 0.1);
+    const wet = Places.counts(land, ...at(45.5165, -73.543), 0.02);
+    const [north, west] = Places.coordinates(land, ...at(45.5086, -73.5897));
+
+    const streets = [true, false].map((on) => draw(make({ land: 'mountroyal', streets: on }), 1.1).hash);
+    // it stops at its edges
+    let out = 0;
+    const [w, h] = [1.6, 1];
+    for (let i = 0; i < 32 * 4 * 10; i++) {
+      const { cam } = GenShow.moment(land, 9, i / 10, 4, 0.6, 0.12, 1 / 6, [w, h]);
+      if (
+        Math.abs(cam.x - 0.5) + (cam.span * w) / 2 > 0.5001 ||
+        Math.abs(cam.y - 0.5) + (cam.span * h) / 2 > 0.5001
+      )
+        out++;
+    }
+    // each trigger does something, the same each time, and nothing when it's off
+    const plain = draw(make({ land: 'mountroyal' }), 2.6).hash;
+    const idle = [];
+    for (const key of Object.keys(GEN_TRIGGERS)) {
+      const gen = make({ land: 'mountroyal', [key]: 'beat' });
+      const one = draw(gen, 2.6).hash;
+      if (one === plain || draw(gen, 2.6).hash !== one) idle.push(key);
+    }
+    // a track: thumps on the seconds, ticks between them
+    const rate = 44100;
+    const buffer = new AudioBuffer({ length: rate * 8, sampleRate: rate, numberOfChannels: 1 });
+    const sound = buffer.getChannelData(0);
+    for (let s = 1; s < 8; s++)
+      for (let i = 0; i < rate * 0.12; i++) {
+        const fade = Math.exp(-i / (rate * 0.03));
+        sound[s * rate + i] += 0.8 * fade * Math.sin((2 * Math.PI * 60 * i) / rate);
+        if (s < 7) sound[(s + 0.5) * rate + i] += 0.4 * fade * Math.sin((2 * Math.PI * 7000 * i) / rate);
+      }
+    await Sound.setTrack(buffer, 'thumps', new File([], 'thumps.wav'));
+    const hit = (source, t) => (Sound.lastHit(Project.data, t, source) || { time: -1 }).time;
+    const hits = [hit('bass', 3.4), hit('high', 3.4), hit('high', 3.8), hit('bass', 3.8)];
+    Sound.clear();
+    return {
+      wrong,
+      count: Object.keys(PLACES).length,
+      summit,
+      river,
+      town,
+      wet: wet.built,
+      where: `${north} ${west}`,
+      streets: streets[0] !== streets[1],
+      out,
+      idle,
+      hits,
+      silent: Sound.lastHit(Project.data, 1.3, 'high', { index: 2, time: 1 }),
+    };
+  });
+  check(!real.wrong.length, `all ${real.count} real places open, with heights and names${names(real.wrong)}`);
+  check(
+    Math.abs(real.summit - 232) < 5 && real.river === 'WATER' && real.where === '45.5086 N 73.5897 W',
+    `Mount Royal is where and as high as it is (${real.summit} m, the river beside it: ${real.river})`
+  );
+  check(
+    real.town.built > 300 && real.town.streets > 8 && real.town.tall > 100 && real.wet < real.town.built / 5,
+    `its buildings and streets are counted (${Math.round(real.town.built)} and ${real.town.streets.toFixed(0)} km a km², up to ${real.town.tall} m)`
+  );
+  check(real.streets, 'Streets shows and hides them');
+  check(!real.out, `the survey stays inside a real place (${real.out} moments outside)`);
+  check(!real.idle.length, `every sound trigger moves something, the same each time${names(real.idle)}`);
+  check(
+    [3, 2.5, 3.5, 3].every((t, i) => Math.abs(real.hits[i] - t) < 0.06),
+    `they follow the track's bass and high hits (${real.hits.map((t) => t.toFixed(2)).join(', ')})`
+  );
+
+  // anywhere else: the heights are downloaded once, then kept, and saved with the clips
+  let asked = [];
+  const tile = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(256, 256);
+    for (let i = 0; i < 65536; i++) {
+      const metres = 300 + 200 * Math.sin((i % 256) / 20) * Math.sin(Math.floor(i / 256) / 20) + 32768;
+      image.data.set([metres >> 8, metres & 255, (metres % 1) * 256, 255], i * 4);
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.route('https://s3.amazonaws.com/**', (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({
+      contentType: 'image/png',
+      headers: { 'access-control-allow-origin': '*' },
+      body: Buffer.from(tile, 'base64'),
+    });
+  });
+  const typed = () =>
+    page.evaluate(async () => {
+      Object.assign(Project.data.generators[0], GEN_LOOK_BASE, GEN_LOOKS.survey[1], {
+        land: 'anywhere',
+        at: '46.8139, -71.2080',
+        km: 20,
+      });
+      Project.changed('generators');
+      Places.lands.clear();
+      await Generators.settle(Project.data);
+      const land = GenMaps.land(Project.data.generators[0]);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const { files } = await Bundle.contents();
+      return {
+        range: land && [land.base, land.base + land.top].map(Math.round),
+        peaks: land && land.peaks.length,
+        kept: files.filter(({ kind }) => kind === 'place').map(({ blob }) => blob.size),
+        note: UI.liveUi.placeNote.textContent,
+      };
+    });
+  const first = await typed();
+  const tiles = asked.length;
+  asked = [];
+  const again = await typed();
+  check(
+    first.range &&
+      Math.abs(first.range[0] - 100) < 8 &&
+      Math.abs(first.range[1] - 500) < 8 &&
+      first.peaks > 3,
+    `a place typed in gets its heights (${first.range} m from ${tiles} tiles)`
+  );
+  check(
+    !asked.length &&
+      again.peaks === first.peaks &&
+      again.kept[0] === 512 * 512 * 4 &&
+      /offline/.test(again.note),
+    `once: then they're kept, and saved with the clips (${asked.length} more tiles, ${again.kept} bytes)`
+  );
+  await page.unroute('https://s3.amazonaws.com/**');
   await page.evaluate(() => {
     Object.assign(Project.data.generators[0], GEN_LOOK_BASE, GEN_LOOKS.survey[1]);
     Project.data.loop.on = false;

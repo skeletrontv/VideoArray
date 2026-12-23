@@ -425,7 +425,10 @@ const Generators = {
       line: 'ridges', //    Lines: a GEN_LINEWORK name, or 'auto'
       form: 'blobs', //     3D: a GEN_FORMS name, or 'auto'
       map: 'contour', //    Maps: a GEN_MAPS name, or 'auto'
-      land: 'mountains', // Maps: what country, a GEN_LANDS name
+      land: 'mountains', // Maps: what country, a GEN_LANDS or PLACES name, or 'anywhere' (at, km)
+      at: '', //            "latitude, longitude"
+      km: 30, //            how wide that is
+      streets: true, //     a real place's streets
       zoom: 0.45, //        0–1: Maps: how close
       lettering: 'full', // Maps: a GEN_LETTERING name
       title: '', //         Maps: the name written on it (none: an invented one)
@@ -460,6 +463,14 @@ const Generators = {
       display: 'mix', //    its displays: a GEN_DISPLAYS name
       screen: 'both', //    what a cell shows of it: a GEN_SCREENS name
       focus: 0.6, //        0–1: how big the pixels of a focus pull are
+      onZoom: 'off', //     what the sound sets off in a survey (GEN_TRIGGERS), each by a GEN_SOURCES name
+      onMove: 'off',
+      onTurn: 'off',
+      onPixels: 'off',
+      onStrobe: 'off',
+      onPick: 'off',
+      onData: 'off',
+      punch: 0.6, //        0–1: how strongly
       strobe: 0.6, //       0–1: how long things flicker as they come on
       vary: 'own', //       how cells playing it differ: a GEN_VARY name
       seed: newSeed(),
@@ -489,11 +500,15 @@ const Generators = {
         if (out.line !== 'auto') out.line = pick(out.line, GEN_LINEWORK, 'ridges');
         if (out.form !== 'auto') out.form = pick(out.form, GEN_FORMS, 'blobs');
         if (out.map !== 'auto') out.map = pick(out.map, GEN_MAPS, 'contour');
-        out.land = pick(out.land, GEN_LANDS, 'mountains');
+        if (!Places.is(out.land)) out.land = pick(out.land, GEN_LANDS, 'mountains');
+        out.at = String(out.at || '').slice(0, 40);
+        out.km = clamp(Math.round(out.km) || 30, 4, 200);
+        out.streets = out.streets !== false;
         out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
         out.play = pick(out.play, GEN_PLAYS, 'drift');
         out.display = pick(out.display, GEN_DISPLAYS, 'mix');
         out.screen = pick(out.screen, GEN_SCREENS, 'both');
+        for (const key of Object.keys(GEN_TRIGGERS)) out[key] = pick(out[key], GEN_SOURCES, 'off');
         out.pace = [1, 2, 4, 8].includes(out.pace) ? out.pace : 4;
         out.title = String(out.title || '').slice(0, 24);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
@@ -512,6 +527,7 @@ const Generators = {
           'zoom',
           'focus',
           'strobe',
+          'punch',
         ])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
@@ -594,7 +610,7 @@ const Generators = {
 
   /* The beat at or before `time` → { index, time }: the track's or the BPM's, else a steady 120 BPM grid. */
   beatAt(project, time) {
-    if (Sound.tempoOn(project) || Sound.active(project)) {
+    if (Sound.tempoOn(project) || Sound.active(project) || Sound.liveBeats(project)) {
       const beat = Sound.lastBeat(project, time);
       return beat || { index: -1, time: -Infinity };
     }
@@ -604,9 +620,9 @@ const Generators = {
 
   /* The same as a number that runs smoothly: 3.5 is halfway from the fourth beat to the fifth. */
   flowAt(project, time, beat) {
-    if (!Sound.tempoOn(project) && !Sound.active(project)) return Math.max(0, time) * 2;
     const since = time - beat.time;
     if (Sound.liveBeats(project)) return Math.max(0, beat.index) + Math.min(0.999, since / 0.5 || 0);
+    if (!Sound.tempoOn(project) && !Sound.active(project)) return Math.max(0, time) * 2;
     const times = Sound.beats(project);
     if (!times.length) return Math.max(0, time) * 2;
     if (beat.index < 0) return Math.max(-60, (time - times[0]) * 2);
@@ -689,6 +705,12 @@ const Generators = {
       if (gen.play === 'survey') {
         // beats gone by, with the part of this one (64: two whole surveys at most, so none is below 0 before the first)
         u.flow = 64 + vary.beats + this.flowAt(project, now, beat);
+        // what the sound sets off: [which hit it was, seconds since] each
+        u.hits = {};
+        for (const key of Object.keys(GEN_TRIGGERS)) {
+          const hit = gen[key] === 'off' ? null : Sound.lastHit(project, now, gen[key], beat);
+          if (hit) u.hits[key] = [hit.index + vary.beats, now - hit.time];
+        }
         u.role =
           look.cell === null || look.cell === undefined ? 1 : seededRandom(Number(look.cell) * 11 + 5)();
       }
@@ -812,6 +834,7 @@ const Generators = {
     for (let tries = 0; tries < 40 && this.setup() && !this.warmUp(this.gl); tries++)
       await new Promise((resolve) => setTimeout(resolve, 50));
     if (project.generators.some((gen) => gen.style === 'maps')) await GenMaps.loadFont();
+    await Places.ready(project.generators);
   },
 
   texture(gl, filter) {
@@ -902,7 +925,11 @@ const Generators = {
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
     const state = this.state(gen, project, now, look);
-    if (gen.style === 'maps' && gen.play === 'survey')
+    if (gen.style === 'maps' && !GenMaps.land(gen)) {
+      // a real place on its way (Places.load draws again when it's there)
+      ctx.fillStyle = gen.back;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    } else if (gen.style === 'maps' && gen.play === 'survey')
       GenShow.paint(ctx, rect, gen, state, (own, box, its) => this.paintPicture(own, box, gen, its));
     else if (gen.style === 'maps')
       GenMaps.paint(ctx, rect, gen, state, (box, its) => this.paintPicture(ctx, box, gen, its));
@@ -959,7 +986,7 @@ const Generators = {
       back,
       finish,
       style,
-      ...(style === 'maps' ? [gen.land, gen.zoom, gen.seed] : []),
+      ...(style === 'maps' ? [gen.land, gen.zoom, gen.seed, gen.at, gen.km, gen.streets] : []),
     ]);
     if (!this.warmUp(gl) || key !== this.drawn) {
       if (canvas.width < w || canvas.height < h) {

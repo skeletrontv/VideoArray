@@ -140,6 +140,15 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   reaches the shader through `state.cam` → `GenMaps.view` (`spin` turns flat maps, `turn` the slices). Big pixels:
   `state.block` output pixels each, `paintPicture` draws the map that much smaller. Displays are functions on `SET`; new
   ones get a place in `layout`. New random choices hash with a salt of their own; changing a salt changes saved looks.
+  Real places (`js/places.js` → `Places`; `gen.land` is a `PLACES` id or 'anywhere' with `at` / `km`): `places/<id>.js`,
+  loaded as a `<script>` when first asked for, packed by `tools/places/pack.py` (don't edit or format them).
+  `GenMaps.land` is null until it's there: `Generators.paint` fills the background, a render waits (`Places.ready` in
+  `settle`). A `land.real` has its own `side`, `km` and `base` (its lowest metres), doesn't repeat (`wrap(d, land)`, the
+  camera stops at its edges), and water is `shore` (a distance), not a height: ask `GenMaps.wet` / `reading` / `metres`,
+  never compare with `land.sea`. Streets are a 1024² texture of distances (R main, G small, B metro). 'anywhere' asks
+  only the tile server for heights; they're kept in `PlaceStore` and by `Bundle`.
+  Sound triggers (`GEN_TRIGGERS`, `gen.onZoom`…): `state.hits[key]` is [hit number, seconds since] from
+  `Sound.lastHit`; what they do is a function of those two (`GenShow.pushed`, `picked`, `struck`), never a counter.
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.
   The preview shares `Generators.MOST` pixels a frame between all plain shapes (by `Preview.power`), a render never
   does (`Cameras.live` tells them apart). `Generators.warmUp` checks that WebGL pictures arrive before any is kept

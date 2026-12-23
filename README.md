@@ -439,7 +439,7 @@ source picker (under Live sources) or select cells and press **Use in selected c
 
 - _Ready-made_ sets a whole look to start from: white ridges, neon map, plucked strings, sunset grid, lava blobs,
   liquid metal, acid voxels, neon city, ASCII blobs, contour survey, hi-fi survey, tape survey, volcano slices, ASCII islands,
-  paper coast, maps and data panels.
+  paper coast, Montreal by night, Toronto on tape, maps and data panels.
 - _Style_ **Lines**: ridges, contour map, warp, strings (plucked by the beats), moiré, tunnel, landscape, loops.
   **3D**: blobs, a liquid ball, voxel blobs, a voxel city whose blocks rise with the sound, a cube field, twist,
   gyroid. **Auto** changes on beats, as for the ASCII patterns. _Amount_ is how far they bend, move and rise;
@@ -453,15 +453,26 @@ source picker (under Live sources) or select cells and press **Use in selected c
   readouts round the map (elevation, section, areas, summits), **Map** only names on the map itself, **Off** none. It follows the
   cell's size: everything from 480 px high, the name and a few big things from 200, below that just the name. _Title_
   writes your own name on it.
-  _Movement_: **Drift** is all of the above; **Survey** moves the camera in eight steps on the beats (_Beats a step_), over
+  _Movement_: **Drift** is all of the above; **Survey** moves the camera in eight steps on the beats (_Step beats_), over
   and over: **find** a sector along x, then y; **grid**: lines are drawn over it, squares light one after the other and
   one is picked; **zoom** in, in jumps, as big pixels (_Pixelate_ says how big); **focus**: they shrink until it is sharp;
   **read**: the square's parts light up and windows open with its sections, slopes and heights; **turn** and **track**
   round and along; **back** out to the next. The numbers of the square under the cursor drive the displays round the
   map: _Displays_ **Hi-fi** (lit segments, a spectrum of the heights, level meters, a compass), **Tape** (reels, a counter,
-  needles, a waveform) or a **Mix**. _Cells show_ **Map + data**, only **Data** (other displays in each cell), or a **Mix** of
+  needles, a waveform) or a **Mix**. _Cells show_ **Both** (map and data), only **Data** (other displays in each cell), or a **Mix** of
   such cells. _Strobe_ is how long things flicker as they come on, _Glow_ the light round them. With no track or BPM the
   beats come at 120 a minute.
+- **Real places** (Maps, _Land_): Montreal (the island, Mount Royal, Old Montreal), Toronto (the city, downtown, the Don
+  Valley, Scarborough Bluffs), and more of Quebec (Quebec City, Charlevoix, Saguenay, Tremblant, Orford, the Chic-Chocs,
+  Percé, Manicouagan) and Ontario (Ottawa, Niagara, Hamilton, Blue Mountains, Sudbury, Thunder Bay). They come with the
+  app: true heights, water, streets (_Streets_), metro lines, and the names of neighbourhoods, stations and summits. The
+  survey goes from one to the next, and the displays show the roads, buildings, water and tallest building in the
+  square, with its latitude and longitude. **By coordinates…** takes any other spot (_Position_, _Width_): its heights
+  are downloaded once, then kept in the browser and by Save with clips. Data: Terrain Tiles, Overture Maps, ©
+  OpenStreetMap contributors (`places/LICENSE.md` says how to credit them).
+- **Sound triggers** (Maps, _Movement_ Survey): what each hit sets off: _Zoom in_, _Move_, _Turn_, _Pixelate_, _Strobe_ (a run of squares), _Pick square_ (the displays read it), _Open data_ (a window with a chart). Each follows the beats, or the
+  bass, mid or high hits of the track or, in the preview, of a live input. _Strength_ is how far they go. Without sound
+  they play a plain pattern on the beats.
 - _Finish_ (Lines, 3D and Maps): **Plain**, or drawn coarse as **Pixels** or **ASCII** (_Rows_ says how many down a cell).
 - _Colours_, for all four styles: one colour, two, or a palette (fire, ice, acid, neon, sunset, rainbow, metal).
   _Coloured by_ picks what decides the place on it (the shape, its brightness, top to bottom, left to right),
@@ -579,6 +590,7 @@ js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source draw
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
+js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
 js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks

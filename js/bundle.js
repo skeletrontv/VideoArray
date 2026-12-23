@@ -295,6 +295,15 @@ const Bundle = {
         name: Sound.name,
         blob: Sound.file,
       });
+    // the heights of places typed in
+    const places = new Set(
+      Project.data.generators.filter((gen) => gen.land === 'anywhere').map((gen) => Places.key(gen))
+    );
+    for (const key of places) {
+      const record = key && (await PlaceStore.get(key).catch(() => null));
+      if (record)
+        files.push({ entry: `places/${key}`, kind: 'place', key, blob: new Blob([record.heights]) });
+    }
     const setups = await WallSetups.all().catch(() => []);
     const photos = new Set([Project.data.wall, ...setups.map((setup) => setup.wall)].map((w) => w.photo));
     for (const key of photos) {
@@ -424,12 +433,14 @@ const Bundle = {
   /* What the browser keeps rather than the project: proxies, wall photos, saved walls and presets. Those already
      here stay as they are. */
   async keepExtras({ list, files }, report) {
-    const extras = files.filter(({ kind }) => kind === 'proxy' || kind === 'photo');
+    const extras = files.filter(({ kind }) => kind === 'proxy' || kind === 'photo' || kind === 'place');
     for (const [done, { kind, record, key, name, file }] of extras.entries()) {
       report(done, extras.length);
       try {
         if (kind === 'proxy') {
           if (!(await ProxyStore.get(record.key))) await ProxyStore.put({ ...record, blob: file });
+        } else if (kind === 'place') {
+          if (!(await PlaceStore.get(key))) await PlaceStore.put({ key, heights: await file.arrayBuffer() });
         } else if (kind === 'photo' && !(await WallPhotos.get(key))) {
           await WallPhotos.put({ key, name, blob: file });
           Wall.photos.delete(key); // it may have been looked for before

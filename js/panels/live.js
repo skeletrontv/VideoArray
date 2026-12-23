@@ -2,7 +2,8 @@
  * generator: a recipe of ASCII glitch patterns, lines, 3D shapes or maps, played by any cell as its source and
  * reacting to the track. This section makes, names and tunes them; the cell's source picker plays them.
  *
- * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, addLive, removeLive, useLive, liveToBin
+ * Defines: TRIGGER_INFO
+ * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, addLive, removeLive, useLive, liveToBin, refreshPlace
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's).
@@ -11,6 +12,20 @@
 
 UI.SECTION_INFO.live =
   "Live sources: pictures made fresh every frame instead of played from a file. Four styles: ASCII glitch patterns, Lines, 3D shapes (blobs, voxels), and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+
+/* what each trigger does, for its [i] */
+const TRIGGER_INFO = (key) =>
+  UI.info(
+    {
+      onZoom: 'Jumps closer on each hit, then eases back.',
+      onMove: 'Slides to another spot nearby, along x and y, and waits there for the next hit.',
+      onTurn: 'Swings round to another angle, and waits there for the next hit.',
+      onPixels: 'Falls apart into big pixels, then sharpens in steps. Pixelate sets how big.',
+      onStrobe: 'A run of squares on the map flashes, one after the other.',
+      onPick: 'A frame jumps to another square, and the displays show the numbers of the land in it.',
+      onData: 'A window with a chart opens over the map for a moment.',
+    }[key]
+  );
 
 Object.assign(UI, {
   /* the generator being edited, or null */
@@ -61,7 +76,43 @@ Object.assign(UI, {
       map: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_MAPS)], (value) =>
         set((gen) => (gen.map = value))
       ),
-      land: this.select(Object.entries(GEN_LANDS), (value) => set((gen) => (gen.land = value))),
+      land: el(
+        'select',
+        { onchange: (event) => set((gen) => (gen.land = event.target.value)) },
+        el(
+          'optgroup',
+          { label: 'Invented' },
+          Object.entries(GEN_LANDS).map(([value, label]) => el('option', { value }, label))
+        ),
+        [...new Set(Object.values(PLACES).map(([, group]) => group))].map((name) =>
+          el(
+            'optgroup',
+            { label: name },
+            Object.entries(PLACES)
+              .filter(([, [, group]]) => group === name)
+              .map(([value, [label]]) => el('option', { value }, label))
+          )
+        ),
+        el('optgroup', { label: 'Anywhere' }, el('option', { value: 'anywhere' }, 'By coordinates…'))
+      ),
+      at: el('input', {
+        type: 'text',
+        maxLength: 40,
+        spellcheck: false,
+        placeholder: '46.8139, -71.2080',
+        onchange: (event) => set((gen) => (gen.at = event.target.value.trim())),
+      }),
+      km: this.number({ min: 4, max: 200, step: 1 }, (value) =>
+        set((gen) => (gen.km = clamp(Math.round(value) || 30, 4, 200)))
+      ),
+      placeNote: el('p.hint'),
+      streets: this.toggles(
+        [
+          ['on', 'On'],
+          ['off', 'Off'],
+        ],
+        (value) => set((gen) => (gen.streets = value === 'on'))
+      ),
       zoom: this.amount((value) => set((gen) => (gen.zoom = value))),
       lettering: this.toggles(Object.entries(GEN_LETTERING), (value) =>
         set((gen) => (gen.lettering = value))
@@ -75,6 +126,11 @@ Object.assign(UI, {
       display: this.toggles(Object.entries(GEN_DISPLAYS), (value) => set((gen) => (gen.display = value))),
       focus: this.amount((value) => set((gen) => (gen.focus = value))),
       strobe: this.amount((value) => set((gen) => (gen.strobe = value))),
+      triggers: Object.keys(GEN_TRIGGERS).map((key) => [
+        key,
+        this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
+      ]),
+      punch: this.amount((value) => set((gen) => (gen.punch = value))),
       title: el('input', {
         type: 'text',
         maxLength: 24,
@@ -181,8 +237,28 @@ Object.assign(UI, {
         this.row(
           'Land',
           controls.land,
-          this.info('Invented land, worked out from the recipe: Reroll makes another. It drifts by at Speed.')
+          this.info(
+            'Invented land is worked out from the recipe: Reroll makes another. The real places come with the app and work offline: true heights, water, streets, metro, buildings and names. By coordinates downloads the heights of any spot on Earth once, then keeps them.\n\nHeights: Terrain Tiles (Mapzen, AWS Open Data). Streets, water, buildings and names: Overture Maps, © OpenStreetMap contributors.'
+          )
         ),
+        (controls.anywhereRows = el(
+          'div',
+          {},
+          this.row(
+            'Position',
+            controls.at,
+            this.info(
+              'Latitude, longitude, as Google Maps gives them when you right-click a spot. Only the map tiles round it are asked for, from an open server.'
+            )
+          ),
+          this.row('Width', controls.km, el('span.unit', {}, 'km')),
+          controls.placeNote
+        )),
+        (controls.streetsRow = this.toggleRow(
+          'Streets',
+          controls.streets,
+          'The streets and metro lines of a real place. Small streets show once it is close enough.'
+        )),
         this.row('Zoom', controls.zoom, controls.zoom.readout),
         this.toggleRow(
           'Lettering',
@@ -198,14 +274,14 @@ Object.assign(UI, {
           'div',
           {},
           this.toggleRow(
-            'Beats a step',
+            'Step beats',
             controls.pace,
             'How long each step of the survey takes: 4 is a bar. With no track or BPM the beats come at 120 a minute.'
           ),
           this.toggleRow(
             'Cells show',
             controls.screen,
-            'Map + data: the map with displays beside it. Data: only displays, different ones in each cell. Mix: some cells one, some the other.'
+            'Both: the map with displays beside it. Data: only displays, different ones in each cell. Mix: some cells one, some the other.'
           ),
           this.toggleRow(
             'Displays',
@@ -223,6 +299,24 @@ Object.assign(UI, {
             controls.strobe,
             controls.strobe.readout,
             this.info('How long squares, windows and displays flicker as they come on.')
+          ),
+          el(
+            'div.fold',
+            { dataset: { key: 'live-triggers' } },
+            el('div.fold-head', {}, el('span', {}, 'Sound triggers')),
+            el(
+              'div.fold-body',
+              {},
+              controls.triggers.map(([key, pick]) => this.row(GEN_TRIGGERS[key], pick, TRIGGER_INFO(key))),
+              this.row(
+                'Strength',
+                controls.punch,
+                controls.punch.readout,
+                this.info(
+                  'How far, how big and how many.\n\nThe hits are those of the track, or in the preview those of a live input (Sound section, Sensitivity). With neither they play a plain pattern on the beats: bass and mid in turn, highs on half beats.'
+                )
+              )
+            )
           )
         )),
         this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.'))
@@ -350,6 +444,26 @@ Object.assign(UI, {
     Project.changed('generators', { apart: true });
   },
 
+  /* how the land being looked up is doing (Places tells when it's there) */
+  refreshPlace() {
+    const controls = this.liveUi;
+    const gen = this.liveGen();
+    if (!controls || !gen) return;
+    const typed = gen.style === 'maps' && gen.land === 'anywhere';
+    controls.anywhereRows.hidden = !typed;
+    const packed = PLACES[gen.land];
+    controls.streetsRow.hidden = !packed;
+    if (!typed) return;
+    const key = Places.key(gen);
+    controls.placeNote.textContent = !key
+      ? 'Type a latitude and a longitude, such as 46.8139, -71.2080.'
+      : Places.lands.has(key)
+        ? 'Kept in this browser: works offline from now on.'
+        : Places.failed.has(key)
+          ? "The heights couldn't be downloaded. Is there a connection?"
+          : 'Downloading the heights…';
+  },
+
   /* a ready-made look (GEN_LOOKS) for the one being edited */
   applyLiveLook(key) {
     const gen = this.liveGen();
@@ -434,16 +548,22 @@ Object.assign(UI, {
       'display',
       'focus',
       'strobe',
+      'punch',
       'finish',
       'lettering',
     ])
       controls[key].show(gen[key]);
     controls.pace.show(String(gen.pace));
     if (document.activeElement !== controls.title) controls.title.value = gen.title;
+    if (document.activeElement !== controls.at) controls.at.value = gen.at;
+    controls.km.value = gen.km;
+    controls.streets.show(gen.streets ? 'on' : 'off');
+    this.refreshPlace();
     controls.look.value = '';
     controls.by.value = gen.colourBy;
     for (const key of ['colour2', 'back']) controls[key].value = gen[key];
     const ascii = gen.style === 'ascii';
+    for (const [key, pick] of controls.triggers) pick.value = gen[key];
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
     const picks = ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
     const survey = gen.style === 'maps' && gen.play === 'survey';
