@@ -119,7 +119,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   layer and draw it with `Generators.picture` (a 1920 × 1080 picture whose `paint` draws the recipe, cropped like
   a clip). `tools/live-test.js` checks all this.
   Styles (`gen.style`): 'ascii' (above), or 'lines' / 'forms' (`js/genshapes.js`: `GenShapes.CODE`, one `vec3
-  shape(q, t)` each: light, place on the palette, cover). Add a shape at the end of `GEN_LINEWORK` / `GEN_FORMS`
+shape(q, t)` each: light, place on the palette, cover). Add a shape at the end of `GEN_LINEWORK` / `GEN_FORMS`
   (Auto picks by number) and to `CODE`; every random choice in it hashes `uOwn` (the recipe or cell) or `uSeed` (the
   beat). Each is its own program, compiled when first needed: the preview shows the background until it's done
   (`KHR_parallel_shader_compile`), a render waits. 'plain' is one pass; 'pixels' / 'ascii' write pass 1's texture.
