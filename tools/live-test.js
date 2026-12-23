@@ -7,7 +7,8 @@
  * draws, moves and repeats, black and white stay so, the lettering reads the land the shader draws, and the render
  * waits for its typeface; the maps' survey (genshow.js) draws at every step and size, never jumps, and turns with its
  * lettering. Real places (places.js) open, read true and stop at their edges, one typed in is downloaded once (a fake
- * server), and the sound triggers follow the hits. Opens the app in headless
+ * server), and the sound triggers follow the hits. The journey (genjourney.js): invented countries are whole, each step
+ * draws at every size and repeats, transitions show and end, and the camera never jumps. Opens the app in headless
  * Chromium; needs no clips.
  *
  * node tools/live-test.js (npm test runs it)
@@ -649,10 +650,13 @@ function check(ok, message) {
     const idle = [];
     for (const key of Object.keys(GEN_TRIGGERS)) {
       const calls = key.startsWith('onCall') ? 'stream' : 'off';
-      const gen = make({ land: 'mountroyal', calls, [key]: 'beat' });
-      const one = draw(gen, 2.6).hash;
-      const still = calls === 'off' ? plain : draw(make({ land: 'mountroyal', calls }), 2.6).hash;
-      if (one === still || draw(gen, 2.6).hash !== one) idle.push(key);
+      // (the buildings are a journey's: at its ninth step)
+      const own = { land: 'mountroyal', calls, ...(key === 'onCity' ? { play: 'journey', pace: 1 } : {}) };
+      const when = key === 'onCity' ? 4.1 : 2.6;
+      const gen = make({ ...own, [key]: 'beat' });
+      const one = draw(gen, when).hash;
+      const still = calls === 'off' && key !== 'onCity' ? plain : draw(make(own), when).hash;
+      if (one === still || draw(gen, when).hash !== one) idle.push(key);
     }
     // a track: thumps on the seconds, ticks between them
     const rate = 44100;
@@ -698,6 +702,130 @@ function check(ok, message) {
   check(
     [3, 2.5, 3.5, 3].every((t, i) => Math.abs(real.hits[i] - t) < 0.06),
     `they follow the track's bass and high hits (${real.hits.map((t) => t.toFixed(2)).join(', ')})`
+  );
+
+  // the journey (genjourney.js): invented countries, the globe, the wireframe city, tours and transitions
+  const trip = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const make = (settings) =>
+      Object.assign(
+        Generators.defaults(),
+        GEN_LOOK_BASE,
+        { seed: 7, style: 'maps', play: 'journey', pace: 1, land: 'harbour' },
+        settings
+      );
+    const draw = (gen, t, w = 960, h = 540) => {
+      ctx.clearRect(0, 0, 960, 540);
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, Project.data, t, { t, cell: null });
+      const { data } = ctx.getImageData(0, 0, w, h);
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (data[i] > 60) lit++;
+      }
+      return { hash, lit: (lit * 4) / data.length };
+    };
+    // every country has a shore, roads, towns with buildings and names, inside its edges, the same each time
+    const poor = [];
+    for (const kind of Object.keys(GEN_COUNTRIES))
+      for (const seed of [1, 7, 60]) {
+        const land = GenInvent.make(kind, seed, 7);
+        const again = GenInvent.make(kind, seed, 7);
+        const named = land.peaks.every(({ x, y }) => x > 0 && x < 1 && y > 0 && y < 1);
+        const towns = land.peaks.filter((one) => one.kind === 'town').length;
+        const built = land.built.reduce((a, b) => a + b, 0);
+        const same = land.h.every((v, i) => v === again.h[i]) && again.name === land.name;
+        const dry = land.dry > 20 && land.dry < 99;
+        const roads = land.lines[0].length > 4 && land.lines[1].length > 20;
+        if (!named || towns < 3 || built < 800 || !same || !dry || !roads)
+          poor.push(
+            `${kind} ${seed}: ${[named, towns, built, same, land.dry, land.lines.map((l) => l.length)]}`
+          );
+      }
+    // buildings stand apart from the streets and in the disc
+    const land = GenMaps.land(make());
+    const wrong = { empty: [], changes: [], still: [], cuts: [] };
+    let built = 0;
+    let out = 0;
+    for (let n = 0; n < 4; n++) {
+      const { spot } = GenJourney.moment(land, 7, n * 10 + 5, 1, 0.6, 0.12, 1 / 6, [1.6, 1]);
+      const { buildings } = GenCity.of(land, spot, 7);
+      built += buildings.length;
+      out += buildings.filter(({ far }) => far > 1).length;
+    }
+    for (const [w, h] of [[960, 540], [480, 270], [240, 135]]) // prettier-ignore
+      for (let step = 0; step < 10; step++) {
+        const gen = make({ radar: '2', calls: 'hunt' });
+        const t = (step + 0.6) / 2;
+        const one = draw(gen, t, w, h);
+        const name = `${GenJourney.STEPS[step]} ${w}`;
+        if (one.lit < 0.004) wrong.empty.push(name);
+        if (draw(gen, t, w, h).hash !== one.hash) wrong.changes.push(name);
+        if (draw(gen, t + 0.05, w, h).hash === one.hash) wrong.still.push(name);
+      }
+    // a transition mixes the two while it lasts, and is gone after it
+    for (const change of Object.keys(GEN_CHANGES).slice(1)) {
+      const during = [draw(make({ change }), 1.62).hash, draw(make(), 1.62).hash];
+      const after = [draw(make({ change }), 1.9).hash, draw(make(), 1.9).hash];
+      if (during[0] === during[1] || after[0] !== after[1]) wrong.cuts.push(change);
+    }
+    // the map's camera moves without a jump; the city starts from where the map was
+    let jump = 0;
+    let last = null;
+    for (let i = 0; i < 2000; i++) {
+      const m = GenJourney.moment(land, 7, i / 50, 1, 0.6, 0.12, 1 / 6, [1.6, 1]);
+      if (last && m.stage === 'map' && last.stage === 'map' && m.n === last.n)
+        jump = Math.max(
+          jump,
+          Math.hypot(m.cam.x - last.cam.x, m.cam.y - last.cam.y) / Math.max(m.cam.span, last.cam.span)
+        );
+      last = m;
+    }
+    const tour = make({ land: 'tour' });
+    const ids = Array.from({ length: 5 }, (_, n) => GenTour.at(tour, n).land);
+    const odd = Generators.normalise([{ id: 'a', change: 'x', radar: 3, land: 'nowhere' }])[0];
+    const kept = Generators.normalise([
+      { id: 'a', change: 'iris', radar: '4', land: 'worlds', play: 'journey' },
+    ])[0];
+    const earth = GenGlobe.earth();
+    return {
+      poor,
+      wrong,
+      built,
+      out,
+      jump,
+      tour: new Set(ids).size === 5 && ids.every((id) => id in PLACES),
+      odd: `${odd.change} ${odd.radar} ${odd.land} | ${kept.change} ${kept.radar} ${kept.land} ${kept.play}`,
+      globe: [
+        [50, -97],
+        [40, -40],
+        [-25, 134],
+        [0, -150],
+        [48, 2],
+      ].map(([lat, lon]) => earth.land(lat, lon)),
+    };
+  });
+  check(!trip.poor.length, `invented countries have a shore, roads, towns and buildings${names(trip.poor)}`);
+  check(trip.built > 1200 && !trip.out, `the wireframe cities are built up (${trip.built} in four)`);
+  check(!trip.wrong.empty.length, `every step of the journey draws, at every size${names(trip.wrong.empty)}`);
+  check(!trip.wrong.changes.length, `each the same every time${names(trip.wrong.changes)}`);
+  check(!trip.wrong.still.length, `and each moves${names(trip.wrong.still)}`);
+  check(
+    !trip.wrong.cuts.length,
+    `transitions show, and are over when they should be${names(trip.wrong.cuts)}`
+  );
+  check(trip.jump < 0.3, `over the map its camera never jumps (at most ${trip.jump.toFixed(3)})`);
+  check(trip.tour, 'a tour goes to five different places');
+  check(
+    trip.odd === 'cut off mountains | iris 4 worlds journey',
+    `its settings are kept, wrong ones get defaults (${trip.odd})`
+  );
+  check(
+    trip.globe.join() === 'true,false,true,false,true',
+    `the globe's land is where it is on Earth (${trip.globe.join()})`
   );
 
   // anywhere else: the heights are downloaded once, then kept, and saved with the clips

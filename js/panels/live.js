@@ -26,6 +26,9 @@ const TRIGGER_INFO = (key) =>
       onStrobe: 'A run of squares on the map flashes, one after the other.',
       onPick: 'A frame jumps to another square, and the displays show the numbers of the land in it.',
       onData: 'A window with a chart opens over the map for a moment.',
+      onPing:
+        'Each hit sends a ring out from the place it is looking for, and whatever is marked blips as it passes. In place of Radar ping on the beats.',
+      onCity: 'The buildings of a Journey jump up, then settle back.',
       onCall:
         'What brings the next callout. Off: the beats and the survey do. With Narrow down the sound runs the whole survey: each hit brings one, the next hit sends all but one away, the next zooms in on it, one more opens its data, and then it starts over.',
       onCallFlicker:
@@ -137,6 +140,11 @@ Object.assign(UI, {
           { label: 'Invented' },
           Object.entries(GEN_LANDS).map(([value, label]) => el('option', { value }, label))
         ),
+        el(
+          'optgroup',
+          { label: 'Tour: somewhere else each time' },
+          Object.entries(GEN_TOURS).map(([value, label]) => el('option', { value }, label))
+        ),
         [...new Set(Object.values(PLACES).map(([, group]) => group))].map((name) =>
           el(
             'optgroup',
@@ -170,7 +178,13 @@ Object.assign(UI, {
       lettering: this.toggles(Object.entries(GEN_LETTERING), (value) =>
         set((gen) => (gen.lettering = value))
       ),
-      play: this.toggles(Object.entries(GEN_PLAYS), (value) => set((gen) => (gen.play = value))),
+      play: this.select(Object.entries(GEN_PLAYS), (value) => set((gen) => (gen.play = value))),
+      change: this.select(Object.entries(GEN_CHANGES), (value) => set((gen) => (gen.change = value))),
+      // (listed, since an object puts its number keys first)
+      radar: this.select(
+        ['off', '1', '2', '4', '8'].map((value) => [value, GEN_RADARS[value]]),
+        (value) => set((gen) => (gen.radar = value))
+      ),
       pace: this.toggles(
         [1, 2, 4, 8].map((beats) => [beats, String(beats)]),
         (value) => set((gen) => (gen.pace = Number(value)))
@@ -338,7 +352,7 @@ Object.assign(UI, {
           'Land',
           controls.land,
           this.info(
-            'Invented land is worked out from the recipe: Reroll makes another. The real places come with the app and work offline: true heights, water, streets, metro, buildings and names. By coordinates downloads the heights of any spot on Earth once, then keeps them.\n\nHeights: Terrain Tiles (Mapzen, AWS Open Data). Streets, water, buildings and names: Overture Maps, © OpenStreetMap contributors.'
+            'Invented land is worked out from the recipe: Reroll makes another. Harbour city, River delta and Mountain towns have streets, a metro and buildings too. A tour goes to another place with each survey or journey. The real places come with the app and work offline: true heights, water, streets, metro, buildings and names. By coordinates downloads the heights of any spot on Earth once, then keeps them.\n\nHeights: Terrain Tiles (Mapzen, AWS Open Data). Streets, water, buildings and names: Overture Maps, © OpenStreetMap contributors.'
           )
         ),
         (controls.anywhereRows = el(
@@ -365,10 +379,19 @@ Object.assign(UI, {
           controls.lettering,
           'Full: readouts round the map as well as names on it. Map: only what is on the map itself. How much there is follows the size of the cell: small cells get the name, one or two big things and no small print.'
         ),
-        this.toggleRow(
+        this.row(
           'Movement',
           controls.play,
-          'Drift: the map slides by, with a terminal round it. Survey: eight steps on the beats, over and over: find a sector, lay a grid over it and pick a square, zoom in as big pixels, sharpen, read the square on the displays, turn, track along, and back out to the next.'
+          this.info(
+            'Drift: the map slides by, with a terminal round it. Survey: eight steps on the beats, over and over: find a sector, lay a grid over it and pick a square, zoom in as big pixels, sharpen, read the square on the displays, turn, track along, and back out to the next. Journey: ten steps from a turning globe to a region, its map, several sites, the one that is picked, and a wireframe model of it that builds up and turns.'
+          )
+        ),
+        this.row(
+          'Transition',
+          controls.change,
+          this.info(
+            'How one picture takes over from the next: between the globe, the map and the city of a Journey, when a tour moves on to another place, and when Map is on Auto. Mix: a different one each time.'
+          )
         ),
         (controls.surveyRows = el(
           'div',
@@ -376,7 +399,7 @@ Object.assign(UI, {
           this.toggleRow(
             'Step beats',
             controls.pace,
-            'How long each step of the survey takes: 4 is a bar. With no track or BPM the beats come at 120 a minute.'
+            'How long each step takes: 4 is a bar. With no track or BPM the beats come at 120 a minute.'
           ),
           this.toggleRow(
             'Cells show',
@@ -399,6 +422,13 @@ Object.assign(UI, {
             controls.strobe,
             controls.strobe.readout,
             this.info('How long squares, windows and displays flicker as they come on.')
+          ),
+          this.row(
+            'Radar ping',
+            controls.radar,
+            this.info(
+              'Rings going out from the place it is looking for; whatever is marked on the map blips as one passes over it. To have the sound send them, pick a band for Radar ping under Sound triggers.'
+            )
           ),
           this.row(
             'Callouts',
@@ -595,7 +625,7 @@ Object.assign(UI, {
     const typed = gen.style === 'maps' && gen.land === 'anywhere';
     controls.anywhereRows.hidden = !typed;
     const packed = PLACES[gen.land];
-    controls.streetsRow.hidden = !packed;
+    controls.streetsRow.hidden = !packed && !(gen.land in GEN_COUNTRIES) && !GenTour.is(gen.land);
     if (!typed) return;
     const key = Places.key(gen);
     controls.placeNote.textContent = !key
@@ -694,7 +724,6 @@ Object.assign(UI, {
       'edges',
       'drift',
       'zoom',
-      'play',
       'screen',
       'display',
       'focus',
@@ -720,13 +749,16 @@ Object.assign(UI, {
     const ascii = gen.style === 'ascii';
     for (const [key, pick] of controls.triggers) pick.value = gen[key];
     controls.calls.value = gen.calls;
+    controls.play.value = gen.play;
+    controls.change.value = gen.change;
+    controls.radar.value = gen.radar;
     controls.callCount.value = gen.callCount;
     for (const [word, box] of Object.entries(controls.callShow))
       box.checked = gen.callShow.split('+').includes(word);
     controls.callRows.hidden = gen.calls === 'off';
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
     const picks = ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
-    const survey = gen.style === 'maps' && gen.play === 'survey';
+    const survey = gen.style === 'maps' && gen.play !== 'drift';
     controls.surveyRows.hidden = !survey;
     const screens = gen.style === 'screens';
     const plain = !ascii && (screens || gen.finish === 'plain');

@@ -161,6 +161,7 @@ const Places = {
     const land = this.make({ id, lat, lon, km, title, metres, wet });
     const lines = streets.map((bytes) => this.lines(bytes));
     if (lines.some((list) => list.length)) {
+      land.lines = lines; // (for the wireframe city)
       land.ways = this.ways(lines);
       land.streets = this.lengths(lines.slice(0, 2), km);
     }

@@ -451,9 +451,8 @@ as you sent it until you press **Update in Scenes** (or **Save as a new one**, o
 In Scenes, sent ones are in a cell's source picker, and the **Live sources** section (Global group) edits them in place:
 there a change shows in the cells at once.
 
-
 - _Ready-made_ sets a whole look to start from: white ridges, neon map, plucked strings, sunset grid, lava blobs,
-  liquid metal, acid voxels, neon city, ASCII blobs, contour survey, hi-fi survey, tape survey, volcano slices, ASCII islands,
+  liquid metal, acid voxels, neon city, ASCII blobs, contour survey, globe to city, two tours, radar map, hi-fi survey, tape survey, volcano slices, ASCII islands,
   paper coast, Montreal by night, site finder, Toronto on tape, maps and data panels.
 - _Style_ **Lines**: ridges, contour map, warp, strings (plucked by the beats), moiré, tunnel, landscape, loops.
   **3D**: blobs, a liquid ball, voxel blobs, a voxel city whose blocks rise with the sound, a cube field, twist,
@@ -498,7 +497,19 @@ there a change shows in the cells at once.
   high hits: _Next one_, _Flicker_, _Scramble_ (their letters and numbers) and _Grow_. With Narrow down, _Next one_ makes
   the hits run the whole survey: one callout a hit, then a hit that leaves one, a hit that zooms in, a hit that opens
   its data. The ready-made **Site finder** does that on the beats. Each is one or two short lines of small type; small cells show less.
-- **Sound triggers** (Maps, _Movement_ Survey): what each hit sets off: _Zoom in_, _Move_, _Turn_, _Pixelate_, _Strobe_ (a run of squares), _Pick square_ (the displays read it), _Open data_ (a window with a chart). Each follows the beats, or the
+- **Journey** (Maps, _Movement_): ten steps from a turning globe to a wireframe city: the globe slows down over a region,
+  locks on and dives at it; the map there is scanned, several sites come up, one is left; the camera goes closer, out of
+  big pixels; that piece of the map tips over into a model whose buildings come up, and circles it. A real place's model
+  has its own streets, heights and water; the buildings are made up, as many and as tall as the counts there say. Where
+  nobody lives it is the ground alone.
+- **Invented places with towns** (Maps, _Land_): Harbour city, River delta and Mountain towns have rivers, roads, streets,
+  a metro, buildings and names, on an invented world of their own. **Tour: Real places** and **Tour: Invented places** go
+  somewhere else with each journey or survey (a drifting map every 32 beats).
+- **Transition** (Maps): how one picture takes over from the next, in a journey, on a tour and when _Map_ is on Auto:
+  pixels, a scan line, squares, a radar circle, strips, a torn signal, or a mix.
+- **Radar ping** (Maps, Survey and Journey): rings going out from the place it is looking for; what is marked on the map
+  blips as one passes. On the beats, or sent by hits (_Sound triggers_).
+- **Sound triggers** (Maps, _Movement_ Survey): what each hit sets off: _Zoom in_, _Move_, _Turn_, _Pixelate_, _Strobe_ (a run of squares), _Pick square_ (the displays read it), _Open data_ (a window with a chart), _Radar ping_, _Buildings_ (a journey's jump up). Each follows the beats, or the
   bass, mid or high hits of the track or, in the preview, of a live input. _Strength_ is how far they go. Without sound
   they play a plain pattern on the beats.
 - _Finish_ (Lines, 3D and Maps): **Plain**, or drawn coarse as **Pixels** or **ASCII** (_Rows_ says how many down a cell).
@@ -621,6 +632,12 @@ js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel an
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
+js/coastline.js       COASTLINE: the world's coasts for the globe (Natural Earth, public domain; tools/places/coastline.js)
+js/genglobe.js        GenGlobe: the maps' globe, the Earth or an invented world
+js/geninvent.js       GEN_COUNTRIES, GenInvent: invented places with towns, roads, streets, buildings and names
+js/gencity.js         GenCity: a piece of a map as a wireframe model with buildings
+js/genradar.js        GEN_RADARS, GenRadar: the maps' radar ping
+js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
 js/gencalls.js        GEN_CALLS, GEN_CALL_WORDS, GenCalls: the survey's callouts: places marked, hunts that narrow down to one
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells

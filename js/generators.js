@@ -463,7 +463,9 @@ const Generators = {
       colourBy: 'shape', // what picks the place on the palette: a GEN_COLOUR_BY name
       drift: 0, //          0–1: how fast the colours move along
       rows: 36, //          characters down a cell
-      play: 'drift', //     maps: 'drift' | 'survey' (GenShow: camera moves, focus pulls, a grid, displays)
+      play: 'drift', //     maps: 'drift' | 'survey' (GenShow: camera moves, focus pulls, a grid, displays) | 'journey'
+      change: 'cut', //     maps: how one picture takes over from another: a GEN_CHANGES name
+      radar: 'off', //      maps: rings going out: a GEN_RADARS name (how many beats apart)
       pace: 4, //           beats a step of the survey takes
       display: 'mix', //    its displays: a GEN_DISPLAYS name
       screen: 'both', //    what a cell shows of it: a GEN_SCREENS name
@@ -475,6 +477,8 @@ const Generators = {
       onStrobe: 'off',
       onPick: 'off',
       onData: 'off',
+      onPing: 'off',
+      onCity: 'off',
       calls: 'off', //      callouts on the map: a GEN_CALLS name
       callCount: 5, //      2–9: how many at a time
       callShow: 'name+height+place', // what they say: GEN_CALL_WORDS names
@@ -517,12 +521,14 @@ const Generators = {
         if (out.vector !== 'auto') out.vector = pick(out.vector, GEN_VECTORS, 'circuit');
         if (out.desk !== 'auto') out.desk = pick(out.desk, GEN_DESKS, 'mission');
         out.mirror = pick(out.mirror, GEN_MIRRORS, 'off');
-        if (!Places.is(out.land)) out.land = pick(out.land, GEN_LANDS, 'mountains');
+        if (!Places.is(out.land) && !GenTour.is(out.land)) out.land = pick(out.land, GEN_LANDS, 'mountains');
         out.at = String(out.at || '').slice(0, 40);
         out.km = clamp(Math.round(out.km) || 30, 4, 200);
         out.streets = out.streets !== false;
         out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
         out.play = pick(out.play, GEN_PLAYS, 'drift');
+        out.change = pick(out.change, GEN_CHANGES, 'cut');
+        out.radar = pick(String(out.radar), GEN_RADARS, 'off');
         out.display = pick(out.display, GEN_DISPLAYS, 'mix');
         out.screen = pick(out.screen, GEN_SCREENS, 'both');
         for (const key of Object.keys(GEN_TRIGGERS)) out[key] = pick(out[key], GEN_SOURCES, 'off');
@@ -776,9 +782,19 @@ const Generators = {
       const beats = Math.max(0, beat.index) + vary.beats;
       u.stop = Math.floor(beats / 4);
       u.moved = beats % 4 || beat.index < 0 ? 1 : clamp(since / 0.45, 0, 1);
-      if (gen.play === 'survey') {
-        // beats gone by, with the part of this one (64: two whole surveys at most, so none is below 0 before the first)
-        u.flow = 64 + vary.beats + this.flowAt(project, now, beat);
+      // beats gone by, with the part of this one (from a number of whole surveys or journeys, so none is below 0)
+      const from = (gen.play === 'journey' ? 80 : 64) + vary.beats;
+      const shown = gen.play !== 'drift';
+      if (shown || GenTour.is(gen.land) || gen.change !== 'cut')
+        u.flow = from + this.flowAt(project, now, beat);
+      if (gen.change !== 'cut' && set === 'auto') {
+        // the kind of map before this one, and how many beats ago it changed
+        const old = seededRandom(vary.seed + (turn - 1) * 7919 + 1)();
+        u.was = turn ? Math.floor(old * names.length) : a;
+        u.turns = turn;
+        u.turned = ((Math.max(0, beat.index) + vary.phase) % gen.every) + (u.flow - Math.floor(u.flow));
+      }
+      if (shown) {
         // what the sound sets off: [which hit it was, seconds since] each
         u.hits = {};
         for (const key of Object.keys(GEN_TRIGGERS)) {
@@ -790,9 +806,13 @@ const Generators = {
           u.calls = recent.map((hit) => ({
             index: hit.index + vary.beats,
             since: hit.since,
-            flow: 64 + vary.beats + hit.flow,
+            flow: from + hit.flow,
           }));
           if (!recent.length) u.calls = null; // (on the beats until the first hit)
+        }
+        if (gen.onPing !== 'off') {
+          const pings = this.recent(project, now, gen.onPing, beat, 5);
+          if (pings.length) u.pings = pings.map(({ index, since: ago }) => ({ index, since: ago }));
         }
         u.role =
           look.cell === null || look.cell === undefined ? 1 : seededRandom(Number(look.cell) * 11 + 5)();
@@ -919,7 +939,7 @@ const Generators = {
     const used = this.sent(project);
     if (used.some((gen) => gen.style === 'maps')) await GenMaps.loadFont();
     if (used.some((gen) => gen.style === 'screens')) await GenScreens.loadFonts();
-    await Places.ready(used);
+    await Places.ready(used.flatMap((gen) => GenTour.all(gen)));
   },
 
   texture(gl, filter) {
@@ -1010,17 +1030,27 @@ const Generators = {
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
     const state = this.state(gen, project, now, look);
+    if (gen.style === 'maps') gen = this.touring(gen, state);
     if (gen.style === 'screens') {
       GenScreens.paint(ctx, rect, gen, state);
     } else if (gen.style === 'maps' && !GenMaps.land(gen)) {
       // a real place on its way (Places.load draws again when it's there)
       ctx.fillStyle = gen.back;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    } else if (gen.style === 'maps' && gen.play === 'survey')
-      GenShow.paint(ctx, rect, gen, state, (own, box, its) => this.paintPicture(own, box, gen, its));
+    } else if (gen.style === 'maps' && gen.play !== 'drift')
+      GenShow.paint(ctx, rect, gen, state, (own, box, its, of) => this.paintPicture(own, box, of, its));
     else if (gen.style === 'maps')
-      GenMaps.paint(ctx, rect, gen, state, (box, its) => this.paintPicture(ctx, box, gen, its));
+      GenMaps.paint(ctx, rect, gen, state, (box, its, of = gen) => this.paintPicture(ctx, box, of, its));
     else this.paintPicture(ctx, rect, gen, state);
+  },
+
+  /* a tour's recipe as it is now, the places it goes to next on their way */
+  touring(gen, state) {
+    if (!GenTour.is(gen.land)) return gen;
+    const { n } = GenTour.cycle(gen, state.flow);
+    if (gen.land === 'tour') Places.land(GenTour.stop(gen, n + 1));
+    else if (Cameras.live) GenTour.prepare(gen);
+    return GenTour.at(gen, n);
   },
 
   /* Is everything there to draw `gen` at `time` (its shader, its land, its typeface)? Asks for what isn't. */
@@ -1036,7 +1066,8 @@ const Generators = {
     }
     if (gen.style === 'maps') {
       GenMaps.loadFont();
-      if (GenMaps.font === 'loading' || !GenMaps.land(gen)) return false;
+      const now = GenTour.is(gen.land) ? this.touring(gen, this.state(gen, project, time)) : gen;
+      if (GenMaps.font === 'loading' || !GenMaps.land(now)) return false;
     }
     return made(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },

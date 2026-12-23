@@ -153,6 +153,14 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `state.flow` or, with `onCall`, from `state.calls` (`Generators.recent`: the latest hits with the flow at each; a live
   input keeps its last 24 in `Sound.live.recent`). A hunt on hits `leads` the survey: `GenCalls.moment` stands in for
   `GenShow.moment` and must give all it gives, without a jump. Sites are kept on the land (`land.hunts`).
+  Journey (`js/genjourney.js` → `GenJourney`, `gen.play === 'journey'`): `moment` gives what `GenShow.moment` does (steps
+  named as the survey's) plus `stage` ('globe' | 'map' | 'city'), so `GenShow.scene` draws its map and displays;
+  `picture` / `over` draw the globe (`GenGlobe`) and the model (`GenCity`, kept on `land.cities`). `GenShow.shot` is a
+  recipe at a moment and `before` the one it takes over from; `GenChange.paint` mixes the two (`gen.change`, 'cut' as
+  before). A tour (`gen.land` 'tour' / 'worlds') is resolved once, in `Generators.paint` (`touring` → `GenTour.at`, the
+  original in `.tour`): `GenMaps.land` takes only resolved recipes. `GenInvent` makes lands with `Places.make`, so
+  `land.real` means "has edges, a shore and coordinates", not "exists" (`land.invented` does); reordering its
+  `random()` calls changes saved maps. `GenRadar.out` is the rings, from `state.flow` or `state.pings`.
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.
   The preview shares `Generators.MOST` pixels a frame between all plain shapes (by `Preview.power`), a render never
   does (`Cameras.live` tells them apart). `Generators.warmUp` checks that WebGL pictures arrive before any is kept

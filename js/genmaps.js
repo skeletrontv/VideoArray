@@ -23,7 +23,14 @@ const GEN_MAPS = {
   heights: 'Height bands',
   relief: 'Shaded relief',
 };
-const GEN_LANDS = { mountains: 'Mountains', volcano: 'Volcano', islands: 'Islands', coast: 'Coast' };
+// (new ones at the end: their place decides what a seed gives)
+const GEN_LANDS = {
+  mountains: 'Mountains',
+  volcano: 'Volcano',
+  islands: 'Islands',
+  coast: 'Coast',
+  ...GEN_COUNTRIES,
+};
 const GEN_LETTERING = { full: 'Full', map: 'Map', off: 'Off' };
 
 Object.assign(GenShapes, {
@@ -207,10 +214,12 @@ const GenMaps = {
      (metres), peaks, areas, name, … }. */
   land(gen) {
     if (Places.is(gen.land)) return Places.land(gen);
-    const key = `${gen.land}|${gen.seed}`;
+    const country = gen.land in GEN_COUNTRIES; // with towns and streets (GenInvent)
+    const world = gen.world ?? gen.seed;
+    const key = `${gen.land}|${gen.seed}${country ? `|${world}` : ''}`;
     let land = this.lands.get(key);
     if (land) this.lands.delete(key);
-    else land = this.make(gen.land, gen.seed);
+    else land = country ? GenInvent.make(gen.land, gen.seed, world) : this.make(gen.land, gen.seed);
     this.lands.set(key, land); // the last asked for is last
     if (this.lands.size > this.KEPT) {
       const [old, gone] = this.lands.entries().next().value;
@@ -778,7 +787,14 @@ const GenMaps = {
     state = { ...state, small: Math.min(rect.w, rect.h) < 480 ? 1 : 0 };
     ctx.fillStyle = gen.back;
     if (plan.map !== rect) ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    draw(plan.map, state);
+    const old = this.before(gen, state);
+    if (old) {
+      const pen = new ShowPen(ctx, this.colourAt(gen, 0), gen.back, Math.max(10, plan.t), state);
+      pen.accent = this.colourAt(gen, 1);
+      const was = { ...old, state: { ...state, uPattern: old.pattern } };
+      const [from, to] = [(box) => draw(box, was.state, old.gen), (box) => draw(box, state)];
+      GenChange.paint(pen, plan.map, GenChange.kind(gen, state.uOwn, old.n), old.k, old.n, from, to);
+    } else draw(plan.map, state);
     if (plan.size === 'off' || this.font !== 'ready' || state.uBlack || state.uWhite > 0.5) return;
     const stops = GenShapes.stops(gen);
     const css = (at) => `rgb(${stops.slice(at * 3, at * 3 + 3).map((v) => Math.round(v * 255))})`;
@@ -809,6 +825,21 @@ const GenMaps = {
     this.onMap(pen, view, plan, sheet, gen, (box, near) => draw(box, { ...state, near }));
     if (gen.lettering === 'full') this.around(pen, view, plan, sheet, rect, gen);
     ctx.restore();
+  },
+
+  /* What a drifting map was showing before, while it's changing: { gen, pattern, k (0–1), n (which change) }, or null.
+     The kind of map changed by itself, or a tour moved on. */
+  before(gen, state) {
+    if (gen.change === 'cut') return null;
+    const long = GenChange.length(gen);
+    if (gen.tour) {
+      const { n, into } = GenTour.cycle(gen, state.flow);
+      const old = GenTour.at(gen.tour, n - 1);
+      if (n > 0 && into < long && this.land(old))
+        return { gen: old, pattern: state.uPattern, k: into / long, n };
+    }
+    if (state.was === undefined || state.was === state.uPattern || state.turned >= long) return null;
+    return { gen, pattern: state.was, k: state.turned / long, n: state.turns };
   },
 
   /* where the cursor is on the map, 0–1 each way */

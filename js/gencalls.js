@@ -33,7 +33,8 @@ const GenCalls = {
   needs: (gen) => gen.callCount * 2 + 4,
 
   /* does the sound run the whole survey? */
-  leads: (gen, state) => gen.calls === 'hunt' && !!(state.calls && state.calls.length),
+  leads: (gen, state) =>
+    gen.play === 'survey' && gen.calls === 'hunt' && !!(state.calls && state.calls.length),
 
   /* ── a hunt on hits ── */
 

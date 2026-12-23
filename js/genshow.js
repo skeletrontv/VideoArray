@@ -17,7 +17,7 @@
  */
 'use strict';
 
-const GEN_PLAYS = { drift: 'Drift', survey: 'Survey' };
+const GEN_PLAYS = { drift: 'Drift', survey: 'Survey', journey: 'Journey' };
 const GEN_DISPLAYS = { vfd: 'Hi-fi', deck: 'Tape', mix: 'Mix' };
 const GEN_SCREENS = { both: 'Both', data: 'Data', mix: 'Mix' };
 
@@ -30,6 +30,8 @@ const GEN_TRIGGERS = {
   onStrobe: 'Strobe',
   onPick: 'Pick square',
   onData: 'Open data',
+  onPing: 'Radar ping',
+  onCity: 'Buildings',
   // (the callouts': GenCalls)
   onCall: 'Next one',
   onCallFlicker: 'Flicker',
@@ -45,6 +47,14 @@ const GenShow = {
   TALLEST: { height: 0.52, reels: 0.56, needles: 0.42, compass: 0.5, counter: 0.3 }, // of their width
   GHOST: 0.13, // how bright an unlit segment is
 
+  /* a colour `k` of the way from a (#hex) to b (rgb(…)) */
+  mixed(a, b, k) {
+    const read = (css) =>
+      css[0] === '#' ? GenShapes.rgb(css).map((v) => v * 255) : css.match(/[\d.]+/g).map(Number);
+    const [from, to] = [read(a), read(b)];
+    return `rgb(${from.map((v, i) => Math.round(v + (to[i] - v) * k))})`;
+  },
+
   hash(seed, n, salt) {
     return seededRandom((seed * 131 + n * 7919 + salt * 104729) >>> 0)();
   },
@@ -55,10 +65,10 @@ const GenShow = {
   /* ── the sequence ── */
 
   /* what cycle `n` looks at: the summit (or the crater), the square of the grid it is in, which way it turns */
-  target(land, seed, n, close, side, reach) {
-    const peaks = land.real ? this.within(land) : land.peaks;
+  target(land, seed, n, close, side, reach, among = null) {
+    const peaks = among || (land.real ? this.within(land) : land.peaks);
     const hash = (salt) => this.hash(seed, n, salt);
-    const spots = land.crater ? [land.rim, land.crater, ...peaks] : peaks;
+    const spots = land.crater && !among ? [land.rim, land.crater, ...peaks] : peaks;
     // never the last one again
     const pick = (k) => Math.floor(this.hash(seed, k, 1) * spots.length);
     let i = pick(n);
@@ -204,8 +214,9 @@ const GenShow = {
   },
 
   /* The area whose numbers show in half beat `half`: the grid's squares one after the other, then the target. */
-  area(land, seed, half, pace, wide, close, square, aspect) {
-    const m = this.moment(land, seed, half / 2, pace, wide, close, square, aspect);
+  area(land, seed, half, pace, wide, close, square, aspect, journey) {
+    const m = (journey ? GenJourney : this).moment(land, seed, half / 2, pace, wide, close, square, aspect);
+    if (m.stage && m.stage !== 'map') return { x: m.spot.x, y: m.spot.y, side: m.side };
     if (m.step === 'FIND' || m.step === 'TRACK') return { x: m.cam.x, y: m.cam.y, side: m.side };
     const { x, y } = m.spot;
     if (m.step !== 'GRID' || m.p >= 0.7) return { x, y, side: m.side };
@@ -341,26 +352,39 @@ const GenShow = {
     ctx.globalAlpha = 1;
   },
 
-  scene(ctx, rect, gen, state, draw) {
-    const land = GenMaps.land(gen);
-    const map = Object.keys(GEN_MAPS)[state.uPattern];
-    const plan = this.layout(gen, state, rect);
-    const { size, t } = plan;
-    // the widest view, the closest, and a square of the grid as shares of it
-    const box = plan.map || { w: 16, h: 9 };
-    const wideView = GenMaps.view({ ...gen, play: 'drift' }, state, box.w, box.h);
-    const wide = wideView.span;
-    const slices = map === 'slices';
-    const close = wide / (slices ? 2.4 : this.CLOSE);
-    const square = slices ? 0.25 : 1 / this.GRID;
-    const seed = state.uOwn;
-    const { flow, uTime } = state;
+  /* a map's widest view (`wide`) and closest, a square of the grid as a share of it, and the picture's shape */
+  views(gen, state, box) {
+    const { span } = GenMaps.view({ ...gen, play: 'drift' }, state, box.w, box.h);
+    const slices = Object.keys(GEN_MAPS)[state.uPattern] === 'slices';
     const short = Math.min(box.w, box.h);
-    const aspect = slices ? [1, 1] : [box.w / short, box.h / short];
-    const led = GenCalls.leads(gen, state); // hits run the survey
-    const m = led
+    return {
+      wide: span,
+      close: span / (slices ? 2.4 : this.CLOSE),
+      square: slices ? 0.25 : 1 / this.GRID,
+      aspect: slices ? [1, 1] : [box.w / short, box.h / short],
+      slices,
+    };
+  },
+
+  /* What the recipe shows at `flow` beats → { gen, state, land, seed, m (the moment), frame, its (the state its map is
+     drawn with), cam, block }. */
+  shot(gen, state, flow, box, size) {
+    const land = GenMaps.land(gen);
+    const seed = state.uOwn;
+    const frame = this.views(gen, state, box);
+    const { wide, close, square, aspect, slices } = frame;
+    const m = GenCalls.leads(gen, state) // hits run the survey
       ? GenCalls.moment(land, seed, state.calls, gen.callCount, gen.pace, wide, close, square, aspect)
-      : this.moment(land, seed, flow, gen.pace, wide, close, square, aspect);
+      : (gen.play === 'journey' ? GenJourney : this).moment(
+          land,
+          seed,
+          flow,
+          gen.pace,
+          wide,
+          close,
+          square,
+          aspect
+        );
     const cam = { ...m.cam };
     // knocked a little by the beats when it is close
     const kick = state.uPulse * 0.012 * cam.span * gen.strobe * (m.magnified - 1) * 0.3;
@@ -382,15 +406,86 @@ const GenShow = {
       high: Math.min(box.w, box.h),
       block,
     };
+    return { gen, state, land, seed, m, frame, its, cam, block };
+  },
+
+  /* What was there before, while one picture takes over from another (gen.change): { shot, k (0–1), n, moved (to
+     somewhere else, not only another kind of map) }, or null. */
+  before(gen, state, now, box, size) {
+    if (gen.change === 'cut') return null;
+    const long = GenChange.length(gen);
+    const { m } = now;
+    const { flow } = state;
+    // a journey's next stage, or the next place of a tour
+    let into = 99;
+    let from = gen;
+    let n = 0;
+    if (gen.play === 'journey') {
+      const start = Object.keys(GenJourney.STAGES).map(Number).findLast((step) => step <= m.j); // prettier-ignore
+      into = (m.whole - start) * gen.pace;
+      n = m.n * 10 + start;
+    } else if (gen.tour) ({ n, into } = GenTour.cycle(gen, flow));
+    if (n > 0 && into < long && flow - into > 0.01) {
+      if (gen.tour) from = GenTour.at(gen.tour, GenTour.cycle(gen, flow - into - 0.01).n);
+      if (GenMaps.land(from))
+        return {
+          shot: this.shot(from, state, flow - into - 0.001, box, size),
+          k: into / long,
+          n,
+          moved: true,
+        };
+    }
+    // the kind of map changed by itself
+    if ((m.stage || 'map') !== 'map' || state.was === undefined || state.was === state.uPattern) return null;
+    if (state.turned >= long) return null;
+    const old = this.shot(gen, { ...state, uPattern: state.was }, flow, box, size);
+    return { shot: old, k: state.turned / long, n: state.turns };
+  },
+
+  scene(ctx, rect, gen, state, draw) {
+    const plan = this.layout(gen, state, rect);
+    const { size, t } = plan;
+    const box = plan.map || { w: 16, h: 9 };
+    const shot = this.shot(gen, state, state.flow, box, size);
+    const { land, seed, m, its, cam, block } = shot;
+    const { wide, close, square, aspect, slices } = shot.frame;
+    const { flow, uTime } = state;
+    const led = GenCalls.leads(gen, state);
+    const stage = m.stage || 'map';
+    const stops = GenShapes.stops(gen);
+    const css = (at) => `rgb(${stops.slice(at * 3, at * 3 + 3).map((v) => Math.round(v * 255))})`;
+    const pen = new ShowPen(ctx, css(0), gen.back, Math.max(t, 1), state);
+    pen.accent = css(3);
+    pen.strobing = gen.strobe;
+    let arriving = false; // (no lettering yet for what isn't there)
     if (plan.map) {
-      draw(ctx, plan.map, its);
+      const show = (one) => (at) =>
+        GenJourney.picture(pen, at, { ...one.m, stage: one.m.stage || 'map' }, one, draw);
+      const old = this.before(gen, state, shot, box, size);
+      arriving = !!old && old.moved && old.k < 0.55;
+      if (old) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(plan.map.x, plan.map.y, plan.map.w, plan.map.h);
+        ctx.clip();
+        GenChange.paint(
+          pen,
+          plan.map,
+          GenChange.kind(gen, seed, old.n),
+          old.k,
+          old.n,
+          show(old.shot),
+          show(shot)
+        );
+        ctx.restore();
+      } else show(shot)(plan.map);
       if (state.uBlack || state.uWhite > 0.5) return;
     }
     if (gen.lettering === 'off' || GenMaps.font !== 'ready') return;
 
     const half = Math.floor(flow * 2);
     let where = [half - 1, half].map((k) =>
-      this.area(land, seed, Math.max(0, k), gen.pace, wide, close, square, aspect)
+      this.area(land, seed, Math.max(0, k), gen.pace, wide, close, square, aspect, gen.play === 'journey')
     );
     let fresh = this.out((flow * 2 - half) * 1.8);
     if (led) {
@@ -410,16 +505,21 @@ const GenShow = {
       });
       fresh = pick.k;
     }
-    const stops = GenShapes.stops(gen);
-    const css = (at) => `rgb(${stops.slice(at * 3, at * 3 + 3).map((v) => Math.round(v * 255))})`;
-    const pen = new ShowPen(ctx, css(0), gen.back, t, state);
-    pen.accent = css(3);
-    pen.strobing = gen.strobe;
     // the callouts; while a hunt is on, the displays read each as it comes
-    const looks = (at) => this.moment(land, seed, Math.max(0, at), gen.pace, wide, close, square, aspect).cam;
+    const looks = (at) =>
+      (gen.play === 'journey' ? GenJourney : this).moment(
+        land,
+        seed,
+        Math.max(0, at),
+        gen.pace,
+        wide,
+        close,
+        square,
+        aspect
+      ).cam;
     looks.box = { x: 0, y: 0, w: box.w, h: box.h };
     const calling = { ...m, land, seed, flow, gen, state, slices };
-    const calls = GenCalls.up(pen, box, calling, size, looks);
+    const calls = stage === 'map' ? GenCalls.up(pen, box, calling, size, looks) : { list: [], left: 0 };
     if (calls.left > 1 && !pick) {
       const come = calls.list.filter(({ age, gone }) => age >= 0 && gone < 0).slice(-2);
       where = come.map(({ site }) => ({ x: site.x, y: site.y, side: m.side }));
@@ -446,18 +546,21 @@ const GenShow = {
       blink: uTime % 1.1 < 0.55,
       // beats since the displays last came on: a new survey, the square picked, or read
       since:
-        m.step === 'GRID' && m.p >= 0.7
-          ? (m.p - 0.7) * gen.pace
-          : ['FIND', 'READ'].includes(m.step)
-            ? m.b
-            : 99,
+        m.since !== undefined
+          ? m.since
+          : m.step === 'GRID' && m.p >= 0.7
+            ? (m.p - 0.7) * gen.pace
+            : ['FIND', 'READ'].includes(m.step)
+              ? m.b
+              : 99,
     };
-    if (plan.map) {
+    if (plan.map && !arriving) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(plan.map.x, plan.map.y, plan.map.w, plan.map.h);
       ctx.clip();
-      this.onMap(pen, GenMaps.view(gen, its, box.w, box.h), plan.map, s, size);
+      if (stage === 'map') this.onMap(pen, GenMaps.view(gen, its, box.w, box.h), plan.map, s, size);
+      else GenJourney.over(pen, plan.map, m, s, size);
       ctx.restore();
     }
     this.around(pen, plan, s, rect);
@@ -560,6 +663,37 @@ const GenShow = {
 
   /* ── on the map ── */
 
+  /* rings going out from the target over the map, the names they pass over blipping */
+  radar(pen, map, s, over, size) {
+    const { gen, state, land, raw, spot } = s;
+    if (!GenRadar.on(gen, state)) return;
+    const out = GenRadar.out(gen, state);
+    const short = Math.min(map.w, map.h);
+    const [ox, oy] = [raw.x - spot.x, raw.y - spot.y]; // where the camera is from it
+    const half = s.slices ? raw.span / 2 : (Math.hypot(map.w, map.h) / short / 2) * raw.span;
+    const reach = half + Math.hypot(ox, oy);
+    const inside = (x, y) => !s.slices || Math.max(Math.abs(x - ox), Math.abs(y - oy)) < raw.span / 2;
+    GenRadar.rings(pen, out, (k) =>
+      Array.from({ length: 73 }, (_, i) => {
+        const a = (i * Math.PI) / 36;
+        const [x, y] = [Math.cos(a) * reach * k, Math.sin(a) * reach * k];
+        return inside(x, y) ? over(x, y) : null;
+      })
+    );
+    const marks = [];
+    const most = { full: 26, some: 10, little: 5 }[size];
+    for (const peak of land.peaks) {
+      if (marks.length >= most) break;
+      let [x, y] = [peak.x - spot.x, peak.y - spot.y];
+      if (!land.real) [x, y] = [ox + GenMaps.wrap(x - ox, land), oy + GenMaps.wrap(y - oy, land)];
+      if (!inside(x, y)) continue;
+      const [px, py] = over(x, y);
+      if (px < map.x || py < map.y || px > map.x + map.w || py > map.y + map.h) continue;
+      marks.push([px, py, Math.hypot(x, y) / reach]);
+    }
+    GenRadar.marks(pen, out, marks, pen.t * (size === 'full' ? 0.2 : 0.16));
+  },
+
   onMap(pen, view, map, s, size) {
     const { t } = pen;
     const full = size === 'full';
@@ -606,6 +740,7 @@ const GenShow = {
       pen.knock(text, x + t * 2, y + t * 0.7);
     }
     this.struck(pen, map, s, over, size);
+    this.radar(pen, map, s, over, size);
     if (called) GenCalls.paint(pen, map, s, s.calls.list, over, size);
     this.caption(pen, map, s, size);
   },
@@ -1036,12 +1171,13 @@ const GenShow = {
     const y = box.y + (box.h - t) / 2;
     let x = box.x;
     const k = 1.15;
-    const names = this.STEPS;
+    const names = s.steps || this.STEPS;
     const need = names.reduce((sum, name) => sum + pen.width(name, k) + t * 1.1, 0);
     const room = box.w - t * 9;
-    const shown = need < room ? names : [s.step];
+    const word = s.word || s.step;
+    const shown = need < room ? names : [word];
     for (const name of shown) {
-      if (name === s.step) pen.tag(name, x - t * 0.0, y - t * 0.1, t * 0.35, k);
+      if (name === word) pen.tag(name, x - t * 0.0, y - t * 0.1, t * 0.35, k);
       else pen.dim(0.32, () => pen.text(name, x + t * 0.35, y, k));
       x += pen.width(name, k) + t * 1.1;
     }
@@ -1357,7 +1493,7 @@ const GenShow = {
       const label = plan.size === 'full' ? t * 1.15 : 0;
       if (label) {
         pen.text('SECTOR', box.x, box.y);
-        pen.textRight(s.step, box.x + box.w, box.y);
+        pen.textRight(s.word || s.step, box.x + box.w, box.y);
       }
       const rows = plan.size === 'little' ? 9 : 14;
       const pitch = (box.h - label) / rows;
