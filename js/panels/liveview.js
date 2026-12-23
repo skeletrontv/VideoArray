@@ -1,0 +1,556 @@
+/* panels/liveview.js: the Live view: where live sources are made. In the middle, instead of the grid: a big preview of
+ * the one being edited (alone, in the grid's cells, or over the whole wall), and a gallery of ready-made ones by group.
+ * The right panel has every setting (panels/live.js); the left one lists the project's sources and sends this one to
+ * Scenes.
+ *
+ * Adds to UI: buildLiveView, moveLiveSection, enterLiveView, refreshLiveView, startLive, copyLive, dropLiveEdit,
+ *             sendLive, liveUses, drawLive, drawLiveCard, liveTick
+ *
+ * Drafts: what is made or changed here is a recipe with `draft` set, in Project.data.generators like the others, so undo
+ * and saving cover it, but nothing outside this view lists or plays it (Generators.sent). `draft: true` is a new one;
+ * `draft: <id>` a changed copy of a sent one, which the scenes go on playing as it was. sendLive makes a new one a
+ * source, or puts the copy's settings into the one it's of (same id, so every cell playing it follows), and can put it
+ * straight into cells, over the wall (one matrix group) or in a folder.
+ *
+ * The preview draws with Generators.paint, as the cells do. It runs by itself while the transport is paused, on a clock
+ * of its own (UI.liveStage.time); playing, it follows the transport and the track. Test beat is Generators.testSound.
+ * The grid's own preview is covered meanwhile and draws nothing (Preview.covered). A gallery picture is drawn once,
+ * when its group is first shown, and moves while the pointer is on it.
+ */
+'use strict';
+
+UI.SECTION_INFO.sources =
+  'The live sources of this project. Pick one in the gallery under the preview, or press + New, and change it on the right.\n\n• Draft: only here. Nothing plays it until you send it to Scenes.\n• Edited: you changed one that is in Scenes. The scenes still play it as you sent it, until you update it.\n• In Scenes: cells can play it.';
+UI.SECTION_INFO.send =
+  "Makes this live source one that Scenes can use: it joins the Source list of every cell, and the Library's files.\n\nIt can go straight somewhere too:\n\nPicked cells: the cells lit in the little grid, in the scene that is open.\n\nEvery cell: all of them. With Cells on Own (right panel) no two look alike.\n\nWhole wall: one picture across every screen of your wall, as a video matrix group. It needs a wall (Wall view).\n\nA folder: it plays there next to clips, when swaps and playlists get to it.";
+
+Object.assign(UI, {
+  liveStage: {
+    view: 'one', // 'one' | 'cells' | 'wall'
+    test: null, // the test beat: true, false, or null: on while there is nothing to listen to
+    running: true,
+    time: 0,
+    last: 0,
+    group: 'interface',
+    cards: new Map(), // look → { canvas, gen, group, drawn }
+    hover: null,
+    looping: false,
+  },
+
+  buildLiveView() {
+    const stage = this.liveStage;
+    const saved = Chrome.state.live || {};
+    if (['one', 'cells', 'wall'].includes(saved.view)) stage.view = saved.view;
+    if (GEN_GROUPS[saved.group]) stage.group = saved.group;
+    const keep = () => {
+      Chrome.state.live = { view: stage.view, group: stage.group };
+      Chrome.save();
+    };
+    const controls = (this.liveViewUi = {
+      canvas: el('canvas', { id: 'live-canvas' }),
+      note: el('p.live-empty', { hidden: true }, 'Pick one below to start.'),
+      view: this.toggles(
+        [
+          ['one', 'One'],
+          ['cells', 'In cells'],
+          ['wall', 'On the wall'],
+        ],
+        (value) => {
+          stage.view = value;
+          keep();
+          this.refreshLiveView();
+        }
+      ),
+      sound: this.toggles(
+        [
+          ['track', 'Track'],
+          ['test', 'Test beat'],
+        ],
+        (value) => {
+          stage.test = value === 'test';
+          this.wakeLive();
+        }
+      ),
+      run: this.button('❚❚', () => {
+        stage.running = !stage.running;
+        this.refreshLiveView();
+      }),
+      group: this.toggles(
+        Object.entries(GEN_GROUPS).map(([key, [label]]) => [key, label]),
+        (value) => {
+          stage.group = value;
+          keep();
+          this.refreshLiveView();
+        }
+      ),
+      cards: el('div.live-cards'),
+      list: el('div.live-list'),
+      make: this.button('+ New', () => {
+        this.liveId = null;
+        this.addLive();
+      }),
+      copy: this.button('Duplicate', () => this.copyLive()),
+      remove: this.takeOutButton('Delete this live source', () => this.removeLive()),
+      state: el('p.hint.live-state'),
+      where: el('select', { onchange: () => this.refreshLiveView() }),
+      grid: el('div.live-grid'),
+      wallNote: el('p.hint'),
+      send: this.button('Send to Scenes', () => this.sendLive(controls.where.value), '.primary'),
+      asNew: this.button('Save as a new one', () => this.sendLive(controls.where.value, true)),
+      undo: this.button('Undo the changes', () => this.dropLiveEdit()),
+      go: this.button('Go to Scenes', () => this.setView('scenes')),
+    });
+    controls.run.classList.add('icon');
+    // in the order of the styles in their group: the newest ones first in Generative
+    const styles = Object.values(GEN_GROUPS).flatMap(([, list]) => list);
+    const place = ([, [, look]]) => styles.indexOf(look.style || GEN_LOOK_BASE.style || 'ascii');
+    for (const [key, [label, look]] of Object.entries(GEN_LOOKS).sort((a, b) => place(a) - place(b))) {
+      const [gen] = Generators.normalise([
+        { ...Generators.defaults(), ...GEN_LOOK_BASE, ...look, id: `look-${key}`, seed: 4242, vary: 'off' },
+      ]);
+      const canvas = el('canvas', { width: 256, height: 144 });
+      const group = Object.keys(GEN_GROUPS).find((one) => GEN_GROUPS[one][1].includes(gen.style));
+      const node = el(
+        'button.live-card',
+        {
+          type: 'button',
+          dataset: { look: key },
+          title: `Start from ${label}`,
+          onclick: () => this.startLive(key),
+          onpointerenter: () => {
+            stage.hover = key;
+            this.wakeLive();
+          },
+          onpointerleave: () => {
+            if (stage.hover === key) stage.hover = null;
+          },
+        },
+        canvas,
+        el('span', {}, label)
+      );
+      controls.cards.append(node);
+      stage.cards.set(key, { canvas, gen, group, node, drawn: false });
+    }
+    $('#live-view').append(
+      el('div', { id: 'live-stage' }, controls.canvas, controls.note),
+      el('div.live-bar', {}, controls.run, controls.view, controls.sound),
+      el('div.live-gallery', {}, el('div.live-groups', {}, controls.group), controls.cards)
+    );
+    $('#sources').append(controls.list, el('div.buttons', {}, controls.make, controls.copy, controls.remove));
+    // (the left panel and the gallery stand in for these here)
+    const { pickRow, binRow } = this.liveUi;
+    for (const row of [pickRow, binRow]) row.classList.add('not-in-live');
+    $('#send').append(
+      controls.state,
+      this.row('Put it in', controls.where),
+      controls.grid,
+      controls.wallNote,
+      el('div.buttons', {}, controls.send),
+      (controls.editButtons = el('div.buttons', {}, controls.asNew, controls.undo)),
+      (controls.goButtons = el('div.buttons', {}, controls.go))
+    );
+    new ResizeObserver(() => this.wakeLive()).observe($('#live-stage'));
+    for (const name of ['clock', 'sound', 'project', 'wall']) Bus.on(name, () => this.wakeLive());
+    Bus.on('livefont', () => {
+      for (const card of stage.cards.values()) if (card.group === 'interface') card.drawn = false;
+      this.wakeLive();
+    });
+    document.addEventListener('visibilitychange', () => this.wakeLive());
+  },
+
+  /* The Live sources section is one of the Global group's; in the Live view it stands alone in the right panel. */
+  moveLiveSection(alone) {
+    const section = $('section[data-key="live"]');
+    if (alone) $('#right').prepend(section);
+    else if (section.parentNode === $('#right')) {
+      $('section[data-key="swaps"]').before(section);
+      section.hidden = false;
+    }
+  },
+
+  /* the view was opened or left */
+  enterLiveView() {
+    this.liveStage.hover = null;
+    this.refreshLive();
+  },
+
+  /* ── making, sending ── */
+
+  /* Start from a ready-made look: a new draft, or the one on screen if nothing has been changed in it yet. */
+  startLive(key) {
+    const now = this.liveGen();
+    const plain = ({ seed, ...gen }) => JSON.stringify(gen);
+    const untouched = now && now.draft === true && this.liveFresh === plain(now);
+    const gen = untouched ? now : { ...Generators.defaults(), id: uid('g'), draft: true };
+    if (!untouched) Project.data.generators.push(gen);
+    const [label, look] = GEN_LOOKS[key];
+    Object.assign(gen, Generators.defaults(), { id: gen.id, draft: true }, GEN_LOOK_BASE, look);
+    gen.name = this.liveName(label, gen);
+    this.liveId = gen.id;
+    this.liveFresh = plain(gen);
+    Project.changed('generators', { apart: true });
+  },
+
+  /* `label`, or with a number when another one has it */
+  liveName(label, but = null) {
+    const taken = new Set(Project.data.generators.filter((gen) => gen !== but).map((gen) => gen.name));
+    const stem = label.replace(/ \d+$/, '');
+    let name = label;
+    for (let n = 2; taken.has(name); n++) name = `${stem} ${n}`;
+    return name;
+  },
+
+  copyLive() {
+    const gen = this.liveGen();
+    if (!gen) return;
+    const copy = {
+      ...JSON.parse(JSON.stringify(gen)),
+      id: uid('g'),
+      draft: true,
+      name: this.liveName(gen.name),
+    };
+    Project.data.generators.push(copy);
+    this.liveId = copy.id;
+    Project.changed('generators', { apart: true });
+  },
+
+  /* the changes to one that is in Scenes, gone */
+  dropLiveEdit() {
+    const gen = this.liveGen();
+    if (!gen || typeof gen.draft !== 'string') return;
+    this.liveId = gen.draft;
+    Project.data.generators = Project.data.generators.filter((one) => one !== gen);
+    Project.changed('generators', { apart: true });
+  },
+
+  /* Send the one on screen to Scenes, and into `where`: 'list' (only the sources), 'cells' (those picked), 'all',
+     'wall', or 'bin:<id>'. `asNew`: a changed copy becomes a source of its own. One undo step. → its id */
+  sendLive(where = 'list', asNew = false) {
+    const project = Project.data;
+    let gen = this.liveGen();
+    if (!gen) return null;
+    const of = typeof gen.draft === 'string' ? Generators.find(project, gen.draft) : null;
+    if (of && !asNew) {
+      const { id, draft, ...settings } = gen;
+      Object.assign(of, settings);
+      project.generators = project.generators.filter((one) => one !== gen);
+      gen = of;
+    } else {
+      if (of) gen.name = this.liveName(gen.name, gen);
+      delete gen.draft;
+    }
+    this.liveId = gen.id;
+    const { cells } = project;
+    const source = () => ({ kind: 'gen', id: gen.id });
+    if (where === 'cells') for (const index of Preview.selected) cells[index].source = source();
+    if (where === 'all') for (const cell of cells) cell.source = source();
+    if (where === 'wall') this.liveOnWall(gen, source());
+    const bin = where.startsWith('bin:') && Media.bin(where.slice(4));
+    if (bin && !bin.clipIds.includes(gen.id)) bin.clipIds.push(gen.id);
+    this.liveViewUi.where.value = 'list';
+    Project.changed('bins', { apart: true }); // (what the folders and pickers list changes too)
+    return gen.id;
+  },
+
+  /* the wall's screens that a cell feeds */
+  liveScreens() {
+    const { wall, cells } = Project.data;
+    return ((wall && wall.screens) || []).filter((s) => s.w > 0 && s.h > 0 && cells[s.cell]);
+  },
+
+  /* One picture over every screen: their cells in one matrix group, its first cell playing it. While clips are tagged
+     as wall clips a group only shows one picture for those (Matrix.wallMode), so there it plays from a wall folder. */
+  liveOnWall(gen, source) {
+    const project = Project.data;
+    const indices = this.liveScreens()
+      .map((screen) => screen.cell)
+      .sort((a, b) => a - b);
+    if (!indices.length) return;
+    const { cells } = project;
+    const group = indices.map((i) => cells[i].matrix).find(Boolean) || MATRIX_GROUPS[0];
+    for (const cell of cells) if (cell.matrix === group) cell.matrix = '';
+    for (const i of indices) cells[i].matrix = group;
+    const lead = cells[indices[0]];
+    if (Matrix.wallMode(project)) {
+      const bin = { id: uid('b'), name: `${gen.name} (wall)`, clipIds: [gen.id], wall: true };
+      project.bins.push(bin);
+      lead.source = { kind: 'bin', id: bin.id };
+    } else lead.source = source;
+  },
+
+  /* where a sent one plays: { cells: numbers, bins: names } */
+  liveUses(gen) {
+    const { cells, bins } = Project.data;
+    const plays = (cell) => cell.source && cell.source.kind === 'gen' && cell.source.id === gen.id;
+    return {
+      cells: cells.flatMap((cell, index) => (plays(cell) ? [index + 1] : [])),
+      bins: bins.filter((bin) => bin.clipIds.includes(gen.id)).map((bin) => bin.name),
+    };
+  },
+
+  /* ── the panels ── */
+
+  refreshLiveView(gen = this.liveGen()) {
+    const controls = this.liveViewUi;
+    if (!controls || this.view !== 'sources') return;
+    const stage = this.liveStage;
+    const project = Project.data;
+    const edited = !!gen && typeof gen.draft === 'string';
+    const sent = !!gen && !gen.draft;
+    const shownId = gen && (edited ? gen.draft : gen.id);
+    // the list: a changed copy stands in for the one it's of
+    const marks = { draft: 'Draft', edited: 'Edited', sent: 'In Scenes' };
+    controls.list.textContent = '';
+    controls.list.append(
+      ...project.generators
+        .filter((one) => typeof one.draft !== 'string' || !Generators.find(project, one.draft))
+        .map((one) => {
+          const copy = project.generators.find((other) => other.draft === one.id);
+          const shown = copy || one;
+          const mark = copy ? 'edited' : one.draft ? 'draft' : 'sent';
+          return el(
+            `button.live-item.${mark}`,
+            {
+              type: 'button',
+              onclick: () => {
+                this.liveId = one.id;
+                this.refreshLive();
+                this.wakeLive();
+              },
+              className: `live-item ${mark}${one.id === shownId ? ' on' : ''}`,
+            },
+            el('span.live-name', {}, shown.name),
+            el('span.live-mark', {}, marks[mark])
+          );
+        })
+    );
+    controls.copy.disabled = controls.remove.disabled = !gen;
+
+    // sending
+    const where = controls.where.value || 'list';
+    const screens = this.liveScreens();
+    const options = [
+      ['list', 'Source list only'],
+      ['cells', 'Picked cells'],
+      ['all', 'Every cell'],
+      [
+        'wall',
+        screens.length ? `Whole wall (${plural(screens.length, 'screen')})` : 'Whole wall (none set up)',
+      ],
+      ...this.binList().map(([bin, depth]) => [
+        `bin:${bin.id}`,
+        `${'\u00a0\u00a0'.repeat(depth)}▦ ${bin.name}`,
+      ]),
+    ];
+    controls.where.textContent = '';
+    controls.where.append(...options.map(([value, label]) => el('option', { value }, label)));
+    for (const option of controls.where.options)
+      if (option.value === 'wall') option.disabled = !screens.length;
+    controls.where.value = options.some(([value]) => value === where) ? where : 'list';
+    const to = controls.where.value;
+    const uses =
+      gen && !gen.draft ? this.liveUses(gen) : gen && edited ? this.liveUses({ id: gen.draft }) : null;
+    const places = uses
+      ? [
+          uses.cells.length ? `${uses.cells.length > 1 ? 'cells' : 'cell'} ${uses.cells.join(', ')}` : '',
+          ...uses.bins.map((name) => `▦ ${name}`),
+        ].filter(Boolean)
+      : [];
+    const playing = places.length ? `Playing in ${places.join(', ')}.` : 'No cell plays it yet.';
+    controls.state.textContent = !gen
+      ? 'Nothing to send yet.'
+      : gen.draft === true
+        ? 'A draft: only here until you send it.'
+        : edited
+          ? `Changed since you sent it. Scenes still play it as it was. ${playing}`
+          : `In Scenes. ${playing}`;
+    controls.send.textContent = edited
+      ? 'Update in Scenes'
+      : sent
+        ? to === 'list'
+          ? 'Already in Scenes'
+          : 'Put it there'
+        : 'Send to Scenes';
+    controls.send.disabled = !gen || (sent && to === 'list');
+    controls.editButtons.hidden = !edited;
+    controls.goButtons.hidden = !gen || gen.draft === true;
+    controls.wallNote.hidden = to !== 'wall';
+    controls.wallNote.textContent = 'One picture across all of them, as a video matrix group.';
+
+    // the little grid: which cells
+    controls.grid.hidden = to !== 'cells';
+    if (to === 'cells') {
+      const { rects } = Preview.layout;
+      const { width, height } = project;
+      controls.grid.style.aspectRatio = `${width} / ${height}`;
+      controls.grid.textContent = '';
+      controls.grid.append(
+        ...rects.flatMap((rect, index) => {
+          if (!rect) return [];
+          const node = el(
+            'button',
+            { type: 'button', onclick: () => Preview.select(index, true) },
+            String(index + 1)
+          );
+          node.classList.toggle('on', Preview.selected.has(index));
+          node.classList.toggle('plays', !!uses && uses.cells.includes(index + 1));
+          const share = {
+            left: rect.x / width,
+            top: rect.y / height,
+            width: rect.w / width,
+            height: rect.h / height,
+          };
+          for (const [side, value] of Object.entries(share)) node.style[side] = `${value * 100}%`;
+          return [node];
+        })
+      );
+    }
+
+    // the stage's own controls
+    if (stage.view === 'wall' && !screens.length) stage.view = 'one';
+    controls.view.show(stage.view);
+    controls.view.querySelector('[data-value="wall"]').disabled = !screens.length;
+    controls.sound.show(this.liveTesting() ? 'test' : 'track');
+    controls.run.textContent = stage.running ? '❚❚' : '▶';
+    controls.run.title = stage.running ? 'Hold the preview still' : 'Run the preview';
+    controls.note.hidden = !!gen;
+    controls.group.show(stage.group);
+    for (const card of stage.cards.values()) card.node.hidden = card.group !== stage.group;
+    this.wakeLive();
+  },
+
+  /* is the preview on the made-up beat? */
+  liveTesting() {
+    const { test } = this.liveStage;
+    if (test !== null) return test;
+    return !Sound.reacting(Project.data);
+  },
+
+  /* ── the preview ── */
+
+  /* ask for a frame (the loop goes on by itself while something moves) */
+  wakeLive() {
+    const stage = this.liveStage;
+    stage.dirty = true;
+    if (stage.looping || this.view !== 'sources' || document.hidden || Exporter.running) return;
+    stage.looping = true;
+    requestAnimationFrame((now) => this.liveTick(now));
+  },
+
+  liveTick(now) {
+    const stage = this.liveStage;
+    stage.looping = false;
+    if (this.view !== 'sources' || document.hidden || Exporter.running) return;
+    const moving = Clock.playing || stage.running;
+    const due = now - stage.last >= 1000 / Math.min(60, Preview.rate()) - 4;
+    if (due) {
+      if (stage.running && !Clock.playing) stage.time += Math.min(0.1, (now - stage.last) / 1000);
+      if (Clock.playing) stage.time = Clock.time;
+      stage.last = now;
+      const quality = Compositor.quality;
+      const live = Cameras.live;
+      Compositor.quality = Preview.low() ? 'low' : 'high';
+      Cameras.live = true; // (shaders compile in the background, and big pictures are worked out smaller)
+      try {
+        Generators.newFrame();
+        if (moving || stage.dirty) this.drawLive();
+        stage.dirty = false;
+        this.drawLiveCards(now);
+      } finally {
+        Compositor.quality = quality;
+        Cameras.live = live;
+      }
+    }
+    if (moving || stage.hover || stage.waiting || stage.dirty) {
+      stage.looping = true;
+      requestAnimationFrame((next) => this.liveTick(next));
+    }
+  },
+
+  drawLive() {
+    const { canvas } = this.liveViewUi;
+    const stage = this.liveStage;
+    const project = Project.data;
+    const area = canvas.parentNode;
+    const screens = stage.view === 'wall' ? this.liveScreens() : [];
+    // what it's a picture of: the output, or the wall's screens
+    let [W, H] = [project.width, project.height];
+    let box = null;
+    if (screens.length) {
+      const x0 = Math.min(...screens.map((s) => s.x));
+      const y0 = Math.min(...screens.map((s) => s.y));
+      box = { x: x0, y: y0 };
+      box.w = Math.max(...screens.map((s) => s.x + s.w)) - x0;
+      box.h = Math.max(...screens.map((s) => s.y + s.h)) - y0;
+      const aspect = (box.w * project.wall.aspect) / box.h;
+      [W, H] = aspect > 16 / 9 ? [1920, 1920 / aspect] : [1080 * aspect, 1080];
+    }
+    const fit = Math.min((area.clientWidth - 2) / W, (area.clientHeight - 2) / H);
+    if (!(fit > 0)) return;
+    const ratio = window.devicePixelRatio || 1;
+    const scale = Math.min(1, fit * ratio) * Preview.size();
+    const [cw, ch] = [Math.max(1, Math.round(W * scale)), Math.max(1, Math.round(H * scale))];
+    if (canvas.width !== cw || canvas.height !== ch) [canvas.width, canvas.height] = [cw, ch];
+    canvas.style.width = `${Math.floor(W * fit)}px`;
+    canvas.style.height = `${Math.floor(H * fit)}px`;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, cw, ch);
+    const gen = this.liveGen();
+    if (!gen || !Generators.setup()) return;
+    ctx.setTransform(cw / W, 0, 0, ch / H, 0, 0);
+    const now = stage.time;
+    const test = this.liveTesting();
+    const paint = (rect, cell) => Generators.paint(ctx, rect, gen, project, now, { t: now, cell, test });
+    if (box) {
+      paint({ x: 0, y: 0, w: W, h: H }, null);
+      // only the screens show it; a trace of the rest, to see how it runs on behind the bezels
+      const rects = screens.map((s) => [
+        ((s.x - box.x) / box.w) * W,
+        ((s.y - box.y) / box.h) * H,
+        (s.w / box.w) * W,
+        (s.h / box.h) * H,
+      ]);
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      for (const rect of rects) ctx.rect(...rect);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.86)';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1 / scale;
+      for (const rect of rects) ctx.strokeRect(...rect);
+    } else if (stage.view === 'cells')
+      Preview.layout.rects.forEach((rect, index) => rect && paint(rect, project.cells[index].seed));
+    else paint({ x: 0, y: 0, w: W, h: H }, null);
+  },
+
+  /* The gallery: one picture a frame until each has one, then only the one under the pointer. */
+  drawLiveCards(now) {
+    const stage = this.liveStage;
+    const shown = [...stage.cards].filter(([, card]) => card.group === stage.group);
+    const hovered = stage.hover && stage.cards.get(stage.hover);
+    if (hovered) hovered.drawn = this.drawLiveCard(hovered, now / 1000) || hovered.drawn;
+    const missing = shown.filter(([, card]) => !card.drawn);
+    stage.waiting = missing.length > 0;
+    // (round and round: one whose shader is still being made doesn't hold up the others)
+    stage.turn = (stage.turn || 0) + 1;
+    if (missing.length) {
+      const card = missing[stage.turn % missing.length][1];
+      card.drawn = this.drawLiveCard(card, 3.1);
+    }
+  },
+
+  /* → drawn (false: its shader, land or typeface isn't there yet) */
+  drawLiveCard({ canvas, gen }, time) {
+    if (!Generators.setup()) return true;
+    if (!Generators.ready(gen, Project.data, time)) return false;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.setTransform(canvas.width / 640, 0, 0, canvas.height / 360, 0, 0);
+    ctx.globalAlpha = 1;
+    Generators.paint(ctx, { x: 0, y: 0, w: 640, h: 360 }, gen, Project.data, time, { t: time, test: true });
+    return true;
+  },
+});

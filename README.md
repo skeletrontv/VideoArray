@@ -191,6 +191,8 @@ and write video, which other browsers don't fully support yet.
    transition plays), _Wall clips_ (spread over a video matrix group), or _Everything_ drawn on the cell, with its
    textures, logos, Frame and countdown. _Reroll noise_ changes the random pattern. Cells can pick their own filter
    and what it colours (_Colours_), or turn the textures off.
+   **Bulged screens** puts every cell on the glass of an old monitor: it swells, its corners round off and its edges
+   darken, with all that's on it. _Bulge_ is how much. For just some cells, set _Bulge_ to On in the Cell group.
 8. **Frame:** camera-monitor overlays on each cell or once over the whole frame: a soft black vignette, a
    border (line, corners, corners + cross, thirds grid) in any colour, a _CAM 01_ label, blinking _● REC_,
    timecode and a camcorder date stamp (edit its text). _Edge_ moves the border and the text in towards the
@@ -255,7 +257,7 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Views, scenes and the sequencer.** The bar along the top switches between seven views (or the keys 1 to 7, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
+14. **Views, scenes and the sequencer.** The bar along the top switches between eight views (or the keys 1 to 8, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
     screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right), **Sequencer** (scenes arranged over time) **Render** (the
     export) and **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings) and **Cameras** (live camera inputs, and the Cell settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
@@ -435,40 +437,114 @@ and the clips fade back in under the year, which stays for as long as _Year for_
 
 ### Live sources
 
-A cell can play a **live source** instead of clips: a picture made fresh every frame, in one of four styles: glitch
-patterns drawn as ASCII characters, lines, 3D shapes, or maps. Make one in **Live sources** (Global group, Scenes and Overlays views) with **+**, then pick it in a cell's
-source picker (under Live sources) or select cells and press **Use in selected cells**.
+A cell can play a **live source** instead of clips: a picture made fresh every frame, in four groups: **Glitch**
+(ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Interface** (invented computer screens) and
+**Maps**.
+
+**The Live view (key 8)** is where they're made:
+
+1. Pick one in the gallery under the preview (it moves while the pointer is on it), or press **+ New**.
+2. Set it up on the right and watch the big preview: **One** picture, **In cells** (your grid, each cell its own way) or
+   **On the wall** (across your screens). It runs with the transport paused; **Test beat** plays it to a made-up beat,
+   **Track** to your music. **Full** fills the screen.
+3. **Send to Scenes** (left): to the source lists only, or straight into picked cells, every cell, the whole wall (one
+   picture over all screens, as a video matrix group) or one of your folders.
+
+Until it's sent it's a _Draft_, seen only here. Changing one that is in Scenes makes an _Edited_ copy: the scenes play it
+as you sent it until you press **Update in Scenes** (or **Save as a new one**, or **Undo the changes**).
+In Scenes, sent ones are in a cell's source picker, and the **Live sources** section (Global group) edits them in place:
+there a change shows in the cells at once.
 
 - _Ready-made_ sets a whole look to start from: white ridges, neon map, plucked strings, sunset grid, lava blobs,
-  liquid metal, acid voxels, neon city, ASCII blobs, contour survey, volcano slices, ASCII islands, paper coast, fly-over.
+  liquid metal, acid voxels, neon city, ASCII blobs, contour survey, globe to city, two tours, radar map, hi-fi survey, tape survey, volcano slices, ASCII islands,
+  paper coast, fly-over, descent, night glider, war room, Montreal by night, site finder, Toronto on tape, maps and data panels.
 - _Style_ **Lines**: ridges, contour map, warp, strings (plucked by the beats), moiré, tunnel, landscape, loops.
   **3D**: blobs, a liquid ball, voxel blobs, a voxel city whose blocks rise with the sound, a cube field, twist,
   gyroid. **Auto** changes on beats, as for the ASCII patterns. _Amount_ is how far they bend, move and rise;
   _Density_ how many or how fine; _Thickness_ the lines'; _Edges_ outlines on 3D shapes, past half way instead of
   their faces; _Glow_ the light round them.
+- _Style_ **Pixels**: trails (dots leaving red, white and blue ghosts), barcode, sprites, halftone, mosaic, LED wall.
+  **Vectors**: circuit (mirrored neon outlines), rings, network, weave, shape poster, polygon tunnel, vector field.
+  _Mirror_ folds the picture in 2, 4 or 6; any line, 3D or vector shape can be folded too.
+- _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
+  code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
+  _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
+  (curve, lines, colour fringe, 0 = clean). Nothing on them is real data.
 - _Style_ **Maps**: invented land on a retro terminal, black and white unless you pick colours. _Map_: a contour survey
   (level lines, grid, section line, cursor), stacked slices turning round, height bands (with Finish ASCII, a map in
   characters), shaded relief in dots, or a fly-over low across a net laid on the land. _Land_: mountains, a volcano, islands
-  or a coast; **Reroll** makes another. _Zoom_ is how close, _Density_ how many lines or slices, _Amount_ how high the land
+  or a coast (or a real place, or one with towns: below); **Reroll** makes another. _Zoom_ is how close, _Density_ how many lines or slices, _Amount_ how high the land
   stands. _Lettering_: **Full** has readouts, **Map** only names on the map itself, **Off** none. It follows the cell's size:
   everything from 480 px high, the name and a few big things from 200, below that just the name. _Title_ writes your own name
   on it.
-  - _Sequence_ plays shots, cut on the 1, all of the same land: **Descent**, **Enhance**, **War room**, **Night glider**,
-    **Map table**, **Journey** (below). _Shots_ makes them half or twice as long; _Zoom_ moves them all closer or further.
-  - _Movement_ (folded): _Moves_, every how many beats the map makes one; _Step_, how far it goes; _Snap_, how sudden (0 flows
-    from beat to beat); _Punch_, closer for a moment; _Turn_, for the slices; _Bass lift_ raises the land and thickens the
+  - _Movement_ also lists sequences: shots cut on the 1, all of the same land: **Descent**, **Enhance**, **War room**, **Night glider**,
+    **Map table**, **Place to place** (below). _Shots_ makes them half or twice as long; _Zoom_ moves them all closer or further.
+  - _Movement_ **On the beat**, with _How it moves_ (folded): _Moves_, every how many beats the map makes one; _Step_, how far it goes; _Snap_, how sudden (0 flows
+    from beat to beat); _Jolt_, closer for a moment; _Turn_, for the slices; _Bass lift_ raises the land and thickens the
     lines; _Drift_, slow movement between the beats (0: only the beat moves it); _Scan_, the light that runs over the land
     after a move, up it, out from the cursor or across; _Path_, straight on or from summit to summit.
   - _Cursor and readouts_ (folded): where the cursor goes (searching, on summits, in the middle) and how often, a _Trail_ of
     where it was, and _Readouts_: **Frame** round the map, or **Panels** over it. Each panel (title, reading, section,
     summits, sound, scale) has a place: one of eight at the edges, or **Follow the cursor**, **Keep clear of it** (the side
     furthest from it) or **Roam** (another place each time the cursor goes on). _React_ is how much they flash, swell and
-    scramble with the beat. In a sequence each shot has panels of its own unless _Readouts_ is on **Panels**.
+    scramble with the beat. _Bass lift_ and _Scan_ work in a survey and a journey too. In a sequence each shot has panels of its own unless _Readouts_ is on **Panels**.
   - What the sequences take from film and TV (the idea, not the pictures): Descent, the wireframe landing in _Alien_ and the
     flight down to the surface in _Prometheus_; Enhance, the stepped photo search in _Blade Runner_; War room, the big board
     of _WarGames_; Night glider, the glider's display in _Escape from New York_ and the trench briefing in _Star Wars_; Map
-    table, the turning model of the park in _Westworld_ and the light table in _Oblivion_; Journey, the title map of _Game of
+    table, the turning model of the park in _Westworld_ and the light table in _Oblivion_; Place to place, the title map of _Game of
     Thrones_.
+  - _Movement_ **Survey** moves the camera in eight steps on the beats (_Step beats_), over
+    and over: **find** a sector along x, then y; **grid**: lines are drawn over it, squares light one after the other and
+    one is picked; **zoom** in, in jumps, as big pixels (_Pixelate_ says how big); **focus**: they shrink until it is sharp;
+    **read**: the square's parts light up and windows open with its sections, slopes and heights; **turn** and **track**
+    round and along; **back** out to the next. The numbers of the square under the cursor drive the displays round the
+    map: _Displays_ **Hi-fi** (lit segments, a spectrum of the heights, level meters, a compass), **Tape** (reels, a counter,
+    needles, a waveform) or a **Mix**. _Cells show_ **Both** (map and data), only **Data** (other displays in each cell), or a **Mix** of
+    such cells. _Strobe_ is how long things flicker as they come on, _Glow_ the light round them. With no track or BPM the
+    beats come at 120 a minute.
+- **Real places** (Maps, _Land_): Montreal (the island, Mount Royal, Old Montreal), Toronto (the city, downtown, the Don
+  Valley, Scarborough Bluffs), and more of Quebec (Quebec City, Charlevoix, Saguenay, Tremblant, Orford, the Chic-Chocs,
+  Percé, Manicouagan) and Ontario (Ottawa, Niagara, Hamilton, Blue Mountains, Sudbury, Thunder Bay). They come with the
+  app: true heights, water, streets (_Streets_), metro lines, and the names of neighbourhoods, stations and summits. The
+  survey goes from one to the next, and the displays show the roads, buildings, water and tallest building in the
+  square, with its latitude and longitude. **By coordinates…** takes any other spot (_Position_, _Width_): its heights
+  are downloaded once, then kept in the browser and by Save with clips. Data: Terrain Tiles, Overture Maps, ©
+  OpenStreetMap contributors (`places/LICENSE.md` says how to credit them).
+- **Callouts** (Maps, _Movement_ Survey): places marked on the map with their name, height and coordinates (tick what
+  they show). **Sequence**: they flicker on and off one after the other. **Narrow down**: several come up (_How many_, 2
+  to 9), all but one flicker away, and the map zooms in on the one that is left. On the sound, each by beats, bass, mid or
+  high hits: _Next one_, _Flicker_, _Scramble_ (their letters and numbers) and _Grow_. With Narrow down, _Next one_ makes
+  the hits run the whole survey: one callout a hit, then a hit that leaves one, a hit that zooms in, a hit that opens
+  its data. The ready-made **Site finder** does that on the beats. Each is one or two short lines of small type; small cells show less.
+- **Journey** (Maps, _Movement_): ten steps from a turning globe to a wireframe city: the globe slows down over a region,
+  locks on and dives at it; the map there is scanned, several sites come up, one is left; the camera goes closer, out of
+  big pixels; that piece of the map tips over into a model whose buildings come up, and circles it. A real place's model
+  has its own streets, heights and water; the buildings are made up, as many and as tall as the counts there say. Where
+  nobody lives it is the ground alone.
+- **Invented places with towns** (Maps, _Land_): Harbour city, River delta and Mountain towns have rivers, roads, streets,
+  a metro, buildings and names, on an invented world of their own. **Tour: Real places** and **Tour: Invented places** go
+  somewhere else with each journey or survey (a drifting map every 32 beats).
+- **City rises** (Maps, _Movement_, or _Style_: **Wireframe city**): a wireframe as a live source of its own. The map from
+  above tips over, main roads, streets and train lines draw themselves, the buildings stand up, and cars and trains run
+  while the view circles it; then the next place. _Rises from_: its map, or nothing. _Ground_: contours or a net.
+  _Traffic_: how much (a Journey's city has it too). Land without towns gets an invented one. Round downtown Montreal
+  the buildings are the real ones, as simple blocks (Land: **Downtown Montreal**, and near there in the other Montreal
+  places): footprints from Overture Maps, 7 in 10 of the heights estimated from the buildings beside them (shown as ~).
+- **Endless scroll** (Maps, _Movement_): the land goes by to the right, left, up or down (_Goes_, _Pace_) without end;
+  what stands out on it is locked on to as it comes into view, followed, and let go at the other side. With _Map_ on
+  Fly-over it is a flight over hills. A real place ends, so its map goes to and fro.
+- **Callouts** On / Off (City rises, Endless scroll, Journey): the labels on buildings, trains, tracked places and the
+  globe.
+- **Linked to** (Maps): a map and a wireframe, or two maps, on the same land and the same spot. A linked wireframe starts
+  to rise once its map has picked a place and circles it until the next; linked surveys keep in step. _Add a linked
+  wireframe_ / _map_ makes the partner. Put them in cells side by side.
+- **Transition** (Maps): how one picture takes over from the next, in a journey, on a tour and when _Map_ is on Auto:
+  pixels, a scan line, squares, a radar circle, strips, a torn signal, or a mix.
+- **Radar ping** (Maps, Survey and Journey): rings going out from the place it is looking for; what is marked on the map
+  blips as one passes. On the beats, or sent by hits (_Sound triggers_).
+- **Sound triggers** (Maps, _Movement_ Survey): what each hit sets off: _Zoom in_, _Move_, _Turn_, _Pixelate_, _Strobe_ (a run of squares), _Pick square_ (the displays read it), _Open data_ (a window with a chart), _Radar ping_, _Buildings_ (a journey's jump up). Each follows the beats, or the
+  bass, mid or high hits of the track or, in the preview, of a live input. _Strength_ is how far they go. Without sound
+  they play a plain pattern on the beats.
 - _Finish_ (Lines, 3D and Maps): **Plain**, or drawn coarse as **Pixels** or **ASCII** (_Rows_ says how many down a cell).
 - _Colours_, for all four styles: one colour, two, or a palette (fire, ice, acid, neon, sunset, rainbow, metal).
   _Coloured by_ picks what decides the place on it (the shape, its brightness, top to bottom, left to right),
@@ -573,6 +649,7 @@ js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two whi
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
 js/transitions.js     TRANSITIONS, PIXEL_SORT, Transitions: the generated TV and glitch transitions
+js/bulge.js           Bulge: cells bent like the glass of an old monitor
 js/combined.js        Combined: the preview's effects in one pass on the graphics card (on trial)
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
 js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the sequence (layers, random takeovers),
@@ -585,7 +662,22 @@ js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
+js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel and vector shapes
+js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
+js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
+js/coastline.js       COASTLINE: the world's coasts for the globe (Natural Earth, public domain; tools/places/coastline.js)
+js/genglobe.js        GenGlobe: the maps' globe, the Earth or an invented world
+js/geninvent.js       GEN_COUNTRIES, GenInvent: invented places with towns, roads, streets, buildings and names
+js/gencity.js         GenCity: a piece of a map as a wireframe model with buildings
+js/genradar.js        GEN_RADARS, GenRadar: the maps' radar ping
+js/gentraffic.js      GenTraffic: the wireframe's roads and train lines, its cars and trains, streets for a new town
+js/genwire.js         GEN_STARTS, GEN_GROUNDS, GenWire: the wireframe city as a source of its own
+js/genscroll.js       GEN_WAYS, GenScroll: the endless scroll and what it tracks
+js/genlink.js         GenLink: live sources that share a place and the spot picked in it
+js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions
+js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
+js/gencalls.js        GEN_CALLS, GEN_CALL_WORDS, GenCalls: the survey's callouts: places marked, hunts that narrow down to one
 js/mapmotion.js       MAP_DEFAULTS, MAP_SEQUENCES, MapMotion: how they move on the beat, the sequences of shots, the cursor
 js/mappanels.js       MapPanels: their readouts as panels, at a place or moving
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
@@ -622,6 +714,7 @@ js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequen
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
 vendor/vt323.js       VT323 (OFL-1.1): the typeface the maps are lettered in
+vendor/screenfonts.js JetBrains Mono, Chakra Petch, Saira Condensed (OFL-1.1): the typefaces of the screens
 start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)
 make-proxies.bat      drag a folder onto it: 240p proxies in a "proxies" folder (tools/make-proxies.ps1)
 make-playable-copies.bat  drag a folder onto it: H.264 copies of clips Chrome can't play (tools/make-playable.ps1)

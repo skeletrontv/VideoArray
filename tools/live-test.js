@@ -5,7 +5,11 @@
  * the same in the preview (no deck) and the render (no reader). Every line and 3D shape compiles, draws, moves and
  * repeats; the finishes and palettes show; the preview sleeps when paused on one. Maps (genmaps.js): each map and land
  * draws, moves and repeats, black and white stay so, the lettering reads the land the shader draws, and the render
- * waits for its typeface. The worker's land is the page's; the stacked maps skip only what can't be seen; the WebGL
+ * waits for its typeface; the maps' survey (genshow.js) draws at every step and size, never jumps, and turns with its
+ * lettering. Real places (places.js) open, read true and stop at their edges, one typed in is downloaded once (a fake
+ * server), and the sound triggers follow the hits. The journey (genjourney.js): invented countries are whole, each step
+ * draws at every size and repeats, transitions show and end, and the camera never jumps.
+ * The worker's land is the page's; the stacked maps skip only what can't be seen; the WebGL
  * canvas shrinks again. How maps move, their sequences and panels (mapmotion.js, mappanels.js). Opens the app in headless
  * Chromium; needs no clips.
  *
@@ -413,6 +417,629 @@ function check(ok, message) {
   );
   check(maps.odd, 'wrong map settings get defaults');
 
+  // the maps' survey (genshow.js)
+  const show = await page.evaluate(() => {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const make = (settings) =>
+      Object.assign(Generators.defaults(), { seed: 7, style: 'maps' }, GEN_LOOK_BASE, settings);
+    const draw = (gen, t, w = 960, h = 540, cell = null) => {
+      ctx.clearRect(0, 0, 960, 540);
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, Project.data, t, { t, cell });
+      const { data } = ctx.getImageData(0, 0, w, h);
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (Math.max(data[i], data[i + 1]) > 60) lit++;
+      }
+      return { hash, lit: (lit * 4) / data.length };
+    };
+    const wrong = { empty: [], changes: [], still: [] };
+    let count = 0;
+    // a step is 4 beats of the 120 BPM grid: 2 s
+    const each = (name, gen, times, w, h, cell) => {
+      let last = 0;
+      for (const t of times) {
+        count++;
+        const one = draw(gen, t, w, h, cell);
+        if (one.lit < 0.01 || one.lit > 0.97) wrong.empty.push(`${name} ${t}`);
+        if (draw(gen, t, w, h, cell).hash !== one.hash) wrong.changes.push(`${name} ${t}`);
+        if (one.hash === last) wrong.still.push(`${name} ${t}`);
+        last = one.hash;
+      }
+    };
+    const steps = [1.1, 3.1, 5.1, 7.1, 9.1, 11.1, 13.1, 15.1];
+    for (const key of ['survey', 'vfd', 'tape', 'volcano', 'island', 'coast'])
+      each(key, make(GEN_LOOKS[key][1]), steps);
+    for (const land of ['islands', 'volcano'])
+      each(`sites ${land}`, make({ ...GEN_LOOKS.sites[1], land }), steps);
+    for (const [w, h] of [[480, 270], [160, 90], [304, 540]]) // prettier-ignore
+      each(`${w} x ${h}`, make(GEN_LOOKS.vfd[1]), [3.1, 9.1], w, h);
+    for (let cell = 0; cell < 6; cell++)
+      each(`data ${cell}`, make({ play: 'survey', screen: 'data' }), [9.1], 480, 270, cell);
+
+    // the camera never jumps, not even from one survey to the next
+    const land = GenMaps.make('islands', 3);
+    let jump = 0;
+    let before = null;
+    let closest = 0;
+    for (let i = 0; i < 32 * 3 * 50; i++) {
+      const { cam, magnified, spot } = GenShow.moment(land, 9, i / 50, 4, 1, 0.2, 1 / 6);
+      if (before) {
+        const moved = Math.hypot(GenMaps.wrap(cam.x - before.x), GenMaps.wrap(cam.y - before.y));
+        jump = Math.max(jump, moved / cam.span, Math.abs(cam.spin - before.spin));
+      }
+      closest = Math.max(closest, magnified);
+      before = cam;
+      if (!spot) break;
+    }
+    // turned, places on the land and in the picture still answer to each other, and the shore is where it's drawn
+    const gen = make({ map: 'relief', land: 'coast', lettering: 'off' });
+    const box = { x: 0, y: 0, w: 960, h: 540 };
+    const state = {
+      ...Generators.state(gen, Project.data, 2.37, { t: 2.37, cell: null }),
+      cam: { x: 0.3, y: 0.6, span: 0.5, spin: 0.8 },
+      closer: 1,
+      block: 1,
+      high: 540,
+    };
+    Generators.drawn = '';
+    Generators.paintPicture(ctx, box, gen, state);
+    const view = GenMaps.view(gen, state, 960, 540);
+    const { data } = ctx.getImageData(0, 0, 960, 540);
+    const count2 = { sea: [0, 0], land: [0, 0] };
+    for (let y = 2; y < 540; y += 3)
+      for (let x = 2; x < 960; x += 3) {
+        const spot = GenMaps.under(view, box, x, y);
+        const h = GenMaps.height(view.land, spot.x, spot.y);
+        if (Math.abs(h - view.land.sea) < 0.03) continue;
+        const side = count2[h < view.land.sea ? 'sea' : 'land'];
+        side[0]++;
+        if (data[(y * 960 + x) * 4] > 60) side[1]++;
+      }
+    const back = GenMaps.place(view, box, GenMaps.under(view, box, 200, 100));
+    const callouts = (() => {
+      // a hunt: as many callouts as asked, all but one leave, and the camera ends on that one
+      const out = { most: 0, over: 0, ends: 0, inside: true, jump: 0 };
+      const map = { x: 0, y: 0, w: 1300, h: 800 };
+      const pen = new ShowPen(ctx, '#ffffff', '#000000', 28, { uTime: 0 });
+      const own = make({ calls: 'hunt', callCount: 5 });
+      for (let n = 1; n <= 6; n++)
+        for (const p of [0.1, 0.52, 0.69, 0.9]) {
+          const m = GenShow.moment(land, 9, (n * 8 + 1 + p) * 4, 4, 1, 0.2, 1 / 6, [1.625, 1]);
+          const s = { ...m, land, seed: 9, flow: 0, gen: own, state: {}, slices: false };
+          const { list, left } = GenCalls.up(pen, map, s, 'full');
+          if (p === 0.52) {
+            out.most += left;
+            const view = { land, map: '', ...m.cam };
+            const boxes = list.map(({ site }) => {
+              const at = GenMaps.place(view, map, site);
+              if (!at.inside) out.inside = false;
+              return GenCalls.box(pen, map, at.x, at.y, site, own.callShow, 'full');
+            });
+            boxes.forEach((a, i) =>
+              boxes.slice(i + 1).forEach((b) => {
+                if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) out.over++;
+              })
+            );
+          }
+          if (p === 0.9) {
+            const stays = list.filter(({ age, gone }) => age >= 0 && gone < 0);
+            const near = GenShow.moment(land, 9, (n * 8 + 3) * 4, 4, 1, 0.2, 1 / 6, [1.625, 1]).cam;
+            const { site } = stays[0];
+            const far = Math.hypot(GenMaps.wrap(near.x - site.x), GenMaps.wrap(near.y - site.y));
+            if (stays.length === 1 && far < 0.001) out.ends++;
+          }
+        }
+      // on hits, half a second apart: the camera goes there and never jumps
+      let last = null;
+      for (let time = 12; time < 24; time += 0.01) {
+        const calls = Array.from({ length: 14 }, (_, k) => {
+          const index = Math.floor(time * 2) - k;
+          return { index, since: time - index / 2, flow: index };
+        });
+        const { cam } = GenCalls.moment(land, 9, calls, 5, 4, 1, 0.2, 1 / 6, [1.625, 1]);
+        if (last) {
+          const moved = Math.hypot(GenMaps.wrap(cam.x - last.x), GenMaps.wrap(cam.y - last.y));
+          out.jump = Math.max(
+            out.jump,
+            moved / Math.max(cam.span, last.span),
+            Math.abs(cam.spin - last.spin)
+          );
+        }
+        last = cam;
+      }
+      return out;
+    })();
+    const old = Generators.normalise([
+      { id: 'x', style: 'maps', pace: 3, display: 'x', focus: 9, callCount: 40 },
+    ])[0];
+    return {
+      wrong,
+      count,
+      jump,
+      closest,
+      place: Math.hypot(back.x - 200, back.y - 100) < 0.01,
+      sea: count2.sea[1] / count2.sea[0],
+      dry: count2.land[1] / count2.land[0],
+      callouts,
+      odd:
+        `${old.play} ${old.pace} ${old.display} ${old.screen} ${old.focus} ${old.calls} ${old.callCount}` ===
+        'drift 4 mix both 1 off 9',
+    };
+  });
+  check(!show.wrong.empty.length, `all ${show.count} moments of the survey draw${names(show.wrong.empty)}`);
+  check(!show.wrong.changes.length, `each the same every time${names(show.wrong.changes)}`);
+  check(!show.wrong.still.length, `and each moves${names(show.wrong.still)}`);
+  check(
+    show.jump < 0.2 && show.closest > 4.5,
+    `its camera never jumps (at most ${show.jump.toFixed(3)} a 50th of a beat)`
+  );
+  check(
+    show.place && show.sea < 0.25 && show.dry > 0.35,
+    `turned round, its lettering reads the land that's drawn (lit: sea ${show.sea.toFixed(2)}, land ${show.dry.toFixed(2)})`
+  );
+  check(
+    show.callouts.most === 30 && show.callouts.ends === 6 && show.callouts.inside && !show.callouts.over,
+    `callouts narrow down: five up, none over another, then one, where the camera goes (${JSON.stringify(show.callouts)})`
+  );
+  check(
+    show.callouts.jump < 0.3,
+    `on hits its camera never jumps (at most ${show.callouts.jump.toFixed(3)})`
+  );
+  check(show.odd, 'older map recipes keep drifting, wrong survey settings get defaults');
+
+  // real places (places.js), packed with the app, and what the sound sets off
+  const real = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const make = (settings) =>
+      Object.assign(
+        Generators.defaults(),
+        GEN_LOOK_BASE,
+        { seed: 7, style: 'maps', play: 'survey' },
+        settings
+      );
+    const draw = (gen, t) => {
+      ctx.clearRect(0, 0, 960, 540);
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w: 960, h: 540 }, gen, Project.data, t, { t, cell: null });
+      const { data } = ctx.getImageData(0, 0, 960, 540);
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (data[i] > 60) lit++;
+      }
+      return { hash, lit: (lit * 4) / data.length };
+    };
+    const wrong = [];
+    for (const [id, [, , lat, lon, km]] of Object.entries(PLACES)) {
+      await Places.load(id).catch(() => {});
+      const land = Places.lands.get(id);
+      const finite = land && land.h.every((v) => v >= 0 && v <= 1);
+      const named =
+        land && land.peaks.length > 1 && land.peaks.every(({ x, y }) => x > 0 && x < 1 && y > 0 && y < 1);
+      if (!finite || !named || land.lat !== lat || land.lon !== lon || land.km !== km) wrong.push(id);
+    }
+    // Mount Royal: its height, the river beside it, downtown's streets and buildings, and none of that in the river
+    await Places.load('mountroyal');
+    const land = Places.lands.get('mountroyal');
+    const at = (lat, lon) => {
+      const degrees = land.km / 111.32;
+      const round = Math.cos((land.lat * Math.PI) / 180);
+      return [((lon - land.lon) * round) / degrees + 0.5, (lat - land.lat) / degrees + 0.5];
+    };
+    const summit = Number(GenMaps.reading(land, ...at(45.5086, -73.5897)));
+    const river = GenMaps.reading(land, ...at(45.5165, -73.543));
+    const town = Places.counts(land, ...at(45.503, -73.571), 0.1);
+    const wet = Places.counts(land, ...at(45.5165, -73.543), 0.02);
+    const [north, west] = Places.coordinates(land, ...at(45.5086, -73.5897));
+
+    const streets = [true, false].map((on) => draw(make({ land: 'mountroyal', streets: on }), 1.1).hash);
+    // it stops at its edges
+    let out = 0;
+    const [w, h] = [1.6, 1];
+    for (let i = 0; i < 32 * 4 * 10; i++) {
+      const { cam } = GenShow.moment(land, 9, i / 10, 4, 0.6, 0.12, 1 / 6, [w, h]);
+      if (
+        Math.abs(cam.x - 0.5) + (cam.span * w) / 2 > 0.5001 ||
+        Math.abs(cam.y - 0.5) + (cam.span * h) / 2 > 0.5001
+      )
+        out++;
+    }
+    // each trigger does something, the same each time, and nothing when it's off
+    const plain = draw(make({ land: 'mountroyal' }), 2.6).hash;
+    const idle = [];
+    for (const key of Object.keys(GEN_TRIGGERS)) {
+      const calls = key.startsWith('onCall') ? 'stream' : 'off';
+      // (the buildings are a journey's: at its ninth step)
+      const own = { land: 'mountroyal', calls, ...(key === 'onCity' ? { play: 'journey', pace: 1 } : {}) };
+      const when = key === 'onCity' ? 4.1 : 2.6;
+      const gen = make({ ...own, [key]: 'beat' });
+      const one = draw(gen, when).hash;
+      const still = calls === 'off' && key !== 'onCity' ? plain : draw(make(own), when).hash;
+      if (one === still || draw(gen, when).hash !== one) idle.push(key);
+    }
+    // a track: thumps on the seconds, ticks between them
+    const rate = 44100;
+    const buffer = new AudioBuffer({ length: rate * 8, sampleRate: rate, numberOfChannels: 1 });
+    const sound = buffer.getChannelData(0);
+    for (let s = 1; s < 8; s++)
+      for (let i = 0; i < rate * 0.12; i++) {
+        const fade = Math.exp(-i / (rate * 0.03));
+        sound[s * rate + i] += 0.8 * fade * Math.sin((2 * Math.PI * 60 * i) / rate);
+        if (s < 7) sound[(s + 0.5) * rate + i] += 0.4 * fade * Math.sin((2 * Math.PI * 7000 * i) / rate);
+      }
+    await Sound.setTrack(buffer, 'thumps', new File([], 'thumps.wav'));
+    const hit = (source, t) => (Sound.lastHit(Project.data, t, source) || { time: -1 }).time;
+    const hits = [hit('bass', 3.4), hit('high', 3.4), hit('high', 3.8), hit('bass', 3.8)];
+    Sound.clear();
+    return {
+      wrong,
+      count: Object.keys(PLACES).length,
+      summit,
+      river,
+      town,
+      wet: wet.built,
+      where: `${north} ${west}`,
+      streets: streets[0] !== streets[1],
+      out,
+      idle,
+      hits,
+      silent: Sound.lastHit(Project.data, 1.3, 'high', { index: 2, time: 1 }),
+    };
+  });
+  check(!real.wrong.length, `all ${real.count} real places open, with heights and names${names(real.wrong)}`);
+  check(
+    Math.abs(real.summit - 232) < 5 && real.river === 'WATER' && real.where === '45.5086 N 73.5897 W',
+    `Mount Royal is where and as high as it is (${real.summit} m, the river beside it: ${real.river})`
+  );
+  check(
+    real.town.built > 300 && real.town.streets > 8 && real.town.tall > 100 && real.wet < real.town.built / 5,
+    `its buildings and streets are counted (${Math.round(real.town.built)} and ${real.town.streets.toFixed(0)} km a km², up to ${real.town.tall} m)`
+  );
+  check(real.streets, 'Streets shows and hides them');
+  check(!real.out, `the survey stays inside a real place (${real.out} moments outside)`);
+  check(!real.idle.length, `every sound trigger moves something, the same each time${names(real.idle)}`);
+  check(
+    [3, 2.5, 3.5, 3].every((t, i) => Math.abs(real.hits[i] - t) < 0.06),
+    `they follow the track's bass and high hits (${real.hits.map((t) => t.toFixed(2)).join(', ')})`
+  );
+
+  // the journey (genjourney.js): invented countries, the globe, the wireframe city, tours and transitions
+  const trip = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const make = (settings) =>
+      Object.assign(
+        Generators.defaults(),
+        GEN_LOOK_BASE,
+        { seed: 7, style: 'maps', play: 'journey', pace: 1, land: 'harbour' },
+        settings
+      );
+    const draw = (gen, t, w = 960, h = 540) => {
+      ctx.clearRect(0, 0, 960, 540);
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, Project.data, t, { t, cell: null });
+      const { data } = ctx.getImageData(0, 0, w, h);
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (data[i] > 60) lit++;
+      }
+      return { hash, lit: (lit * 4) / data.length };
+    };
+    // every country has a shore, roads, towns with buildings and names, inside its edges, the same each time
+    const poor = [];
+    for (const kind of Object.keys(GEN_COUNTRIES))
+      for (const seed of [1, 7, 60]) {
+        const land = GenInvent.make(kind, seed, 7);
+        const again = GenInvent.make(kind, seed, 7);
+        const named = land.peaks.every(({ x, y }) => x > 0 && x < 1 && y > 0 && y < 1);
+        const towns = land.peaks.filter((one) => one.kind === 'town').length;
+        const built = land.built.reduce((a, b) => a + b, 0);
+        const same = land.h.every((v, i) => v === again.h[i]) && again.name === land.name;
+        const dry = land.dry > 20 && land.dry < 99;
+        const roads = land.lines[0].length > 4 && land.lines[1].length > 20;
+        if (!named || towns < 3 || built < 800 || !same || !dry || !roads)
+          poor.push(
+            `${kind} ${seed}: ${[named, towns, built, same, land.dry, land.lines.map((l) => l.length)]}`
+          );
+      }
+    // buildings stand apart from the streets and in the disc
+    const land = GenMaps.land(make());
+    const wrong = { empty: [], changes: [], still: [], cuts: [] };
+    let built = 0;
+    let out = 0;
+    for (let n = 0; n < 4; n++) {
+      const { spot } = GenJourney.moment(land, 7, n * 10 + 5, 1, 0.6, 0.12, 1 / 6, [1.6, 1]);
+      const { buildings } = GenCity.of(land, spot, 7);
+      built += buildings.length;
+      out += buildings.filter(({ far }) => far > 1).length;
+    }
+    for (const [w, h] of [[960, 540], [480, 270], [240, 135]]) // prettier-ignore
+      for (let step = 0; step < 10; step++) {
+        const gen = make({ radar: '2', calls: 'hunt' });
+        const t = (step + 0.6) / 2;
+        const one = draw(gen, t, w, h);
+        const name = `${GenJourney.STEPS[step]} ${w}`;
+        if (one.lit < 0.004) wrong.empty.push(name);
+        if (draw(gen, t, w, h).hash !== one.hash) wrong.changes.push(name);
+        if (draw(gen, t + 0.05, w, h).hash === one.hash) wrong.still.push(name);
+      }
+    // a transition mixes the two while it lasts, and is gone after it
+    for (const change of Object.keys(GEN_CHANGES).slice(1)) {
+      const during = [draw(make({ change }), 1.62).hash, draw(make(), 1.62).hash];
+      const after = [draw(make({ change }), 1.9).hash, draw(make(), 1.9).hash];
+      if (during[0] === during[1] || after[0] !== after[1]) wrong.cuts.push(change);
+    }
+    // the map's camera moves without a jump; the city starts from where the map was
+    let jump = 0;
+    let last = null;
+    for (let i = 0; i < 2000; i++) {
+      const m = GenJourney.moment(land, 7, i / 50, 1, 0.6, 0.12, 1 / 6, [1.6, 1]);
+      if (last && m.stage === 'map' && last.stage === 'map' && m.n === last.n)
+        jump = Math.max(
+          jump,
+          Math.hypot(m.cam.x - last.cam.x, m.cam.y - last.cam.y) / Math.max(m.cam.span, last.cam.span)
+        );
+      last = m;
+    }
+    const tour = make({ land: 'tour' });
+    const ids = Array.from({ length: 5 }, (_, n) => GenTour.at(tour, n).land);
+    const odd = Generators.normalise([{ id: 'a', change: 'x', radar: 3, land: 'nowhere' }])[0];
+    const kept = Generators.normalise([
+      { id: 'a', change: 'iris', radar: '4', land: 'worlds', play: 'journey' },
+    ])[0];
+    const earth = GenGlobe.earth();
+    return {
+      poor,
+      wrong,
+      built,
+      out,
+      jump,
+      tour: new Set(ids).size === 5 && ids.every((id) => id in PLACES),
+      odd: `${odd.change} ${odd.radar} ${odd.land} | ${kept.change} ${kept.radar} ${kept.land} ${kept.play}`,
+      globe: [
+        [50, -97],
+        [40, -40],
+        [-25, 134],
+        [0, -150],
+        [48, 2],
+      ].map(([lat, lon]) => earth.land(lat, lon)),
+    };
+  });
+  check(!trip.poor.length, `invented countries have a shore, roads, towns and buildings${names(trip.poor)}`);
+  check(trip.built > 1200 && !trip.out, `the wireframe cities are built up (${trip.built} in four)`);
+  check(!trip.wrong.empty.length, `every step of the journey draws, at every size${names(trip.wrong.empty)}`);
+  check(!trip.wrong.changes.length, `each the same every time${names(trip.wrong.changes)}`);
+  check(!trip.wrong.still.length, `and each moves${names(trip.wrong.still)}`);
+  check(
+    !trip.wrong.cuts.length,
+    `transitions show, and are over when they should be${names(trip.wrong.cuts)}`
+  );
+  check(trip.jump < 0.3, `over the map its camera never jumps (at most ${trip.jump.toFixed(3)})`);
+  check(trip.tour, 'a tour goes to five different places');
+  check(
+    trip.odd === 'cut off mountains | iris 4 worlds journey',
+    `its settings are kept, wrong ones get defaults (${trip.odd})`
+  );
+  check(
+    trip.globe.join() === 'true,false,true,false,true',
+    `the globe's land is where it is on Earth (${trip.globe.join()})`
+  );
+
+  // the wireframe city, the endless scroll, and sources linked to each other (genwire, gentraffic, genscroll, genlink)
+  const more = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const make = (settings) =>
+      Object.assign(Generators.defaults(), GEN_LOOK_BASE, { seed: 7, style: 'maps', pace: 1 }, settings);
+    const draw = (gen, t, w = 960, h = 540, project = Project.data) => {
+      ctx.clearRect(0, 0, 960, 540);
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, project, t, { t, cell: null });
+      const { data } = ctx.getImageData(0, 0, w, h);
+      let hash = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (data[i] > 60) lit++;
+      }
+      return { hash, lit: (lit * 4) / data.length };
+    };
+    const wrong = { empty: [], changes: [], still: [], same: [] };
+    const every = (gen, t, name, w, h) => {
+      const one = draw(gen, t, w, h);
+      if (one.lit < 0.003) wrong.empty.push(name);
+      if (draw(gen, t, w, h).hash !== one.hash) wrong.changes.push(name);
+      if (draw(gen, t + 0.06, w, h).hash === one.hash) wrong.still.push(name);
+    };
+    const city = (settings) => make({ play: 'city', land: 'mountains', traffic: 0.7, ground: 'lines', ...settings }); // prettier-ignore
+    for (const [w, h] of [[960, 540], [240, 135]]) // prettier-ignore
+      for (let step = 0; step < 8; step++) {
+        every(city(), (step + 0.5) / 2, `${GenWire.STEPS[step]} ${w}`, w, h);
+        every(city({ start: 'city' }), (step + 0.5) / 2, `${GenWire.STEPS[step]} from nothing ${w}`, w, h);
+      }
+    for (const settings of [{ traffic: 0 }, { marks: false }, { ground: 'net' }])
+      if (draw(city(settings), 2.75).hash === draw(city(), 2.75).hash) wrong.same.push(Object.keys(settings)[0]); // prettier-ignore
+    const land = GenMaps.land(city());
+    const spots = [0, 1, 2].map((n) => GenWire.moment(land, 7, n * 8, 1, 0.6, 0.12, 1 / 6, [1.7, 1]).spot);
+    const towns = spots.map((spot) => GenCity.of(land, spot, 7, true));
+    // downtown Montreal's own buildings
+    const real = make({ play: 'city', land: 'downtownmontreal' });
+    await Places.ready([real]);
+    const montreal = GenMaps.land(real);
+    const middle = GenCity.of(montreal, { x: 0.5, y: 0.5 }, 7, true);
+
+    // the scroll: as fast all the way, and inside a real place
+    let uneven = 0;
+    let out = 0;
+    for (const scroll of Object.keys(GEN_WAYS)) {
+      every(make({ play: 'scroll', scroll }), 3, `scroll ${scroll}`);
+      every(make({ play: 'scroll', scroll, map: 'flight' }), 3, `fly ${scroll}`);
+      const gen = make({ play: 'scroll', scroll });
+      const at = (flow, of) => GenScroll.moment(of, 7, flow, 1, 0.6, 0.12, 1 / 6, [1.7, 1], gen).cam;
+      const speed = GenScroll.speed(gen, 0.6);
+      for (let i = 0; i < 4000; i++) {
+        const [a, b] = [at(i / 10, land), at((i + 1) / 10, land)];
+        uneven = Math.max(uneven, Math.abs(Math.hypot(b.x - a.x, b.y - a.y) / speed / 0.1 - 1));
+        const { x, y, span } = at(i / 10, montreal);
+        const reach = [(span * 1.7) / 2, span / 2];
+        if (Math.min(x - reach[0], 1 - x - reach[0], y - reach[1], 1 - y - reach[1]) < -1e-6) out++;
+      }
+    }
+    // what's tracked comes in at one side, crosses with the land, and goes at the other
+    const gen = { ...make({ play: 'scroll', map: 'contour' }), flying: false };
+    const box = { x: 0, y: 0, w: 960, h: 540 };
+    const seen = new Map();
+    for (let i = 0; i < 900; i++) {
+      const { cam } = GenScroll.moment(land, 7, 64 + i / 10, 1, 0.5, 0.12, 1 / 6, [16 / 9, 1], gen);
+      const { step, ...view } = { land, map: 'contour', ...cam, step: 0 };
+      for (const one of GenScroll.tracked(land, gen, { cam }, view, box)) {
+        const list = seen.get(one.peak) || [[]];
+        const last = list[list.length - 1];
+        // (the land comes round again: another crossing)
+        if (last.length && last[last.length - 1][0] < i - 1) list.push([[i, one.px, one.py]]);
+        else last.push([i, one.px, one.py]);
+        seen.set(one.peak, list);
+      }
+    }
+    const crossings = [...seen.values()]
+      .flat()
+      .filter((list) => list[0][0] > 0 && list[list.length - 1][0] < 899);
+    const crossed = crossings.filter(
+      (list) =>
+        list[0][1] > 860 &&
+        list[list.length - 1][1] < 100 &&
+        list.every(([, x, y], k) => !k || (x < list[k - 1][1] && Math.abs(y - list[k - 1][2]) < 0.01))
+    ).length;
+
+    // links: the same land and the same spot; round in a circle is refused, and does no harm
+    const leader = { ...make({ play: 'survey', land: 'harbour', pace: 2 }), id: 'one', vary: 'own' };
+    const map = { ...make({ play: 'survey', map: 'relief', seed: 90, link: 'one' }), id: 'two' };
+    const wire = { ...make({ play: 'city', seed: 91, link: 'two', pace: 4 }), id: 'three' };
+    const project = { ...Project.data, generators: [leader, map, wire], cells: [{ seed: 5, source: { kind: 'gen', id: 'one' } }] }; // prettier-ignore
+    const spotOf = (one, t, look = { t, cell: null }) => {
+      const linked = GenLink.follow(one, project, t, look);
+      const state = linked.state || Generators.state(linked.gen, project, t, look);
+      const shot = GenShow.shot(linked.gen, state, state.flow, { w: 960, h: 540 }, 'full');
+      return { land: shot.land, n: shot.m.n, whole: shot.m.whole, x: shot.m.spot.x, y: shot.m.spot.y };
+    };
+    let apart = 0;
+    for (let t = 0; t < 60; t += 1.7) {
+      const [a, b, c] = [spotOf(leader, t, { t, cell: 5 }), spotOf(map, t), spotOf(wire, t)];
+      if (a.land !== b.land || a.land !== c.land || a.x !== b.x || a.y !== b.y) apart++;
+      // (the wireframe goes on to a place once it's picked)
+      const before = GenLink.follow(leader, project, t, { t, cell: 5 }).gen.sites(c.n);
+      if (c.x !== before.x || c.y !== before.y || a.n - c.n > 1 || c.n > a.n) apart++;
+    }
+    const round = GenLink.allowed(leader, wire, project);
+    leader.link = 'three';
+    draw(wire, 3, 960, 540, project);
+    const kept = Generators.normalise([{ ...wire, scroll: 'x', scrollSpeed: 5, start: 'y', marks: false }])[0]; // prettier-ignore
+    return {
+      wrong,
+      towns: towns.map(({ buildings }) => buildings.length),
+      trains: towns.map((one) => GenTraffic.routes(one)[2].length),
+      blocks: montreal.blocks.length,
+      middle: [middle.known, middle.buildings.length, middle.tallest[0].metres],
+      far: middle.buildings.filter(({ far }) => far > 1).length,
+      uneven,
+      out,
+      crossings: [crossed, crossings.length],
+      apart,
+      round,
+      kept: `${kept.link} ${kept.scroll} ${kept.scrollSpeed} ${kept.start} ${kept.marks} ${kept.traffic}`,
+    };
+  });
+  check(!more.wrong.empty.length, `the wireframe city and the scroll draw at every step${names(more.wrong.empty)}`); // prettier-ignore
+  check(!more.wrong.changes.length, `each the same every time${names(more.wrong.changes)}`);
+  check(!more.wrong.still.length, `and each moves${names(more.wrong.still)}`);
+  check(!more.wrong.same.length, `traffic, callouts and the ground can be switched${names(more.wrong.same)}`);
+  check(
+    Math.min(...more.towns) > 80 && Math.min(...more.trains) > 0,
+    `a land without towns gets one, with train lines (${more.towns.join(', ')} buildings)`
+  );
+  check(
+    more.blocks > 9000 && more.middle[0] && more.middle[1] > 300 && more.middle[2] > 150 && !more.far,
+    `downtown Montreal stands in its real buildings (${more.middle[1]} in the middle, the highest ${more.middle[2]} m)`
+  );
+  check(more.uneven < 0.001, `the scroll keeps its pace (${more.uneven.toFixed(4)} off)`);
+  check(!more.out, `and stays inside a real place (${more.out} moments outside)`);
+  check(
+    more.crossings[0] === more.crossings[1] && more.crossings[1] > 3,
+    `what it tracks crosses the picture from side to side (${more.crossings.join(' of ')})`
+  );
+  check(!more.apart, `linked sources show the same place and spot (${more.apart} moments apart)`);
+  check(!more.round, "a link that goes round in a circle isn't offered");
+  check(more.kept === 'two right 1 map false 0', `their settings are kept (${more.kept})`);
+
+  // anywhere else: the heights are downloaded once, then kept, and saved with the clips
+  let asked = [];
+  const tile = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(256, 256);
+    for (let i = 0; i < 65536; i++) {
+      const metres = 300 + 200 * Math.sin((i % 256) / 20) * Math.sin(Math.floor(i / 256) / 20) + 32768;
+      image.data.set([metres >> 8, metres & 255, (metres % 1) * 256, 255], i * 4);
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.route('https://s3.amazonaws.com/**', (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({
+      contentType: 'image/png',
+      headers: { 'access-control-allow-origin': '*' },
+      body: Buffer.from(tile, 'base64'),
+    });
+  });
+  const typed = () =>
+    page.evaluate(async () => {
+      Object.assign(Project.data.generators[0], GEN_LOOK_BASE, GEN_LOOKS.survey[1], {
+        land: 'anywhere',
+        at: '46.8139, -71.2080',
+        km: 20,
+      });
+      Project.changed('generators');
+      Places.lands.clear();
+      await Generators.settle(Project.data);
+      const land = GenMaps.land(Project.data.generators[0]);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const { files } = await Bundle.contents();
+      return {
+        range: land && [land.base, land.base + land.top].map(Math.round),
+        peaks: land && land.peaks.length,
+        kept: files.filter(({ kind }) => kind === 'place').map(({ blob }) => blob.size),
+        note: UI.liveUi.placeNote.textContent,
+      };
+    });
+  const first = await typed();
+  const tiles = asked.length;
+  asked = [];
+  const again = await typed();
+  check(
+    first.range &&
+      Math.abs(first.range[0] - 100) < 8 &&
+      Math.abs(first.range[1] - 500) < 8 &&
+      first.peaks > 3,
+    `a place typed in gets its heights (${first.range} m from ${tiles} tiles)`
+  );
+  check(
+    !asked.length &&
+      again.peaks === first.peaks &&
+      again.kept[0] === 512 * 512 * 4 &&
+      /offline/.test(again.note),
+    `once: then they're kept, and saved with the clips (${asked.length} more tiles, ${again.kept} bytes)`
+  );
+  await page.unroute('https://s3.amazonaws.com/**');
   // how maps move (mapmotion.js) and their panels (mappanels.js), on the steady 120 BPM grid
   const moves = await page.evaluate(() => {
     const canvas = new OffscreenCanvas(960, 540);
@@ -434,7 +1061,7 @@ function check(ok, message) {
       for (let i = 0; i < data.length; i += 4) hash = (hash * 31 + data[i]) >>> 0;
       return hash;
     };
-    const still = { snap: 1, punch: 0, lift: 0, glide: 0, scan: 0, lettering: 'off' };
+    const still = { snap: 1, jolt: 0, lift: 0, glide: 0, scan: 0, lettering: 'off' };
     const out = { beat: [], quiet: [], shots: [], jumps: [], cuts: [] };
     for (const map of Object.keys(GEN_MAPS)) {
       // only the beat moves it: the same between two beats, another picture after the next
@@ -514,8 +1141,8 @@ function check(ok, message) {
       if (last !== null && index !== last) out.timed += Sound.countAt(timed, t).position % 4 ? -99 : 1;
       last = index;
     }
-    const odd = recipe({ aim: 'x', placeTitle: 'x', sequence: 'x', on: 3, punch: 9, pace: 7, layout: 0 });
-    out.odd = `${odd.aim} ${odd.placeTitle} ${odd.sequence} ${odd.on} ${odd.punch} ${odd.pace} ${odd.layout}`;
+    const odd = recipe({ aim: 'x', placeTitle: 'x', sequence: 'x', on: 3, jolt: 9, shots: 7, layout: 0 });
+    out.odd = `${odd.aim} ${odd.placeTitle} ${odd.sequence} ${odd.on} ${odd.jolt} ${odd.shots} ${odd.layout}`;
     return out;
   });
   check(!moves.beat.length, `a map can move only on the beat${names(moves.beat)}`);
@@ -535,7 +1162,7 @@ function check(ok, message) {
   check(moves.odd === 'free tl off 1 1 1 frame', `wrong movement settings get defaults (${moves.odd})`);
   const light = await page.evaluate(async () => {
     const out = { differ: [], skipped: [] };
-    for (const land of Object.keys(GEN_LANDS)) {
+    for (const land of Object.keys(GEN_LANDS).filter((one) => !(one in GEN_COUNTRIES))) {
       const asked = { land, seed: 77001 };
       if (GenMaps.ready(asked)) out.differ.push('no worker');
       for (let i = 0; i < 100 && !GenMaps.ready(asked); i++)
@@ -543,9 +1170,9 @@ function check(ok, message) {
       const its = GenMaps.land(asked);
       const own = GenMaps.make(land, 77001);
       const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-      if (!its.flat || !same(its.h, own.h) || its.name !== own.name || its.steep !== own.steep)
+      if (!its.flatPixels || !same(its.h, own.h) || its.name !== own.name || its.steep !== own.steep)
         out.differ.push(land);
-      if (its.tall && !same(its.tall, GenMaps.pixels(own, true))) out.differ.push(`${land} tall`);
+      if (its.tallPixels && !same(its.tallPixels, GenMaps.pixels(own, true))) out.differ.push(`${land} tall`);
     }
     out.worker = !!GenMaps.worker;
     // the same picture with nothing ruled out: everywhere as high as can be

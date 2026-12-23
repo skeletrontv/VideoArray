@@ -43,11 +43,11 @@ const MAP_PLACES = {
 
 const MAP_DEFAULTS = {
   sequence: 'off', //  a MAP_SEQUENCES name: shots, one after another
-  pace: 1, //          how long they are: ½, 1 or 2 ×
+  shots: 1, //         how long they are: ½, 1 or 2 ×
   on: 1, //            beats between the map's moves
   step: 0.35, //       0–1: how far each goes
   snap: 0.6, //        0–1: how sudden it is (0: takes until the next)
-  punch: 0.3, //       0–1: closer for a moment on each
+  jolt: 0.3, //        0–1: closer for a moment on each
   turn: 0.35, //       0–1: how far stacked slices turn with each
   lift: 0.4, //        0–1: bass raises the land, thickens the lines
   glide: 0.15, //      0–1: drifting (and turning) between them, whatever the beat
@@ -66,7 +66,7 @@ const MAP_DEFAULTS = {
   placeSound: 'bl',
   placeScale: 'br',
 };
-const MAP_AMOUNTS = ['step', 'snap', 'punch', 'turn', 'lift', 'glide', 'scan', 'trail', 'react'];
+const MAP_AMOUNTS = ['step', 'snap', 'jolt', 'turn', 'lift', 'glide', 'scan', 'trail', 'react'];
 
 /* Name → [label, shots]. A shot: `beats` long; `zoom` from → to, a step a beat; `show`: the panels in it, by place; the rest
    are recipe settings (`density` as with its slider in the middle; `trail` at least that). */
@@ -280,7 +280,7 @@ const MAP_SEQUENCES = {
   ],
   // place to place across the country, stopping to look at each
   journey: [
-    'Journey',
+    'Place to place',
     [
       {
         beats: 12,
@@ -324,6 +324,14 @@ const MAP_SEQUENCES = {
 };
 
 const MapMotion = {
+  /* A recipe from the builds of 23 December that had these movements but no survey: two of its settings have other names
+     now, since the survey uses theirs. */
+  older(gen) {
+    if (gen.sequence === undefined || gen.play !== undefined) return gen;
+    const { pace, punch, ...rest } = gen;
+    return { ...rest, shots: pace, jolt: punch };
+  },
+
   normalise(gen) {
     const pick = (key, table) => {
       if (!Object.hasOwn(table, gen[key])) gen[key] = MAP_DEFAULTS[key];
@@ -334,14 +342,30 @@ const MapMotion = {
     pick('layout', MAP_LAYOUTS);
     for (const key of Object.keys(MAP_PANELS)) pick(key, MAP_PLACES);
     if (gen.sequence !== 'off') pick('sequence', MAP_SEQUENCES);
-    if (![0.5, 1, 2].includes(gen.pace)) gen.pace = 1;
+    if (gen.play !== 'drift') gen.sequence = 'off'; // (a survey and a journey have shots of their own)
+    if (![0.5, 1, 2].includes(gen.shots)) gen.shots = 1;
     for (const key of ['on', 'stops']) if (![1, 2, 4, 8, 16].includes(gen[key])) gen[key] = MAP_DEFAULTS[key];
     for (const key of MAP_AMOUNTS) gen[key] = clamp(Number(gen[key]) || 0, 0, 1);
   },
 
   /* what of a recipe decides the picture under the lettering, besides Generators.state (for Generators.drawn) */
   key(gen) {
-    return [gen.land, gen.zoom, gen.seed, gen.shot, gen.aim, gen.pointer, gen.scanBy, gen.step, gen.glide];
+    const { at, km, streets, world } = gen;
+    return [
+      at,
+      km,
+      streets,
+      world,
+      gen.land,
+      gen.zoom,
+      gen.seed,
+      gen.shot,
+      gen.aim,
+      gen.pointer,
+      gen.scanBy,
+      gen.step,
+      gen.glide,
+    ];
   },
 
   /* Where in the beats `now` is → { n (the beat's number; every 4th is a 1), since (seconds), gap (a beat's length) } */
@@ -379,7 +403,7 @@ const MapMotion = {
     u.count = n;
     u.sweep = map.into < run ? map.into / run : -1;
     u.uScan = gen.scan;
-    u.punch = gen.punch * (map.into < 1 ? Math.exp(-map.into / 0.13) : 0);
+    u.punch = gen.jolt * (map.into < 1 ? Math.exp(-map.into / 0.13) : 0);
     u.uLift = gen.lift * Math.max(u.uBass, u.uPulse * 0.8);
     // a new shot's lettering comes in scrambled
     u.fresh = gen.shot ? clamp(1 - (gen.shot.beat * gap + since) / 0.35, 0, 1) : 0;
@@ -393,12 +417,12 @@ const MapMotion = {
     const { n, since, gap } = this.beats(gen, project, now, look);
     let beat = mod(
       n,
-      shots.reduce((sum, shot) => sum + shot.beats * gen.pace, 0)
+      shots.reduce((sum, shot) => sum + shot.beats * gen.shots, 0)
     );
     let index = 0;
-    while (beat >= shots[index].beats * gen.pace) beat -= shots[index++].beats * gen.pace;
+    while (beat >= shots[index].beats * gen.shots) beat -= shots[index++].beats * gen.shots;
     const { beats, zoom, show, finish, ...settings } = shots[index];
-    const along = (beat + this.eased(since, gap, gap, gen.snap)) / (beats * gen.pace);
+    const along = (beat + this.eased(since, gap, gap, gen.snap)) / (beats * gen.shots);
     const near = (gen.zoom - GEN_LOOK_BASE.zoom) * 0.5; // the Zoom slider moves every shot closer or further
     const at = (z) => clamp(z + near, 0, 1.15);
     const out = { ...gen, aim: 'free', ...settings, layout: 'panels' };
@@ -420,7 +444,13 @@ const MapMotion = {
     const random = seededRandom(state.uOwn * 31 + 7);
     const angle = random() * 2 * Math.PI;
     const way = [Math.cos(angle), Math.sin(angle)];
-    const start = [random(), random()];
+    let start = [random(), random()];
+    if (land.real && land.peaks.length) {
+      // a real place ends: from one of its high points, a fly-over a little before it
+      const { x, y } = land.peaks[state.uOwn % Math.min(3, land.peaks.length)];
+      const before = gen.map === 'flight' ? 0.5 : 0;
+      start = [x - way[0] * before, y - way[1] * before];
+    }
     const from = Math.floor(state.hops);
     const part = state.hops - from;
     if (gen.aim !== 'free' && gen.map !== 'flight' && land.peaks.length) {

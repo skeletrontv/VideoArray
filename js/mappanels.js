@@ -196,13 +196,13 @@ const MapPanels = {
     const { map } = plan;
     const [cx, cy] = sheet.cursor;
     const spot = GenMaps.under(view, map, map.x + cx * map.w, map.y + cy * map.h);
-    const h = GenMaps.height(land, spot.x, spot.y);
-    const reading = h < land.sea ? 'SEA' : `${GenMaps.metres(land, h)}`;
-    if (!full) return pen.text(`${reading}${h < land.sea ? '' : 'M'}`, box.x + t * 0.3, box.y + t * 0.1, 1.6);
-    const km = (value) => (mod(value, 1) * GenMaps.KM).toFixed(2).padStart(5, '0');
+    const reading = GenMaps.reading(land, spot.x, spot.y);
+    const dry = /\d/.test(reading);
+    if (!full) return pen.text(`${reading}${dry ? 'M' : ''}`, box.x + t * 0.3, box.y + t * 0.1, 1.6);
+    const km = (value) => (mod(value, 1) * GenMaps.km(land)).toFixed(2).padStart(5, '0');
     const y = this.head(pen, box, `E${km(spot.x)} N${km(spot.y)}`);
     pen.text(reading, box.x + t * 0.5, y - t * 0.1, 3.5);
-    if (h >= land.sea) pen.text('M', box.x + t * 0.8 + pen.width(reading, 3.5), y + t * 1.55, 1.5);
+    if (dry) pen.text('M', box.x + t * 0.8 + pen.width(reading, 3.5), y + t * 1.55, 1.5);
   },
 
   /* the land across the middle of the view */
@@ -225,10 +225,12 @@ const MapPanels = {
   placeSummits(pen, view, plan, sheet, box, full) {
     const { t } = pen;
     const seen = view.land.peaks.filter((peak) => GenMaps.place(view, plan.map, peak).inside);
-    let y = full ? this.head(pen, box, 'SUMMITS', String(seen.length)) : box.y + t * 0.15;
+    let y = full
+      ? this.head(pen, box, view.land.real ? 'PLACES' : 'SUMMITS', String(seen.length))
+      : box.y + t * 0.15;
     for (const peak of seen.slice(0, full ? 4 : 2)) {
       pen.text(peak.name, box.x + t * 0.4, y);
-      pen.textRight(String(peak.metres), box.x + box.w - t * 0.4, y);
+      if (peak.metres !== undefined) pen.textRight(String(peak.metres), box.x + box.w - t * 0.4, y);
       y += t * 1.12;
     }
   },
@@ -269,7 +271,7 @@ const MapPanels = {
   placeScale(pen, view, plan, sheet, box, full) {
     const { t } = pen;
     const side = Math.min(plan.map.w, plan.map.h);
-    const km = view.span * GenMaps.KM;
+    const km = view.span * GenMaps.km(view.land);
     const flat = view.map !== 'slices' && view.map !== 'flight';
     const text = flat
       ? `${((plan.map.w / side) * km).toFixed(1)} x ${((plan.map.h / side) * km).toFixed(1)} KM`

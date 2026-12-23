@@ -35,7 +35,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -136,15 +136,56 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   a texture, the lettering (`MapPen`, VT323 from `vendor/vt323.js`, two colours) is drawn in 2D over it in
   `GenMaps.paint`. Shader and lettering share `GenMaps.view(gen, state, w, h)`, `place` / `under` repeat the shader's
   projection (slices too): change both. What `paint` adds to `state` (`small`, `near`) is part of the `drawn` key.
+  Survey (`js/genshow.js` → `GenShow`, `gen.play === 'survey'`; 'drift' is the default and draws as before): eight `STEPS`
+  of `gen.pace` beats, all of it a function of the recipe and `state.flow` (beats with the part gone by,
+  `Generators.flowAt`). `GenShow.moment` is the camera and must never jump, also between cycles (`npm test` checks); it
+  reaches the shader through `state.cam` → `GenMaps.view` (`spin` turns flat maps, `turn` the slices). Big pixels:
+  `state.block` output pixels each, `paintPicture` draws the map that much smaller. Displays are functions on `SET`; new
+  ones get a place in `layout`. New random choices hash with a salt of their own; changing a salt changes saved looks.
+  Real places (`js/places.js` → `Places`; `gen.land` is a `PLACES` id or 'anywhere' with `at` / `km`): `places/<id>.js`,
+  loaded as a `<script>` when first asked for, packed by `tools/places/pack.py` (don't edit or format them).
+  `GenMaps.land` is null until it's there: `Generators.paint` fills the background, a render waits (`Places.ready` in
+  `settle`). A `land.real` has its own `side`, `km` and `base` (its lowest metres), doesn't repeat (`wrap(d, land)`, the
+  camera stops at its edges), and water is `shore` (a distance), not a height: ask `GenMaps.wet` / `reading` / `metres`,
+  never compare with `land.sea`. Streets are a 1024² texture of distances (R main, G small, B metro). 'anywhere' asks
+  only the tile server for heights; they're kept in `PlaceStore` and by `Bundle`.
+  Sound triggers (`GEN_TRIGGERS`, `gen.onZoom`…): `state.hits[key]` is [hit number, seconds since] from
+  `Sound.lastHit`; what they do is a function of those two (`GenShow.pushed`, `picked`, `struck`), never a counter.
+  Callouts (`js/gencalls.js` → `GenCalls`, `gen.calls`): `up` lists those showing (`{ site, age, gone }`) from
+  `state.flow` or, with `onCall`, from `state.calls` (`Generators.recent`: the latest hits with the flow at each; a live
+  input keeps its last 24 in `Sound.live.recent`). A hunt on hits `leads` the survey: `GenCalls.moment` stands in for
+  `GenShow.moment` and must give all it gives, without a jump. Sites are kept on the land (`land.hunts`).
+  Journey (`js/genjourney.js` → `GenJourney`, `gen.play === 'journey'`): `moment` gives what `GenShow.moment` does (steps
+  named as the survey's) plus `stage` ('globe' | 'map' | 'city'), so `GenShow.scene` draws its map and displays;
+  `picture` / `over` draw the globe (`GenGlobe`) and the model (`GenCity`, kept on `land.cities`). `GenShow.shot` is a
+  recipe at a moment and `before` the one it takes over from; `GenChange.paint` mixes the two (`gen.change`, 'cut' as
+  before). A tour (`gen.land` 'tour' / 'worlds') is resolved once, in `Generators.paint` (`touring` → `GenTour.at`, the
+  original in `.tour`): `GenMaps.land` takes only resolved recipes. `GenInvent` makes lands with `Places.make`, so
+  `land.real` means "has edges, a shore and coordinates", not "exists" (`land.invented` does); reordering its
+  `random()` calls changes saved maps. `GenRadar.out` is the rings, from `state.flow` or `state.pings`.
+  Movements: `GenShow.mover(gen)` gives what has the `moment` for `gen.play` (GenShow, GenJourney, GenWire, GenScroll); each
+  takes the recipe last and must give all GenShow's gives. Wireframe city (`js/genwire.js`, `gen.play === 'city'`; the
+  panel lists it as a style, 'wire', but its style is 'maps'): `GenWire.city` says how much of the model is there
+  (`grown`, `rise`, `rolling`, `under`: its map still showing), GenCity / GenTraffic draw it. Traffic is a function of
+  `state.flow`. `GenCity.of(…, town)` invents a town where a land has no `lines`. Real buildings: `PLACE_BLOCKS`,
+  `places/<id>-blocks.js` (`pack.py`'s `BLOCKS`) → `land.blocks`, on every real land that has that spot on it.
+  Scroll (`js/genscroll.js`): the camera's place goes on past 1; `GenScroll.tracked` works out what's locked on to from
+  where it is, never from the frame before; `picked` is settled once per land so nothing changes in mid-crossing.
+  `GenMaps.view` with a camera and 'flight' needs `cam.far` (the way come, not wrapped), or the net slides over the land.
+  Links (`js/genlink.js`, `gen.link`): `GenLink.follow` swaps a recipe for one with its leader's land, `sites(n)` (asked for
+  in `GenShow.target`, by leader and followers alike) and, for a wireframe, `led` (cycle, beats since the pick, flow).
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.
   In the preview a land not made yet comes from a worker (`GenMaps.ready`, `startWorker`: from the functions' source, so
   what it lists may use nothing else) and the cell shows the background meanwhile; a render makes it on the spot. Slices
   and fly-overs read a second texture (`tall`: the highest land near each point) and jump over levels and rows it rules
   out; a skip must be exact (`live-test.js` compares with none).
-  Movement is `js/mapmotion.js` (`MAP_DEFAULTS`: every setting, flat on the recipe): from the beat's number (`beats`: `n`,
+  A real place's own `tall` is its buildings' heights: the textures' pixels wait under `flatPixels` / `tallPixels`. Its slices
+  read the shore from a second texture (`uShore`); a fly-over goes past its edges over its mirror image (`fold`).
+  Movement on the beat (`gen.play` 'drift', and the sequences: `gen.sequence`, which `normalise` turns off for the others) is `js/mapmotion.js` (`MAP_DEFAULTS`: every setting, flat on the recipe): from the beat's number (`beats`: `n`,
   every 4th a 1) and the time since it, never counted up. `state.hops` / `state.stops` climb by one a move (whole part:
   where from; the rest: how far there; whole = arrived). `MapMotion.shot` lays a sequence's shot over the recipe
-  (`Generators.paint`, before `state`); a shot sets what is seen, the movement sliders stay the user's. Settings that
+  (`Generators.paint`, before `state`); a shot sets what is seen, the movement sliders stay the user's. `gen.shots` and `gen.jolt` were `pace` and `punch` in
+  two builds of 23 December without the survey, which has those names itself (`MapMotion.older` reads such recipes). Settings that
   decide the picture under the lettering go in `MapMotion.key`. A fly-over's rows are fixed to the land (`fly`,
   `uGone`), so it only flies straight. Panels (`js/mappanels.js`): `arrange(stop)` places them for one stop of the cursor,
   `place` slides between two; the map's labels keep clear of them (`plan.panels`).
@@ -153,6 +194,20 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   does (`Cameras.live` tells them apart). `Generators.warmUp` checks that WebGL pictures arrive before any is kept
   (a render waits: `settle`). `Generators.drawn` keeps the last picture for a cell asking for the same: anything new
   that decides a picture must be in its key. Defaults must draw what older recipes drew.
+  'dots' / 'vectors' (`js/genart.js` → `GenArt`): shaders in `GenShapes.CODE` like the lines; `GenArt.ITEMS` works out up
+  to 48 rectangles / points in JS (`uItems`) for trails, circuit and network. `GEN_GROUPS` sorts styles for the panel and
+  the gallery: a new style goes in one of them. `uMirror` folds `q` before any shape.
+  'screens' (`js/genscreens.js` → `GenScreens`, `GEN_DESKS`): each desk is a function drawing in 2D with `DeskPen`
+  (sizes in text heights, from the cell's output pixels and `gen.zoom`), everything hashed from the seed and
+  `state.flow` / `hits`; then `CODE.crt` (a whole shader: a string in `CODE` gets no HEAD / TAIL). All names and numbers
+  on them are invented: keep it so. The typefaces load late: `Generators.ready` and `settle` ask, 'livefont' tells.
+- The Live view (`js/panels/liveview.js`, key 8; its key is 'sources', since old saved 'live' means Overlays): covers the
+  preview and draws one recipe with `Generators.paint` in a loop of its own, asleep when held, hidden or rendering
+  (`wakeLive`). Drafts are recipes with `draft` (true, or the id of the sent one they change): whatever lists or plays
+  recipes outside this view goes through `Generators.sent`. Edits in the Live panel go through `liveEditable`, which
+  makes that copy only in the Live view; `sendLive` puts it back under the same id. The panel section is moved between
+  `#right` and the Global group (`moveLiveSection`); what the view replaces has the class `not-in-live`.
+  `tools/liveview-test.js` checks it all.
 - Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 7): `project.inputs` (a device each:
   size, `split`) and `project.cameras` (what cells play, source `{ kind: 'camera', id }`: a `part` of an input, 'whole'
   or a quarter 0–3, with `trim` and `mirror`). The schedule plays a stand-in clip (`Cameras.clipFor`: `live` like a live
@@ -236,7 +291,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
   and `npm test` fails if one is missing. It reads the layout (`measure`) only on scroll, resize and its
   `SCAN_MS` scan, never per animation frame, clears only its bands, and draws nothing in full screen.
-- Keys 1–7 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+- Keys 1–8 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
   (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its
@@ -447,6 +502,10 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   `Effects.vhsPlan` / `Effects.random`; a change to one of those effects goes in both places, and
   `tools/combined-test.js` compares them. `Preview.compareEffects` (Compare speed) times both on the user's
   machine; here WebGL runs on the processor, so timings here say nothing about it.
+- Bulge (`bulge.js`; `look.bulge`, `look.bulgeAmount`, `cell.bulge`): the last thing `Compositor.finishOver` draws, on the
+  finished picture, preview and render alike: one upload, one quad a bulged cell. It reads the canvas it writes to, so
+  it must run once per finish and only over cells drawn afresh (a clip holds). `GenScreens.flat` keeps a Screens source from
+  bending twice. `tools/bulge-test.js` checks it.
 - What the colour filter colours: `look.filterOn` / `cell.filterOn` (parts joined by '+', `Effects.colours`):
   'clips', 'transitions' (layers marked `transition`, and the mix while a TV transition plays), 'wall' (a group's
   wall clip passes), or 'all' (`Compositor.colourOver`, last in `finish`, over the countdown too; nothing on the

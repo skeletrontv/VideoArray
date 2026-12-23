@@ -38,6 +38,11 @@ Object.assign(UI, {
       dust: this.amount((value) => set((look) => (look.dust = value))),
       scanlines: this.amount((value) => set((look) => (look.scanlines = value))),
       vhs: this.amount((value) => set((look) => (look.vhs = value))),
+      bulge: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((look) => (look.bulge = event.target.checked)),
+      }),
+      bulgeAmount: this.amount((value) => set((look) => (look.bulgeAmount = value))),
     });
     $('#look').append(
       this.row(
@@ -61,6 +66,12 @@ Object.assign(UI, {
       this.row('Dust', controls.dust, controls.dust.readout),
       this.row('Scanlines', controls.scanlines, controls.scanlines.readout),
       this.row('VHS', controls.vhs, controls.vhs.readout),
+      this.check(
+        controls.bulge,
+        'Bulged screens',
+        "Every cell on the glass of an old monitor: the picture swells, the corners round off, the edges darken. It bends everything on the cell: clips, cameras, images, live sources, text and logos.\n\nFor just some cells, leave this off, select them and set Bulge to On in the Cell group. Bulge below is how much, for all of them.\n\nFor an old monitor's lines, add Scanlines."
+      ),
+      this.row('Bulge', controls.bulgeAmount, controls.bulgeAmount.readout),
       el(
         'div.buttons',
         {},
@@ -154,7 +165,8 @@ Object.assign(UI, {
       box.checked = parts.includes(part);
       box.disabled = part !== 'all' && parts.includes('all'); // it has them all
     }
-    for (const key of ['grain', 'dust', 'scanlines', 'vhs']) lookControls[key].show(look[key]);
+    for (const key of ['grain', 'dust', 'scanlines', 'vhs', 'bulgeAmount']) lookControls[key].show(look[key]);
+    lookControls.bulge.checked = look.bulge;
     const frame = Project.data.frame;
     const frameControls = this.frameUi;
     frameControls.scope.value = frame.scope;

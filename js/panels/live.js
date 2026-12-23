@@ -1,28 +1,69 @@
-/* panels/live.js: the Live sources section (Global group, in the Scenes and Overlays views). A live source is a
- * generator: a recipe of ASCII glitch patterns, lines, 3D shapes or maps, played by any cell as its source and
- * reacting to the track. This section makes, names and tunes them; the cell's source picker plays them.
+/* panels/live.js: the Live sources section (Global group, in the Scenes and Overlays views; the whole right panel of
+ * the Live view, panels/liveview.js). A live source is a generator: a recipe of ASCII glitch patterns, pixels,
+ * vectors, lines, 3D shapes, screens or maps, played by any cell as its source and reacting to the track. This section
+ * makes, names and tunes them; the cell's source picker plays them.
  *
- * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, addLive, removeLive, useLive, liveToBin,
- * mapControls, mapFolds
+ * Defines: TRIGGER_INFO
+ * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, useLive, liveToBin,
+ * refreshPlace, mapControls, mapFolds, setPlay
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
- * draws them. UI.liveId is the one being edited (the interface's, not the project's).
+ * draws them. UI.liveId is the one being edited (the interface's, not the project's). In the Live view edits go to a
+ * draft (liveEditable), elsewhere straight to the recipe the cells play.
  */
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Four styles: ASCII glitch patterns, Lines, 3D shapes (blobs, voxels), and Maps: invented land surveyed on a terminal. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+
+/* what each trigger does, for its [i] */
+const TRIGGER_INFO = (key) =>
+  UI.info(
+    {
+      onZoom: 'Jumps closer on each hit, then eases back.',
+      onMove: 'Slides to another spot nearby, along x and y, and waits there for the next hit.',
+      onTurn: 'Swings round to another angle, and waits there for the next hit.',
+      onPixels: 'Falls apart into big pixels, then sharpens in steps. Pixelate sets how big.',
+      onStrobe: 'A run of squares on the map flashes, one after the other.',
+      onPick: 'A frame jumps to another square, and the displays show the numbers of the land in it.',
+      onData: 'A window with a chart opens over the map for a moment.',
+      onPing:
+        'Each hit sends a ring out from the place it is looking for, and whatever is marked blips as it passes. In place of Radar ping on the beats.',
+      onCity: 'The buildings of a Journey jump up, then settle back.',
+      onCall:
+        'What brings the next callout. Off: the beats and the survey do. With Narrow down the sound runs the whole survey: each hit brings one, the next hit sends all but one away, the next zooms in on it, one more opens its data, and then it starts over.',
+      onCallFlicker:
+        'The callouts that are up flicker, each on its own. Strength, under Sound triggers, says how long.',
+      onCallDigits: 'Their letters and numbers scramble for a moment.',
+      onCallSize: 'They jump bigger, then settle back.',
+    }[key]
+  );
 
 Object.assign(UI, {
-  /* the generator being edited, or null */
+  /* the generator being edited, or null: in the Live view a draft too, or the changed copy of a sent one */
   liveGen() {
-    const list = Project.data.generators;
+    if (this.view === 'sources') {
+      const list = Project.data.generators;
+      const gen = list.find((one) => one.id === this.liveId) || list.find((one) => !one.draft) || list[0];
+      return (gen && list.find((one) => one.draft === gen.id)) || gen || null;
+    }
+    const list = Generators.sent();
     return list.find((gen) => gen.id === this.liveId) || list[0] || null;
+  },
+
+  /* The one an edit goes to: in the Live view never one the scenes play, but a draft copy of it (made here). */
+  liveEditable() {
+    const gen = this.liveGen();
+    if (!gen || this.view !== 'sources' || gen.draft) return gen;
+    const copy = { ...JSON.parse(JSON.stringify(gen)), id: uid('g'), draft: gen.id };
+    this.liveId = gen.id;
+    Project.data.generators.push(copy);
+    return copy;
   },
 
   buildLive() {
     const set = (change, options) => {
-      const gen = this.liveGen();
+      const gen = this.liveEditable();
       if (!gen) return;
       change(gen);
       Project.changed('generators', options);
@@ -52,7 +93,37 @@ Object.assign(UI, {
         [['', 'Ready-made…'], ...Object.entries(GEN_LOOKS).map(([key, [label]]) => [key, label])],
         (key) => key && this.applyLiveLook(key)
       ),
-      style: this.select(Object.entries(GEN_STYLES), (value) => set((gen) => (gen.style = value))),
+      style: el(
+        'select',
+        { onchange: (event) => set((gen) => this.setStyle(gen, event.target.value)) },
+        Object.values(GEN_GROUPS).map(([label, styles]) =>
+          el(
+            'optgroup',
+            { label },
+            styles.map((value) => el('option', { value }, GEN_STYLES[value]))
+          )
+        )
+      ),
+      dots: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_DOTS)], (value) =>
+        set((gen) => (gen.dots = value))
+      ),
+      vector: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_VECTORS)], (value) =>
+        set((gen) => (gen.vector = value))
+      ),
+      desk: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_DESKS)], (value) =>
+        set((gen) => (gen.desk = value))
+      ),
+      mirror: this.toggles(Object.entries(GEN_MIRRORS), (value) => set((gen) => (gen.mirror = value))),
+      crt: this.amount((value) => set((gen) => (gen.crt = value))),
+      lettersize: this.amount((value) => set((gen) => (gen.zoom = value))),
+      heading: el('input', {
+        type: 'text',
+        maxLength: 24,
+        spellcheck: false,
+        placeholder: 'Invented',
+        onchange: (event) => set((gen) => (gen.title = event.target.value.trim())),
+      }),
+      open: this.button('Open in Live', () => this.setView('sources'), '.small'),
       line: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_LINEWORK)], (value) =>
         set((gen) => (gen.line = value))
       ),
@@ -62,11 +133,99 @@ Object.assign(UI, {
       map: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_MAPS)], (value) =>
         set((gen) => (gen.map = value))
       ),
-      land: this.select(Object.entries(GEN_LANDS), (value) => set((gen) => (gen.land = value))),
+      land: el(
+        'select',
+        { onchange: (event) => set((gen) => (gen.land = event.target.value)) },
+        el(
+          'optgroup',
+          { label: 'Invented' },
+          Object.entries(GEN_LANDS).map(([value, label]) => el('option', { value }, label))
+        ),
+        el(
+          'optgroup',
+          { label: 'Tour: somewhere else each time' },
+          Object.entries(GEN_TOURS).map(([value, label]) => el('option', { value }, label))
+        ),
+        [...new Set(Object.values(PLACES).map(([, group]) => group))].map((name) =>
+          el(
+            'optgroup',
+            { label: name },
+            Object.entries(PLACES)
+              .filter(([, [, group]]) => group === name)
+              .map(([value, [label]]) => el('option', { value }, label))
+          )
+        ),
+        el('optgroup', { label: 'Anywhere' }, el('option', { value: 'anywhere' }, 'By coordinates…'))
+      ),
+      at: el('input', {
+        type: 'text',
+        maxLength: 40,
+        spellcheck: false,
+        placeholder: '46.8139, -71.2080',
+        onchange: (event) => set((gen) => (gen.at = event.target.value.trim())),
+      }),
+      km: this.number({ min: 4, max: 200, step: 1 }, (value) =>
+        set((gen) => (gen.km = clamp(Math.round(value) || 30, 4, 200)))
+      ),
+      placeNote: el('p.hint'),
+      streets: this.toggles(
+        [
+          ['on', 'On'],
+          ['off', 'Off'],
+        ],
+        (value) => set((gen) => (gen.streets = value === 'on'))
+      ),
       zoom: this.amount((value) => set((gen) => (gen.zoom = value))),
       lettering: this.toggles(Object.entries(GEN_LETTERING), (value) =>
         set((gen) => (gen.lettering = value))
       ),
+      play: this.select(Object.entries(GEN_PLAYS), (value) => set((gen) => this.setPlay(gen, value))),
+      change: this.select(Object.entries(GEN_CHANGES), (value) => set((gen) => (gen.change = value))),
+      link: this.select([], (value) => set((gen) => this.setLink(gen, value))),
+      partner: this.button('Add a linked wireframe', () => this.addPartner(), '.small'),
+      scroll: this.toggles(Object.entries(GEN_WAYS), (value) => set((gen) => (gen.scroll = value))),
+      scrollSpeed: this.amount((value) => set((gen) => (gen.scrollSpeed = value))),
+      start: this.toggles(Object.entries(GEN_STARTS), (value) => set((gen) => (gen.start = value))),
+      ground: this.toggles(Object.entries(GEN_GROUNDS), (value) => set((gen) => (gen.ground = value))),
+      traffic: this.amount((value) => set((gen) => (gen.traffic = value))),
+      marks: this.toggles(
+        [
+          ['on', 'On'],
+          ['off', 'Off'],
+        ],
+        (value) => set((gen) => (gen.marks = value === 'on'))
+      ),
+      // (listed, since an object puts its number keys first)
+      radar: this.select(
+        ['off', '1', '2', '4', '8'].map((value) => [value, GEN_RADARS[value]]),
+        (value) => set((gen) => (gen.radar = value))
+      ),
+      pace: this.toggles(
+        [1, 2, 4, 8].map((beats) => [beats, String(beats)]),
+        (value) => set((gen) => (gen.pace = Number(value)))
+      ),
+      screen: this.toggles(Object.entries(GEN_SCREENS), (value) => set((gen) => (gen.screen = value))),
+      display: this.toggles(Object.entries(GEN_DISPLAYS), (value) => set((gen) => (gen.display = value))),
+      focus: this.amount((value) => set((gen) => (gen.focus = value))),
+      strobe: this.amount((value) => set((gen) => (gen.strobe = value))),
+      triggers: Object.keys(GEN_TRIGGERS).map((key) => [
+        key,
+        this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
+      ]),
+      calls: this.select(Object.entries(GEN_CALLS), (value) => set((gen) => (gen.calls = value))),
+      callCount: this.number({ min: 2, max: 9, step: 1 }, (value) =>
+        set((gen) => (gen.callCount = clamp(Math.round(value) || 5, 2, 9)))
+      ),
+      callShow: Object.fromEntries(
+        Object.keys(GEN_CALL_WORDS).map((word) => [
+          word,
+          el('input', {
+            type: 'checkbox',
+            onchange: () => set((gen) => (gen.callShow = this.callWords())),
+          }),
+        ])
+      ),
+      punch: this.amount((value) => set((gen) => (gen.punch = value))),
       title: el('input', {
         type: 'text',
         maxLength: 24,
@@ -147,18 +306,37 @@ Object.assign(UI, {
     });
     // rows for some of the styles only (refreshLive hides the others)
     controls.styled = [];
+    // the callouts' triggers sit with the callouts, the others in a fold of their own
+    const triggerRows = (calls) =>
+      controls.triggers
+        .filter(([key]) => key.startsWith('onCall') === calls)
+        .map(([key, pick]) => this.row(GEN_TRIGGERS[key], pick, TRIGGER_INFO(key)));
     const only = (styles, ...rows) => {
       const node = el('div', {}, ...rows);
       controls.styled.push([styles.split(' '), node]);
       return node;
     };
+    // the wireframe city: the maps' own drawing with a movement of its own, so its land, displays and sound are theirs too
+    $('option[value=maps]', controls.style).after(el('option', { value: 'wire' }, 'Wireframe city'));
+    controls.play.append(
+      el(
+        'optgroup',
+        { label: 'Sequences of shots' },
+        Object.entries(MAP_SEQUENCES).map(([key, [label]]) => el('option', { value: `shots:${key}` }, label))
+      )
+    );
     controls.settings = el(
       'div',
       {},
       this.row('Name', controls.name),
-      el('div.buttons', {}, controls.use, controls.reroll),
+      el(
+        'div.buttons',
+        {},
+        (controls.placing = el('span.live-placing.not-in-live', {}, controls.use, controls.open)),
+        controls.reroll
+      ),
       this.toggleRow('Cells', controls.vary),
-      this.row('Folder', controls.bin),
+      (controls.binRow = this.row('Folder', controls.bin)),
       this.row(
         'Ready-made',
         controls.look,
@@ -168,33 +346,204 @@ Object.assign(UI, {
       only('ascii', this.row('Pattern', controls.pattern)),
       only('lines', this.row('Pattern', controls.line)),
       only('forms', this.row('Shape', controls.form)),
+      only('dots', this.row('Pattern', controls.dots)),
+      only('vectors', this.row('Pattern', controls.vector)),
+      only(
+        'screens',
+        this.row('Screen', controls.desk),
+        this.row('Title', controls.heading, this.info('The name written on it. Empty: an invented one.')),
+        this.row('Text size', controls.lettersize, controls.lettersize.readout),
+        this.row(
+          'Monitor',
+          controls.crt,
+          controls.crt.readout,
+          this.info(
+            'An old monitor in front of it: bulging glass, scan lines, colours pulled apart at the edges. 0: none, and lighter to draw.'
+          )
+        )
+      ),
+      only(
+        'dots vectors lines forms',
+        this.toggleRow(
+          'Mirror',
+          controls.mirror,
+          'Folds the picture over itself: left and right, all four quarters, or six slices like a kaleidoscope.'
+        )
+      ),
       only(
         'maps',
-        this.row(
-          'Sequence',
-          controls.sequence,
-          this.info(
-            'Shots cut on the beat, all of the same land: Descent goes down from high above to one summit; Enhance searches closer and closer in hard steps; War room joins up targets over the whole country; Night glider flies low in the dark; Map table turns a model round; Journey goes from place to place.\n\nLand, Title, colours and the Movement sliders stay yours; Zoom moves every shot closer or further. Each shot brings its own panels, unless Readouts is set to Panels: then yours stay.'
-          )
-        ),
-        (controls.paceRow = this.row('Shots', controls.pace)),
         (controls.mapRow = this.row('Map', controls.map)),
         this.row(
           'Land',
           controls.land,
-          this.info('Invented land, worked out from the recipe: Reroll makes another.')
+          this.info(
+            'Invented land is worked out from the recipe: Reroll makes another. Harbour city, River delta and Mountain towns have streets, a metro and buildings too. A tour goes to another place with each survey or journey. The real places come with the app and work offline: true heights, water, streets, metro, buildings and names. By coordinates downloads the heights of any spot on Earth once, then keeps them.\n\nHeights: Terrain Tiles (Mapzen, AWS Open Data). Streets, water, buildings and names: Overture Maps, © OpenStreetMap contributors.'
+          )
         ),
+        (controls.anywhereRows = el(
+          'div',
+          {},
+          this.row(
+            'Position',
+            controls.at,
+            this.info(
+              'Latitude, longitude, as Google Maps gives them when you right-click a spot. Only the map tiles round it are asked for, from an open server.'
+            )
+          ),
+          this.row('Width', controls.km, el('span.unit', {}, 'km')),
+          controls.placeNote
+        )),
+        (controls.streetsRow = this.toggleRow(
+          'Streets',
+          controls.streets,
+          'The streets and metro lines of a real place. Small streets show once it is close enough.'
+        )),
         this.row('Zoom', controls.zoom, controls.zoom.readout),
         this.toggleRow(
           'Lettering',
           controls.lettering,
           'Full: readouts round the map as well as names on it. Map: only what is on the map itself. How much there is follows the size of the cell: small cells get the name, one or two big things and no small print.'
         ),
-        this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.')),
-        ...this.mapFolds(controls)
+        this.row(
+          'Movement',
+          controls.play,
+          this.info(
+            'City rises: the map from above, then its roads, train lines and buildings stand up out of it, traffic runs, and the view circles it; then the next place. Endless scroll: the land goes by without end, and what stands out on it is locked on to and called out.\n\nOn the beat: the map makes a move every few beats, with a terminal round it or panels over it; the sliders under How it moves say how. Survey: eight steps on the beats, over and over: find a sector, lay a grid over it and pick a square, zoom in as big pixels, sharpen, read the square on the displays, turn, track along, and back out to the next. Journey: ten steps from a turning globe to a region, its map, several sites, the one that is picked, and a wireframe model of it that builds up and turns.\n\nSequences are shots cut on the beat, all of the same land: Descent goes down from high above to one summit; Enhance searches closer and closer in hard steps; War room joins up targets over the whole country; Night glider flies low in the dark; Map table turns a model round; Place to place stops to look at each. Zoom moves every shot closer or further, and each shot brings its own panels, unless Readouts is set to Panels: then yours stay.'
+          )
+        ),
+        (controls.shotsRow = this.row('Shots', controls.shots)),
+        this.row(
+          'Linked to',
+          controls.link,
+          this.info(
+            'Follows another map or wireframe: the same land, and the spot that one picks. A wireframe starts to rise the moment its map has picked a place, and circles it until the next. Put the two in cells side by side; for one after the other in the same cell, Movement: Journey or City rises does it by itself. Survey and City rises follow the spot, the other movements only share the land.\n\nThe button makes the partner: a wireframe for a map, a map for a wireframe.'
+          )
+        ),
+        el('div.buttons', {}, controls.partner),
+        (controls.scrollRows = el(
+          'div',
+          {},
+          this.toggleRow(
+            'Goes',
+            controls.scroll,
+            'Which way the view travels. Invented land goes on for ever. A real place ends, so there the view goes to and fro, a little further along each time; Map: Fly-over keeps going.'
+          ),
+          this.row('Pace', controls.scrollSpeed, controls.scrollSpeed.readout)
+        )),
+        (controls.wireRows = el(
+          'div',
+          {},
+          (controls.startRow = this.toggleRow(
+            'Rises from',
+            controls.start,
+            'Its map: starts as the map seen from above, tips over, and the city stands up out of it. Nothing: the ground draws itself first.'
+          )),
+          this.toggleRow('Ground', controls.ground),
+          this.row(
+            'Traffic',
+            controls.traffic,
+            controls.traffic.readout,
+            this.info('Cars along the roads and trains on their lines. 0: none.')
+          )
+        )),
+        (controls.marksRow = this.toggleRow(
+          'Callouts',
+          controls.marks,
+          'Small labels on what is picked out: places as they scroll by, the tallest buildings and the trains of a city, sites on the globe.'
+        )),
+        this.row(
+          'Transition',
+          controls.change,
+          this.info(
+            'How one picture takes over from the next: between the globe, the map and the city of a Journey, when a tour moves on to another place, and when Map is on Auto. Mix: a different one each time.'
+          )
+        ),
+        ...this.mapFolds(controls),
+        (controls.surveyRows = el(
+          'div',
+          {},
+          this.toggleRow(
+            'Step beats',
+            controls.pace,
+            'How long each step takes: 4 is a bar. With no track or BPM the beats come at 120 a minute.'
+          ),
+          this.toggleRow(
+            'Cells show',
+            controls.screen,
+            'Both: the map with displays beside it. Data: only displays, different ones in each cell. Mix: some cells one, some the other.'
+          ),
+          this.toggleRow(
+            'Displays',
+            controls.display,
+            'Hi-fi: lit segments, a spectrum of the heights, level meters, a compass. Tape: reels, a counter, needles, a waveform. Mix: one or the other for each survey. They need Lettering on Full.'
+          ),
+          this.row(
+            'Pixelate',
+            controls.focus,
+            controls.focus.readout,
+            this.info('How big the pixels get while it zooms in, before it sharpens.')
+          ),
+          this.row(
+            'Strobe',
+            controls.strobe,
+            controls.strobe.readout,
+            this.info('How long squares, windows and displays flicker as they come on.')
+          ),
+          this.row(
+            'Radar ping',
+            controls.radar,
+            this.info(
+              'Rings going out from the place it is looking for; whatever is marked on the map blips as one passes over it. To have the sound send them, pick a band for Radar ping under Sound triggers.'
+            )
+          ),
+          (controls.callsRow = this.row(
+            'Callouts',
+            controls.calls,
+            this.info(
+              'Places marked on the map with their name, height and coordinates. Sequence: they flicker on and off one after the other. Narrow down: several appear, all but one flicker away, and the map zooms in on the one that is left. Small cells show less of them. They need Lettering on Full or Map.'
+            )
+          )),
+          (controls.callRows = el(
+            'div',
+            {},
+            this.row('How many', controls.callCount),
+            el(
+              'div.blend-grid',
+              {},
+              Object.entries(GEN_CALL_WORDS).map(([word, label]) =>
+                el('label.check', {}, controls.callShow[word], el('span', {}, label))
+              )
+            ),
+            el(
+              'div.fold.starts-open',
+              { dataset: { key: 'live-calls' } },
+              el('div.fold-head', {}, el('span', {}, 'Callouts on the sound')),
+              el('div.fold-body', {}, triggerRows(true))
+            )
+          )),
+          el(
+            'div.fold',
+            { dataset: { key: 'live-triggers' } },
+            el('div.fold-head', {}, el('span', {}, 'Sound triggers')),
+            el(
+              'div.fold-body',
+              {},
+              triggerRows(false),
+              this.row(
+                'Strength',
+                controls.punch,
+                controls.punch.readout,
+                this.info(
+                  'How far, how big and how many.\n\nThe hits are those of the track, or in the preview those of a live input (Sound section, Sensitivity). With neither they play a plain pattern on the beats: bass and mid in turn, highs on half beats.'
+                )
+              )
+            )
+          )
+        )),
+        this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.'))
       ),
       only(
-        'lines forms maps',
+        'dots vectors lines forms maps',
         this.toggleRow(
           'Finish',
           controls.finish,
@@ -211,17 +560,26 @@ Object.assign(UI, {
         this.row('Blend', controls.blend),
         this.row('B amount', controls.mix, controls.mix.readout)
       ),
-      (controls.changes = this.row('Auto change', controls.every)),
+      (controls.changes = this.row(
+        'Auto change',
+        controls.every,
+        this.info(
+          'How often Auto picks another. Screens also move on by themselves this often: another view, layout or window.'
+        )
+      )),
       this.row(
         'Amount',
         controls.amount,
         controls.amount.readout,
         this.info(
-          'ASCII: how strong the pattern is. Lines and 3D: how far things bend, move and rise. Maps: how high the land stands, how deep its shadows are.'
+          'ASCII: how strong the pattern is. Pixels, Vectors, Lines and 3D: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are.'
         )
       ),
-      only('lines forms maps', this.row('Density', controls.density, controls.density.readout)),
-      only('lines maps', this.row('Thickness', controls.width, controls.width.readout)),
+      only(
+        'dots vectors screens lines forms maps',
+        this.row('Density', controls.density, controls.density.readout)
+      ),
+      only('vectors lines maps', this.row('Thickness', controls.width, controls.width.readout)),
       only(
         'forms',
         this.row(
@@ -231,7 +589,7 @@ Object.assign(UI, {
           this.info('Outlines on the shapes; past half way the faces fade, until only the outlines are left.')
         )
       ),
-      only('lines forms', this.row('Glow', controls.glow, controls.glow.readout)),
+      (controls.glowRow = this.row('Glow', controls.glow, controls.glow.readout)),
       this.row('Speed', controls.speed, controls.speed.readout),
       this.row(
         'Glitch',
@@ -302,27 +660,65 @@ Object.assign(UI, {
       this.row('Background', controls.back)
     );
     $('#live').append(
-      this.row('Source', controls.pick, controls.add, controls.remove),
+      (controls.pickRow = this.row('Source', controls.pick, controls.add, controls.remove)),
       controls.empty,
       controls.settings
     );
   },
 
-  /* the maps' own controls: the sequence, how it moves, the readouts (MAP_DEFAULTS says what each does) */
+  /* Movement: a GEN_PLAYS name, or a sequence of shots ('shots:' and its MAP_SEQUENCES name) */
+  setPlay(gen, value) {
+    const shots = value.startsWith('shots:');
+    gen.play = shots ? 'drift' : value;
+    gen.sequence = shots ? value.slice(6) : 'off';
+  },
+
+  /* Style: a GEN_STYLES name, or 'wire', the maps' style with its city movement */
+  setStyle(gen, value) {
+    if (value === 'wire') {
+      Object.assign(gen, { style: 'maps', play: 'city', sequence: 'off', ground: 'lines' });
+      gen.traffic ||= 0.6;
+    } else {
+      if (value === 'maps' && gen.style === 'maps' && gen.play === 'city') gen.play = 'survey';
+      gen.style = value;
+    }
+  },
+
+  /* follow another one; a movement that can't go where it goes becomes one that can */
+  setLink(gen, id) {
+    gen.link = id;
+    if (id && gen.play === 'drift') this.setPlay(gen, 'survey');
+  },
+
+  /* a new one linked to this one, looking like it: a wireframe for a map, a map for a wireframe */
+  addPartner() {
+    const from = this.liveGen();
+    if (!from) return;
+    // (a changed copy that isn't sent yet stands for the one it is of)
+    const id = typeof from.draft === 'string' ? from.draft : from.id;
+    const wire = from.play !== 'city';
+    const gen = { ...structuredClone(from), id: uid('g'), seed: newSeed(), link: id, sequence: 'off' };
+    delete gen.draft;
+    if (this.view === 'sources') gen.draft = true;
+    if (wire) this.setStyle(gen, 'wire');
+    else gen.play = 'survey';
+    gen.name = this.liveName(`${from.name} ${wire ? 'wireframe' : 'map'}`.slice(0, 36));
+    Project.data.generators.push(gen);
+    this.liveId = gen.id;
+    Project.changed('generators', { apart: true });
+  },
+
+  /* the maps' own controls: how it moves, the readouts (MAP_DEFAULTS says what each does) */
   mapControls(set) {
     const own = {};
     const choice = (key, options, number = false) =>
       (own[key] = this.select(options, (value) => set((gen) => (gen[key] = number ? Number(value) : value))));
-    choice('sequence', [
-      ['off', 'Off'],
-      ...Object.entries(MAP_SEQUENCES).map(([key, [label]]) => [key, label]),
-    ]);
     const paces = [
       ['0.5', 'Half as long'],
       ['1', 'Normal length'],
       ['2', 'Twice as long'],
     ];
-    choice('pace', paces, true);
+    choice('shots', paces, true);
     const beats = [1, 2, 4, 8, 16].map((n) => [String(n), n === 1 ? 'Every beat' : `Every ${n} beats`]);
     choice('on', beats, true);
     choice('stops', beats, true);
@@ -345,6 +741,12 @@ Object.assign(UI, {
         el('div.fold-body', {}, ...rows)
       );
     const slider = (name, key, text) => this.row(name, controls[key], controls[key].readout, this.info(text));
+    // (a survey and a journey have a camera of their own: these are only for maps on the beat)
+    const drift = (row) => {
+      controls.driftRows.push(row);
+      return row;
+    };
+    controls.driftRows = [];
     controls.placeRows = el(
       'div',
       {},
@@ -358,29 +760,35 @@ Object.assign(UI, {
     return [
       fold(
         'map-movement',
-        'Movement',
-        this.row(
-          'Moves',
-          controls.on,
-          this.info('How often the map makes a move: a step, a turn, a punch in, a scan.')
+        'How it moves',
+        drift(
+          this.row(
+            'Moves',
+            controls.on,
+            this.info('How often the map makes a move: a step, a turn, a jolt, a scan.')
+          )
         ),
-        slider('Step', 'step', 'How far the map travels with each move.'),
-        slider(
-          'Snap',
-          'snap',
-          'How sudden a move is. 0: it takes until the next one, so the map keeps flowing.'
+        drift(slider('Step', 'step', 'How far the map travels with each move.')),
+        drift(
+          slider(
+            'Snap',
+            'snap',
+            'How sudden a move is. 0: it takes until the next one, so the map keeps flowing.'
+          )
         ),
-        slider('Punch', 'punch', 'Closer for a moment on each move.'),
-        slider('Turn', 'turn', 'How far stacked slices turn with each move.'),
+        drift(slider('Jolt', 'jolt', 'Closer for a moment on each move.')),
+        drift(slider('Turn', 'turn', 'How far stacked slices turn with each move.')),
         slider(
           'Bass lift',
           'lift',
           'Bass raises the land and thickens the lines (with no track: each beat does).'
         ),
-        slider(
-          'Drift',
-          'glide',
-          'Slow movement that goes on between the beats. Speed sets its pace. At 0 only the beat moves the map.'
+        drift(
+          slider(
+            'Drift',
+            'glide',
+            'Slow movement that goes on between the beats. Speed sets its pace. At 0 only the beat moves the map.'
+          )
         ),
         slider('Scan', 'scan', 'The light that runs over the land after each move.'),
         (controls.scanRow = this.row('Scan goes', controls.scanBy)),
@@ -390,7 +798,7 @@ Object.assign(UI, {
           this.info('Summit to summit: each move goes to another summit. Fly-overs always go straight on.')
         ))
       ),
-      fold(
+      (controls.readoutFold = fold(
         'map-readouts',
         'Cursor and readouts',
         (controls.pointerRow = this.row('Cursor', controls.pointer)),
@@ -406,24 +814,82 @@ Object.assign(UI, {
           'Frame: round the map, always in the same place. Panels: over the map, each where you put it: at an edge or corner, beside the cursor, keeping clear of it, or roaming to another place each time the cursor goes on. They show with Lettering on Full.'
         ),
         controls.placeRows
-      ),
+      )),
     ];
   },
 
   addLive() {
     const gen = Generators.defaults();
-    gen.name = `Glitch ${Project.data.generators.length + 1}`;
+    gen.name = this.liveName('Live source 1');
+    if (this.view === 'sources') gen.draft = true;
     Project.data.generators.push(gen);
     this.liveId = gen.id;
     Project.changed('generators', { apart: true });
   },
 
+  /* the ticked words, as gen.callShow keeps them */
+  callWords() {
+    return Object.entries(this.liveUi.callShow)
+      .filter(([, box]) => box.checked)
+      .map(([word]) => word)
+      .join('+');
+  },
+
+  /* the rows for the maps' movements */
+  refreshMoves(gen, list) {
+    const controls = this.liveUi;
+    const { play } = gen;
+    if (gen.style === 'maps' && play === 'city') controls.style.value = 'wire';
+    for (const key of ['scroll', 'scrollSpeed', 'start', 'ground', 'traffic']) controls[key].show(gen[key]);
+    controls.marks.show(gen.marks ? 'on' : 'off');
+    const city = play === 'city';
+    controls.scrollRows.hidden = play !== 'scroll';
+    controls.wireRows.hidden = !city && play !== 'journey';
+    controls.startRow.hidden = !city;
+    controls.marksRow.hidden = !['city', 'journey', 'scroll'].includes(play);
+    // (an endless scroll and a wireframe have callouts of their own)
+    controls.callsRow.hidden = city || play === 'scroll';
+    controls.callRows.hidden = city || (play === 'scroll' ? !gen.marks : gen.calls === 'off');
+    const others = list.filter((other) => GenLink.allowed(gen, other, Project.data));
+    const same = [gen.id, ...others.flatMap(({ id, name }) => [id, name])];
+    if (this.whenChanged('live-links', same)) {
+      controls.link.textContent = '';
+      controls.link.append(
+        el('option', { value: '' }, 'Nothing'),
+        ...others.map(({ id, name }) => el('option', { value: id }, name))
+      );
+    }
+    controls.link.value = others.some(({ id }) => id === gen.link) ? gen.link : '';
+    controls.land.disabled = !!controls.link.value; // (it has the other's)
+    controls.partner.textContent = city ? 'Add a linked map' : 'Add a linked wireframe';
+  },
+
+  /* how the land being looked up is doing (Places tells when it's there) */
+  refreshPlace() {
+    const controls = this.liveUi;
+    const gen = this.liveGen();
+    if (!controls || !gen) return;
+    const typed = gen.style === 'maps' && gen.land === 'anywhere';
+    controls.anywhereRows.hidden = !typed;
+    const packed = PLACES[gen.land];
+    controls.streetsRow.hidden = !packed && !(gen.land in GEN_COUNTRIES) && !GenTour.is(gen.land);
+    if (!typed) return;
+    const key = Places.key(gen);
+    controls.placeNote.textContent = !key
+      ? 'Type a latitude and a longitude, such as 46.8139, -71.2080.'
+      : Places.lands.has(key)
+        ? 'Kept in this browser: works offline from now on.'
+        : Places.failed.has(key)
+          ? "The heights couldn't be downloaded. Is there a connection?"
+          : 'Downloading the heights…';
+  },
+
   /* a ready-made look (GEN_LOOKS) for the one being edited */
   applyLiveLook(key) {
-    const gen = this.liveGen();
+    const gen = this.liveEditable();
     if (!gen) return;
     const [label, settings] = GEN_LOOKS[key];
-    const plainName = /^(Glitch \d+|Glitch)$/.test(gen.name);
+    const plainName = /^(Glitch|Live source)( \d+)?$/.test(gen.name);
     if (plainName || Object.values(GEN_LOOKS).some(([name]) => name === gen.name)) gen.name = label;
     Object.assign(gen, GEN_LOOK_BASE, settings);
     Project.changed('generators', { apart: true });
@@ -431,9 +897,13 @@ Object.assign(UI, {
 
   /* Cells that play it keep its name and draw black, like a clip that isn't loaded. */
   removeLive() {
-    const gen = this.liveGen();
-    if (!gen) return;
-    Project.data.generators = Project.data.generators.filter((other) => other !== gen);
+    const shown = this.liveGen();
+    if (!shown) return;
+    // (a changed copy goes with the one it's of)
+    const gen = Generators.find(Project.data, shown.draft) || shown;
+    Project.data.generators = Project.data.generators.filter(
+      (other) => other !== gen && other.draft !== gen.id
+    );
     for (const bin of Project.data.bins) bin.clipIds = bin.clipIds.filter((id) => id !== gen.id);
     this.liveId = null;
     Schedule.mediaChanged(); // folders that held it play without it
@@ -461,8 +931,9 @@ Object.assign(UI, {
   refreshLive() {
     const controls = this.liveUi;
     if (!controls) return;
-    const list = Project.data.generators;
+    const list = Generators.sent();
     const gen = this.liveGen();
+    this.refreshLiveView(gen);
     controls.pick.textContent = '';
     controls.pick.append(...list.map((g) => el('option', { value: g.id }, g.name)));
     controls.pick.disabled = !list.length;
@@ -478,6 +949,9 @@ Object.assign(UI, {
       'line',
       'form',
       'map',
+      'dots',
+      'vector',
+      'desk',
       'land',
       'pattern',
       'pattern2',
@@ -497,41 +971,63 @@ Object.assign(UI, {
       'edges',
       'drift',
       'zoom',
+      'screen',
+      'display',
+      'focus',
+      'strobe',
+      'punch',
       'finish',
       'lettering',
+      'mirror',
+      'crt',
     ])
       controls[key].show(gen[key]);
-    for (const key of [
-      'sequence',
-      'pace',
-      'on',
-      'stops',
-      'aim',
-      'scanBy',
-      'pointer',
-      ...Object.keys(MAP_PANELS),
-    ])
+    controls.lettersize.show(gen.zoom);
+    if (document.activeElement !== controls.heading) controls.heading.value = gen.title;
+    controls.pace.show(String(gen.pace));
+    for (const key of ['shots', 'on', 'stops', 'aim', 'scanBy', 'pointer', ...Object.keys(MAP_PANELS)])
       controls[key].value = String(gen[key]);
     for (const key of ['layout', ...MAP_AMOUNTS]) controls[key].show(gen[key]);
     const shots = gen.sequence !== 'off';
-    controls.paceRow.hidden = !shots;
+    controls.shotsRow.hidden = !shots;
     // (a shot brings its own)
-    for (const row of ['mapRow', 'scanRow', 'pathRow', 'pointerRow']) controls[row].hidden = shots;
+    for (const row of ['mapRow', 'scanRow', 'pointerRow']) controls[row].hidden = shots;
+    controls.pathRow.hidden = shots || gen.play !== 'drift';
+    for (const row of controls.driftRows) row.hidden = gen.play !== 'drift';
+    controls.readoutFold.hidden = gen.play !== 'drift';
     controls.placeRows.hidden = gen.layout !== 'panels';
     if (document.activeElement !== controls.title) controls.title.value = gen.title;
+    if (document.activeElement !== controls.at) controls.at.value = gen.at;
+    controls.km.value = gen.km;
+    controls.streets.show(gen.streets ? 'on' : 'off');
+    this.refreshPlace();
     controls.look.value = '';
     controls.by.value = gen.colourBy;
     for (const key of ['colour2', 'back']) controls[key].value = gen[key];
     const ascii = gen.style === 'ascii';
+    for (const [key, pick] of controls.triggers) pick.value = gen[key];
+    controls.calls.value = gen.calls;
+    controls.play.value = shots ? `shots:${gen.sequence}` : gen.play;
+    controls.change.value = gen.change;
+    controls.radar.value = gen.radar;
+    controls.callCount.value = gen.callCount;
+    for (const [word, box] of Object.entries(controls.callShow))
+      box.checked = gen.callShow.split('+').includes(word);
+    this.refreshMoves(gen, list);
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
     const picks =
       gen.style === 'maps' && shots ? [] : ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
-    controls.changes.hidden = !picks.includes('auto');
-    controls.charsRow.hidden = !ascii && gen.finish !== 'ascii';
-    controls.rowsRow.hidden = !ascii && gen.finish === 'plain';
+    const survey = gen.style === 'maps' && gen.play !== 'drift';
+    controls.surveyRows.hidden = !survey;
+    const screens = gen.style === 'screens';
+    const plain = !ascii && (screens || gen.finish === 'plain');
+    controls.glowRow.hidden = ascii || gen.style === 'dots' || (gen.style === 'maps' && !survey);
+    controls.changes.hidden = !screens && !picks.includes('auto');
+    controls.charsRow.hidden = plain || (!ascii && gen.finish !== 'ascii');
+    controls.rowsRow.hidden = plain;
     controls.colourRow.hidden = !['one', 'two'].includes(gen.palette);
     controls.colour2.hidden = gen.palette !== 'two';
-    controls.paletteRows.hidden = gen.palette === 'one';
+    controls.paletteRows.hidden = screens || gen.palette === 'one';
     controls.every.value = String(gen.every);
     controls.rows.value = gen.rows;
     controls.colour.value = gen.colour;

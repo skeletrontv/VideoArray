@@ -502,6 +502,40 @@ const Sound = {
     return index < 0 ? null : { index, time: times[index] };
   },
 
+  /* The latest hit at or before `time` → { index, time }, or null. `source`: 'beat', or 'bass' | 'mid' | 'high': the
+     track's hits in that band, the live input's, or with neither a plain drum pattern on the beats (every other beat,
+     the ones between, and half beats). `beat`: the latest beat, where the caller has one of its own. */
+  lastHit(project, time, source, beat = this.lastBeat(project, time)) {
+    if (source !== 'beat' && this.liveOn()) {
+      const hit = this.live.hits[source];
+      return hit.count ? { index: hit.count, time: Math.min(time, hit.clock) } : null;
+    }
+    if (source !== 'beat' && this.active(project)) {
+      const times = this.hitTimes(project, source);
+      const index = this.beatBefore(times, time);
+      return index < 0 ? null : { index, time: times[index] };
+    }
+    if (!beat || beat.index < 0) return null;
+    if (source === 'beat') return beat;
+    const beats = this.beats(project);
+    const length = beats.length > 1 ? beats[1] - beats[0] : 0.5;
+    if (source === 'high') {
+      const half = time - beat.time >= length / 2 ? 1 : 0;
+      return { index: beat.index * 2 + half, time: beat.time + (half * length) / 2 };
+    }
+    const odd = source === 'mid' ? 1 : 0;
+    const back = (beat.index + odd) % 2; // the beat before was the one
+    if (beat.index - back < 0) return null;
+    return { index: (beat.index - back) >> 1, time: beat.time - back * length };
+  },
+
+  /* a live input's latest hits, the newest last → [{ index, clock, flow }] (clock: composition time; flow: beats gone
+     by then, Generators.flowAt), or null when `source` doesn't come from one */
+  liveHits(project, source) {
+    if (source === 'beat') return this.liveBeats(project) ? this.live.recent.beat : null;
+    return this.liveOn() ? this.live.recent[source] : null;
+  },
+
   /* where the count is at `time` → { position (0 = the 1), count, index } or null (no beat yet, or no tempo) */
   countAt(project, time) {
     const count = this.count(project);
@@ -901,6 +935,10 @@ const Sound = {
     analyser.smoothingTimeConstant = 0.5;
     ctx.createMediaStreamSource(stream).connect(analyser);
     this.live = {
+      hits: Object.fromEntries(
+        ['bass', 'mid', 'high'].map((band) => [band, { average: 0, at: -1, clock: 0, count: 0 }])
+      ),
+      recent: { beat: [], bass: [], mid: [], high: [] }, // (liveHits)
       stream,
       analyser,
       bins: new Float32Array(analyser.frequencyBinCount),
@@ -957,8 +995,22 @@ const Sound = {
       live.peaks[key] = Math.max(raw[key], live.peaks[key] * 0.9995); // slowly forgets loud moments
       values[key] = Math.max(clamp(raw[key] / live.peaks[key], 0, 1), values[key] * 0.9);
     }
-    // a beat: the bass jumps well above its recent average
+    const keep = (source, index) => {
+      const list = live.recent[source];
+      const flow = Generators.flowAt(Project.data, clockTime, Generators.beatAt(Project.data, clockTime));
+      list.push({ index, clock: clockTime, flow });
+      if (list.length > 24) list.shift();
+    };
+    // a hit: a band jumps well above its recent average
     const now = ctx.currentTime;
+    const needs = 1.9 - 0.8 * clamp(Project.data.audio.sensitivity, 0, 1);
+    for (const [key, hit] of Object.entries(live.hits)) {
+      hit.average = hit.average * 0.92 + raw[key] * 0.08;
+      if (raw[key] < hit.average * needs || raw[key] < live.peaks[key] * 0.3 || now - hit.at < 0.12) continue;
+      Object.assign(hit, { at: now, clock: clockTime, count: hit.count + 1 });
+      keep(key, hit.count);
+    }
+    // a beat: the bass, the same way
     live.average = live.average * 0.95 + raw.bass * 0.05;
     const strictness = 1.9 - 0.8 * clamp(Project.data.audio.sensitivity, 0, 1);
     if (
@@ -969,6 +1021,7 @@ const Sound = {
       live.lastBeat = now;
       live.beats.push({ clock: clockTime, at: now });
       live.count++;
+      keep('beat', live.count);
       if (live.beats.length > 64) live.beats.shift();
       values.beatIndex = (values.beatIndex || 0) + 1;
     }

@@ -61,6 +61,7 @@ Object.assign(UI, {
         ['clips+transitions+wall', 'Clips, transitions'],
         ['all', 'Everything'],
       ]),
+      bulge: choice('bulge', [AS_COMPOSITION, ON, OFF]),
       effects: choice('effects', [AS_COMPOSITION, OFF]),
       frame: choice('frame', [AS_COMPOSITION, OFF]),
       mosh: choice('mosh', [AS_COMPOSITION, OFF]),
@@ -125,6 +126,7 @@ Object.assign(UI, {
       this.row('Filter', controls.filter),
       this.row('Colours', controls.filterOn),
       this.row('Textures', controls.effects),
+      this.row('Bulge', controls.bulge),
       this.row('Mosh', controls.mosh),
       this.row('Frame', controls.frame),
       this.row('Logo', controls.logo),
@@ -260,6 +262,7 @@ Object.assign(UI, {
       'filter',
       'filterOn',
       'effects',
+      'bulge',
       'mosh',
       'frame',
       'logo',
@@ -371,11 +374,11 @@ Object.assign(UI, {
             folder.clipIds.map((id) => option(`clip:${id}`, Media.label(Media.clip(id))))
           )
         ),
-      Project.data.generators.length
+      Generators.sent().length
         ? el(
             'optgroup',
             { label: 'Live sources' },
-            Project.data.generators.map((gen) => option(`gen:${gen.id}`, `≋ ${gen.name}`))
+            Generators.sent().map((gen) => option(`gen:${gen.id}`, `≋ ${gen.name}`))
           )
         : '',
       Project.data.cameras.length

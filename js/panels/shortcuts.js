@@ -70,10 +70,10 @@ Object.assign(UI, {
     },
     {
       group: 'View',
-      keys: '1 – 7',
-      does: 'Library, Wall, Scenes, Sequencer, Render, Overlays, Cameras (the numbers on the tabs)',
+      keys: '1 – 8',
+      does: 'Library, Wall, Scenes, Sequencer, Render, Overlays, Cameras, Live (the numbers on the tabs)',
       match: (event, key, command) =>
-        !command && !event.altKey && !event.shiftKey && /^(Digit|Numpad)[1-7]$/.test(event.code),
+        !command && !event.altKey && !event.shiftKey && /^(Digit|Numpad)[1-8]$/.test(event.code),
       run: (event) => UI.setView(Object.keys(UI.VIEWS)[Number(event.code.slice(-1)) - 1]),
     },
     {
@@ -269,6 +269,7 @@ Object.assign(UI, {
   /* Delete: the selected cells play nothing (their settings stay). One undo step. In the Sequencer, whose
      preview plays the sequence, it removes the selected bar instead and never touches the cells. */
   emptySelectedCells() {
+    if (this.view === 'sources') return; // (the cells aren't on screen there)
     if (this.view === 'sequencer') {
       const bar = this.selectedBar();
       if (!bar) return;

@@ -425,10 +425,18 @@ const Generators = {
       line: 'ridges', //    Lines: a GEN_LINEWORK name, or 'auto'
       form: 'blobs', //     3D: a GEN_FORMS name, or 'auto'
       map: 'contour', //    Maps: a GEN_MAPS name, or 'auto'
-      land: 'mountains', // Maps: what country, a GEN_LANDS name
+      land: 'mountains', // Maps: what country, a GEN_LANDS or PLACES name, or 'anywhere' (at, km)
+      at: '', //            "latitude, longitude"
+      km: 30, //            how wide that is
+      streets: true, //     a real place's streets
       zoom: 0.45, //        0–1: Maps: how close
       lettering: 'full', // Maps: a GEN_LETTERING name
       title: '', //         Maps: the name written on it (none: an invented one)
+      dots: 'trails', //    Pixels: a GEN_DOTS name, or 'auto'
+      vector: 'circuit', // Vectors: a GEN_VECTORS name, or 'auto'
+      desk: 'mission', //   Screens: a GEN_DESKS name, or 'auto'
+      crt: 0.4, //          0–1: Screens: the bulge, lines and colour fringes of an old monitor
+      mirror: 'off', //     folds a line, 3D, pixel or vector shape: a GEN_MIRRORS name
       ...MAP_DEFAULTS, //   Maps: how they move, their readouts (mapmotion.js)
       finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
       density: 0.5, //      0–1: how many lines or pieces, or how fine
@@ -456,6 +464,38 @@ const Generators = {
       colourBy: 'shape', // what picks the place on the palette: a GEN_COLOUR_BY name
       drift: 0, //          0–1: how fast the colours move along
       rows: 36, //          characters down a cell
+      play: 'drift', //     maps: a GEN_PLAYS name (GenShow: camera moves, focus pulls, a grid, displays)
+      link: '', //          maps: the id of the one whose place and spot it shows (GenLink)
+      scroll: 'right', //   endless scroll: a GEN_WAYS name
+      scrollSpeed: 0.4, //  0–1
+      start: 'map', //      city: a GEN_STARTS name: what it rises out of
+      ground: 'net', //     a wireframe's ground: a GEN_GROUNDS name
+      traffic: 0, //        0–1: cars and trains in a wireframe city
+      marks: true, //       callouts on a globe, a wireframe and an endless scroll
+      change: 'cut', //     maps: how one picture takes over from another: a GEN_CHANGES name
+      radar: 'off', //      maps: rings going out: a GEN_RADARS name (how many beats apart)
+      pace: 4, //           beats a step of the survey takes
+      display: 'mix', //    its displays: a GEN_DISPLAYS name
+      screen: 'both', //    what a cell shows of it: a GEN_SCREENS name
+      focus: 0.6, //        0–1: how big the pixels of a focus pull are
+      onZoom: 'off', //     what the sound sets off in a survey (GEN_TRIGGERS), each by a GEN_SOURCES name
+      onMove: 'off',
+      onTurn: 'off',
+      onPixels: 'off',
+      onStrobe: 'off',
+      onPick: 'off',
+      onData: 'off',
+      onPing: 'off',
+      onCity: 'off',
+      calls: 'off', //      callouts on the map: a GEN_CALLS name
+      callCount: 5, //      2–9: how many at a time
+      callShow: 'name+height+place', // what they say: GEN_CALL_WORDS names
+      onCall: 'off', //     (what the sound does to them)
+      onCallFlicker: 'off',
+      onCallDigits: 'off',
+      onCallSize: 'off',
+      punch: 0.6, //        0–1: how strongly
+      strobe: 0.6, //       0–1: how long things flicker as they come on
       vary: 'own', //       how cells playing it differ: a GEN_VARY name
       seed: newSeed(),
     };
@@ -466,7 +506,7 @@ const Generators = {
     return (Array.isArray(list) ? list : [])
       .filter((gen) => gen && typeof gen.id === 'string')
       .map((gen) => {
-        const out = Object.assign(this.defaults(), gen);
+        const out = Object.assign(this.defaults(), MapMotion.older(gen));
         out.name = String(out.name || 'Glitch').slice(0, 40);
         out.pattern = out.pattern === 'auto' ? 'auto' : pick(out.pattern, GEN_PATTERNS, 'noise');
         out.pattern2 = ['none', 'auto'].includes(out.pattern2)
@@ -477,6 +517,7 @@ const Generators = {
         out.chars = pick(out.chars, GEN_CHARSETS, 'classic');
         out.vary = pick(out.vary, GEN_VARY, 'own');
         out.hits = ['off', 'bar', 'big', 'often', 'chaos'].includes(out.hits) ? out.hits : 'often';
+        if (out.draft !== true && typeof out.draft !== 'string') delete out.draft;
         const fresh = this.defaults();
         for (const key of ['colour', 'colour2', 'back'])
           if (!/^#[0-9a-f]{6}$/i.test(out[key])) out[key] = fresh[key];
@@ -484,8 +525,32 @@ const Generators = {
         if (out.line !== 'auto') out.line = pick(out.line, GEN_LINEWORK, 'ridges');
         if (out.form !== 'auto') out.form = pick(out.form, GEN_FORMS, 'blobs');
         if (out.map !== 'auto') out.map = pick(out.map, GEN_MAPS, 'contour');
-        out.land = pick(out.land, GEN_LANDS, 'mountains');
+        if (out.dots !== 'auto') out.dots = pick(out.dots, GEN_DOTS, 'trails');
+        if (out.vector !== 'auto') out.vector = pick(out.vector, GEN_VECTORS, 'circuit');
+        if (out.desk !== 'auto') out.desk = pick(out.desk, GEN_DESKS, 'mission');
+        out.mirror = pick(out.mirror, GEN_MIRRORS, 'off');
+        if (!Places.is(out.land) && !GenTour.is(out.land)) out.land = pick(out.land, GEN_LANDS, 'mountains');
+        out.at = String(out.at || '').slice(0, 40);
+        out.km = clamp(Math.round(out.km) || 30, 4, 200);
+        out.streets = out.streets !== false;
         out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
+        out.play = pick(out.play, GEN_PLAYS, 'drift');
+        out.change = pick(out.change, GEN_CHANGES, 'cut');
+        out.link = typeof out.link === 'string' ? out.link : '';
+        out.scroll = pick(out.scroll, GEN_WAYS, 'right');
+        out.start = pick(out.start, GEN_STARTS, 'map');
+        out.ground = pick(out.ground, GEN_GROUNDS, 'net');
+        out.marks = out.marks !== false;
+        out.radar = pick(String(out.radar), GEN_RADARS, 'off');
+        out.display = pick(out.display, GEN_DISPLAYS, 'mix');
+        out.screen = pick(out.screen, GEN_SCREENS, 'both');
+        for (const key of Object.keys(GEN_TRIGGERS)) out[key] = pick(out[key], GEN_SOURCES, 'off');
+        out.calls = pick(out.calls, GEN_CALLS, 'off');
+        out.callCount = clamp(Math.round(out.callCount) || 5, 2, 9);
+        out.callShow = Object.keys(GEN_CALL_WORDS)
+          .filter((word) => String(out.callShow).split('+').includes(word))
+          .join('+');
+        out.pace = [1, 2, 4, 8].includes(out.pace) ? out.pace : 4;
         out.title = String(out.title || '').slice(0, 24);
         MapMotion.normalise(out);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
@@ -494,7 +559,21 @@ const Generators = {
         out.rows = clamp(Math.round(out.rows) || 36, 6, 200);
         out.every = clamp(Math.round(out.every) || 8, 1, 64);
         const amounts = ['mix', 'amount', 'glitch', 'patches', 'base', 'solid'];
-        for (const key of [...amounts, 'density', 'width', 'glow', 'edges', 'drift', 'zoom'])
+        for (const key of [
+          ...amounts,
+          'density',
+          'width',
+          'glow',
+          'edges',
+          'drift',
+          'zoom',
+          'focus',
+          'strobe',
+          'punch',
+          'crt',
+          'scrollSpeed',
+          'traffic',
+        ])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
         return out;
@@ -527,9 +606,15 @@ const Generators = {
     return clip;
   },
 
+  /* Those the scenes can play: not the Live view's drafts (gen.draft: true for a new one, or the id of the one it is a
+     changed copy of, until it's sent: panels/liveview.js). */
+  sent(project = Project.data) {
+    return (project.generators || []).filter((gen) => !gen.draft);
+  },
+
   /* every recipe as a stand-in clip, for the Library's file list */
   allClips(project = Project.data) {
-    return (project.generators || []).map((gen) => this.clipFor(project, gen.id));
+    return this.sent(project).map((gen) => this.clipFor(project, gen.id));
   },
 
   /* a layer showing a recipe (or a camera: Cameras.picture) → a picture for Compositor.cells (in place of a deck's or a decoded frame) */
@@ -576,12 +661,59 @@ const Generators = {
 
   /* The beat at or before `time` → { index, time }: the track's or the BPM's, else a steady 120 BPM grid. */
   beatAt(project, time) {
-    if (Sound.tempoOn(project) || Sound.active(project)) {
+    if (Sound.tempoOn(project) || Sound.active(project) || Sound.liveBeats(project)) {
       const beat = Sound.lastBeat(project, time);
       return beat || { index: -1, time: -Infinity };
     }
     const index = Math.floor(Math.max(0, time) * 2);
     return { index, time: index / 2 };
+  },
+
+  /* The same as a number that runs smoothly: 3.5 is halfway from the fourth beat to the fifth. */
+  flowAt(project, time, beat) {
+    const since = time - beat.time;
+    if (Sound.liveBeats(project)) return Math.max(0, beat.index) + Math.min(0.999, since / 0.5 || 0);
+    if (!Sound.tempoOn(project) && !Sound.active(project)) return Math.max(0, time) * 2;
+    const times = Sound.beats(project);
+    if (!times.length) return Math.max(0, time) * 2;
+    if (beat.index < 0) return Math.max(-60, (time - times[0]) * 2);
+    const next = times[beat.index + 1];
+    if (next !== undefined) return beat.index + since / (next - beat.time);
+    const length = beat.index ? beat.time - times[beat.index - 1] : 0.5;
+    return beat.index + since / Math.max(0.1, length);
+  },
+
+  /* The latest `count` hits (Sound.lastHit), the newest first → [{ index, since: seconds, flow: flowAt there }]. */
+  recent(project, now, source, beat, count) {
+    const kept = Sound.liveHits(project, source);
+    if (kept)
+      return kept
+        .slice(-count)
+        .reverse()
+        .map((hit) => ({ index: hit.index, since: Math.max(0, now - hit.clock), flow: hit.flow }));
+    const list = [];
+    let time = now;
+    let before = beat;
+    while (list.length < count) {
+      const hit = Sound.lastHit(project, time, source, before);
+      if (!hit) break;
+      const there = this.beatAt(project, hit.time);
+      list.push({ index: hit.index, since: now - hit.time, flow: this.flowAt(project, hit.time, there) });
+      time = hit.time - 0.001;
+      if (time < 0) break;
+      before = this.beatAt(project, time);
+    }
+    return list;
+  },
+
+  /* A made-up beat, so a source can be seen reacting with nothing playing (the Live view's Test beat). */
+  testSound(now, beat) {
+    const since = beat.index < 0 ? 9 : now - beat.time;
+    return {
+      bass: Math.exp(-since * 5),
+      mid: 0.25 + 0.2 * Math.sin(now * 1.7) + (beat.index % 2 ? 0.55 * Math.exp(-since * 6) : 0),
+      high: 0.8 * Math.exp(-((now * 4) % 1) * 3),
+    };
   },
 
   /* How one cell differs from the others playing `gen` (gen.vary), from a hash of its seed (`cellSeed`; null:
@@ -605,8 +737,9 @@ const Generators = {
   state(gen, project, now, look = {}) {
     const time = look.t === undefined ? now : look.t;
     const vary = this.variation(gen, look.cell);
-    const values = Sound.values(project, now) || { bass: 0, mid: 0, high: 0 };
     const beat = this.beatAt(project, now);
+    const heard = look.test ? this.testSound(now, beat) : Sound.values(project, now);
+    const values = heard || { bass: 0, mid: 0, high: 0 };
     const since = now - beat.time;
     const pulse = beat.index >= 0 ? Math.exp(-since / 0.13) : 0;
     const seed = vary.seed % 997;
@@ -649,8 +782,54 @@ const Generators = {
       uBy: Object.keys(GEN_COLOUR_BY).indexOf(gen.colourBy),
       uDrift: (Math.max(0, time) * gen.drift * 0.5) % 2,
     };
+    if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens'].includes(gen.style))
+      u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
+    if (gen.style === 'screens') {
+      u.flow = 64 + vary.beats + this.flowAt(project, now, beat); // (beats, as in a survey)
+      // the latest hit of each band: [which one, seconds since]
+      u.hits = {};
+      for (const band of ['bass', 'mid', 'high']) {
+        const hit = Sound.lastHit(project, now, band, beat);
+        u.hits[band] = hit ? [hit.index + vary.beats, now - hit.time] : [0, 9];
+      }
+    }
     if (gen.style === 'maps') {
       MapMotion.state(gen, project, now, look, u);
+      // beats gone by, with the part of this one (from a number of whole surveys or journeys, so none is below 0)
+      const from = (gen.play === 'journey' ? 80 : 64) + vary.beats;
+      const shown = gen.play !== 'drift';
+      if (shown || GenTour.is(gen.land) || gen.change !== 'cut')
+        u.flow = from + this.flowAt(project, now, beat);
+      if (gen.change !== 'cut' && set === 'auto') {
+        // the kind of map before this one, and how many beats ago it changed
+        const old = seededRandom(vary.seed + (turn - 1) * 7919 + 1)();
+        u.was = turn ? Math.floor(old * names.length) : a;
+        u.turns = turn;
+        u.turned = ((Math.max(0, beat.index) + vary.phase) % gen.every) + (u.flow - Math.floor(u.flow));
+      }
+      if (shown) {
+        // what the sound sets off: [which hit it was, seconds since] each
+        u.hits = {};
+        for (const key of Object.keys(GEN_TRIGGERS)) {
+          const hit = gen[key] === 'off' ? null : Sound.lastHit(project, now, gen[key], beat);
+          if (hit) u.hits[key] = [hit.index + vary.beats, now - hit.time];
+        }
+        if (gen.calls !== 'off' && gen.onCall !== 'off') {
+          const recent = this.recent(project, now, gen.onCall, beat, GenCalls.needs(gen));
+          u.calls = recent.map((hit) => ({
+            index: hit.index + vary.beats,
+            since: hit.since,
+            flow: from + hit.flow,
+          }));
+          if (!recent.length) u.calls = null; // (on the beats until the first hit)
+        }
+        if (gen.onPing !== 'off') {
+          const pings = this.recent(project, now, gen.onPing, beat, 5);
+          if (pings.length) u.pings = pings.map(({ index, since: ago }) => ({ index, since: ago }));
+        }
+        u.role =
+          look.cell === null || look.cell === undefined ? 1 : seededRandom(Number(look.cell) * 11 + 5)();
+      }
     }
     // a contrast hit, picked from the beat's number and the seed
     if (beat.index >= 0 && gen.hits !== 'off') {
@@ -770,7 +949,10 @@ const Generators = {
     if (!(project.generators || []).length) return;
     for (let tries = 0; tries < 40 && this.setup() && !this.warmUp(this.gl); tries++)
       await new Promise((resolve) => setTimeout(resolve, 50));
-    if (project.generators.some((gen) => gen.style === 'maps')) await GenMaps.loadFont();
+    const used = this.sent(project);
+    if (used.some((gen) => gen.style === 'maps')) await GenMaps.loadFont();
+    if (used.some((gen) => gen.style === 'screens')) await GenScreens.loadFonts();
+    await Places.ready(used.flatMap((gen) => GenTour.all(gen)));
   },
 
   texture(gl, filter) {
@@ -860,11 +1042,52 @@ const Generators = {
 
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
+    const linked = GenLink.follow(gen, project, now, look);
+    if (linked) gen = linked.gen;
     if (gen.style === 'maps') gen = MapMotion.shot(gen, project, now, look);
-    const state = this.state(gen, project, now, look);
-    if (gen.style === 'maps')
-      GenMaps.paint(ctx, rect, gen, state, (box, its) => this.paintPicture(ctx, box, gen, its));
+    const state = (linked && linked.state) || this.state(gen, project, now, look);
+    if (gen.style === 'maps') gen = this.touring(gen, state);
+    if (gen.style === 'screens') {
+      GenScreens.paint(ctx, rect, gen, state);
+    } else if (gen.style === 'maps' && ((Cameras.live && !GenMaps.ready(gen)) || !GenMaps.land(gen))) {
+      // land on its way (Places.load and the maps' worker draw again when it's there)
+      ctx.fillStyle = gen.back;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    } else if (gen.style === 'maps' && gen.play !== 'drift')
+      GenShow.paint(ctx, rect, gen, state, (own, box, its, of) => this.paintPicture(own, box, of, its));
+    else if (gen.style === 'maps')
+      GenMaps.paint(ctx, rect, gen, state, (box, its, of = gen) => this.paintPicture(ctx, box, of, its));
     else this.paintPicture(ctx, rect, gen, state);
+  },
+
+  /* a tour's recipe as it is now, the places it goes to next on their way */
+  touring(gen, state) {
+    if (!GenTour.is(gen.land)) return gen;
+    const { n } = GenTour.cycle(gen, state.flow);
+    if (gen.land === 'tour') Places.land(GenTour.stop(gen, n + 1));
+    else if (Cameras.live) GenTour.prepare(gen);
+    return GenTour.at(gen, n);
+  },
+
+  /* Is everything there to draw `gen` at `time` (its shader, its land, its typeface)? Asks for what isn't. */
+  ready(gen, project, time) {
+    const gl = this.gl;
+    if (!this.warmUp(gl)) return false;
+    if (gen.style === 'ascii') return true;
+    const made = (name) => !!GenShapes.program(gl, name, false) || GenShapes.failed(name);
+    if (gen.style === 'screens') {
+      GenScreens.loadFonts();
+      const needs = [gen.crt > 0 && 'crt', ['cad', 'auto'].includes(gen.desk) && 'contour'].filter(Boolean);
+      return needs.map(made).every(Boolean) && GenScreens.font !== 'loading';
+    }
+    if (gen.style === 'maps') {
+      GenMaps.loadFont();
+      const linked = GenLink.follow(gen, project, time, {});
+      if (linked) gen = linked.gen;
+      const now = GenTour.is(gen.land) ? this.touring(gen, this.state(gen, project, time)) : gen;
+      if (GenMaps.font === 'loading' || !GenMaps.land(now)) return false;
+    }
+    return made(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },
 
   paintPicture(ctx, rect, gen, state) {
@@ -887,16 +1110,19 @@ const Generators = {
       }
     }
     const plain = !!shape && gen.finish === 'plain';
-    if (plain && live) {
+    if (plain && live && !(state.block > 1)) {
       const light = GenMaps.flat(gen, state) ? 4 : 1; // (a flat map is a few look-ups a pixel)
       const most = (this.MOST[Math.min(Preview.power, this.MOST.length - 1)] * light) / this.lastShapes;
       scale *= Math.min(1, Math.sqrt(most / Math.max(1, rect.w * rect.h * scale * scale)));
     }
-    const w = clamp(Math.round(rect.w * scale), 1, 4096);
-    const h = clamp(Math.round(rect.h * scale), 1, 4096);
+    // a survey out of focus: fewer pixels, the same in the preview and the render, drawn bigger
+    const coarse = state.block > 1;
+    const fewer = coarse && plain;
+    const w = clamp(Math.round(fewer ? rect.w / state.block : rect.w * scale), 1, 4096);
+    const h = clamp(Math.round(fewer ? rect.h / state.block : rect.h * scale), 1, 4096);
     // the character grid comes from the cell's size in output pixels, so the preview and the render agree
     const pixels = !!shape && gen.finish === 'pixels';
-    const rows = gen.rows;
+    const rows = coarse ? Math.max(6, Math.round(gen.rows / Math.sqrt(state.block))) : gen.rows;
     const cols = Math.max(1, Math.round(rect.w / ((rect.h / rows) * (pixels ? 1 : 0.6))));
     const canvas = gl.canvas;
     const { chars, solid, palette, colour, colour2, back, finish, style } = gen;
@@ -922,13 +1148,16 @@ const Generators = {
       if (plain) {
         this.shapes++;
         // a relief's dots, whole pixels here too, so they never beat against the screen's
-        const dot = Math.max(1, Math.round(GenMaps.dots(rect, state) * scale));
+        const dot = Math.max(1, coarse ? 1 : Math.round(GenMaps.dots(rect, state) * scale));
         this.drawShape(gl, shape, gen, state, null, w, h, w, h, 0, dot);
       } else this.drawCharacters(gl, shape, gen, state, cols, rows, w, h, pixels);
       if (this.warm) this.drawn = key; // (one that may have come out blank is drawn again)
     }
     // the drawn corner (bottom-left in WebGL, so the canvas's bottom rows) into the cell
+    const smooth = ctx.imageSmoothingEnabled;
+    if (fewer) ctx.imageSmoothingEnabled = false;
     ctx.drawImage(canvas, 0, canvas.height - h, w, h, rect.x, rect.y, rect.w, rect.h);
+    ctx.imageSmoothingEnabled = smooth;
   },
 
   /* Make the WebGL canvas big enough. All of it is copied each time a picture is taken from it, so it also goes back
@@ -966,11 +1195,10 @@ const Generators = {
     const { u } = shape;
     gl.uniform2f(u.uDim, w, h);
     gl.uniform2f(u.uCell, w / cols, h / rows);
-    this.set(gl, u, { ...state, uPx: h / rows / Math.min(w, h), uField: target ? 1 : 0, uN: n });
+    this.set(gl, u, { uMirror: 0, ...state, uPx: h / rows / Math.min(w, h), uField: target ? 1 : 0, uN: n });
     this.setColours(gl, u, gen);
-    if (gen.style === 'maps') {
-      GenMaps.bind(gl, u, gen, state, w, h, dot);
-    }
+    if (gen.style === 'maps') GenMaps.bind(gl, u, gen, state, w, h, dot);
+    else GenArt.bind(gl, u, shape.name, gen, state, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   },
 

@@ -2967,3 +2967,180 @@ body.col-resizing * {
   font-size: 11.5px;
   user-select: none;
 }
+
+/* ── the Live view (panels/liveview.js): the preview of one live source, and the gallery, in place of the grid ── */
+#live-view {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+body[data-view='sources'] #live-view {
+  display: flex;
+}
+body[data-view='sources'] #preview-area {
+  display: none;
+}
+#live-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 12px 12px 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+#live-stage:fullscreen {
+  margin: 0;
+  background: #000;
+}
+#live-canvas {
+  display: block;
+  outline: 1px solid var(--line);
+}
+.live-empty {
+  position: absolute;
+  margin: 0;
+  color: var(--muted);
+}
+.live-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.live-bar .toggles {
+  flex: 3 1 0;
+}
+.live-bar .toggles + .toggles {
+  flex: 2 1 0;
+}
+.live-bar .toggles button,
+.live-groups .toggles button {
+  text-align: center;
+  height: var(--control);
+}
+.live-gallery {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  height: clamp(172px, 32%, 330px);
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+.live-groups {
+  display: flex;
+  padding: 8px 12px;
+}
+.live-cards {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  align-content: start;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+button.live-card {
+  display: block;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+  background: var(--ink);
+}
+button.live-card[hidden] {
+  display: none;
+}
+.live-card canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+.live-card span {
+  display: block;
+  padding: 4px 8px;
+  overflow: hidden;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-list {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 8px;
+}
+button.live-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--control);
+  text-align: left;
+}
+button.live-item + button.live-item {
+  border-top: 0;
+}
+.live-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-mark {
+  flex: none;
+  font-size: 10px;
+  color: var(--muted);
+}
+.live-item.draft .live-mark,
+.live-item.edited .live-mark {
+  color: var(--fg);
+}
+button.live-item.on,
+button.live-item.on .live-mark {
+  color: var(--ink);
+  background: var(--fg);
+}
+.live-grid {
+  position: relative;
+  width: 100%;
+  margin: 4px 0 8px;
+}
+.live-grid[hidden] {
+  display: none;
+}
+.live-grid button {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  font-size: 10px;
+  text-align: center;
+  color: var(--muted);
+}
+.live-grid button.plays {
+  text-decoration: underline;
+}
+.live-grid button.on {
+  color: var(--ink);
+  background: var(--fg);
+}
+.live-placing {
+  display: contents;
+}
+body[data-view='sources'] .not-in-live {
+  display: none !important;
+}
+.live-bar .toggles button:disabled {
+  opacity: 0.35;
+}
+#send button:disabled {
+  opacity: 0.45;
+}
+/* the preview gets the ruler's room: a live source runs on by itself */
+body[data-view='sources'] #ruler {
+  display: none;
+}
