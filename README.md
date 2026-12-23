@@ -475,7 +475,7 @@ source picker (under Live sources) or select cells and press **Use in selected c
   to 9), all but one flicker away, and the map zooms in on the one that is left. On the sound, each by beats, bass, mid or
   high hits: _Next one_, _Flicker_, _Scramble_ (their letters and numbers) and _Grow_. With Narrow down, _Next one_ makes
   the hits run the whole survey: one callout a hit, then a hit that leaves one, a hit that zooms in, a hit that opens
-  its data. The ready-made **Site finder** does that on the beats. Small cells show less of each.
+  its data. The ready-made **Site finder** does that on the beats. Each is one or two short lines of small type; small cells show less.
 - **Sound triggers** (Maps, _Movement_ Survey): what each hit sets off: _Zoom in_, _Move_, _Turn_, _Pixelate_, _Strobe_ (a run of squares), _Pick square_ (the displays read it), _Open data_ (a window with a chart). Each follows the beats, or the
   bass, mid or high hits of the track or, in the preview, of a live input. _Strength_ is how far they go. Without sound
   they play a plain pattern on the beats.
