@@ -1,7 +1,7 @@
 /* panels/countdown.js: the Countdown in the Overlays section (the Overlays view): the New Year time code on screens
  * 1–4, its clock, glitches and look, and the Demo buttons that jump the clock to just before midnight.
  *
- * Adds to UI: showCountdownStatus, buildCountdown, refreshCountdown
+ * Adds to UI: demoCountdown, liveCountdown, showCountdownStatus, buildCountdown, refreshCountdown
  *
  * The settings are Project.data.countdown (countdown.js, Countdown.defaults); Countdown.draw draws them. The
  * Demo's jump (Countdown.offset) belongs to this browser, not the project. The status line under the buttons
@@ -16,9 +16,28 @@ UI.SECTION_INFO.overlays =
   "Drawn over the screens, on top of the cells and their effects, in the preview and the render. Click an overlay's name to fold its settings away; its head says whether it's on.";
 
 UI.SECTION_INFO.countdown =
-  "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight a glitch turns them into the new year.\n\nClock Live follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
+  "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight the new year takes over (Midnight, below).\n\nClock Live follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
 
 Object.assign(UI, {
+  /* the live clock jumps to `seconds` before midnight (less than 0: after it), in this browser only */
+  demoCountdown(seconds) {
+    const c = Project.data.countdown;
+    Countdown.offset = Countdown.nextMidnight(Date.now(), c.at) - seconds * 1000 - Date.now();
+    if (!c.on || c.clock !== 'live') {
+      c.on = true;
+      c.clock = 'live';
+      Project.changed('countdown', { apart: true });
+    }
+    Preview.dirty = true;
+    this.refreshCountdown();
+  },
+  /* and back to the real time */
+  liveCountdown() {
+    Countdown.offset = 0;
+    Preview.dirty = true;
+    this.refreshCountdown();
+  },
+
   buildCountdown() {
     const set = (change, options) => {
       change(Project.data.countdown);
@@ -77,13 +96,6 @@ Object.assign(UI, {
       meta: el('span.fold-meta'), // on the head: "on" or "off"
       status: el('div.note.countdown-status'),
     });
-    const demo = (seconds) => () => {
-      const c = Project.data.countdown;
-      Countdown.offset = Countdown.nextMidnight(Date.now(), c.at) - seconds * 1000 - Date.now();
-      if (!c.on || c.clock !== 'live') set((c) => ((c.on = true), (c.clock = 'live')), { apart: true });
-      Preview.dirty = true;
-      this.refreshCountdown();
-    };
     const body = el(
       'div.fold-body',
       {},
@@ -138,13 +150,9 @@ Object.assign(UI, {
       el(
         'div.buttons',
         {},
-        this.button('Demo: 30 s', demo(30)),
-        this.button('Demo: 2 min', demo(120)),
-        this.button('Live clock', () => {
-          Countdown.offset = 0;
-          Preview.dirty = true;
-          this.refreshCountdown();
-        })
+        this.button('Demo: 30 s', () => this.demoCountdown(30)),
+        this.button('Demo: 2 min', () => this.demoCountdown(120)),
+        this.button('Live clock', () => this.liveCountdown())
       ),
       controls.status
     );

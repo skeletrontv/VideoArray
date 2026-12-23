@@ -546,6 +546,88 @@ function check(ok, message) {
     `the countdown shows the time left on screens 1–4, the year at midnight, and glitches more and more near midnight (${JSON.stringify(countdown)})`
   );
 
+  // midnight (newyear.js): to black, the year strobing in static no faster than set, fireworks behind it, the clips
+  // back; the same picture for the same moment whatever was drawn before, on every screen or only 1–4
+  const party = await page.evaluate(() => {
+    const project = Project.normalise(JSON.parse(JSON.stringify(Project.data)));
+    const c = Object.assign(project.countdown, NewYear.defaults(), { on: true, clock: 'timeline', lead: 0 });
+    Object.assign(c, { seed: 42, hold: 0.5, year: '2027', appear: true });
+    const layout = Layout.compute(project);
+    const base = new OffscreenCanvas(480, 270);
+    const b = base.getContext('2d');
+    b.fillStyle = '#336699';
+    b.fillRect(0, 0, 480, 270);
+    const canvas = new OffscreenCanvas(480, 270);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const k = 480 / project.width;
+    // → what's on screens 1–4 (`year`) and the others: their brightest pixel, and a hash of it all
+    const draw = (time) => {
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      Compositor.finish(ctx, base, k, project, layout, time, Mosh.state());
+      const read = (rect) =>
+        ctx.getImageData(rect.x * k + 1, rect.y * k + 1, rect.w * k - 2, rect.h * k - 2).data;
+      const top = (rects) =>
+        Math.max(...rects.map((rect) => read(rect).reduce((a, v, i) => (i % 4 < 3 && v > a ? v : a), 0)));
+      const all = ctx.getImageData(0, 0, 480, 270).data;
+      let hash = 0;
+      for (let i = 0; i < all.length; i++) hash = (hash * 31 + all[i]) | 0;
+      return {
+        year: top(layout.rects.slice(0, 4)),
+        others: top(layout.rects.slice(4).filter(Boolean)),
+        hash,
+      };
+    };
+    const names = [0.5, 2.5, 30, 71, 73].map((t) => (NewYear.phase(c, t * 1000) || { name: 'over' }).name);
+    const times = [0.7, 2.1, 14, 40, 66, 71];
+    const first = times.map((t) => draw(t).hash);
+    const again = [...times]
+      .reverse()
+      .map((t) => draw(t).hash)
+      .reverse();
+    let flashes = 0; // turned on in any one second of the strobe, at most
+    for (let from = 0; from <= 7000; from += 50) {
+      let n = 0;
+      for (let t = from; t < from + 1000; t += 5) if (NewYear.lit(c, t + 5) && !NewYear.lit(c, t)) n++;
+      flashes = Math.max(flashes, n);
+    }
+    const [lit, dark, sky, after] = [draw(2.1), draw(2.2), draw(66), draw(80)];
+    c.partyAll = false;
+    const apart = draw(2.2);
+    c.sparks = 'x';
+    const odd = NewYear.colours(c).length;
+    c.party = false;
+    const off = [
+      NewYear.length(c),
+      NewYear.phase(c, 500),
+      Countdown.state(c, Countdown.anchor.ms + 40000).since,
+    ];
+    return {
+      names: names.join(),
+      same: first.join() === again.join() && new Set(first).size === times.length,
+      flashes,
+      lit: lit.year > 200 && lit.others === 0,
+      dark: dark.year === 0 && dark.others === 0,
+      sky: sky.year > 200 && sky.others > 100,
+      after: after.others === 153,
+      apart: apart.year === 0 && apart.others === 153,
+      odd,
+      off: off.join(),
+    };
+  });
+  check(
+    party.names === 'out,strobe,fireworks,fade,over' &&
+      party.same &&
+      party.flashes === 3 &&
+      party.lit &&
+      party.dark &&
+      party.sky &&
+      party.after &&
+      party.apart &&
+      party.odd === 8 &&
+      party.off === '0,,-1',
+    `midnight: to black, the year strobing 3 times a second, fireworks, then the clips again (${JSON.stringify(party)})`
+  );
+
   // the Overlays view: the countdown's fold is open at first and its head says on / off; a browser that was last in
   // the view under its old name (Live) comes back to it, and folding is remembered
   const overlays = await page.evaluate(() => {

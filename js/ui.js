@@ -10,7 +10,7 @@
  *                  project.js, preview.js
  *   Library view:  browser.js in the middle; on the right generate.js (test cards), formatting.js, drive.js
  *                  (Google Drive), loops.js (the loop finder)
- *   other views:   sequencer.js, cameras.js, countdown.js (Overlays)
+ *   other views:   sequencer.js, cameras.js, countdown.js, newyear.js (Overlays)
  *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
  *   Global group:  composition.js (with Fill), swaps.js (Transitions), logos.js, audio.js, mosh.js,
  *                  look.js (with Frame), live.js
@@ -198,6 +198,7 @@ const UI = {
     this.buildLive();
     this.buildCameras();
     this.buildCountdown();
+    this.buildNewYear();
     this.buildCell();
     this.buildExport();
     this.buildProject();
@@ -282,6 +283,7 @@ const UI = {
     this.refreshLive();
     this.refreshCameras();
     this.refreshCountdown();
+    this.refreshNewYear();
     this.refreshMosh();
     this.refreshScenes();
     if (this.view === 'sequencer') this.refreshSequencer();

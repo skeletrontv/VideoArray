@@ -416,6 +416,21 @@ in turn), or pick it in a cell's source picker.
   on, and its exposure and focus. An input finds its device again by itself, also after it was unplugged; with two of
   the same name it asks you.
 
+### New Year's countdown
+
+The **Overlays** view (key 6) has it. **Countdown** counts down to midnight on screens 1–4, and **Midnight** is what
+happens then: the screens glitch to black (2 s), the year strobes in TV static (8 s), fireworks go up behind it (60 s),
+and the clips fade back in under the year, which stays for as long as _Year for_ says.
+
+- To rehearse, press _Demo: 5 s_ (or _Fireworks_ to skip to them). The demo moves this computer's countdown clock only.
+  **Press _Live clock_ afterwards**: until then the real midnight is missed. Reopening the app does it too.
+- It follows the computer's clock and time zone, playing or paused, and comes every midnight while it's on.
+- _Flashes_ is how fast the year strobes: 3 a second by default, the usual safety limit. Faster can set off seizures
+  in people with photosensitive epilepsy; warn your audience about flashing lights either way, as the glitches flicker.
+- _Screens_: all of them join in, or only 1–4 while the others play on.
+- For a video of it, _Render_ (under Countdown) says how many seconds in midnight comes: with 30, the composition must
+  be at least 1 min 42 s long to hold it all.
+
 ### Live sources
 
 A cell can play a **live source** instead of clips: a picture made fresh every frame, in one of three styles: glitch
@@ -543,6 +558,7 @@ js/matrix.js          MATRIX_GROUPS, Matrix: video matrix groups (one picture cr
 js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
+js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
 js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks
@@ -571,7 +587,7 @@ js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequen
                       section: library (+ generate: test cards; formatting; drive; loops; browser.js: the Library
                       view's file browser and your folders), images, wall (+ the wall editor), scenes, presets,
                       project, preview, composition (+ Fill), swaps (Transitions; + pixelsort: its settings),
-                      logos, audio, mosh, look (+ Frame), live, cameras, countdown (Overlays), cell, export
+                      logos, audio, mosh, look (+ Frame), live, cameras, countdown and newyear (Overlays), cell, export
                       (+ batch), shortcuts; and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)

@@ -262,7 +262,8 @@ function makeClips() {
     const shown = await T.count(1500);
     // the picture is what drawing everything gives, at moments across the last minute
     let apart = 0;
-    for (const seconds of [50, 20.3, 9.95, 4.1, 0.3]) {
+    // and through what follows midnight (newyear.js: on every screen, then those let go of again)
+    for (const seconds of [50, 20.3, 9.95, 4.1, 0.3, -1, -5, -15, -66, -71, -71.9, -75]) {
       leave(seconds);
       now = real();
       Preview.draw();

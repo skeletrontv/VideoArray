@@ -1,8 +1,8 @@
 /* countdown.js: the New Year countdown. The time left until midnight, HH:MM:SS:cc, across screens 1–4 (hours,
  * minutes, seconds, hundredths), each pair drawn as glowing seven-segment digits over its cell. Glitch
  * transitions (transitions.js) break up the screens more and more often as midnight nears, every screen on each
- * of the last ten seconds; at midnight a glitch carries 00 over to the year (2 · 0 · 2 · 7), which stays up for
- * a while with a glitch now and then, then the countdown to the next midnight comes back. With `appear` the
+ * of the last ten seconds; at midnight the new year's sequence plays (newyear.js: to black, a strobe, fireworks;
+ * without it a glitch carries 00 over to the year, 2 · 0 · 2 · 7), and the year stays up for a while with a glitch now and then, then the countdown to the next midnight comes back. With `appear` the
  * digits come in with the build-up: hidden before it, then shown more and more often until always at midnight.
  * `fourThree` keeps them inside the middle 4:3 of each screen, for 4:3 monitors that crop the 16:9 cell.
  *
@@ -60,6 +60,7 @@ const Countdown = {
       colour: '#ffffff',
       lead: 30, //       a render (and Clock: timeline) starts this many seconds before midnight
       seed: newSeed(),
+      ...NewYear.defaults(), // at midnight
     };
   },
 
@@ -94,7 +95,7 @@ const Countdown = {
   /* Where the clock stands: { ms, left (ms to the next midnight), since (ms after the last, or -1),
      midnight (the one counted to or celebrated) }. */
   state(c, ms) {
-    const hold = Math.max(0, c.hold) * 60000;
+    const hold = Math.max(0, c.hold * 60000, NewYear.length(c));
     const today = this.midnightOn(ms, c.at);
     for (const t of [today - this.DAY, today]) {
       if (ms >= t && ms < t + Math.max(hold, 1)) return { ms, since: ms - t, left: 0, midnight: t };
@@ -154,6 +155,8 @@ const Countdown = {
      each second, and the first seconds of the new year (after the turn) break up often, then now and then. */
   glitchAt(c, s, i) {
     const seed = c.seed >>> 0;
+    const party = NewYear.phase(c, s.since);
+    if (party && party.name !== 'fireworks') return null;
     if (s.since < 0 && s.left <= this.FINAL) {
       const into = 1000 - (s.left % 1000 || 1000); // ms since the second ticked over
       if (into < this.TICK) {
@@ -226,6 +229,8 @@ const Countdown = {
 
   /* what the four screens show at `s`, as text: the same key means the same picture */
   key(c, s) {
+    const party = NewYear.phase(c, s.since);
+    if (party) return NewYear.key(c, party, s.ms);
     if (s.since >= 0 && s.since < this.TURN) return `turn${s.ms}`;
     const texts = this.texts(c, s);
     return texts
@@ -239,8 +244,12 @@ const Countdown = {
     return this.key(project.countdown, this.liveState(project, time)) !== this.drawnKey;
   },
 
-  /* the rectangles of the layout it draws in (output pixels) */
+  drawnAll: false, // draw() drew on every screen last, not just 1–4
+
+  /* the rectangles of the layout it draws in, and those it drew in last (output pixels) */
   rects(project, layout) {
+    const party = NewYear.phase(project.countdown, this.liveState(project).since);
+    if (this.drawnAll || (party && project.countdown.partyAll)) return layout.rects.filter(Boolean);
     return this.cells(project)
       .map((index) => (index >= 0 ? layout.rects[index] : null))
       .filter(Boolean);
@@ -251,8 +260,11 @@ const Countdown = {
     const c = project.countdown;
     const s = this.liveState(project);
     const texts = this.texts(c, s);
+    const party = NewYear.phase(c, s.since);
+    if (party)
+      return `${texts.join('')} · ${{ out: 'to black', fade: 'clips back' }[party.name] || party.name}`;
     if (s.since >= 0)
-      return `${texts.join('')} · back to the clock in ${fmtTime((c.hold * 60000 - s.since) / 1000, 0)}`;
+      return `${texts.join('')} · back to the clock in ${fmtTime((Math.max(c.hold * 60000, NewYear.length(c)) - s.since) / 1000, 0)}`;
     return `${texts.join(':')} to midnight`;
   },
 
@@ -261,14 +273,22 @@ const Countdown = {
     const c = project.countdown;
     if (!c || !c.on) return;
     const s = this.state(c, this.clockAt(project, time));
-    if (this.live) this.drawnKey = this.key(c, s);
+    const party = NewYear.phase(c, s.since);
+    if (this.live) {
+      this.drawnKey = this.key(c, s);
+      this.drawnAll = !!party && c.partyAll;
+    }
     const texts = this.texts(c, s);
+    if (party && NewYear.draw(ctx, project, layout, s, party, texts)) return;
+    // the fireworks are the year's backdrop, until the clips fade back in
+    const shade = !party ? 1 : party.name === 'fade' ? party.t / party.length : 0;
+    const look = party ? { ...c, backdrop: c.backdrop * shade } : c;
     const m = ctx.getTransform();
     const scale = Math.abs(m.a) || 1; // shadowBlur is in device pixels; scratch canvases hold rect × scale
     this.cells(project).forEach((index, i) => {
       const rect = index >= 0 && layout.rects[index];
       if (!rect) return;
-      if (s.since >= 0 && s.since < this.TURN) {
+      if (s.since >= 0 && s.since < this.TURN && !c.party) {
         // midnight: a glitch from 00 to the year
         const under = this.copy(ctx, rect, m, 3);
         const from = this.copy(ctx, rect, m, 4);
@@ -280,7 +300,7 @@ const Countdown = {
         Transitions.draw(ctx, name, from, to, scale, rect, s.since / this.TURN, random, `countdown${i}`);
         return;
       }
-      if (this.visible(c, s, i)) this.screen(ctx, rect, scale, c, texts[i], false);
+      if (this.visible(c, s, i)) this.screen(ctx, rect, scale, look, texts[i], false);
       const glitch = this.glitchAt(c, s, i);
       if (!glitch) return;
       const picture = this.copy(ctx, rect, m, 3);

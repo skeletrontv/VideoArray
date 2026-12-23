@@ -86,6 +86,12 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   Glitches (transition painters with the screen's own picture as both sides, `Countdown.glitchAt`) hash 40 ms
   slots with `countdown.seed`; scratch canvases 3 and 4 are its own. `appear` shows the digits in a growing share
   of 200 ms stretches across the build-up (`Countdown.visible`); `fourThree` fits them to the middle 4:3. `Countdown.offset` (the Demo) belongs to the browser.
+- Midnight (`newyear.js` → `NewYear`, panel `js/panels/newyear.js`; settings in `project.countdown`, `party`): from the
+  countdown's `since`, `NewYear.phase` → 'out' (glitches to black), 'strobe' (the year in static), 'fireworks', 'fade'.
+  `Countdown.draw` hands it the frame, then draws the year over the last two. All hashed from the ms and
+  `countdown.seed`. With `partyAll` it draws on every screen, so `Countdown.rects` is the whole layout then and once
+  after (`drawnAll`). `SKIES` displays are drawn once a frame and copied to the screens. Strobe rate: 3 flashes a second
+  by default, the photosensitivity limit; don't raise the default, and keep full-screen flashes out of the fireworks.
 - Mosh (`mosh.js`) is the one stateful effect: it keeps per-cell history and the last frame in a `Mosh.state()`
   owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
   the moshed copy before anything else draws. It works on two whole pictures (`cur`, `prev`): the source copied
