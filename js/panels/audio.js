@@ -1,7 +1,7 @@
 /* panels/audio.js: the Audio section (Global group): a soundtrack (loaded, or recorded from an input), live
  * input, how beats are found, and what the picture does with the sound (reactions).
  *
- * Adds to UI: buildAudio, setAudioMode, audioModeNow, loadTrack, stopRecording, refreshDevices, openInput,
+ * Adds to UI: buildAudio, setAudioMode, audioModeNow, loadTrack, loadTest, readTrack, stopRecording, refreshDevices, openInput,
  *             audioMessage, refreshAudio, trackText, refreshMeter, BPM_PRESETS
  *
  * The section starts with one choice, Off | File | Input | BPM (beats alone, from a typed or tapped BPM: no
@@ -162,7 +162,29 @@ Object.assign(UI, {
         else this.refreshAudio();
       },
     });
-    controls.fileBox = el('div', {}, el('div.buttons', {}, fileInput, controls.load, controls.clear));
+    controls.test = this.select(
+      [
+        ['', 'Pick one…'],
+        ...Object.entries(TEST_TRACKS).map(([key, { label, bpm }]) => [key, `${label} · ${bpm}`]),
+      ],
+      (name) => name && this.loadTest(name)
+    );
+    controls.fileBox = el(
+      'div',
+      {},
+      el('div.buttons', {}, fileInput, controls.load, controls.clear),
+      this.row(
+        'Test track',
+        controls.test,
+        this.info(
+          `Five tracks made in the app, about a minute each, to see what reacts to what. Picking one sets its BPM, with the 1 on its first beat.\n\n${Object.values(
+            TEST_TRACKS
+          )
+            .map(({ label, bpm, about }) => `${label} (${bpm} BPM): ${about}`)
+            .join('\n')}`
+        )
+      )
+    );
     controls.inputBox = el(
       'div',
       {},
@@ -262,12 +284,22 @@ Object.assign(UI, {
     return Chrome.state.audioMode === 'input' ? 'input' : 'file';
   },
 
-  async loadTrack(file) {
-    this.audioMessage('Reading the track…');
+  loadTrack(file) {
+    return this.readTrack('Reading the track…', () => Sound.loadFile(file));
+  },
+
+  /* one of the app's own (testtracks.js) */
+  loadTest(name) {
+    return this.readTrack('Making the track…', () => TestTracks.load(name));
+  },
+
+  async readTrack(message, read) {
+    this.audioMessage(message);
     try {
       Chrome.state.audioMode = 'file'; // before the track's 'sound' event refreshes the section
       Chrome.save();
-      await Sound.loadFile(file);
+      await new Promise((resolve) => setTimeout(resolve, 30)); // (the message shows first)
+      await read();
       this.audioMessage('');
     } catch (error) {
       this.audioMessage(`Couldn't read that file: ${errorText(error)}`, true);
@@ -339,6 +371,7 @@ Object.assign(UI, {
     controls.track.classList.toggle('error', !Sound.loaded && !!audio.name);
     controls.track.textContent = this.trackText(audio);
     controls.clear.hidden = !Sound.loaded;
+    controls.test.value = '';
     // the input's buttons: Listen, then Record / Stop while it's open
     const live = Sound.live;
     controls.open.hidden = !!live;

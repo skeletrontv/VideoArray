@@ -4,7 +4,8 @@
  * Checks: a BPM with no track is a steady grid counted from its downbeat; taps set the BPM and make the first
  * tap the 1; a reaction fires only on its lit steps; swaps with Sync off are exactly as before; Sync: Beats
  * moves every swap onto a beat (and onto the lit beats of the count only); Sync: High hits onto the hi-hats;
- * each glitch reaction changes the picture, the same way every time, and not on an unlit beat.
+ * each glitch reaction changes the picture, the same way every time, and not on an unlit beat; the app's five test
+ * tracks load from the panel on their BPM, their hits on its sixteenths, the same each time.
  *
  * node tools/beats-test.js (npm test runs it). Needs Playwright (with Chromium) and ffmpeg.
  */
@@ -318,6 +319,42 @@ function makeMedia() {
     check(
       r.changed > 0.01 && r.same && r.unlit === 0,
       `${name}: changes ${(r.changed * 100).toFixed(1)}% of the picture, the same each time, nothing on an unlit beat`
+    );
+
+  // the app's own test tracks, picked in the panel
+  const tracks = await page.evaluate(async () => {
+    const p = Project.data;
+    UI.setAudioMode('file');
+    const out = [];
+    const bytes = async (file) => new Uint8Array(await file.arrayBuffer());
+    for (const [name, { bpm, bars }] of Object.entries(TEST_TRACKS)) {
+      await UI.loadTest(name);
+      const a = await bytes(Sound.file);
+      const b = await bytes(TestTracks.make(name));
+      p.audio.beatSource = 'hits';
+      const hits = Sound.beats(p);
+      p.audio.beatSource = 'grid';
+      const step = 15 / bpm;
+      const off = hits.filter((time) => Math.abs(time - Math.round(time / step) * step) > 0.03).length;
+      const { bass, mid, high } = Sound.analysis;
+      out.push({
+        name,
+        file: Sound.name,
+        on: p.audio.on && UI.audioModeNow() === 'file' && Sound.bpmNow(p) === bpm,
+        one: Sound.countAt(p, 0.01).position === 0,
+        long: Math.abs(Sound.duration - (bars * 240) / bpm) < 0.01,
+        same: a.length === b.length && a.every((v, i) => v === b[i]),
+        hits: hits.length,
+        off: off / hits.length,
+        quiet: [bass, mid, high].filter((band) => !(Math.max(...band) > 0.9)).length,
+      });
+    }
+    return out;
+  });
+  for (const t of tracks)
+    check(
+      t.on && t.one && t.long && t.same && t.hits > 60 && t.off < 0.05 && !t.quiet,
+      `test track ${t.file}: on its BPM from the 1, ${t.hits} hits, ${Math.round(t.off * 100)}% off the sixteenths, the same each time`
     );
 
   check(!errors.length, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);

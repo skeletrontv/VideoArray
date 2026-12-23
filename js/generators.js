@@ -917,10 +917,7 @@ const Generators = {
       ...(style === 'maps' ? MapMotion.key(gen) : []),
     ]);
     if (!this.warmUp(gl) || key !== this.drawn) {
-      if (canvas.width < w || canvas.height < h) {
-        canvas.width = Math.max(canvas.width, w);
-        canvas.height = Math.max(canvas.height, h);
-      }
+      this.fit(canvas, w, h);
       this.drawn = '';
       if (plain) {
         this.shapes++;
@@ -932,6 +929,23 @@ const Generators = {
     }
     // the drawn corner (bottom-left in WebGL, so the canvas's bottom rows) into the cell
     ctx.drawImage(canvas, 0, canvas.height - h, w, h, rect.x, rect.y, rect.w, rect.h);
+  },
+
+  /* Make the WebGL canvas big enough. All of it is copied each time a picture is taken from it, so it also goes back
+     to the biggest of the last FIT pictures when that is much smaller. */
+  FIT: 240,
+  needed: [0, 0, 0], // the widest, the highest, how many
+  fit(canvas, w, h) {
+    const needed = this.needed;
+    needed[0] = Math.max(needed[0], w);
+    needed[1] = Math.max(needed[1], h);
+    let [width, height] = [Math.max(canvas.width, w), Math.max(canvas.height, h)];
+    if (++needed[2] >= this.FIT) {
+      if (needed[0] * needed[1] < width * height * 0.7) [width, height] = needed;
+      this.needed = [0, 0, 0];
+    }
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
   },
 
   /* a program's uniforms by name, those it has */

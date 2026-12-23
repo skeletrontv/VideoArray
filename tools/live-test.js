@@ -5,7 +5,8 @@
  * the same in the preview (no deck) and the render (no reader). Every line and 3D shape compiles, draws, moves and
  * repeats; the finishes and palettes show; the preview sleeps when paused on one. Maps (genmaps.js): each map and land
  * draws, moves and repeats, black and white stay so, the lettering reads the land the shader draws, and the render
- * waits for its typeface. How maps move, their sequences and panels (mapmotion.js, mappanels.js). Opens the app in headless
+ * waits for its typeface. The worker's land is the page's; the stacked maps skip only what can't be seen; the WebGL
+ * canvas shrinks again. How maps move, their sequences and panels (mapmotion.js, mappanels.js). Opens the app in headless
  * Chromium; needs no clips.
  *
  * node tools/live-test.js (npm test runs it)
@@ -532,6 +533,61 @@ function check(ok, message) {
     `a fly-over's ${moves.summits} summits sit on its land${names(moves.off)}`
   );
   check(moves.odd === 'free tl off 1 1 1 frame', `wrong movement settings get defaults (${moves.odd})`);
+  const light = await page.evaluate(async () => {
+    const out = { differ: [], skipped: [] };
+    for (const land of Object.keys(GEN_LANDS)) {
+      const asked = { land, seed: 77001 };
+      if (GenMaps.ready(asked)) out.differ.push('no worker');
+      for (let i = 0; i < 100 && !GenMaps.ready(asked); i++)
+        await new Promise((done) => setTimeout(done, 50));
+      const its = GenMaps.land(asked);
+      const own = GenMaps.make(land, 77001);
+      const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+      if (!its.flat || !same(its.h, own.h) || its.name !== own.name || its.steep !== own.steep)
+        out.differ.push(land);
+      if (its.tall && !same(its.tall, GenMaps.pixels(own, true))) out.differ.push(`${land} tall`);
+    }
+    out.worker = !!GenMaps.worker;
+    // the same picture with nothing ruled out: everywhere as high as can be
+    const cx = new OffscreenCanvas(480, 270).getContext('2d', { willReadFrequently: true });
+    const gen = Object.assign(Generators.defaults(), { seed: 77001, vary: 'off' }, GEN_LOOK_BASE, {
+      style: 'maps',
+      hits: 'off',
+      lettering: 'off',
+    });
+    const picture = (its) => {
+      Generators.drawn = '';
+      Generators.paint(cx, { x: 0, y: 0, w: 480, h: 270 }, its, Project.data, 3.1, {});
+      return cx.getImageData(0, 0, 480, 270).data;
+    };
+    const { highest, highestAhead } = GenMaps;
+    for (const map of ['slices', 'flight'])
+      for (const land of Object.keys(GEN_LANDS)) {
+        const its = { ...gen, map, land };
+        const quick = picture(its);
+        GenMaps.lands.clear();
+        GenMaps.highest = (h) => new Float32Array(h.length).fill(1);
+        GenMaps.highestAhead = () => 1;
+        const slow = picture(its);
+        Object.assign(GenMaps, { highest, highestAhead });
+        GenMaps.lands.clear();
+        if (!quick.some((v, i) => i % 4 < 3 && v > 60) || quick.some((v, i) => Math.abs(v - slow[i]) > 8))
+          out.skipped.push(`${map} ${land}`);
+      }
+    // one big picture, then many small ones
+    const { canvas } = Generators.gl;
+    Generators.fit(canvas, 1920, 1080);
+    for (let i = 0; i < Generators.FIT * 2; i++) Generators.fit(canvas, 200, 100);
+    out.canvas = `${canvas.width} × ${canvas.height}`;
+    Generators.drawn = '';
+    return out;
+  });
+  check(
+    !light.differ.length && !light.worker,
+    `a worker makes the same land, then ends${names(light.differ)}`
+  );
+  check(!light.skipped.length, `slices and fly-overs skip only what can't be seen${names(light.skipped)}`);
+  check(light.canvas === '200 × 100', `the canvas pictures are copied from shrinks again (${light.canvas})`);
   await page.evaluate(() => {
     Object.assign(Project.data.generators[0], GEN_LOOK_BASE, GEN_LOOKS.survey[1]);
     Project.data.loop.on = false;

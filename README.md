@@ -222,6 +222,8 @@ and write video, which other browsers don't fully support yet.
       sound_ (choose the tab that plays, or _Entire screen_, and tick _Share audio_ in Chrome's dialog; with
       headphones too), then _● Record_. Recording starts the preview from
       the top, so what you record lines up with the picture.
+    - _Test track_: five tracks made in the app, a minute each, to try the reactions with (Clicks 120, Layers 100, Deep
+      bass 140, Tech 128, Rush 174 BPM). Picking one sets its BPM, with the 1 on its first beat.
     - _React to live input_ (on once an input opens): the preview reacts to what the input hears right now
       (renders use the track).
     - _Beats_: a steady grid at a BPM (0 = the detected tempo) or the hits detected in the track, with an
@@ -592,6 +594,7 @@ js/trackworker.js     its background thread: finds faces, hands and bodies (Medi
 js/cameradelay.js     CameraMemory: the last seconds of a camera, compressed, to show it late
 js/faceclips.js       FaceClips: clips of the faces tracking finds, saved in the library
 js/gestures.js        hand signs read from hand and body points (from Face Sync)
+js/testtracks.js      TEST_TRACKS, TestTracks: five tracks to test the sound with, made in the app
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/clipwriter.js      ClipWriter: drawn pictures → an MP4 (test cards, loops, formatted and face clips)

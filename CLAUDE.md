@@ -73,6 +73,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - Sound is analysed once into bands and beats at 100 values a second (`Sound.analysis`); reactions and beat
   timing read that, never the live analyser, so renders match the preview. Live input only drives the preview.
   Anything that depends on beats goes into the swap cache key (`Sound.version` + `project.audio`).
+- Test tracks (`testtracks.js`): made from numbers and fixed seeds, so the same everywhere; `TestTracks.load` hands Sound
+  a WAV like any file and sets the BPM. `Sound.wavFile` writes every WAV.
 - Beats and the count (`sound.js`): `Sound.beats` comes from the track, or from a typed / tapped BPM with no
   track (`tempoOn`; anchored on `audio.downbeat`, the beat counted as 1). `Sound.countAt` places a time in the
   count (`audio.count`); a reaction's `steps` and `swaps.syncSteps` are 16-bit masks of count positions
@@ -135,6 +137,10 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `GenMaps.paint`. Shader and lettering share `GenMaps.view(gen, state, w, h)`, `place` / `under` repeat the shader's
   projection (slices too): change both. What `paint` adds to `state` (`small`, `near`) is part of the `drawn` key.
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.
+  In the preview a land not made yet comes from a worker (`GenMaps.ready`, `startWorker`: from the functions' source, so
+  what it lists may use nothing else) and the cell shows the background meanwhile; a render makes it on the spot. Slices
+  and fly-overs read a second texture (`tall`: the highest land near each point) and jump over levels and rows it rules
+  out; a skip must be exact (`live-test.js` compares with none).
   Movement is `js/mapmotion.js` (`MAP_DEFAULTS`: every setting, flat on the recipe): from the beat's number (`beats`: `n`,
   every 4th a 1) and the time since it, never counted up. `state.hops` / `state.stops` climb by one a move (whole part:
   where from; the rest: how far there; whole = arrived). `MapMotion.shot` lays a sequence's shot over the recipe
@@ -142,6 +148,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   decide the picture under the lettering go in `MapMotion.key`. A fly-over's rows are fixed to the land (`fly`,
   `uGone`), so it only flies straight. Panels (`js/mappanels.js`): `arrange(stop)` places them for one stop of the cursor,
   `place` slides between two; the map's labels keep clear of them (`plan.panels`).
+  All of the WebGL canvas is copied for every picture taken from it: `Generators.fit` keeps it as small as the pictures are.
   The preview shares `Generators.MOST` pixels a frame between all plain shapes (by `Preview.power`), a render never
   does (`Cameras.live` tells them apart). `Generators.warmUp` checks that WebGL pictures arrive before any is kept
   (a render waits: `settle`). `Generators.drawn` keeps the last picture for a cell asking for the same: anything new
