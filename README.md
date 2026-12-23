@@ -433,19 +433,27 @@ and the clips fade back in under the year, which stays for as long as _Year for_
 
 ### Live sources
 
-A cell can play a **live source** instead of clips: a picture made fresh every frame, in one of three styles: glitch
-patterns drawn as ASCII characters, lines, or 3D shapes. Make one in **Live sources** (Global group, Scenes and Overlays views) with **+**, then pick it in a cell's
+A cell can play a **live source** instead of clips: a picture made fresh every frame, in one of four styles: glitch
+patterns drawn as ASCII characters, lines, 3D shapes, or maps. Make one in **Live sources** (Global group, Scenes and Overlays views) with **+**, then pick it in a cell's
 source picker (under Live sources) or select cells and press **Use in selected cells**.
 
 - _Ready-made_ sets a whole look to start from: white ridges, neon map, plucked strings, sunset grid, lava blobs,
-  liquid metal, acid voxels, neon city, ASCII blobs.
+  liquid metal, acid voxels, neon city, ASCII blobs, contour survey, volcano slices, ASCII islands, paper coast.
 - _Style_ **Lines**: ridges, contour map, warp, strings (plucked by the beats), moiré, tunnel, landscape, loops.
   **3D**: blobs, a liquid ball, voxel blobs, a voxel city whose blocks rise with the sound, a cube field, twist,
   gyroid. **Auto** changes on beats, as for the ASCII patterns. _Amount_ is how far they bend, move and rise;
   _Density_ how many or how fine; _Thickness_ the lines'; _Edges_ outlines on 3D shapes, past half way instead of
   their faces; _Glow_ the light round them.
-- _Finish_ (Lines and 3D): **Plain**, or drawn coarse as **Pixels** or **ASCII** (_Rows_ says how many down a cell).
-- _Colours_, for all three styles: one colour, two, or a palette (fire, ice, acid, neon, sunset, rainbow, metal).
+- _Style_ **Maps**: invented land on a retro terminal, black and white unless you pick colours. _Map_: a contour survey
+  (level lines, grid, section line, cursor), stacked slices turning round, height bands (with Finish ASCII, a map in
+  characters) or shaded relief in dots. _Land_: mountains, a volcano, islands or a coast; **Reroll** makes another. The
+  land drifts by at _Speed_; every four beats the cursor moves on and reads the height there; a bright line runs up the
+  land after each beat (_Amount_). _Zoom_ is how close, _Density_ how many lines or slices. _Lettering_: **Full** has
+  readouts round the map (elevation, section, areas, summits), **Map** only names on the map itself, **Off** none. It follows the
+  cell's size: everything from 480 px high, the name and a few big things from 200, below that just the name. _Title_
+  writes your own name on it.
+- _Finish_ (Lines, 3D and Maps): **Plain**, or drawn coarse as **Pixels** or **ASCII** (_Rows_ says how many down a cell).
+- _Colours_, for all four styles: one colour, two, or a palette (fire, ice, acid, neon, sunset, rainbow, metal).
   _Coloured by_ picks what decides the place on it (the shape, its brightness, top to bottom, left to right),
   _Drift_ moves the colours along, and _Background_ is the colour behind.
 - ASCII's _Pattern_: 25 of them, from noise, tear, VHS, datamosh, pixel sort and bytes to the line patterns (wireframe,
@@ -560,6 +568,7 @@ js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
+js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
 js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks
 js/trackworker.js     its background thread: finds faces, hands and bodies (MediaPipe)
@@ -592,6 +601,7 @@ js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequen
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
+vendor/vt323.js       VT323 (OFL-1.1): the typeface the maps are lettered in
 start-ffmpeg-helper.*  double-click launchers for the ffmpeg helper (.bat Windows, .command Mac)
 make-proxies.bat      drag a folder onto it: 240p proxies in a "proxies" folder (tools/make-proxies.ps1)
 make-playable-copies.bat  drag a folder onto it: H.264 copies of clips Chrome can't play (tools/make-playable.ps1)

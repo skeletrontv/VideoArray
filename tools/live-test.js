@@ -3,7 +3,9 @@
  * with time and the beats, and in loop mode starts on what the end leads into. Cells playing one recipe differ
  * (recipe.vary) and stay deterministic; a recipe in one of your folders plays through swaps like a clip, drawn
  * the same in the preview (no deck) and the render (no reader). Every line and 3D shape compiles, draws, moves and
- * repeats; the finishes and palettes show; the preview sleeps when paused on one. Opens the app in headless
+ * repeats; the finishes and palettes show; the preview sleeps when paused on one. Maps (genmaps.js): each map and land
+ * draws, moves and repeats, black and white stay so, the lettering reads the land the shader draws, and the render
+ * waits for its typeface. Opens the app in headless
  * Chromium; needs no clips.
  *
  * node tools/live-test.js (npm test runs it)
@@ -319,6 +321,117 @@ function check(ok, message) {
     asleep.frames === 0,
     `paused on 3D shapes the preview draws nothing (${asleep.frames} frames in 1 s)`
   );
+
+  // maps (genmaps.js)
+  const maps = await page.evaluate(async () => {
+    await GenMaps.loadFont();
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const draw = (settings, t, w = 960, h = 540) => {
+      const gen = Object.assign(Generators.defaults(), { seed: 7, style: 'maps' }, GEN_LOOK_BASE, settings);
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, Project.data, t, { t, cell: null });
+      const { data } = ctx.getImageData(0, 0, w, h);
+      let hash = 0;
+      let lit = 0;
+      let grey = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        hash = (hash * 31 + data[i] + data[i + 1] * 7 + data[i + 2] * 13) >>> 0;
+        if (data[i] > 60) lit++;
+        if (data[i] !== 0 && data[i] !== 244) grey++;
+      }
+      return { hash, lit: (lit * 4) / data.length, grey: (grey * 4) / data.length };
+    };
+    const wrong = { empty: [], changes: [], still: [] };
+    const all = Object.keys(GEN_MAPS).flatMap((map) => Object.keys(GEN_LANDS).map((land) => ({ map, land })));
+    for (const settings of all) {
+      const name = `${settings.map} ${settings.land}`;
+      const one = draw(settings, 2.37);
+      if (one.lit < 0.02 || one.lit > 0.9) wrong.empty.push(name);
+      if (draw(settings, 2.37).hash !== one.hash) wrong.changes.push(name);
+      if (draw(settings, 4.9).hash === one.hash) wrong.still.push(name);
+    }
+    // the same land made again; another seed's differs
+    const height = (seed) => GenMaps.make('islands', seed).h;
+    const [a, b, c] = [height(3), height(3), height(4)];
+    const letters = Object.keys(GEN_LETTERING).map(
+      (lettering) => draw({ map: 'contour', lettering }, 2.37).hash
+    );
+    // where the lettering says the shore is, the picture has it: the relief's sea is empty paper, but for its lines
+    const gen = Object.assign(Generators.defaults(), GEN_LOOK_BASE, { seed: 7, style: 'maps' });
+    Object.assign(gen, { map: 'relief', land: 'coast', lettering: 'off' });
+    draw({ map: 'relief', land: 'coast', lettering: 'off' }, 2.37);
+    const box = { x: 0, y: 0, w: 960, h: 540 };
+    const view = GenMaps.view(
+      gen,
+      Generators.state(gen, Project.data, 2.37, { t: 2.37, cell: null }),
+      960,
+      540
+    );
+    const { data } = ctx.getImageData(0, 0, 960, 540);
+    const count = { sea: [0, 0], land: [0, 0] };
+    for (let y = 2; y < 540; y += 3)
+      for (let x = 2; x < 960; x += 3) {
+        const spot = GenMaps.under(view, box, x, y);
+        const h = GenMaps.height(view.land, spot.x, spot.y);
+        if (Math.abs(h - view.land.sea) < 0.03) continue;
+        const side = count[h < view.land.sea ? 'sea' : 'land'];
+        side[0]++;
+        if (data[(y * 960 + x) * 4] > 60) side[1]++;
+      }
+    const there = GenMaps.under(view, box, 200, 100);
+    const back = GenMaps.place(view, box, there);
+    const old = Generators.normalise([
+      { id: 'x', style: 'maps', map: 'x', land: 'x', lettering: 'x', zoom: 7 },
+    ])[0];
+    return {
+      wrong,
+      count: all.length,
+      land: a.every((v, i) => v === b[i]) && a.some((v, i) => v !== c[i]),
+      letters: new Set(letters).size === 3,
+      grey: draw({ map: 'relief', lettering: 'off' }, 2.37).grey,
+      sea: count.sea[1] / count.sea[0],
+      dry: count.land[1] / count.land[0],
+      place: Math.hypot(back.x - 200, back.y - 100) < 0.01,
+      small: draw({ map: 'contour' }, 2.37, 160, 90).lit > 0.02,
+      odd: `${old.map} ${old.land} ${old.lettering} ${old.zoom}` === 'contour mountains full 1',
+    };
+  });
+  check(!maps.wrong.empty.length, `all ${maps.count} maps draw${names(maps.wrong.empty)}`);
+  check(!maps.wrong.changes.length, `each the same every time${names(maps.wrong.changes)}`);
+  check(!maps.wrong.still.length, `and each moves${names(maps.wrong.still)}`);
+  check(maps.land, 'a seed always makes the same land, another seed another');
+  check(maps.letters && maps.small, 'the lettering is full, on the map or off, and small cells draw');
+  check(maps.grey === 0, `the relief is two colours only (${(maps.grey * 100).toFixed(2)}% others)`);
+  check(
+    maps.place && maps.sea < 0.25 && maps.dry > 0.35,
+    `the lettering reads the land that's drawn (lit: sea ${maps.sea.toFixed(2)}, land ${maps.dry.toFixed(2)})`
+  );
+  check(maps.odd, 'wrong map settings get defaults');
+  await page.evaluate(() => {
+    Object.assign(Project.data.generators[0], GEN_LOOK_BASE, GEN_LOOKS.survey[1]);
+    Project.data.loop.on = false;
+    Project.changed('generators');
+  });
+  const mapRender = await renderCell(2.4, 0);
+  const mapDirect = await draw(mapRender.time);
+  check(mapDirect.lit > 0.02 && mapRender.hash === mapDirect.hash, 'the render draws a map the same');
+  const mapStart = await draw(0, true);
+  const mapEnd = await draw(length, true);
+  check(mapStart.hash === mapEnd.hash, 'and its loop meets');
+  await page.waitForTimeout(600);
+  const mapAsleep = await page.evaluate(async () => {
+    const real = Preview.draw;
+    let frames = 0;
+    Preview.draw = function (...args) {
+      frames++;
+      return real.apply(this, args);
+    };
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    Preview.draw = real;
+    return frames;
+  });
+  check(mapAsleep === 0, `paused on a map the preview draws nothing (${mapAsleep} frames)`);
 
   // a ready-made look, from the panel
   const look = await page.evaluate(() => {

@@ -129,6 +129,12 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   (Auto picks by number) and to `CODE`; every random choice in it hashes `uOwn` (the recipe or cell) or `uSeed` (the
   beat). Each is its own program, compiled when first needed: the preview shows the background until it's done
   (`KHR_parallel_shader_compile`), a render waits. 'plain' is one pass; 'pixels' / 'ascii' write pass 1's texture.
+  'maps' (`js/genmaps.js` → `GenMaps`; `gen.map` / `land` / `zoom` / `lettering` / `title`): `GenMaps.land` makes a tiling
+  256² height field once per seed (~0.1 s; reordering its `random()` calls changes saved maps), the shader reads it as
+  a texture, the lettering (`MapPen`, VT323 from `vendor/vt323.js`, two colours) is drawn in 2D over it in
+  `GenMaps.paint`. Shader and lettering share `GenMaps.view(gen, state, w, h)`, `place` / `under` repeat the shader's
+  projection (slices too): change both. What `paint` adds to `state` (`small`, `near`) is part of the `drawn` key.
+  Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.
   The preview shares `Generators.MOST` pixels a frame between all plain shapes (by `Preview.power`), a render never
   does (`Cameras.live` tells them apart). `Generators.warmUp` checks that WebGL pictures arrive before any is kept
   (a render waits: `settle`). `Generators.drawn` keeps the last picture for a cell asking for the same: anything new

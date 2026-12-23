@@ -11,10 +11,11 @@
  *
  * Each shape is a program of its own, made when first needed: one big shader takes seconds to compile on some
  * graphics cards. The preview doesn't wait for one (Chrome compiles in the background); a render does.
+ * The Maps style's shapes are in genmaps.js.
  */
 'use strict';
 
-const GEN_STYLES = { ascii: 'ASCII', lines: 'Lines', forms: '3D' };
+const GEN_STYLES = { ascii: 'ASCII', lines: 'Lines', forms: '3D', maps: 'Maps' };
 
 const GEN_LINEWORK = {
   ridges: 'Ridges',
@@ -68,6 +69,9 @@ const GEN_LOOK_BASE = {
   width: 0.25,
   glow: 0.3,
   edges: 0.3,
+  zoom: 0.45,
+  lettering: 'full',
+  title: '',
 };
 const GEN_LOOKS = {
   ridges: ['White ridges', { style: 'lines', line: 'ridges', glow: 0 }],
@@ -82,6 +86,16 @@ const GEN_LOOKS = {
   voxels: ['Acid voxels', { style: 'forms', form: 'voxels', palette: 'acid', drift: 0.2 }],
   city: ['Neon city', { style: 'forms', form: 'city', palette: 'neon', edges: 0.7 }],
   asciiblob: ['ASCII blobs', { style: 'forms', form: 'blobs', finish: 'ascii', chars: 'detail', rows: 54 }],
+  survey: ['Contour survey', { style: 'maps', map: 'contour', land: 'mountains' }],
+  volcano: ['Volcano slices', { style: 'maps', map: 'slices', land: 'volcano', density: 0.85, zoom: 0.3 }],
+  island: [
+    'ASCII islands',
+    { style: 'maps', map: 'heights', land: 'islands', finish: 'ascii', chars: 'map', rows: 54, zoom: 0.4 },
+  ],
+  coast: [
+    'Paper coast',
+    { style: 'maps', map: 'relief', land: 'coast', colour: '#000000', back: '#ffffff', zoom: 0.5 },
+  ],
 };
 
 const GenShapes = {
@@ -89,7 +103,7 @@ const GenShapes = {
 precision highp float;
 uniform vec2 uDim, uCell;
 uniform float uPx, uTime, uBass, uMid, uHigh, uPulse, uSeed, uOwn, uAmount, uDensity, uWidth, uGlow, uEdges, uGlitch;
-uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uBy, uDrift, uField, uN;
+uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uBy, uDrift, uField, uN, uFlat;
 uniform vec3 uStops[4], uBack;
 const float PI = 3.14159265;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -138,7 +152,7 @@ void main(){
   float k = clamp(s.y, 0., 1.);
   if (uField > 0.) { // one value a character (generators.js, pass 2), brighter: characters come out darker
     v = mix(v, sqrt(v), cover);
-    gl_FragColor = vec4(clamp(floor(v * (uN - 1.) + .5), 0., uN - 1.) / 255., v > .01 ? .25 + .75 * v : 0., k, 0.);
+    gl_FragColor = vec4(clamp(floor(v * (uN - 1.) + .5), 0., uN - 1.) / 255., v > .01 ? max(uFlat, .25 + .75 * v) : 0., k, 0.);
     return;
   }
   vec3 col = palette(uBy < .5 ? k : uBy < 1.5 ? v : uBy < 2.5 ? 1. - at.y : at.x);
@@ -560,11 +574,11 @@ vec3 shape(vec2 q, float t){
 
   /* the recipe's shapes: { name: label } */
   of(gen) {
-    return gen.style === 'lines' ? GEN_LINEWORK : GEN_FORMS;
+    return { lines: GEN_LINEWORK, maps: GEN_MAPS }[gen.style] || GEN_FORMS;
   },
   /* which one it's set to ('auto', or a name) */
   picked(gen) {
-    return gen.style === 'lines' ? gen.line : gen.form;
+    return { lines: gen.line, maps: gen.map }[gen.style] || gen.form;
   },
 
   rgb(hex) {

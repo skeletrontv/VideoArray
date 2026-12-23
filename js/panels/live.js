@@ -1,5 +1,5 @@
 /* panels/live.js: the Live sources section (Global group, in the Scenes and Overlays views). A live source is a
- * generator: a recipe of ASCII glitch patterns, lines or 3D shapes, played by any cell as its source and
+ * generator: a recipe of ASCII glitch patterns, lines, 3D shapes or maps, played by any cell as its source and
  * reacting to the track. This section makes, names and tunes them; the cell's source picker plays them.
  *
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, addLive, removeLive, useLive, liveToBin
@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Three styles: ASCII glitch patterns, Lines, and 3D shapes (blobs, voxels). Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Four styles: ASCII glitch patterns, Lines, 3D shapes (blobs, voxels), and Maps: invented land surveyed on a terminal. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 Object.assign(UI, {
   /* the generator being edited, or null */
@@ -51,13 +51,28 @@ Object.assign(UI, {
         [['', 'Ready-made…'], ...Object.entries(GEN_LOOKS).map(([key, [label]]) => [key, label])],
         (key) => key && this.applyLiveLook(key)
       ),
-      style: this.toggles(Object.entries(GEN_STYLES), (value) => set((gen) => (gen.style = value))),
+      style: this.select(Object.entries(GEN_STYLES), (value) => set((gen) => (gen.style = value))),
       line: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_LINEWORK)], (value) =>
         set((gen) => (gen.line = value))
       ),
       form: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_FORMS)], (value) =>
         set((gen) => (gen.form = value))
       ),
+      map: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_MAPS)], (value) =>
+        set((gen) => (gen.map = value))
+      ),
+      land: this.select(Object.entries(GEN_LANDS), (value) => set((gen) => (gen.land = value))),
+      zoom: this.amount((value) => set((gen) => (gen.zoom = value))),
+      lettering: this.toggles(Object.entries(GEN_LETTERING), (value) =>
+        set((gen) => (gen.lettering = value))
+      ),
+      title: el('input', {
+        type: 'text',
+        maxLength: 24,
+        spellcheck: false,
+        placeholder: 'Invented',
+        onchange: (event) => set((gen) => (gen.title = event.target.value.trim())),
+      }),
       finish: this.toggles(Object.entries(GEN_FINISHES), (value) => set((gen) => (gen.finish = value))),
       density: this.amount((value) => set((gen) => (gen.density = value))),
       width: this.amount((value) => set((gen) => (gen.width = value))),
@@ -147,12 +162,28 @@ Object.assign(UI, {
         controls.look,
         this.info('Sets the style, shape and colours of this live source. Then change what you like.')
       ),
-      this.toggleRow('Style', controls.style),
+      this.row('Style', controls.style),
       only('ascii', this.row('Pattern', controls.pattern)),
       only('lines', this.row('Pattern', controls.line)),
       only('forms', this.row('Shape', controls.form)),
       only(
-        'lines forms',
+        'maps',
+        this.row('Map', controls.map),
+        this.row(
+          'Land',
+          controls.land,
+          this.info('Invented land, worked out from the recipe: Reroll makes another. It drifts by at Speed.')
+        ),
+        this.row('Zoom', controls.zoom, controls.zoom.readout),
+        this.toggleRow(
+          'Lettering',
+          controls.lettering,
+          'Full: readouts round the map as well as names on it. Map: only what is on the map itself. How much there is follows the size of the cell: small cells get the name, one or two big things and no small print.'
+        ),
+        this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.'))
+      ),
+      only(
+        'lines forms maps',
         this.toggleRow(
           'Finish',
           controls.finish,
@@ -174,10 +205,12 @@ Object.assign(UI, {
         'Amount',
         controls.amount,
         controls.amount.readout,
-        this.info('ASCII: how strong the pattern is. Lines and 3D: how far things bend, move and rise.')
+        this.info(
+          'ASCII: how strong the pattern is. Lines and 3D: how far things bend, move and rise. Maps: how high slices stand, how deep the shadows are, and the light that runs up the land after a beat.'
+        )
       ),
-      only('lines forms', this.row('Density', controls.density, controls.density.readout)),
-      only('lines', this.row('Thickness', controls.width, controls.width.readout)),
+      only('lines forms maps', this.row('Density', controls.density, controls.density.readout)),
+      only('lines maps', this.row('Thickness', controls.width, controls.width.readout)),
       only(
         'forms',
         this.row(
@@ -328,8 +361,11 @@ Object.assign(UI, {
     controls.use.disabled = !Preview.selected.size;
     if (document.activeElement !== controls.name) controls.name.value = gen.name;
     for (const key of [
+      'style',
       'line',
       'form',
+      'map',
+      'land',
       'pattern',
       'pattern2',
       'blend',
@@ -340,8 +376,19 @@ Object.assign(UI, {
     ])
       controls[key].value = gen[key];
     const sliders = ['mix', 'amount', 'glitch', 'patches', 'base', 'solid', 'speed'];
-    for (const key of [...sliders, 'density', 'width', 'glow', 'edges', 'drift', 'style', 'finish'])
+    for (const key of [
+      ...sliders,
+      'density',
+      'width',
+      'glow',
+      'edges',
+      'drift',
+      'zoom',
+      'finish',
+      'lettering',
+    ])
       controls[key].show(gen[key]);
+    if (document.activeElement !== controls.title) controls.title.value = gen.title;
     controls.look.value = '';
     controls.by.value = gen.colourBy;
     for (const key of ['colour2', 'back']) controls[key].value = gen[key];

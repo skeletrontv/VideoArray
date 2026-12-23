@@ -1,7 +1,8 @@
 /* generators.js: live sources. A generator is a saved recipe (a glitch pattern, a second layer, hits,
  * highlights, characters, colour) that a cell plays instead of clips: a source of kind 'gen' whose id is one of
  * project.generators. Nothing is written to disk; every frame is drawn from the recipe, the composition time and
- * the track's sound: as ASCII characters (this file's patterns), or as lines and 3D shapes (`style`; genshapes.js).
+ * the track's sound: as ASCII characters (this file's patterns), lines and 3D shapes (`style`; genshapes.js) or maps
+ * (genmaps.js).
  *
  * Defines: GEN_PATTERNS, GEN_BLENDS, GEN_HITS, GEN_HIGHLIGHTS, GEN_CHARSETS, GEN_VARY, Generators
  *
@@ -82,6 +83,7 @@ const GEN_CHARSETS = {
   blocks: ['Blocks', ' ░▒▓█'],
   binary: ['Binary', ' .01'],
   glitch: ['Glitch', ' ·:¦+x╳#▓█'],
+  map: ['Map', ' _.:-=+*o#%@'], // (the maps' height bands start at the third: the second marks the sea)
 };
 const GEN_LINES = '-/|\\'; // line characters by direction, after each set
 
@@ -422,6 +424,11 @@ const Generators = {
       style: 'ascii', //    a GEN_STYLES name
       line: 'ridges', //    Lines: a GEN_LINEWORK name, or 'auto'
       form: 'blobs', //     3D: a GEN_FORMS name, or 'auto'
+      map: 'contour', //    Maps: a GEN_MAPS name, or 'auto'
+      land: 'mountains', // Maps: what country, a GEN_LANDS name
+      zoom: 0.45, //        0–1: Maps: how close
+      lettering: 'full', // Maps: a GEN_LETTERING name
+      title: '', //         Maps: the name written on it (none: an invented one)
       finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
       density: 0.5, //      0–1: how many lines or pieces, or how fine
       width: 0.25, //       0–1: the lines' thickness
@@ -475,13 +482,17 @@ const Generators = {
         out.style = pick(out.style, GEN_STYLES, 'ascii');
         if (out.line !== 'auto') out.line = pick(out.line, GEN_LINEWORK, 'ridges');
         if (out.form !== 'auto') out.form = pick(out.form, GEN_FORMS, 'blobs');
+        if (out.map !== 'auto') out.map = pick(out.map, GEN_MAPS, 'contour');
+        out.land = pick(out.land, GEN_LANDS, 'mountains');
+        out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
+        out.title = String(out.title || '').slice(0, 24);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
         out.palette = pick(out.palette, GEN_PALETTES, 'one');
         out.colourBy = pick(out.colourBy, GEN_COLOUR_BY, 'shape');
         out.rows = clamp(Math.round(out.rows) || 36, 6, 200);
         out.every = clamp(Math.round(out.every) || 8, 1, 64);
         const amounts = ['mix', 'amount', 'glitch', 'patches', 'base', 'solid'];
-        for (const key of [...amounts, 'density', 'width', 'glow', 'edges', 'drift'])
+        for (const key of [...amounts, 'density', 'width', 'glow', 'edges', 'drift', 'zoom'])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
         return out;
@@ -636,6 +647,12 @@ const Generators = {
       uBy: Object.keys(GEN_COLOUR_BY).indexOf(gen.colourBy),
       uDrift: (Math.max(0, time) * gen.drift * 0.5) % 2,
     };
+    if (gen.style === 'maps') {
+      // the cursor's stops: a new one every four beats, on its way for the first 0.45 s
+      const beats = Math.max(0, beat.index) + vary.beats;
+      u.stop = Math.floor(beats / 4);
+      u.moved = beats % 4 || beat.index < 0 ? 1 : clamp(since / 0.45, 0, 1);
+    }
     // a contrast hit, picked from the beat's number and the seed
     if (beat.index >= 0 && gen.hits !== 'off') {
       const random = seededRandom(vary.seed * 31 + (beat.index + vary.beats) * 104729);
@@ -754,6 +771,7 @@ const Generators = {
     if (!(project.generators || []).length) return;
     for (let tries = 0; tries < 40 && this.setup() && !this.warmUp(this.gl); tries++)
       await new Promise((resolve) => setTimeout(resolve, 50));
+    if (project.generators.some((gen) => gen.style === 'maps')) await GenMaps.loadFont();
   },
 
   texture(gl, filter) {
@@ -784,7 +802,10 @@ const Generators = {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     const size = Math.round(h * (chars === 'blocks' ? 1.15 : 0.82));
-    c.font = `bold ${size}px "Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace`;
+    const map = chars === 'map' && GenMaps.font === 'ready'; // the maps' typeface, narrower and lighter
+    c.font = map
+      ? `${Math.round(h * 1.4)}px VT323`
+      : `bold ${size}px "Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace`;
     glyphs.forEach((glyph, i) => c.fillText(glyph, i * w + w / 2, h * 0.54));
     const image = c.getImageData(0, 0, canvas.width, canvas.height);
     const d = image.data;
@@ -840,11 +861,17 @@ const Generators = {
 
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
+    const state = this.state(gen, project, now, look);
+    if (gen.style === 'maps')
+      GenMaps.paint(ctx, rect, gen, state, (box, its) => this.paintPicture(ctx, box, gen, its));
+    else this.paintPicture(ctx, rect, gen, state);
+  },
+
+  paintPicture(ctx, rect, gen, state) {
     const gl = this.gl;
     const transform = ctx.getTransform();
     const low = Compositor.quality === 'low' ? 0.5 : 1;
     let scale = Math.hypot(transform.a, transform.b) * low;
-    const state = this.state(gen, project, now, look);
     const live = Cameras.live; // the preview is drawing (Preview.draw)
     let shape = null;
     if (gen.style !== 'ascii') {
@@ -861,7 +888,8 @@ const Generators = {
     }
     const plain = !!shape && gen.finish === 'plain';
     if (plain && live) {
-      const most = this.MOST[Math.min(Preview.power, this.MOST.length - 1)] / this.lastShapes;
+      const light = GenMaps.flat(gen, state) ? 4 : 1; // (a flat map is a few look-ups a pixel)
+      const most = (this.MOST[Math.min(Preview.power, this.MOST.length - 1)] * light) / this.lastShapes;
       scale *= Math.min(1, Math.sqrt(most / Math.max(1, rect.w * rect.h * scale * scale)));
     }
     const w = clamp(Math.round(rect.w * scale), 1, 4096);
@@ -886,6 +914,7 @@ const Generators = {
       back,
       finish,
       style,
+      ...(style === 'maps' ? [gen.land, gen.zoom, gen.seed] : []),
     ]);
     if (!this.warmUp(gl) || key !== this.drawn) {
       if (canvas.width < w || canvas.height < h) {
@@ -895,7 +924,9 @@ const Generators = {
       this.drawn = '';
       if (plain) {
         this.shapes++;
-        this.drawShape(gl, shape, gen, state, null, w, h, w, h);
+        // a relief's dots, whole pixels here too, so they never beat against the screen's
+        const dot = Math.max(1, Math.round(GenMaps.dots(rect, state) * scale));
+        this.drawShape(gl, shape, gen, state, null, w, h, w, h, 0, dot);
       } else this.drawCharacters(gl, shape, gen, state, cols, rows, w, h, pixels);
       if (this.warm) this.drawn = key; // (one that may have come out blank is drawn again)
     }
@@ -914,7 +945,7 @@ const Generators = {
 
   /* A line or 3D shape, one value for each of cols × rows pixels of a w × h picture; into `target` (pass 1's texture:
      values for the glyph pass, `n` characters to pick from) or, with null, the canvas. */
-  drawShape(gl, shape, gen, state, target, cols, rows, w, h, n = 0) {
+  drawShape(gl, shape, gen, state, target, cols, rows, w, h, n = 0, dot = 1) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.viewport(0, 0, cols, rows);
     gl.useProgram(shape.p);
@@ -923,6 +954,9 @@ const Generators = {
     gl.uniform2f(u.uCell, w / cols, h / rows);
     this.set(gl, u, { ...state, uPx: h / rows / Math.min(w, h), uField: target ? 1 : 0, uN: n });
     this.setColours(gl, u, gen);
+    if (gen.style === 'maps') {
+      GenMaps.bind(gl, u, gen, state, w, h, dot);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   },
 
