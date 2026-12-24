@@ -131,7 +131,8 @@ and write video, which other browsers don't fully support yet.
      several; a drop or a change in the Cell panel applies to every selected cell.
 4. **Per cell** (the _Cell_ group): source (a folder plays every clip, in order or shuffled; a clip loops),
    start offset, fit (fill/crop, fit with bars, stretch), 16:9 → 4:3 mode, transitions (swaps on or off), colour filter, whether
-   the Look's textures, Mosh and the Frame show on it, and _Adjust_: brightness, contrast, saturation, hue.
+   the Look's textures, Mosh and the Frame show on it, and _Color correction_: brightness, contrast, saturation, hue. The settings that stand in for
+   the composition's are under _Overrides_; both fold, and say how many are changed (`2*`).
 5. **Random swaps and blends** (_Transitions_ panel, for the whole grid; each cell can also be set to on or
    off on its own, in its _Transitions_ row). Each cell keeps switching to a new clip and blends it in:
    - _Swap_: when the clip ends, at random times (_Every_ N seconds ± a random amount), or whichever comes first.
@@ -319,15 +320,16 @@ and write video, which other browsers don't fully support yet.
     Wall, and the wall lights up now and then. For 16:9→4:3 mode, lay the wall out with _4:3_ monitors.
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
-title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
+title to fold it away; the theme (_white_, _green_, _red_, top right) and folded sections are remembered in this
 browser.
 
 **Transport** (under the preview): the timecode (hours:minutes:seconds:frames) and the render length, and a
 ruler with a tick for every few frames and a labelled one each second (or every few seconds for long renders).
-Click or drag on the ruler to move the playhead to that frame; hover it to read the time. **⛶ Full** shows the preview alone on the whole screen
+Click or drag on the ruler to move the playhead to that frame; hover it to read the time. **|◀** goes back to the start, **▶|** to 5 seconds before
+the end, to see how it loops. **⛶ Full** shows the preview alone on the whole screen
 (also `F`; `Esc` or `F` leaves; the pointer hides when it rests).
 
-**Keys** (`?` or the **?** button by REC lists them all):
+**Keys** (`?` or the **?** button at the top right lists them all):
 
 | Keys                                             | Does                                                       |
 | ------------------------------------------------ | ---------------------------------------------------------- |

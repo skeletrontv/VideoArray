@@ -1,11 +1,11 @@
-/* panels/transport.js: the transport under the preview: back to the start, play, full screen, the monitor view, the
+/* panels/transport.js: the transport under the preview: back to the start, play, near the end, full screen, the monitor view, the
  * time, the beat readout (BPM over the count; click to tap the tempo), the Quality and FPS boxes, the REC box, and the
  * ruler: a measuring-tape timeline over the render length. Click or drag the ruler to move the playhead; a
  * marked range (I and O) is shaded between brackets. It looks the same in every view that has it.
  *
  * Adds to UI: buildTransport, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
  *             bindRuler, timeAtRuler, frameTime, drawRuler, drawRange, rulerScale, rulerColours,
- *             markRange, clearRange, buildGauges, refreshGauges, autoStep, refreshFps, showRendering, toggleFullscreen, bindFullscreen,
+ *             markRange, clearRange, seekNearEnd, buildGauges, refreshGauges, autoStep, refreshFps, showRendering, toggleFullscreen, bindFullscreen,
  *             refreshBeat
  *
  * While a render runs (body.exporting) the transport follows the render instead of the preview: the playhead and
@@ -46,6 +46,8 @@ Object.assign(UI, {
     this.play.onclick = () => Clock.toggle();
     this.toStart = $('#to-start');
     this.toStart.onclick = () => Clock.seek(0);
+    this.toEnd = $('#to-end');
+    this.toEnd.onclick = () => this.seekNearEnd();
     this.stopRender = $('#stop-render');
     this.stopRender.onclick = () => Exporter.cancel();
     this.timeLabel = $('#time');
@@ -115,7 +117,7 @@ Object.assign(UI, {
       this.shownFrame = frame;
       this.shownLength = length;
       this.timeLabel.textContent = Effects.timecode(frame, fps);
-      this.lengthLabel.textContent = `/ ${Effects.timecode(Math.round(length * fps), fps)}`;
+      this.lengthLabel.textContent = `duration ${Effects.timecode(Math.round(length * fps), fps)}`;
     }
     this.placePlayhead(time, length, !!view, view ? view.from || 0 : 0);
   },
@@ -374,6 +376,14 @@ Object.assign(UI, {
     );
   },
 
+  /* The ▶| button: NEAR_END seconds before the end, to see how it loops (a shorter composition: its start). Playing
+     or paused, it stays so. */
+  NEAR_END: 5,
+  seekNearEnd() {
+    const { fps, exportDuration } = Project.data;
+    Clock.seek(this.frameTime(Math.round((exportDuration - this.NEAR_END) * fps)));
+  },
+
   /* ── the Quality and FPS boxes ── */
 
   /* Two small boxes that say how the preview is set and how it's doing. A click opens the choices (a drop-down lies
@@ -455,7 +465,7 @@ Object.assign(UI, {
   showRendering({ state, frame, frames, left, speed, batch, message }) {
     const running = state === 'running';
     this.play.hidden = running;
-    this.toStart.hidden = running;
+    this.toStart.hidden = this.toEnd.hidden = running;
     this.stopRender.hidden = !running;
     clearTimeout(this.statusTimer);
     this.status.classList.toggle('error', state === 'error');

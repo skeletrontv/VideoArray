@@ -15,6 +15,22 @@ UI.SECTION_INFO.cell =
   "Settings for the selected cells. Click a cell in the preview to select it; Shift-click to add or remove cells; Ctrl+A selects all.\n\nChanges apply to every selected cell.\n\nCopy (Ctrl+C) takes the cell's source and every setting; Paste (Ctrl+V) puts them on the selected cells. Drag a cell onto another in the preview to swap them. Spans stay where they are: only what plays in them moves.";
 
 Object.assign(UI, {
+  /* The Cell group's folds: their settings, each with its value when nothing is changed */
+  CELL_FOLDS: {
+    overrides: {
+      fourThree: 'auto',
+      swaps: 'auto',
+      filter: 'auto',
+      filterOn: 'auto',
+      effects: 'auto',
+      bulge: 'auto',
+      mosh: 'auto',
+      frame: 'auto',
+      logo: 'auto',
+    },
+    correction: { brightness: 1, contrast: 1, saturation: 1, hue: 0 },
+  },
+
   buildCell() {
     // every change applies to each selected cell
     const edit = (change) => {
@@ -98,8 +114,22 @@ Object.assign(UI, {
       controls.paste,
       this.button('Select all', () => Preview.selectAll(), '.small')
     );
-    const resetAdjustments = () =>
-      edit((cell) => Object.assign(cell, { brightness: 1, contrast: 1, saturation: 1, hue: 0 }));
+    const resetAdjustments = () => edit((cell) => Object.assign(cell, this.CELL_FOLDS.correction));
+    // a group of settings that folds (Chrome remembers it); its head says how many are changed ("2*")
+    controls.changed = {};
+    const fold = (key, name, more, ...rows) =>
+      el(
+        'div.fold.starts-open',
+        { dataset: { key: `cell-${key}` } },
+        el(
+          'div.fold-head',
+          {},
+          el('span', {}, name),
+          (controls.changed[key] = el('span.fold-changed')),
+          ...more
+        ),
+        el('div.fold-body', {}, rows)
+      );
     $('#cell').append(
       this.row(
         'Span',
@@ -121,24 +151,33 @@ Object.assign(UI, {
       (controls.orderRow = this.row('Play', controls.order, controls.reshuffle)),
       this.row('Start at', controls.offset, el('span.unit', {}, 's')),
       this.row('Fit', controls.fit),
-      this.row('4:3 mode', controls.fourThree),
-      this.row('Transitions', controls.swaps), // swaps on or off (the Transitions section)
-      this.row('Filter', controls.filter),
-      this.row('Colours', controls.filterOn),
-      this.row('Textures', controls.effects),
-      this.row('Bulge', controls.bulge),
-      this.row('Mosh', controls.mosh),
-      this.row('Frame', controls.frame),
-      this.row('Logo', controls.logo),
       (controls.imageRow = this.row('Image', controls.imageFit, controls.imageBackground)),
       (controls.imageSizeRow = this.row('Size', controls.imageSize, controls.imageSize.readout)),
       (controls.imageMotionRow = this.row('Pan & zoom', controls.imageMotion, controls.imageMotion.readout)),
-      el('div.blend-head', {}, 'Adjust', this.resetButton(resetAdjustments, 'Reset the adjustments')),
-      this.row('Brightness', controls.brightness, controls.brightness.readout),
-      this.row('Contrast', controls.contrast, controls.contrast.readout),
-      this.row('Saturation', controls.saturation, controls.saturation.readout),
-      this.row('Hue', controls.hue, controls.hue.readout),
-      controls.info
+      controls.info,
+      fold(
+        'overrides',
+        'Overrides',
+        [],
+        this.row('4:3 mode', controls.fourThree),
+        this.row('Transitions', controls.swaps), // swaps on or off (the Transitions section)
+        this.row('Filter', controls.filter),
+        this.row('Colours', controls.filterOn),
+        this.row('Textures', controls.effects),
+        this.row('Bulge', controls.bulge),
+        this.row('Mosh', controls.mosh),
+        this.row('Frame', controls.frame),
+        this.row('Logo', controls.logo)
+      ),
+      fold(
+        'correction',
+        'Color correction',
+        [this.resetButton(resetAdjustments, 'Reset the color correction')],
+        this.row('Brightness', controls.brightness, controls.brightness.readout),
+        this.row('Contrast', controls.contrast, controls.contrast.readout),
+        this.row('Saturation', controls.saturation, controls.saturation.readout),
+        this.row('Hue', controls.hue, controls.hue.readout)
+      )
     );
   },
 
@@ -282,7 +321,14 @@ Object.assign(UI, {
     controls.imageMotion.show(first.imageMotion);
     controls.imageSizeRow.hidden = controls.imageRow.hidden || first.imageFit === 'cover';
     controls.imageMotionRow.hidden = controls.imageRow.hidden;
-    for (const key of ['brightness', 'contrast', 'saturation', 'hue']) controls[key].show(first[key]);
+    for (const key of Object.keys(this.CELL_FOLDS.correction)) controls[key].show(first[key]);
+    for (const [name, defaults] of Object.entries(this.CELL_FOLDS)) {
+      const changed = Object.entries(defaults).filter(([key, value]) =>
+        cells.some((cell) => cell[key] !== value)
+      );
+      controls.changed[name].textContent = changed.length ? `${changed.length}*` : '';
+      controls.changed[name].title = changed.length ? `${changed.length} changed` : '';
+    }
     controls.orderRow.hidden = !cells.some(
       (cell) => cell.source && ['folder', 'bin'].includes(cell.source.kind)
     );

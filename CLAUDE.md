@@ -21,6 +21,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `number`, `range`, `amount`, `check`, `button`, `info`, `folderOption`; `toggles` in a `toggleRow`: a few one-word choices side by side, equal widths, filling the row like a select), `refresh…` shows the project's values
   in them and is called from `UI.refreshSettings` / the Bus wiring in `UI.init`. Shared helpers: `plural`,
   `errorText`, `newSeed` (core.js), `UI.sourceValue` / `UI.sourceFromValue` (a cell source ↔ a select value).
+  Settings with a "nothing changed" value in a fold: `UI.CELL_FOLDS` lists them, and the head counts what's changed (`2*`).
   `UI.asciiBar(fraction, width)` is the text progress bar (render, proxies); `UI.marquee()` a line that scrolls
   when too long (`node.show(text)`). A `.fold[data-key]` inside a section (the proxy settings) is folded until
   opened; `Chrome` remembers opened folds in `state.open` (sections it remembers folded, in `state.collapsed`).
@@ -29,7 +30,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - **Layout rules** (the block at the end of `css/videoarray.css`): both side panels `--side` wide; a row is a
   30% label and 70% controls ending in a square `--control` slot ([i], a unit, an icon button; empty otherwise, so
   right edges line up); controls fill, number fields share equally, button rows fill the width; three text sizes
-  (10px small caps / units / hints, 11.5px text, 14px titles); everything clickable `--control` tall; spacing in
+  (10px small caps / units / hints, 11.5px text, 14px titles); everything clickable `--control` tall (in the top and play bars `--bar`, set on `.transport-row > button` for all); spacing in
   4px steps. A row with fields is one shared grid (`UI.splitRow`: field | joiner | field | end slot, a lone
   field across all three), and a number field's unit (s, px, beats…) goes inside it, faded (`UI.withSuffixes`: pass
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.

@@ -280,6 +280,45 @@ const check = (ok, what) => {
   );
   check(cell.start === cell.fit, `Start at is as wide as the drop-downs (${cell.start}, ${cell.fit})`);
 
+  /* ── the Cell group's folds count what's changed; the bars' buttons are one height; ▶| ── */
+  const folds = await page.evaluate(() => {
+    T.motion(false);
+    UI.setView('scenes');
+    Preview.select(0, false);
+    const heads = () => [...document.querySelectorAll('#cell .fold-changed')].map((one) => one.textContent);
+    const out = [heads().join('/')];
+    Object.assign(Project.data.cells[0], { filter: 'red', mosh: 'off', hue: 20 });
+    Project.changed();
+    out.push(heads().join('/'));
+    $('#cell .fold-head .reset').click();
+    out.push(heads().join('/'));
+    $('#cell .fold-head').click();
+    out.push($('#cell .fold-body').offsetHeight, UI.cellUi.brightness.offsetHeight > 0);
+    $('#cell .fold-head').click();
+    Object.assign(Project.data.cells[0], { filter: 'auto', mosh: 'auto' });
+    Project.changed();
+    const bars = document.querySelectorAll(
+      '.transport-row > :is(button, .gauge, #rec), #project-row button, #keys'
+    );
+    const tall = new Set([...bars].map((one) => one.offsetHeight).filter(Boolean));
+    const kept = Project.data.exportDuration;
+    const near = [12, 4].map((seconds) => {
+      Project.data.exportDuration = seconds;
+      $('#to-end').click();
+      return Clock.time;
+    });
+    Project.data.exportDuration = kept;
+    Clock.seek(0);
+    T.motion(true);
+    return { folds: out.join(' '), tall: [...tall].join(), near: near.join() };
+  });
+  check(
+    folds.folds === '/ 2*/1* 2*/ 0 true',
+    `Overrides and Color correction fold, and count what's changed (${folds.folds})`
+  );
+  check(folds.tall === '33', `the buttons of the top bar and the play bar are one height (${folds.tall})`);
+  check(folds.near === '7,0', `▶| goes to 5 s before the end, or the start of a short one (${folds.near})`);
+
   /* ── the play bar: one line, whatever it says and however narrow ── */
   const narrow = [];
   for (const width of [1920, 1765, 1500, 1440, 1366, 1280, 1200, 1100, 1000]) {

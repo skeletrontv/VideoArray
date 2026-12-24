@@ -123,18 +123,13 @@ body {
   align-items: center;
   gap: 4px;
 }
-#project button {
-  height: 26px;
-  padding: 0 8px;
-  font-size: 11.5px;
-  white-space: nowrap;
-}
 #project-row button {
   flex: 1 1 0;
 }
-#project-row .info {
+#project-row button.info {
   flex: none;
-  width: 26px;
+  width: var(--bar);
+  min-width: 0;
   padding: 0;
 }
 #project button:disabled {
@@ -143,11 +138,6 @@ body {
 }
 #file::after {
   content: ' ▾';
-}
-#file.on {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--ink);
 }
 #project-line {
   height: 18px;
@@ -718,6 +708,12 @@ input.seed {
   color: var(--fg);
   text-shadow: var(--glow);
 }
+#views #keys {
+  width: var(--bar);
+  min-width: 0;
+  margin-left: auto;
+  padding: 0;
+}
 .brand-name {
   color: var(--fg);
   letter-spacing: 0.24em;
@@ -752,6 +748,7 @@ input.seed {
    position grid, the theme chips, the big Use switches and the group heads' buttons are marks, not controls, and stay small. */
 :root {
   --control: 26px;
+  --bar: 33px; /* the buttons and boxes of the play bar and the top bar */
   --side: 300px; /* both side panels */
 }
 :is(.panel, #sequencer)
@@ -1200,19 +1197,18 @@ button.small {
   background: var(--fg);
 }
 /* the beat readout in the transport: the BPM over the count; a button (click = tap the tempo) */
-#beat {
+.transport-row > #beat {
+  min-width: 58px;
+  padding: 0 6px;
   display: inline-flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
   gap: 3px;
-  padding: 2px 4px;
-  min-width: 50px;
-  white-space: nowrap;
-  font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
 #bpm {
+  line-height: 14px;
   text-align: center;
   color: var(--text);
 }
@@ -1636,7 +1632,7 @@ body:not(.playing) .cell-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 33px;
+  height: var(--bar);
   container: transport / inline-size;
 }
 /* always one line (tools/viewmotion-test.js): nothing in it grows with what it says but the status, which is cut short,
@@ -1644,23 +1640,41 @@ body:not(.playing) .cell-label {
 .transport-row > :not(#transport-status) {
   flex: none;
 }
-.transport-row > button {
+.transport-row > button,
+.transport-row > .gauge,
+.transport-row > #rec,
+#project-row button,
+#keys {
+  box-sizing: border-box;
+  height: var(--bar);
+  min-width: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--ink);
+  color: var(--text);
+  font-size: 11.5px;
+  text-align: center;
   white-space: nowrap;
 }
-@container transport (max-width: 880px) {
+.transport-row > :is(button, .gauge):hover,
+#project-row button:hover:enabled,
+#keys:hover {
+  border-color: var(--fg);
+  color: var(--fg);
+}
+@container transport (max-width: 940px) {
   .transport-row > button .word {
     display: none;
   }
   .transport-row > button#play {
     min-width: 38px;
-    text-align: center;
   }
   /* a render: its progress needs the room */
   body.exporting .transport-row > :is(#monitor-view, #wall-view, #beat, #quality) {
     display: none;
   }
 }
-@container transport (max-width: 730px) {
+@container transport (max-width: 780px) {
   #rec .word {
     display: none;
   }
@@ -1668,27 +1682,33 @@ body:not(.playing) .cell-label {
     margin-left: 0;
   }
 }
-@container transport (max-width: 585px) {
-  .transport-row > :is(#to-start, #rec, #keys) {
+@container transport (max-width: 680px) {
+  .transport-row > :is(#to-start, #to-end, #rec) {
     display: none;
   }
   .transport-row #time {
     font-size: 16px;
   }
 }
-@container transport (max-width: 465px) {
+@container transport (max-width: 520px) {
+  .transport-row > :is(button, #readout, .gauge:not(#fps)) {
+    margin-right: -3px;
+  }
+  .transport-row > button,
+  .transport-row > button#play {
+    min-width: 32px;
+    padding: 0 6px;
+  }
   .transport-row > :is(#monitor-view, #beat) {
     display: none;
   }
 }
-#play {
+.transport-row > #play {
   min-width: 92px;
-  text-align: left;
 }
-#play.on,
-#fullscreen.on,
-#monitor-view.on,
-#wall-view.on {
+.transport-row > button.on,
+#project-row #file.on,
+#keys.on {
   background: var(--fg);
   border-color: var(--fg);
   color: var(--ink);
@@ -1728,15 +1748,11 @@ body:not(.playing) .cell-label {
 /* the Quality and FPS boxes: a small name over a value, a drop-down unseen on top, the details above on hover */
 .gauge {
   position: relative;
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 54px;
-  height: 33px;
-  border: 1px solid var(--line-strong);
-  color: var(--text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1751,7 +1767,7 @@ body:not(.playing) .cell-label {
   color: var(--muted);
 }
 .gauge b {
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: normal;
   line-height: 16px;
 }
@@ -1772,12 +1788,11 @@ body:not(.playing) .cell-label {
   opacity: 0;
   cursor: pointer;
 }
-.gauge:hover,
-.gauge:focus-within {
+body.tabbing .transport-row > .gauge:focus-within {
   border-color: var(--fg);
   color: var(--fg);
 }
-.gauge.warn {
+.transport-row > .gauge.warn {
   border-color: var(--danger);
 }
 .gauge.warn b,
@@ -1803,13 +1818,13 @@ body:not(.playing) .cell-label {
   flex-direction: column;
 }
 #rec {
-  display: inline-flex;
+  display: inline-flex; /* (the narrow bar hides it) */
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 3px 9px;
-  border: 1px solid var(--line-strong);
+}
+.transport-row > #rec {
   color: var(--faint);
-  font-size: 14px;
   letter-spacing: 0.14em;
   user-select: none;
 }
@@ -2351,6 +2366,18 @@ button.star.on,
 }
 .fold-head:hover {
   color: var(--fg);
+}
+.fold-changed {
+  color: var(--fg);
+  letter-spacing: 0;
+}
+/* the Cell group's folds: heads as tall as a control, their reset at the right */
+#cell .fold-head {
+  height: var(--control);
+  margin: 8px 0 0;
+}
+#cell .fold-head .reset {
+  margin-left: auto;
 }
 .fold-meta {
   margin-left: auto;
