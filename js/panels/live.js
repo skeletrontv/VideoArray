@@ -5,7 +5,7 @@
  *
  * Defines: TRIGGER_INFO, BIO_INFO
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, useLive, liveToBin,
- * refreshPlace, mapControls, mapFolds, setPlay
+ * refreshPlace, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's). In the Live view edits go to a
@@ -14,7 +14,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 /* what each trigger does, for its [i] */
 const TRIGGER_INFO = (key) =>
@@ -216,6 +216,9 @@ Object.assign(UI, {
       ),
       play: this.select(Object.entries(GEN_PLAYS), (value) => set((gen) => this.setPlay(gen, value))),
       change: this.select(Object.entries(GEN_CHANGES), (value) => set((gen) => (gen.change = value))),
+      scenes: this.select([], (value) => set((gen) => (gen.scenes = value))),
+      scenesNote: el('p.hint'),
+      toTransitions: this.button('Open Transitions', () => this.openTransitions(), '.small'),
       link: this.select([], (value) => set((gen) => this.setLink(gen, value))),
       partner: this.button('Add a linked wireframe', () => this.addPartner(), '.small'),
       scroll: this.toggles(Object.entries(GEN_WAYS), (value) => set((gen) => (gen.scroll = value))),
@@ -524,13 +527,13 @@ Object.assign(UI, {
           controls.marks,
           'Small labels on what is picked out: places as they scroll by, the tallest buildings and the trains of a city, sites on the globe.'
         )),
-        this.row(
+        (controls.changeRow = this.row(
           'Transition',
           controls.change,
           this.info(
             'How one picture takes over from the next: between the globe, the map and the city of a Journey, when a tour moves on to another place, and when Map is on Auto. Mix: a different one each time.'
           )
-        ),
+        )),
         ...this.mapFolds(controls),
         (controls.surveyRows = el(
           'div',
@@ -639,6 +642,19 @@ Object.assign(UI, {
         this.info(
           'How often Auto picks another. Screens also move on by themselves this often: another view, layout or window.'
         )
+      )),
+      (controls.scenesRows = el(
+        'div',
+        {},
+        this.row(
+          'Scene changes',
+          controls.scenes,
+          this.info(
+            "What happens when this live source goes on to something else by itself: another pattern, shape or map picked by Auto, a new shot of a sequence, the next place of a tour, the stages of a Journey, a Survey's next area and its zoom in, a screen's next view.\n\nYour Transitions: one of the effects picked in Transitions (Scenes view) plays over each change, for as long as Blend says there, but never longer than half the time to the next change. The old picture holds still while the new one comes in. Random transition can stay off: that is for cells swapping clips. Transition clips and Mosh don't take part.\n\nMaps can also keep their own Transition, or cut."
+          )
+        ),
+        controls.scenesNote,
+        (controls.scenesButtons = el('div.buttons', {}, controls.toTransitions))
       )),
       this.row(
         'Amount',
@@ -755,6 +771,36 @@ Object.assign(UI, {
       if (value === 'maps' && gen.style === 'maps' && gen.play === 'city') gen.play = 'survey';
       gen.style = value;
     }
+  },
+
+  /* to where the effects are picked: the Transitions section, in the Scenes view */
+  openTransitions() {
+    this.setView('scenes');
+    const section = $('section[data-key="swaps"]');
+    if (section.classList.contains('collapsed')) $('h2', section).click();
+    const effects = $('.fold[data-key="swap-effects"]', section);
+    if (effects.classList.contains('collapsed')) $('.fold-head', effects).click();
+    section.scrollIntoView({ block: 'start' });
+  },
+
+  /* Scene changes: a map has a choice of its own too (its Transition), the others only cut by themselves */
+  refreshSceneChanges(gen) {
+    const controls = this.liveUi;
+    const maps = gen.style === 'maps';
+    if (this.whenChanged('live-scenes', [maps])) {
+      controls.scenes.textContent = '';
+      for (const [value, label] of Object.entries(GEN_SCENES))
+        if (maps || value !== 'cut') controls.scenes.append(el('option', { value }, maps || value !== 'own' ? label : 'Cut')); // prettier-ignore
+      // (with the maps' own rows, beside the Transition it stands in for)
+      if (maps) controls.changeRow.before(controls.scenesRows);
+      else controls.changes.after(controls.scenesRows);
+    }
+    controls.scenes.value = !maps && gen.scenes === 'cut' ? 'own' : gen.scenes;
+    controls.changeRow.hidden = gen.scenes !== 'own';
+    const says = GenScenes.says(gen, Project.data);
+    controls.scenesNote.textContent = says;
+    controls.scenesNote.hidden = !says;
+    controls.scenesButtons.hidden = gen.scenes !== 'project';
   },
 
   /* follow another one; a movement that can't go where it goes becomes one that can */
@@ -1094,6 +1140,7 @@ Object.assign(UI, {
     for (const [word, box] of Object.entries(controls.callShow))
       box.checked = gen.callShow.split('+').includes(word);
     this.refreshMoves(gen, list);
+    this.refreshSceneChanges(gen);
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
     const picks =
       gen.style === 'maps' && shots ? [] : ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];

@@ -571,6 +571,15 @@ there a change shows in the cells at once.
 - _Highlights_: only small patches, just after a beat, go bright by default; everything else stays at the _Base
   level_. _Solid highs_ fills the brightest characters so they read as white.
 - _Characters_ and _Rows_ (characters down a cell) set how the ASCII looks.
+- _Scene changes_: what happens when a live source goes on to something else by itself. **Your Transitions** plays one
+  of the effects picked under _Transitions_ (Scenes view) over each change: VHS glitch, Static storm, Pixel sort, a
+  blend… for as long as _Blend_ says there, but never longer than half the time to the next change. _Random transition_
+  can stay off. Changes are: another pattern, shape, map or screen picked by **Auto**; the shots of a sequence; the next
+  place of a tour; a Journey's globe, map and city; a wireframe's next place, and its map turning into the city; a
+  Survey's next area and its zoom in; a screen's next view, layout or window (not CAD drafting); Barcode and Shape tiles
+  laying themselves out anew. Anything else set to one pattern or shape never changes, and the panel says so. The old
+  picture holds still while it goes. Transition clips and Mosh don't take part. Maps can also keep their own
+  _Transition_ (**Its own**, as before) or **Cut**.
 - _Cells_: how cells playing the same live source differ. **Same**: all alike. **Offset**: each cell at its own
   moment, with its own hits and its auto changes on a different beat. **Own** (the default): each also picks its
   own patterns and noise. Every cell still hits on the beat.
@@ -691,6 +700,7 @@ js/gentraffic.js      GenTraffic: the wireframe's roads and train lines, its car
 js/genwire.js         GEN_STARTS, GEN_GROUNDS, GenWire: the wireframe city as a source of its own
 js/genscroll.js       GEN_WAYS, GenScroll: the endless scroll and what it tracks
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
+js/genscenes.js       GEN_SCENES, GenScenes: their scene changes played with the project's Transitions
 js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
 js/gencalls.js        GEN_CALLS, GEN_CALL_WORDS, GenCalls: the survey's callouts: places marked, hunts that narrow down to one

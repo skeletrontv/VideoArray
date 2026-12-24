@@ -35,7 +35,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/livescenes-test.js` (live sources' scene changes through Transitions, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -218,6 +218,14 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `reach` must cover all a body draws, or its tile's edges show. A colony (`colony`) and branches (`branches`) are worked out once
   per seed (~40 ms) and kept; reordering their `random()` calls changes saved looks, and the colony's end must stay the
   start of the next (`tools/bio-test.js` checks for jumps). `branches`' `side` repeats the shaders' widths: change both.
+- Scene changes with the project's Transitions (`js/genscenes.js` → `GenScenes`; `gen.scenes`: 'own' draws as before,
+  'cut', 'project'): `changes` works out from the recipe and the time when it last went on to something else (`ago` in
+  beats; a new kind of change, movement or screen goes there), `paint` (from `Generators.paint`; `paintNow` is the recipe
+  by itself) mixes the picture now with a still of the last frame before it, through `Transitions.draw` or a blend. The
+  still is drawn from the recipe at that moment (`before`), never kept from the screen, or a render and a jump would
+  differ; whatever decides it must be in its key. A live input's beats only know the latest: while the still is
+  drawn, `GenScenes.past` says what they were. What can't be drawn yet counts itself in `Generators.missing`, and then it
+  cuts. `Generators.picks` is what Auto picks. `tools/livescenes-test.js` checks it.
 - The Live view (`js/panels/liveview.js`, key 8; its key is 'sources', since old saved 'live' means Overlays): covers the
   preview and draws one recipe with `Generators.paint` in a loop of its own, asleep when held, hidden or rendering
   (`wakeLive`). Drafts are recipes with `draft` (true, or the id of the sent one they change): whatever lists or plays

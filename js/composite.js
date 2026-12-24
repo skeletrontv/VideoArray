@@ -303,7 +303,7 @@ const Compositor = {
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       }
       if (!layers) continue;
-      const filter = later ? 'none' : Effects.cssFilter(cell, project);
+      const filter = later ? 'none' : Effects.cssFilter(cell, project, this.partNow(cell, project, time));
       const filtered =
         filter !== 'none' || (!later && Effects.cssFilter(cell, project, 'transitions') !== 'none');
       // Chrome filters a layer as big as the clip region for every filtered draw: without a clip, the whole
@@ -335,6 +335,14 @@ const Compositor = {
   /* image cells and live sources: drawn by Logos.drawCell / Generators.drawCell, not from clip layers */
   drawsItself(source) {
     return Logos.isImageSource(source) || Generators.isSource(source);
+  },
+  /* what a cell that draws itself is to its colour filter: a live source mixing two scenes with a TV transition is one */
+  partNow(cell, project, time) {
+    if (!Generators.isSource(cell.source) || this.alike(cell, project, false)) return 'clips';
+    const gen = Generators.find(project, cell.source.id);
+    const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
+    const look = { t: Math.max(0, time + offset), cell: cell.seed };
+    return GenScenes.mixing(gen, project, time, look) ? 'transitions' : 'clips';
   },
   drawSelf(ctx, rect, cell, index, project, time) {
     if (Generators.isSource(cell.source)) {
@@ -376,7 +384,7 @@ const Compositor = {
     // each member's part is stretched into its 16:9 cell, and the monitor squeezes it back
     const cell = { ...project.cells[group.lead], fourThree: 'off' };
     if (layers) {
-      const filter = later ? 'none' : Effects.cssFilter(cell, project);
+      const filter = later ? 'none' : Effects.cssFilter(cell, project, this.partNow(cell, project, time));
       if (this.drawsItself(cell.source)) {
         gctx.filter = filter;
         this.drawSelf(gctx, rect, cell, group.lead, project, time);

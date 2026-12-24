@@ -375,7 +375,8 @@ const MapMotion = {
     const bpm = timed ? Sound.bpmNow(project) : 120;
     const gap = bpm > 0 ? clamp(60 / bpm, 0.25, 1.5) : 0.5;
     const at = Sound.countAt(project, now);
-    const shift = at && at.count % 4 === 0 && at.index === beat.index ? mod(at.index - at.position, 4) : 0;
+    const same = at && (at.index === beat.index || !!GenScenes.past); // (a live input's 1 is where it was)
+    const shift = same && at.count % 4 === 0 ? mod(at.index - at.position, 4) : 0;
     let { beats } = Generators.variation(gen, look.cell);
     if (gen.sequence !== 'off') beats -= beats % 4; // cells at other places in it still cut on the 1
     const played = beat.index >= 0;
@@ -429,7 +430,12 @@ const MapMotion = {
     out.trail = Math.max(gen.trail, out.trail);
     if (settings.density) out.density = clamp(settings.density + gen.density - GEN_LOOK_BASE.density, 0, 1);
     out.zoom = at(zoom[0]);
-    out.shot = { index, beat, zoom: at(zoom[0]) + (at(zoom[1]) - at(zoom[0])) * Math.min(1, along) };
+    out.shot = {
+      index,
+      beat,
+      long: beats * gen.shots,
+      zoom: at(zoom[0]) + (at(zoom[1]) - at(zoom[0])) * Math.min(1, along),
+    };
     if (finish && gen.finish === 'plain') Object.assign(out, { finish, chars: 'map', rows: 54 });
     // its panels, unless the recipe places its own
     if (gen.layout !== 'panels') for (const key of Object.keys(MAP_PANELS)) out[key] = show[key] || 'off';
