@@ -192,7 +192,7 @@ const GenTour = {
   /* the recipe as it is in cycle n */
   at(gen, n) {
     if (!this.is(gen.land)) return gen;
-    const out = this.stop(gen, n);
+    const out = this.stop(gen, GenLoop.wrap(n));
     out.tour = gen;
     return out;
   },

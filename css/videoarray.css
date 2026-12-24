@@ -1506,8 +1506,7 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background:
-    repeating-linear-gradient(
+  background: repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -1647,7 +1646,7 @@ body:not(.playing) .cell-label {
 .transport-row > button {
   white-space: nowrap;
 }
-@container transport (max-width: 880px) {
+@container transport (max-width: 905px) {
   .transport-row > button .word {
     display: none;
   }
@@ -1655,12 +1654,15 @@ body:not(.playing) .cell-label {
     min-width: 38px;
     text-align: center;
   }
+  #playback span:not(.now) {
+    display: none;
+  }
   /* a render: its progress needs the room */
   body.exporting .transport-row > :is(#monitor-view, #wall-view, #beat, #quality) {
     display: none;
   }
 }
-@container transport (max-width: 730px) {
+@container transport (max-width: 786px) {
   #rec .word {
     display: none;
   }
@@ -1668,7 +1670,7 @@ body:not(.playing) .cell-label {
     margin-left: 0;
   }
 }
-@container transport (max-width: 585px) {
+@container transport (max-width: 655px) {
   .transport-row > :is(#to-start, #rec, #keys) {
     display: none;
   }
@@ -1676,14 +1678,40 @@ body:not(.playing) .cell-label {
     font-size: 16px;
   }
 }
-@container transport (max-width: 465px) {
+@container transport (max-width: 521px) {
   .transport-row > :is(#monitor-view, #beat) {
+    display: none;
+  }
+}
+@container transport (max-width: 415px) {
+  .transport-row > :is(#fullscreen, #wall-view) {
     display: none;
   }
 }
 #play {
   min-width: 92px;
   text-align: left;
+}
+/* Clip | Show: one button, the word that holds lit */
+#playback {
+  display: flex;
+  align-items: stretch;
+  min-height: 25px; /* (its words fill it, so it has no padding to be as tall as the others) */
+  padding: 0;
+  overflow: hidden;
+}
+#playback span {
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  color: var(--muted);
+}
+#playback .now {
+  background: var(--fg);
+  color: var(--ink);
+}
+body.exporting #playback {
+  display: none;
 }
 #play.on,
 #fullscreen.on,

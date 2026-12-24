@@ -26,7 +26,7 @@
 └─┴─┴─┘</pre>
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
-          <div class="brand-version" title="Version: the date of the latest change">v2026.12.24.24</div>
+          <div class="brand-version" title="Version: the date of the latest change">v2026.12.24.25</div>
           <div class="themes" id="themes"></div>
         </div>
       </header>
@@ -110,6 +110,9 @@
         <div class="transport-row">
           <button id="to-start" type="button" title="Back to the start (Home)">|◀</button>
           <button id="play" type="button" title="Play / pause (Space)">Play</button>
+          <button id="playback" type="button">
+            <span data-playback="clip">Clip</span><span data-playback="show">Show</span>
+          </button>
           <button id="stop-render" type="button" title="Stop the render" hidden>
             ■<span class="word"> Stop</span>
           </button>
@@ -302,6 +305,7 @@
     <script src="js/genwar.js"></script>
     <script src="js/genlink.js"></script>
     <script src="js/genscenes.js"></script>
+    <script src="js/genloop.js"></script>
     <script src="js/gencalls.js"></script>
     <script src="js/genart.js"></script>
     <script src="js/genscreens.js"></script>

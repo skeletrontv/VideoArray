@@ -32,7 +32,8 @@ const Clock = {
       const step = Math.min(0.25, (now - this.lastTick) / 1000); // a stalled tab doesn't jump ahead
       this.time += step;
       const length = Project.data.exportDuration;
-      if (length > 0 && this.time >= length) {
+      // (in a Show nothing starts again: the time just counts up)
+      if (length > 0 && this.time >= length && !showing(Project.data)) {
         this.time %= length; // the preview loops the export range
         this.lap++;
       }

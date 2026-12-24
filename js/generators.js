@@ -19,8 +19,7 @@
  * atlas, the brightest highlighted cells filled solid. The result is copied into the cell with drawImage.
  * A line or 3D shape is one pass of its own, or takes the place of pass 1 (its finish: ASCII or Pixels). What was drawn
  * last is kept while the next asks for exactly the same (`drawn`): cells playing one recipe alike cost one drawing.
- * In loop mode, near time 0 the state at time + duration is drawn under the state at time, fading out over the
- * loop's blend, so at(0) matches at(duration).
+ * With Seamless loop on it ends where it began, or goes over from its end into its start: genloop.js.
  *
  * Per cell (recipe.vary, GEN_VARY): cells playing one recipe differ by a hash of cell.seed: 'offset' gives each its
  * own moment (time offset, the beat its auto changes land on, its own hits), 'own' also its own pattern picks and
@@ -89,6 +88,46 @@ const GEN_CHARSETS = {
 };
 const GEN_LINES = '-/|\\'; // line characters by direction, after each set
 
+// (numbers this big have no room left for a fraction: after an hour or so of a show a time slot's hash was always 0)
+const GEN_HASH = `float hash(vec2 p){ p -= step(16384., abs(p)) * 1024. * floor(p / 1024.); p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`;
+/* A live source that ends where it began (GenLoop, 'fit'): its shader is made with LOOP, and uLoop is how long that is in
+   the pattern's own seconds. Then a speed for sin() is the nearest that makes whole turns (CYC), one for fract() whole laps
+   (LAP), a second one that is added to another speed also whole turns together (AND), and a drift over noise goes round in a
+   circle as fast (WAY). Without LOOP they are just what is written in them. LAPS is noise that comes round along y: `rate`
+   is how fast t moves it. Flights go `rate` a second over a land that comes round too: LAID is noise over it (k its scale,
+   o an offset), EVEN a square of it a whole number of which make a lap, ROUND the cubes' numbers. */
+const GEN_LAP = `
+#ifdef LOOP
+uniform float uLoop;
+float CYC(float k){ return (k < 0. ? -1. : 1.) * max(1., floor(abs(k) * uLoop / 6.2831853 + .5)) * 6.2831853 / uLoop; }
+float LAP(float k){ return (k < 0. ? -1. : 1.) * max(1., floor(abs(k) * uLoop + .5)) / uLoop; }
+vec2 away_(vec2 v, float t){ float a = 6.2831853 * t / uLoop; return length(v) * uLoop / 6.2831853 * vec2(cos(a), sin(a)); }
+float laps_(vec2 p, float many){
+  vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
+  float y0 = mod(i.y, many), y1 = mod(i.y + 1., many);
+  return mix(mix(hash(vec2(i.x, y0)), hash(vec2(i.x + 1., y0)), u.x), mix(hash(vec2(i.x, y1)), hash(vec2(i.x + 1., y1)), u.x), u.y);
+}
+#define AND(k, both, one) (CYC(both) - (one))
+#define WAY(x, y) away_(vec2(x, y), t)
+#define LAPS(x, y, rate) laps_(vec2(x, t * LAP(rate) + (y)), max(1., floor((rate) * uLoop + .5)))
+#define MORE(k) (k)
+#define ROUND(at, rate) vec3((at).xy, mod((at).z, max(1., floor((rate) * uLoop + .5))))
+#define EVEN(size, rate) ((rate) * uLoop / max(1., floor((rate) * uLoop / (size) + .5)))
+#define LAID(p, k, o, rate) laps_(vec2((p).x * (k), (p).y / EVEN(1. / (k), rate)) + (o), floor((rate) * uLoop / EVEN(1. / (k), rate) + .5))
+#define UNDER_PACE 1.
+#else
+#define CYC(k) (k)
+#define LAP(k) (k)
+#define AND(k, both, one) (k)
+#define WAY(x, y) vec2(t * (x), t * (y))
+#define LAPS(x, y, rate) noise(vec2(x, t * (rate) + (y)))
+#define MORE(k) 0.
+#define ROUND(at, rate) (at)
+#define EVEN(size, rate) (size)
+#define LAID(p, k, o, rate) noise((p) * (k) + (o))
+#define UNDER_PACE 1.13
+#endif`;
+
 const GEN_VS = 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }';
 
 // Pass 1: one fragment per character. r = glyph index / 255, g = brightness, a = highlight.
@@ -97,9 +136,10 @@ precision highp float;
 uniform vec2 uGrid;
 uniform float uAspect, uTime, uBass, uMid, uHigh, uPulse, uBeat, uSeed, uPattern, uPattern2, uBlend, uMix, uAmount, uGlitch, uN;
 uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uHighs, uPatches, uBase;
-float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+${GEN_HASH}
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y); }
+${GEN_LAP}
 float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= .5; } return v; }
 
 // macroblock corruption: random blocks of static, stripes or smears, a new set every 1/8 s
@@ -109,7 +149,7 @@ float corrupt(vec2 c, float t, float amount){
   if (h < 1. - amount) return -1.;
   float kind = hash(b * 1.3 + slot);
   if (kind < .3) return step(.5, hash(c + slot));
-  if (kind < .6) return fract((l.x + l.y * 2.) / 6. + t * 2.);
+  if (kind < .6) return fract((l.x + l.y * 2.) / 6. + t * LAP(2.));
   if (kind < .8) return l.x / size.x;
   return hash(vec2(b.y, slot)) > .5 ? 1. : 0.;
 }
@@ -120,10 +160,10 @@ float gDir;
 // wireframe: a lattice of thin lines in perspective, some segments missing, drifting towards you
 float wire(vec2 q, float S, float t){
   float v = 0.;
-  vec2 d = q - vec2(.18 * sin(t * .13), .12 * cos(t * .11));
+  vec2 d = q - vec2(.18 * sin(t * CYC(.13)), .12 * cos(t * CYC(.11)));
   for (int k = 0; k < 5; k++) {
     float fk = float(k);
-    float z = 1. - fract(fk / 5. + t * .05 * (1. + uBass * 1.5) + uPulse * .02);
+    float z = 1. - fract(fk / 5. + t * LAP(.05) * (1. + uBass * 1.5) + uPulse * .02);
     float s = 2.5 / (z * 1.8 + .12);
     vec2 g = d * s + vec2(fk * 3.7, fk * 1.3), cl = floor(g), f = fract(g);
     float wx = s / S, wy = s * uAspect / S;
@@ -156,7 +196,7 @@ float bundles(vec2 c, float t){
 }
 
 // contours: blueprint-like curves, the level lines of a slow field, with grey specks between
-float contourField(vec2 q, float t){ return fbm(q * 2.2 + vec2(t * .05, -t * .03)) + .3 * fbm(q * 5. - t * .1); }
+float contourField(vec2 q, float t){ return fbm(q * 2.2 + WAY(.05, -.03)) + .3 * fbm(q * 5. + WAY(-.1, -.1)); }
 float contours(vec2 c, vec2 q, float S, float t){
   float n = contourField(q, t);
   float k = 9. + uMid * 4., f = fract(n * k);
@@ -201,26 +241,26 @@ float pattern(vec2 c, float tt, float id){
   vec2 seam = vec2(.2 + .6 * hash(vec2(uSeed, 1.)), .2 + .6 * hash(vec2(uSeed, 2.))) * uGrid;
   if (split) id = 19. + min(4., floor(hash(vec2((c.x < seam.x ? 0. : 1.) + (c.y < seam.y ? 0. : 2.), uSeed + 3.)) * 5.));
   if (id < .5) {
-    vec2 w = vec2(fbm(q * 3. + vec2(0., t * .15)), fbm(q * 3. + vec2(5.2, -t * .12)));
-    v = fbm(q * 4. + w * (1. + uBass * 2.5) + vec2(t * .05, 0.));
+    vec2 w = vec2(fbm(q * 3. + WAY(0., .15)), fbm(q * 3. + vec2(5.2, 0.) + WAY(0., -.12)));
+    v = fbm(q * 4. + w * (1. + uBass * 2.5) + WAY(.05, 0.));
     v = smoothstep(.32 - uBass * .15, .85, v);
   } else if (id < 1.5) {
-    float a = sin(q.x * 9. + t) + sin(q.y * 11. - t * 1.3) + sin((q.x + q.y) * 7. + t * .7) + sin(length(q) * 18. - t * 2. - uBass * 3.);
+    float a = sin(q.x * 9. + t * CYC(1.)) + sin(q.y * 11. - t * CYC(1.3)) + sin((q.x + q.y) * 7. + t * CYC(.7)) + sin(length(q) * 18. - t * CYC(2.) - uBass * 3.);
     v = pow(.5 + .5 * sin(a * 1.6 + uPulse * 2.), 2.);
   } else if (id < 2.5) {
-    float r = length(q) + 1e-3, ang = atan(q.y, q.x), z = .22 / r + t * .7 + uPulse * .5;
-    v = smoothstep(.5, 1., fract(z * 2.)) * (.45 + .55 * (.5 + .5 * sin(ang * 8. + t * .4 + z)));
+    float r = length(q) + 1e-3, ang = atan(q.y, q.x), z = .22 / r + t * (LAP(1.4) * .5) + uPulse * .5;
+    v = smoothstep(.5, 1., fract(z * 2.)) * (.45 + .55 * (.5 + .5 * sin(ang * 8. + t * AND(.4, 1.1, LAP(1.4) * .5) + z)));
     v *= smoothstep(.02, .3, r) * (.7 + uBass * .6);
   } else if (id < 3.5) {
     float sp = .3 + hash(vec2(c.x, 1.)) * .9;
-    float head = fract(t * sp * .35 + hash(vec2(c.x, 7.)));
+    float head = fract(t * LAP(sp * .35) + hash(vec2(c.x, 7.)));
     float d = head - (1. - c.y / uGrid.y); d += d < 0. ? 1. : 0.;
     v = exp(-d * (9. - uBass * 4.)) * step(.3, hash(vec2(c.x, 3.)));
   } else if (id < 4.5) {
     v = smoothstep(.6 - uBass * .35 - uHigh * .2, 1., hash(c + floor(t * 24.) * vec2(7.3, 3.1)));
   } else if (id < 5.5) {
-    vec2 a = vec2(sin(t * .3), cos(t * .4)) * .3;
-    v = smoothstep(.35, 1., sin(length(q - a) * (50. + uBass * 20.) - t * 3.) * sin(length(q + a) * 50. - t * 3.));
+    vec2 a = vec2(sin(t * CYC(.3)), cos(t * CYC(.4))) * .3;
+    v = smoothstep(.35, 1., sin(length(q - a) * (50. + uBass * 20.) - t * CYC(3.)) * sin(length(q + a) * 50. - t * CYC(3.)));
   } else if (id < 6.5) {  // tear: streaky noise in bands that jump sideways, drop out, and white rows
     float slot = floor(t * 12.);
     float band = floor(c.y / (2. + floor(hash(vec2(floor(t * 3.), 2.)) * 7.)));
@@ -231,7 +271,7 @@ float pattern(vec2 c, float tt, float id){
     v = max(v, step(.96 - uHigh * .06, hash(vec2(c.y, slot))) * (.5 + .5 * hash(vec2(floor(c.x / 6.), slot))));
   } else if (id < 7.5) {  // blocks: macroblock corruption over a faint field
     v = corrupt(c, t, .25 + uBass * .35 + uPulse * .3);
-    if (v < 0.) v = .35 * smoothstep(.55, .9, fbm(q * 5. + t * .1));
+    if (v < 0.) v = .35 * smoothstep(.55, .9, fbm(q * 5. + WAY(.1, .1)));
   } else if (id < 8.5) {  // vhs: line noise, a rolling bright bar, tracking lines, jittered rows
     float y = c.y / uGrid.y, slot = floor(t * 30.);
     float roll = fract(y + t * .11);
@@ -245,7 +285,7 @@ float pattern(vec2 c, float tt, float id){
     float d1 = 9., d2 = 9.;
     for (int yy = -1; yy <= 1; yy++) for (int xx = -1; xx <= 1; xx++) {
       vec2 o = vec2(float(xx), float(yy));
-      vec2 r = .5 + .5 * sin(t * .8 + 6.2831 * vec2(hash(i + o), hash(i + o + 7.)));
+      vec2 r = .5 + .5 * sin(t * CYC(.8) + 6.2831 * vec2(hash(i + o), hash(i + o + 7.)));
       float d = length(o + r - f);
       if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
     }
@@ -280,11 +320,11 @@ float pattern(vec2 c, float tt, float id){
       float fi = float(i);
       vec2 p0 = vec2(hash(vec2(fi, uSeed)), hash(vec2(fi, uSeed + .37))) * uGrid;
       vec2 sz = (vec2(hash(vec2(fi, uSeed + .71)), hash(vec2(fi, uSeed + .13))) * .45 + .04) * uGrid;
-      p0 += vec2(sin(t * .7 + fi), cos(t * .5 + fi)) * 3.;
+      p0 += vec2(sin(t * CYC(.7) + fi), cos(t * CYC(.5) + fi)) * 3.;
       float inside = step(p0.x, c.x) * step(c.x, p0.x + sz.x) * step(p0.y, c.y) * step(c.y, p0.y + sz.y);
       cnt += inside; lit = max(lit, inside * hash(vec2(fi, uSeed + 5.)));
     }
-    float stripe = step(.5, fract((c.x + c.y * (mod(cnt, 3.) - 1.)) / 4. + t));
+    float stripe = step(.5, fract((c.x + c.y * (mod(cnt, 3.) - 1.)) / 4. + t * LAP(1.)));
     v = mod(cnt, 2.) * (.45 + .55 * lit) * mix(1., stripe, step(2.5, cnt + 1.) * .6);
   } else if (id < 14.5) {  // xor: the x ^ y texture, scrolling, its scale stepping with the bass
     float sc = 1. + floor(uBass * 3. + uPulse);
@@ -338,7 +378,7 @@ void main(){
   float tt = uFreeze > 0. ? uFreeze : uTime; // freeze: the pattern holds still for a moment
   gDir = 0.;
 #ifdef UNDER // layer B by itself, for a shader with OVER: its value in three bytes, the way its lines run in the fourth
-  float under = clamp(pattern(pc, tt * 1.13 + 7.7, uPattern2), 0., 3.99) * 64.;
+  float under = clamp(pattern(pc, tt * UNDER_PACE + 7.7, uPattern2), 0., 3.99) * 64.;
   vec3 bytes = floor(vec3(under, fract(under) * 256., fract(under * 256.) * 256.));
   gl_FragColor = vec4(bytes, gDir) / 255.;
 }
@@ -351,7 +391,7 @@ void main(){
     float b2 = dot(under.rgb, vec3(1., 1. / 256., 1. / 65536.)) / 64., mixed;
     gDir = under.a;
 #else
-    float b2 = pattern(pc, tt * 1.13 + 7.7, uPattern2), mixed;
+    float b2 = pattern(pc, tt * UNDER_PACE + 7.7, uPattern2), mixed;
 #endif
     if (uBlend < .5) mixed = max(v, b2);
     else if (uBlend < 1.5) mixed = min(1., v + b2);
@@ -483,6 +523,8 @@ const Generators = {
       traffic: 0, //        0–1: cars and trains in a wireframe city
       marks: true, //       callouts on a globe, a wireframe and an endless scroll
       change: 'cut', //     maps: how one picture takes over from another: a GEN_CHANGES name
+      atLoop: 'auto', //    where the composition loops: a GEN_AT_LOOP name (GenLoop)
+      loopEffect: 'glitch', // …and with what 'transition' does it: a BLEND_MODES or TRANSITIONS name
       scenes: 'own', //     its scene changes: a GEN_SCENES name ('project': with the project's Transitions)
       radar: 'off', //      maps: rings going out: a GEN_RADARS name (how many beats apart)
       pace: 4, //           beats a step of the survey takes
@@ -528,6 +570,8 @@ const Generators = {
           ? out.pattern2
           : pick(out.pattern2, GEN_PATTERNS, 'none');
         out.blend = pick(out.blend, GEN_BLENDS, 'diff');
+        out.atLoop = pick(out.atLoop, GEN_AT_LOOP, 'auto');
+        if (!BLEND_MODES[out.loopEffect]) out.loopEffect = pick(out.loopEffect, TRANSITIONS, 'glitch');
         out.highlights = pick(out.highlights, GEN_HIGHLIGHTS, 'both');
         out.chars = pick(out.chars, GEN_CHARSETS, 'classic');
         out.vary = pick(out.vary, GEN_VARY, 'own');
@@ -744,7 +788,11 @@ const Generators = {
     }
     const [first = 0] = Sound.beats(project);
     const flow = (time - first) / grid.period;
-    return { flow: Math.max(-60, flow), tempo: 1 / grid.period, exact: flow >= 0 };
+    return {
+      flow: Math.max(-60, flow),
+      tempo: 1 / grid.period,
+      exact: flow >= 0 && !Sound.beats(project).lap,
+    };
   },
 
   /* The latest `count` hits (Sound.lastHit), the newest first → [{ index, since: seconds, flow: flowAt there }];
@@ -931,6 +979,7 @@ const Generators = {
           look.cell === null || look.cell === undefined ? 1 : seededRandom(Number(look.cell) * 11 + 5)();
       }
     }
+    if (look.loop) GenLoop.state(gen, project, now, look.loop, vary, u);
     // a contrast hit, picked from the beat's number and the seed
     if (beat.index >= 0 && gen.hits !== 'off' && !still) {
       const random = seededRandom(vary.seed * 31 + (beat.index + vary.beats) * 104729);
@@ -946,12 +995,12 @@ const Generators = {
       if (hit && since < length) {
         const fade = 1 - since / length;
         if (kind === 'invert') u.uInvert = 1;
-        if (kind === 'threshold') ((u.uThresh = 1), (u.uCorrupt = 0.1));
-        if (kind === 'blackout') ((u.uBlack = 1), (u.uThresh = 1));
+        if (kind === 'threshold') (u.uThresh = 1), (u.uCorrupt = 0.1);
+        if (kind === 'blackout') (u.uBlack = 1), (u.uThresh = 1);
         if (kind === 'whiteout') u.uWhite = fade;
         if (kind === 'corrupt') u.uCorrupt = 0.35 + 0.4 * fade;
         if (kind === 'freeze')
-          ((u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6));
+          (u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6);
       }
     }
     return u;
@@ -1158,17 +1207,8 @@ const Generators = {
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     const gen = this.find(project, cell.source.id);
     if (!gen || !this.setup()) return;
-    const loop = project.loop && project.loop.on;
-    const offset = loop ? 0 : cell.offset || 0;
-    const at = (now) => ({ t: Math.max(0, now + offset), cell: cell.seed });
-    const blend = loop ? Math.min(project.loop.blend || 0, project.exportDuration / 2) : 0;
-    if (blend > 0 && time >= 0 && time < blend) {
-      // the loop point: where the cell would carry on after the end, fading into where it starts
-      const end = time + project.exportDuration;
-      this.paint(ctx, rect, gen, project, end, at(end));
-      ctx.globalAlpha = time / blend;
-      if (time > 0) this.paint(ctx, rect, gen, project, time, at(time));
-    } else this.paint(ctx, rect, gen, project, time, at(time));
+    if (looping(project)) GenLoop.draw(ctx, rect, gen, project, time, cell);
+    else GenLoop.onward(ctx, rect, gen, project, time, cell);
     ctx.globalAlpha = 1;
   },
 
@@ -1274,11 +1314,11 @@ const Generators = {
   /* The ASCII patterns' shaders for these two layers (their numbers). Only the patterns it draws are in one: all 25
      take Direct3D's compiler 10 s, one or two a fraction of one. With both layers on auto there would be hundreds of
      pairs, so there each layer has its own, B drawn first into a texture (asciiUnder) that A's reads (asciiOver). */
-  fieldsFor(gen, [a, b]) {
+  fieldsFor(gen, [a, b], state = {}) {
     if (!(gen.mix > 0)) b = -1;
     if (b >= 0 && gen.pattern === 'auto' && gen.pattern2 === 'auto')
       return [`asciiOver:${a}`, `asciiUnder:${b}`];
-    return [`asciiField:${a},${b}`];
+    return [GenShapes.looped(`asciiField:${a},${b}`, state)];
   },
   fieldSource(name) {
     const [kind, only] = name.split(':');
@@ -1301,7 +1341,7 @@ const Generators = {
     const ascii = gen.style === 'ascii';
     this.glyph = GenShapes.program(gl, 'asciiPixels', wait);
     if (ascii) {
-      const names = this.fieldsFor(gen, [state.uPattern, state.uPattern2]);
+      const names = this.fieldsFor(gen, [state.uPattern, state.uPattern2], state);
       const made = names.map((name) => GenShapes.program(gl, name, wait));
       if (!made.every(Boolean)) return false;
       [this.field, this.under = null] = made;
@@ -1317,7 +1357,7 @@ const Generators = {
     let scale = Math.hypot(transform.a, transform.b) * low;
     const live = Cameras.live; // the preview is drawing (Preview.draw)
     const shaped = gen.style !== 'ascii';
-    const names = shaped ? Object.keys(GenShapes.of(gen)) : [];
+    const names = shaped ? Object.keys(GenShapes.of(gen)).map((name) => GenShapes.looped(name, state)) : [];
     const shape = shaped ? GenShapes.program(gl, names[state.uPattern], !live) : null;
     const needsCharacters = !shaped || gen.finish !== 'plain';
     if ((shaped && !shape) || (needsCharacters && !this.characters(gl, gen, state, !live))) {

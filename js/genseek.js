@@ -108,7 +108,7 @@ const GenSeek = {
   },
   target(land, seed, n) {
     const list = this.tour(land, seed);
-    return list[mod(n, list.length)];
+    return list[mod(GenLoop.wrap(n), list.length)];
   },
 
   /* the middle of cycle n's wide view, from its target: it has the last target in it too, or as near as may be */
@@ -212,7 +212,7 @@ const GenSeek = {
   /* Cycle n's callouts in the wide view, in the order the finder goes to them, the target last → [place, …]: named places
      the view has in it as the lock comes, clear of each other (kept with the land). */
   called(land, seed, n, count, { wide, aspect }) {
-    const key = [seed, n, count, wide.toFixed(4), aspect.map((a) => a.toFixed(3))].join();
+    const key = [GenLoop.cycles, seed, n, count, wide.toFixed(4), aspect.map((a) => a.toFixed(3))].join();
     land.called ||= new Map();
     let list = land.called.get(key);
     if (list) return list;
@@ -239,7 +239,7 @@ const GenSeek = {
   /* What the ground round a target is, seen from there → [{ x, y, word, value }]: its lowest and steepest places, other
      tops, then heights in between, clear of each other and of the target's own callout (kept with the land). */
   ground(land, seed, n, count, { closest, aspect }) {
-    const key = [seed, n, count, closest.toFixed(5), aspect.map((a) => a.toFixed(3))].join();
+    const key = [GenLoop.cycles, seed, n, count, closest.toFixed(5), aspect.map((a) => a.toFixed(3))].join();
     land.ground ||= new Map();
     let list = land.ground.get(key);
     if (list) return list;

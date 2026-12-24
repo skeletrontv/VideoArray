@@ -340,9 +340,11 @@ const Compositor = {
   partNow(cell, project, time) {
     if (!Generators.isSource(cell.source) || this.alike(cell, project, false)) return 'clips';
     const gen = Generators.find(project, cell.source.id);
-    const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
+    const offset = looping(project) ? 0 : cell.offset || 0;
     const look = { t: Math.max(0, time + offset), cell: cell.seed };
-    return GenScenes.mixing(gen, project, time, look) ? 'transitions' : 'clips';
+    return GenLoop.mixing(gen, project, time) || GenScenes.mixing(gen, project, time, look)
+      ? 'transitions'
+      : 'clips';
   },
   drawSelf(ctx, rect, cell, index, project, time) {
     if (Generators.isSource(cell.source)) {

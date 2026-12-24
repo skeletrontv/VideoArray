@@ -189,7 +189,8 @@ const GenCalls = {
       const n = Math.floor(s.flow / each);
       const numbers = Array.from({ length: count * 2 + 1 }, (_, k) => n - k);
       const flows = numbers.map((k) => (k + Math.min(1.5, count / 3)) * each);
-      const all = this.placed(land, seed, numbers, flows, count, at);
+      const own = numbers.map((k) => GenLoop.wrap(k, GenTour.beats(gen) / each));
+      const all = this.placed(land, seed, own, flows, count, at);
       for (let k = count; k >= 0; k--)
         list.push({ site: all[k], age: s.flow - (n - k) * each, gone: k < count ? -1 : s.flow - n * each });
     }

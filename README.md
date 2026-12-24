@@ -197,13 +197,18 @@ and write video, which other browsers don't fully support yet.
    centre (up to +20%) or out to the edges (−5%), by a share of the width across and of the height down, the way
    a CRT's overscan hides the edges of the picture: if they get cut off on a monitor, move them in until they
    show. The vignette doesn't move. Cells can turn the frame off.
-9. **Seamless loop** (Export panel). The render's last frame flows into its first, so it can play on repeat
+9. **Clip or Show** (the switch right of Play). A **Clip** is as long as the render's _Duration_, starts again at its end
+   and is what Render makes. A **Show** has no length, for playing live: the time counts up, clips keep looping, live
+   sources, swaps and beats go on and nothing starts again. The ruler shows the minute it's in, or one pass of the sequence
+   while that plays; a loaded track plays over and over. _Save still_ saves what the Show shows; Render still makes the
+   Clip, from the start.
+10. **Seamless loop** (Export panel). The render's last frame flows into its first, so it can play on repeat
    with no jump. Over the first _Loop blend_ seconds each cell blends from what it would show just after the
    end into its start, so frame 0 is exactly the frame that follows the last one. Cells that repeat exactly
    within the duration (a 3 s clip in a 30 s render) need no blend and are left alone. Swapping cells avoid
    starting anything near the end, and their loop point is blended like one more swap (their swap blend
    length and a mode from their ticked blends). The preview plays the same loop.
-10. **Logos & images** (their own library, left pane): add a folder of logos (PNG, SVG, WebP, JPG). The
+11. **Logos & images** (their own library, left pane): add a folder of logos (PNG, SVG, WebP, JPG). The
     _Logos_ panel puts one over every cell, chosen cells (set per cell in the Cell group) or once over the
     whole frame: one of nine positions, margin, size, opacity, original colour or white/black/a tint, a blend
     mode, over or under the Look's textures. _Timing_: always, at intervals (show for _hold_ seconds every _N_;
@@ -211,10 +216,10 @@ and write video, which other browsers don't fully support yet.
     and it cycles through the logos in order or at random. A cell can also show an image instead of video
     (drag an image or image folder onto it): sized on a background colour or filling the cell, cycling through
     a folder, with an optional slow _Pan & zoom_ (each image drifts its own way).
-11. **Spans:** select a block of cells (shift-click) and _Merge_: one clip plays across the whole
+12. **Spans:** select a block of cells (shift-click) and _Merge_: one clip plays across the whole
     block, like a video wall. _Gaps cut through spans_ (Composition) keeps the gaps between cells as bars over
     the span, as the bezels between real monitors would. _Split_ undoes it.
-12. **Audio:** a soundtrack and what the picture does with it. _Sound_ starts at **Off**; **File**, **Input**
+13. **Audio:** a soundtrack and what the picture does with it. _Sound_ starts at **Off**; **File**, **Input**
     or **BPM** (beats alone, no sound) shows only what that needs, and the reactions appear once there's
     something to react to.
     - _File_: _Load track_ (MP3, WAV, M4A, OGG, FLAC…), or record an input: _Listen_ to the default microphone, a
@@ -245,7 +250,7 @@ and write video, which other browsers don't fully support yet.
       `audio.wav` beside PNG frames (the convert scripts add it), and through the ffmpeg helper (PCM in MOV,
       FLAC in MKV, AAC in MP4). Only _Save with clips_ keeps the track: otherwise load it again after
       reopening.
-13. **Mosh:** datamosh-style breakups, added from the bottom of Transitions → _Transition effects_ → _+ Add_
+14. **Mosh:** datamosh-style breakups, added from the bottom of Transitions → _Transition effects_ → _+ Add_
     (its settings show under it; it runs on its own timer, whether cells swap or not). _Trails_ keep some of each frame in the next (feedback; _Lighten_ and
     _Screen_ leave bright streaks). _Events_ break a cell up for a moment: _Freeze_ (hold a frame), _Stutter_
     (repeat the last few frames), _Rewind_ (play the last moments backwards), _Smear_ (one row or column
@@ -255,7 +260,7 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Views, scenes and the sequencer.** The bar along the top switches between seven views (or the keys 1 to 7, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder); **Scenes** (the scene builder: the clips on the left, the scenes, and the
+15. **Views, scenes and the sequencer.** The bar along the top switches between seven views (or the keys 1 to 7, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder); **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right; its left panel has a second tab, _Wall_, for the wall photo and its screens, set up once per venue), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings) and
     **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings); **Sequencer**
     (scenes arranged over time) and **Render** (the export). The composition stays in the middle of all of them and plays on; only the panels round it change, with a flick of static (none where the system asks for less motion). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
@@ -282,13 +287,13 @@ and write video, which other browsers don't fully support yet.
     repeats after its last bar; _Fit render length_ makes the render one pass. In _Render_, _Render_ picks the
     sequence or what Scenes shows: a project with no sequence just renders that. Projects saved with the old
     timeline open with its scenes one after another on the base layer.
-15. **Batch render** (bottom of the Export panel): several renders in one go, into one folder you pick once (or
+16. **Batch render** (bottom of the Export panel): several renders in one go, into one folder you pick once (or
     through the ffmpeg helper), each with the format and length set above. Tick what to render: the working
     setup, the timeline, saved scenes. _Copies_: copy 1 keeps your seeds, each further copy gets new random
     swaps, shuffles, noise and mosh (the same ones every time you render the batch). _4:3 mode_ _Both_ renders
     each with 16:9 → 4:3 mode off and on. Files are named after what they are
     (`videoarray-3x3-1920x1080-timeline-v2-43.mp4`).
-16. **Wall** (a tab at the top of the left panel in _Scenes_): map your real monitor wall from a photo of it, taken with every screen lit (white or
+17. **Wall** (a tab at the top of the left panel in _Scenes_): map your real monitor wall from a photo of it, taken with every screen lit (white or
     any bright picture). _Photo…_ loads the picture and sets the wall up in one go: the photo is squared up
     (turned and keystoned until the straight edges of the stack run level and plumb, so it works with the
     screens off too), every lit screen gets a box on its glass, numbered in
@@ -304,7 +309,7 @@ and write video, which other browsers don't fully support yet.
     photo stays in this browser too, not in the project file. No photo? _Plan_ and _Lay out_ put the screens down
     in rows and columns with even bezels (a cross of 7: five high with one each side of the second; a plus, a T,
     a column, a row or the grid; _Wide_ or _Tall_ monitors), numbered screen N, cell N.
-17. **Video matrix** (Cell panel, needs the Wall set up): put cells in the same group (A–D) and they show one
+18. **Video matrix** (Cell panel, needs the Wall set up): put cells in the same group (A–D) and they show one
     picture together, spread over their monitors as they really sit on the wall. Each monitor shows only the part
     behind its screen, so the picture lines up across bezels and screens of different sizes, and a turned monitor
     gets its part turned back. The group's lowest-numbered cell plays the picture with its own source and settings
@@ -606,6 +611,11 @@ there a change shows in the cells at once.
   laying themselves out anew. Anything else set to one pattern or shape never changes, and the panel says so. The old
   picture holds still while it goes. Transition clips and Mosh don't take part. Maps can also keep their own
   _Transition_ (**Its own**, as before) or **Cut**.
+- _At the loop_: what happens where a Clip starts again, with **Seamless loop** on. **Fit** times its movement to end where
+  it began: turns, waves and flows make whole rounds, a Survey, Journey, Wireframe city or Zoom in a whole number of
+  cycles. **Transition** covers the jump with the _Loop effect_ picked under it, for as long as _Loop blend_: for what never
+  comes back, such as an endless scroll, Screens and Biology. **Cut** just starts again. **Auto** is Fit where that's
+  possible without rushing it, else Transition.
 - _Cells_: how cells playing the same live source differ. **Same**: all alike. **Offset**: each cell at its own
   moment, with its own hits and its auto changes on a different beat. **Own** (the default): each also picks its
   own patterns and noise. Every cell still hits on the beat.
@@ -744,6 +754,7 @@ js/genwar.js          GenWar: colours firing missiles at each other
 js/panels/field.js    the panel rows for those
 js/panels/lens.js     the panel rows for the zoom-in map's transitions
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
+js/genloop.js         GEN_AT_LOOP, GenLoop: live sources at the loop point of a Clip, and in a long Show
 js/genscenes.js       GEN_SCENES, GenScenes: their scene changes played with the project's Transitions
 js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays

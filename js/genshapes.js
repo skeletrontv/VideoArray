@@ -611,10 +611,11 @@ const float PI = 3.14159265;
 #else
 #define LOOK(picture, p) texture2D(picture, p)
 #endif
-float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+${GEN_HASH}
 float hash3(vec3 p){ return hash(p.xy + p.z * vec2(7.31, 3.77)); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y); }
+${GEN_LAP}
 float fbm(vec2 p){ return .55 * noise(p) + .28 * noise(p * 2.03 + vec2(17.1, 9.2)) + .17 * noise(p * 4.1 + vec2(3.7, 28.3)); }
 vec3 gLight; // where the light is: moved with the eye, so it stays over your shoulder
 mat2 turn(float a){ float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
@@ -681,7 +682,7 @@ vec4 ball[7];
 void place(float t){
   for (int i = 0; i < 7; i++) {
     float f = float(i), h = hash(vec2(f, uOwn));
-    vec3 c = vec3(sin(t * (.31 + h * .4) + f * 2.1), sin(t * (.43 + h * .3) + f * 4.3), sin(t * (.37 - h * .2) + f * 1.3));
+    vec3 c = vec3(sin(t * CYC(.31 + h * .4) + f * 2.1), sin(t * CYC(.43 + h * .3) + f * 4.3), sin(t * CYC(.37 - h * .2) + f * 1.3));
     ball[i] = vec4(c * vec3(1.05, .75, .75) * (.45 + .6 * uAmount), (.2 + .3 * h) * (.85 + .35 * uBass) + .12 * uPulse * step(.5, hash(vec2(f, uSeed))));
   }
 }
@@ -726,7 +727,7 @@ vec3 march(vec3 ro, vec3 rd, float reach, float far){
     ridges: [
       `
 float hill(float x, float i, float t){
-  float n = noise(vec2(x * 7. + i * 1.7 + uOwn, t * .5 + i * .31)) * noise(vec2(x * 17. - i * 2.3, t * .8 + i));
+  float n = LAPS(x * 7. + i * 1.7 + uOwn, i * .31, .5) * LAPS(x * 17. - i * 2.3, i, .8);
   float edge = exp(-x * x * 7.);
   return edge * (n * (.12 + .5 * uAmount) * (.6 + .7 * uBass + .3 * uPulse) + .02 * uHigh * noise(vec2(x * 90., i + floor(t * 20.))));
 }
@@ -750,7 +751,7 @@ vec3 shape(vec2 q, float t){
     /* the level lines of slowly changing hills */
     topo: [
       `
-float field(vec2 q, float t){ return fbm(q * 2.4 + uOwn + vec2(t * .06, -t * .04)) + .25 * uAmount * noise(q * 7. - t * .15) + .06 * uPulse * noise(q * 3. + uSeed); }
+float field(vec2 q, float t){ return fbm(q * 2.4 + uOwn + WAY(.06, -.04)) + .25 * uAmount * noise(q * 7. + WAY(-.15, -.15)) + .06 * uPulse * noise(q * 3. + uSeed); }
 vec3 shape(vec2 q, float t){
   float k = mix(6., 34., uDensity), f = field(q, t);
   vec2 g = vec2(field(q + vec2(.002, 0.), t) - f, field(q + vec2(0., .002), t) - f) / .002;
@@ -764,10 +765,10 @@ vec3 shape(vec2 q, float t){
     warp: [
       `
 float field(vec2 q, float t){
-  q *= turn(uOwn + .15 * sin(t * .1));
-  vec2 w = vec2(noise(q * 2.2 + vec2(t * .13, uOwn)), noise(q * 2.2 + vec2(uOwn, -t * .11))) - .5;
+  q *= turn(uOwn + .15 * sin(t * CYC(.1)));
+  vec2 w = vec2(noise(q * 2.2 + vec2(0., uOwn) + WAY(.13, 0.)), noise(q * 2.2 + vec2(uOwn, 0.) + WAY(0., -.11))) - .5;
   float bulge = exp(-dot(q, q) * 9.) * (.15 * uPulse + .25 * uBass);
-  return q.y * (1. - bulge) + (.1 + .9 * uAmount) * (noise(q * 1.8 + w * 2.5 + t * .1) - .5);
+  return q.y * (1. - bulge) + (.1 + .9 * uAmount) * (noise(q * 1.8 + w * 2.5 + WAY(.1, .1)) - .5);
 }
 vec3 shape(vec2 q, float t){
   float k = mix(10., 70., uDensity), f = field(q, t);
@@ -784,7 +785,7 @@ float bow(float x, float i, float t){
   float h = hash(vec2(i, uOwn)), mode = 1. + floor(h * 5.), hit = step(.45, hash(vec2(i, uSeed)));
   float band = h < .4 ? uBass : h < .7 ? uMid : uHigh;
   float swing = (.1 + .8 * band + 1.3 * uPulse * hit) * (.25 + uAmount);
-  return swing * sin(PI * mode * x) * sin(t * (5. + 9. * h) + i) + .15 * uAmount * sin(PI * (mode + 6.) * x) * sin(t * 13. + i * 2.);
+  return swing * sin(PI * mode * x) * sin(t * CYC(5. + 9. * h) + i) + .15 * uAmount * sin(PI * (mode + 6.) * x) * sin(t * CYC(13.) + i * 2.);
 }
 vec3 shape(vec2 q, float t){
   float n = floor(mix(5., 40., uDensity)), x = clamp(q.x * min(uDim.x, uDim.y) / uDim.x + .5, 0., 1.);
@@ -808,8 +809,8 @@ float rings(vec2 q, float k, float t){
 }
 vec3 shape(vec2 q, float t){
   float k = mix(12., 60., uDensity);
-  vec2 a = vec2(sin(t * .23 + uOwn), cos(t * .19)) * (.05 + .35 * uAmount), b = -a.yx * (1. + .5 * uBass);
-  float one = rings(q - a, k, t * .5 + uPulse * .5), two = rings((q - b) * turn(t * .05) * vec2(1., 1. + .3 * uAmount), k, -t * .4);
+  vec2 a = vec2(sin(t * CYC(.23) + uOwn), cos(t * CYC(.19))) * (.05 + .35 * uAmount), b = -a.yx * (1. + .5 * uBass);
+  float one = rings(q - a, k, t * LAP(.5) + uPulse * .5), two = rings((q - b) * turn(t * (CYC(.1) * .5)) * vec2(1., 1. + .3 * uAmount), k, -t * LAP(.4));
   return vec3(1., clamp(.5 + length(q - a) - length(q - b), 0., 1.), abs(one - two));
 }`,
     ],
@@ -818,14 +819,14 @@ vec3 shape(vec2 q, float t){
     tunnel: [
       `
 vec3 shape(vec2 q, float t){
-  vec2 c = vec2(sin(t * .31 + uOwn), cos(t * .27)) * .22 * uAmount, p = q;
+  vec2 c = vec2(sin(t * CYC(.31) + uOwn), cos(t * CYC(.27))) * .22 * uAmount, p = q;
   for (int i = 0; i < 3; i++) p = q - c * (1. - smoothstep(0., .6, length(p))); // further in, further over
-  float corner = .5 + .5 * sin(t * .13 + uOwn), r = max(mix(length(p), max(abs(p.x), abs(p.y)), corner), .004);
-  float z = .22 / r + t * .5 + uPulse * .12, k = mix(2., 7., uDensity), n = floor(mix(6., 28., uDensity));
+  float corner = .5 + .5 * sin(t * CYC(.13) + uOwn), r = max(mix(length(p), max(abs(p.x), abs(p.y)), corner), .004);
+  float k = mix(2., 7., uDensity), pace = LAP(.5 * k) / k, z = .22 / r + t * pace + uPulse * .12, n = floor(mix(6., 28., uDensity));
   float ring = abs(fract(z * k) - .5) / k * r * r / .22;
-  float a = (atan(p.y, p.x) + .4 * uAmount * sin(z * .7)) / (2. * PI) * n, rail = abs(fract(a) - .5) / n * 2. * PI * r;
+  float a = (atan(p.y, p.x) + .4 * uAmount * sin(z * .7 + t * MORE(CYC(.35) - .7 * pace))) / (2. * PI) * n, rail = abs(fract(a) - .5) / n * 2. * PI * r;
   float s = max(stroke(ring), stroke(rail) * .7) * smoothstep(.01, .16, r) * (.7 + .5 * uBass);
-  return vec3(1., fract(z * .12), s);
+  return vec3(1., fract(z * .12 + t * MORE(LAP(.06) - .12 * pace)), s);
 }`,
     ],
 
@@ -834,11 +835,13 @@ vec3 shape(vec2 q, float t){
       `
 float ground(vec2 p){
   float side = smoothstep(.3, 4., abs(p.x));
-  return (noise(p * .55 + uOwn) * 1.5 + .4 * noise(p * 1.7)) * side * (.2 + 1.2 * uAmount) * (.8 + .4 * uBass);
+  return (LAID(p, .55, uOwn, 1.3) * 1.5 + .4 * LAID(p, 1.7, 0., 1.3)) * side * (.2 + 1.2 * uAmount) * (.8 + .4 * uBass);
 }
 vec3 shape(vec2 q, float t){
-  vec3 ro = vec3(.6 * sin(t * .11), 1.5, t * 1.3), rd = normalize(vec3(q.x, q.y - .12, .75));
-  float x = .4, was = x, gap = mix(1.1, .3, uDensity);
+  vec3 ro = vec3(.6 * sin(t * CYC(.11)), 1.5, t * 1.3), rd = normalize(vec3(q.x, q.y - .12, .75));
+  float x = .4, was = x;
+  vec2 gap = vec2(mix(1.1, .3, uDensity));
+  gap.y = EVEN(gap.y, 1.3);
   float most = 1.9 * (.2 + 1.2 * uAmount) * (.8 + .4 * uBass) + 1e-3; // no hill is higher
   bool hit = false;
   for (int i = 0; i < 60; i++) {
@@ -866,8 +869,8 @@ vec3 shape(vec2 q, float t){
       `
 vec3 curve(float a, float t){
   float m = 2. + floor(hash(vec2(uOwn, 1.)) * 3.), n = m + 1. + floor(uDensity * 3.);
-  vec3 p = vec3(sin(m * a + t * .3), sin(n * a), cos((m + n) * .5 * a + t * .2)) * (.75 + .25 * sin(a * 5. + t) * uAmount * (.3 + uBass + uPulse));
-  p.xz *= turn(t * .25); p.yz *= turn(.5 + .2 * sin(t * .2));
+  vec3 p = vec3(sin(m * a + t * CYC(.3)), sin(n * a), cos((m + n) * .5 * a + t * CYC(.2))) * (.75 + .25 * sin(a * 5. + t * CYC(1.)) * uAmount * (.3 + uBass + uPulse));
+  p.xz *= turn(t * CYC(.25)); p.yz *= turn(.5 + .2 * sin(t * CYC(.2)));
   return p * .36;
 }
 vec3 shape(vec2 q, float t){
@@ -897,7 +900,7 @@ vec3 shape(vec2 q, float t){
   place(t);
   vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(q * .8, -1.));
   gLight = normalize(vec3(-.5, .8, .6));
-  ro.xz *= turn(t * .2); rd.xz *= turn(t * .2); gLight.xz *= turn(t * .2);
+  ro.xz *= turn(t * CYC(.2)); rd.xz *= turn(t * CYC(.2)); gLight.xz *= turn(t * CYC(.2));
   return march(ro, rd, 2.1, 7.);
 }`,
     ],
@@ -910,8 +913,8 @@ float map(vec3 p){
   float r = length(p);
   vec3 n = p / max(r, .001);
   float f = mix(2.5, 9., uDensity);
-  float w = sin(n.x * f + gT) * sin(n.y * f * 1.1 + gT * 1.3) * sin(n.z * f * .9 - gT * .8);
-  float fine = sin(n.x * f * 2.3 - gT * 2.) * sin(n.y * f * 2.1 + gT) * sin(n.z * f * 2.2);
+  float w = sin(n.x * f + gT * CYC(1.)) * sin(n.y * f * 1.1 + gT * CYC(1.3)) * sin(n.z * f * .9 - gT * CYC(.8));
+  float fine = sin(n.x * f * 2.3 - gT * CYC(2.)) * sin(n.y * f * 2.1 + gT * CYC(1.)) * sin(n.z * f * 2.2);
   return (r - .95 - .12 * uBass - (.06 + .38 * uAmount) * w * (.7 + .5 * uBass) - .3 * uPulse * uAmount * abs(fine)) * .55;
 }`,
       'MARCH',
@@ -920,8 +923,8 @@ vec3 shape(vec2 q, float t){
   gT = t + uOwn;
   vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(q * .8, -1.));
   gLight = normalize(vec3(-.5, .8, .6));
-  ro.xz *= turn(t * .3); rd.xz *= turn(t * .3); gLight.xz *= turn(t * .3);
-  ro.xy *= turn(t * .1); rd.xy *= turn(t * .1); gLight.xy *= turn(t * .1);
+  ro.xz *= turn(t * CYC(.3)); rd.xz *= turn(t * CYC(.3)); gLight.xz *= turn(t * CYC(.3));
+  ro.xy *= turn(t * CYC(.1)); rd.xy *= turn(t * CYC(.1)); gLight.xy *= turn(t * CYC(.1));
   return march(ro, rd, 1.75, 7.);
 }`,
     ],
@@ -933,7 +936,7 @@ vec3 shape(vec2 q, float t){
 vec3 shape(vec2 q, float t){
   place(t);
   vec3 ro = vec3(0., 1.6, 4.), rd = normalize(vec3(q.x * .85, q.y * .85 - .4, -1.));
-  float a = t * .22;
+  float a = t * CYC(.22);
   ro.xz *= turn(a); rd.xz *= turn(a);
   rd += step(abs(rd), vec3(1e-4)) * 1e-4;
   float half_ = floor(mix(5., 15., uDensity)), size = 1.7 / half_;
@@ -969,16 +972,19 @@ vec3 shape(vec2 q, float t){
     /* blocks on a plain, their heights the sound's, flown over */
     city: [
       `
+float gSize; // of a block
 float tall(vec2 c){
+  c = ROUND(c.xxy, 1.1 / gSize).yz;
   float h = hash(c + uOwn), band = h < .4 ? uBass : h < .75 ? uMid : uHigh;
-  float up = hash(c * 1.7 + 3.) * noise(c * .23 + uOwn) * 3.2;
+  float up = hash(c * 1.7 + 3.) * LAID(c, .23, uOwn, 1.1 / gSize) * 3.2;
   return .1 + up * (.25 + uAmount * (.7 + .8 * band)) + .7 * uPulse * uAmount * step(.86, hash(c + uSeed));
 }
 vec3 shape(vec2 q, float t){
-  vec3 ro = vec3(3. * sin(t * .07) + .5, 4.6, t * 1.1), rd = normalize(vec3(q.x, q.y - .42, .85));
-  rd.xz *= turn(.35 * sin(t * .09));
+  vec3 ro = vec3(3. * sin(t * CYC(.07)) + .5, 4.6, t * 1.1), rd = normalize(vec3(q.x, q.y - .42, .85));
+  rd.xz *= turn(.35 * sin(t * CYC(.09)));
   rd += step(abs(rd), vec3(1e-4)) * 1e-4;
-  float size = mix(1.3, .45, uDensity);
+  float size = EVEN(mix(1.3, .45, uDensity), 1.1);
+  gSize = size;
   vec2 at = floor(ro.xz / size), way = sign(rd.xz), by = size / abs(rd.xz), next = ((at + max(way, 0.)) * size - ro.xz) / rd.xz;
   vec3 n = vec3(0., 1., 0.);
   float x = 0., hit = -1., h = 0.;
@@ -1006,15 +1012,15 @@ vec3 shape(vec2 q, float t){
     cubes: [
       `
 vec3 shape(vec2 q, float t){
-  vec3 ro = vec3(.5 + .3 * sin(t * .2), .5 + .3 * cos(t * .17), t * .9), rd = normalize(vec3(q * turn(t * .08), .75));
-  rd.xz *= turn(.4 * sin(t * .1));
+  vec3 ro = vec3(.5 + .3 * sin(t * CYC(.2)), .5 + .3 * cos(t * CYC(.17)), t * LAP(.9)), rd = normalize(vec3(q * turn(t * CYC(.08)), .75));
+  rd.xz *= turn(.4 * sin(t * CYC(.1)));
   rd += step(abs(rd), vec3(1e-4)) * 1e-4;
   vec3 at = floor(ro), way = sign(rd), by = 1. / abs(rd), next = (at + max(way, 0.) - ro) / rd;
   vec3 c = vec3(0.), a = vec3(0.);
   float k = 2., s = 1., x = 0.;
   bool hit = false;
   for (int i = 0; i < 46; i++) {
-    k = hash3(at + uOwn) / (.15 + .45 * uDensity); // under 1: there's a cube here
+    k = hash3(ROUND(at, .9) + uOwn) / (.15 + .45 * uDensity); // under 1: there's a cube here
     float band = k < .4 ? uBass : k < .7 ? uMid : uHigh;
     s = .1 + .14 * uAmount + .16 * uAmount * band + .1 * uPulse * step(.6, hash3(at + uSeed));
     c = at + .5;
@@ -1040,9 +1046,9 @@ vec3 shape(vec2 q, float t){
       `
 float gT;
 float map(vec3 p){
-  float a = p.y * (.4 + 2.6 * uAmount) * sin(gT * .4) + gT * .5 + .5 * uPulse * sin(p.y * 3.);
+  float a = p.y * (.4 + 2.6 * uAmount) * sin(gT * CYC(.4)) + gT * CYC(.5) + .5 * uPulse * sin(p.y * 3.);
   p.xz *= turn(a);
-  float ribs = .035 * sin(p.y * mix(4., 30., uDensity) + gT * 2.) * (.6 + uBass);
+  float ribs = .035 * sin(p.y * mix(4., 30., uDensity) + gT * CYC(2.)) * (.6 + uBass);
   vec3 d = abs(p) - vec3(.5 + .14 * uBass, 1.35, .5 + .14 * uBass);
   return (length(max(d, 0.)) + min(max(d.x, max(d.y, d.z)), 0.) - .12 + ribs) * .55;
 }`,
@@ -1052,7 +1058,7 @@ vec3 shape(vec2 q, float t){
   gT = t + uOwn;
   vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(q * .9, -1.));
   gLight = normalize(vec3(-.5, .8, .6));
-  mat2 one = turn(.6 + t * .13), two = turn(.4 * sin(t * .2));
+  mat2 one = turn(.6 + t * CYC(.13)), two = turn(.4 * sin(t * CYC(.2)));
   ro.xy *= one; rd.xy *= one; gLight.xy *= one;
   ro.yz *= two; rd.yz *= two; gLight.yz *= two;
   return march(ro, rd, 1.75, 7.);
@@ -1072,17 +1078,21 @@ float map(vec3 p){
       'MARCH',
       `
 vec3 shape(vec2 q, float t){
-  gT = t * .6 + uOwn;
+  gT = t * CYC(.6) + uOwn;
   vec3 ro = vec3(0., 0., 4.), rd = normalize(vec3(q * .8, -1.));
   gLight = normalize(vec3(-.5, .8, .6));
-  ro.xz *= turn(t * .25); rd.xz *= turn(t * .25); gLight.xz *= turn(t * .25);
+  ro.xz *= turn(t * CYC(.25)); rd.xz *= turn(t * CYC(.25)); gLight.xz *= turn(t * CYC(.25));
   ro.xy *= turn(.4); rd.xy *= turn(.4); gLight.xy *= turn(.4);
   return march(ro, rd, 1.45, 6.);
 }`,
     ],
   },
 
+  /* the shape's program for a recipe that ends where it began (GenLoop: made with LOOP), or the plain one */
+  looped: (name, state) => (state.uLoop ? `${name}~loop` : name),
+
   source(name) {
+    if (name.endsWith('~loop')) return `#define LOOP\n${this.source(name.slice(0, -5))}`;
     if (/^ascii(Field|Over|Under)/.test(name)) return Generators.fieldSource(name); // the ASCII patterns and their pixels (generators.js)
     if (name === 'asciiPixels') return GEN_GLYPH_FS;
     if (typeof this.CODE[name] === 'string') return this.CODE[name]; // a whole shader (the Screens' monitor)

@@ -67,8 +67,7 @@ const Mosh = {
     if (!this.on(project)) return 0;
     const trails = project.mosh.trails > 0 ? Math.ceil(project.fps * 1.5) : 0;
     const need = Math.max(this.historyFrames(project), trails);
-    if (project.loop && project.loop.on)
-      return Math.min(Math.round(project.exportDuration * project.fps) - 1, need);
+    if (looping(project)) return Math.min(Math.round(project.exportDuration * project.fps) - 1, need);
     return Math.min(first, need);
   },
 
@@ -118,7 +117,7 @@ const Mosh = {
     const end = slot.start + length;
     if (time >= end) return null;
     // in loop mode nothing may run across the loop point
-    if (project.loop && project.loop.on && end > project.exportDuration) return null;
+    if (looping(project) && end > project.exportDuration) return null;
     return { slot: slot.index, type, start: slot.start, end, random };
   },
 
@@ -150,8 +149,7 @@ const Mosh = {
       JSON.stringify(project.mosh),
     ].join('|');
     const duration = project.exportDuration;
-    const wrapped =
-      project.loop && project.loop.on && state.time !== null && time < 0.5 && state.time > duration - 0.5;
+    const wrapped = looping(project) && state.time !== null && time < 0.5 && state.time > duration - 0.5;
     if (
       state.key !== key ||
       state.time === null ||
