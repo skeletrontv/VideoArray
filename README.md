@@ -204,11 +204,11 @@ and write video, which other browsers don't fully support yet.
    while that plays; a loaded track plays over and over. _Save still_ saves what the Show shows; Render still makes the
    Clip, from the start.
 10. **Seamless loop** (Export panel). The render's last frame flows into its first, so it can play on repeat
-   with no jump. Over the first _Loop blend_ seconds each cell blends from what it would show just after the
-   end into its start, so frame 0 is exactly the frame that follows the last one. Cells that repeat exactly
-   within the duration (a 3 s clip in a 30 s render) need no blend and are left alone. Swapping cells avoid
-   starting anything near the end, and their loop point is blended like one more swap (their swap blend
-   length and a mode from their ticked blends). The preview plays the same loop.
+    with no jump. Over the first _Loop blend_ seconds each cell blends from what it would show just after the
+    end into its start, so frame 0 is exactly the frame that follows the last one. Cells that repeat exactly
+    within the duration (a 3 s clip in a 30 s render) need no blend and are left alone. Swapping cells avoid
+    starting anything near the end, and their loop point is blended like one more swap (their swap blend
+    length and a mode from their ticked blends). The preview plays the same loop.
 11. **Logos & images** (their own library, left pane): add a folder of logos (PNG, SVG, WebP, JPG). The
     _Logos_ panel puts one over every cell, chosen cells (set per cell in the Cell group) or once over the
     whole frame: one of nine positions, margin, size, opacity, original colour or white/black/a tint, a blend
@@ -758,6 +758,7 @@ js/panels/field.js    the panel rows for those
 js/panels/lens.js     the panel rows for the zoom-in map's transitions
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
 js/genloop.js         GEN_AT_LOOP, GenLoop: live sources at the loop point of a Clip, and in a long Show
+js/gencopies.js       GenCopies: Synced live sources (and Cells: Same), drawn once a frame and copied to every cell
 js/genscenes.js       GEN_SCENES, GenScenes: their scene changes played with the project's Transitions
 js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
