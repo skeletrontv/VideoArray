@@ -393,6 +393,9 @@ _Device_ (with only one connected it's picked for you) and allow the camera when
 press **Use in selected cells**, drag a camera's picture onto a cell, press **Fill the grid** (each cell gets a camera
 in turn), or pick it in a cell's source picker.
 
+- Opened from a folder, Chrome doesn't tell the app which cameras there are. It asks each time one is switched on (and
+  each time the app opens with one on): pick the camera in that question, then Allow. To change it later, pick
+  _Ask Chrome…_ as the _Device_.
 - _Carries_: **2×2 grid** makes four cameras of one capture card that carries four in a 2×2 grid. Give it
   1920 × 1080, so each gets 960 × 540. _Left, right, top, bottom_ trim a camera's edges, to lose the lines between the
   pictures.

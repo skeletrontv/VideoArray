@@ -12,6 +12,10 @@
  * straight from that video (picture). Which device an input is belongs to this browser, not the project (`kept`:
  * localStorage): matched by the browser's id for it, else by its name, since Chrome can change the ids.
  *
+ * Opened from a folder (file://), Chrome never lists the cameras, not even once one is allowed: it gives one entry
+ * without id or name (`hidden`), and asks again for each getUserMedia. The question has its own list to pick from, and
+ * the camera it opens does tell its id and name, which work from then on: so there `devices` is those met before.
+ *
  * An input that nothing on screen shows keeps its device open but pauses its video (tend), so its frames cost next
  * to nothing and it's back at once. Feeds are live only: outside the preview's own drawing (`live`, set by
  * Preview.draw) a camera draws black, so renders and stills show black there.
@@ -27,7 +31,8 @@ const CAMERA_SIZES = { 360: [640, 360], 720: [1280, 720], 1080: [1920, 1080] };
 const Cameras = {
   KEY: 'videoarray.cameras', // localStorage: { input id: { deviceId, label, on, picture: { setting: value } } }
   kept: {},
-  devices: [], //  the video inputs Chrome lists: { deviceId, label }
+  devices: [], //  the video inputs Chrome lists: { deviceId, label } (while `hidden`: the ones met before)
+  hidden: false, // Chrome keeps its list to itself
   feeds: new Map(), // input id → { video, stream, track, deviceId, state, problem, frame, playing, asked }
   clips: new Map(), // camera id → its stand-in clip (kept, so caches keyed by the object hold)
   live: false,
@@ -146,7 +151,7 @@ const Cameras = {
         if (!cameras.some((camera) => camera.part === part)) this.make(input, part);
       if (input.size < 1080) {
         input.size = 1080; // a quarter of 720p is only 360 lines
-        if (this.isOn(input.id)) this.start(input.id);
+        this.resize(input.id);
       }
       this.edited();
     } else this.forget(new Set(cameras.filter(({ part }) => part !== 'whole').map(({ id }) => id)));
@@ -309,22 +314,31 @@ const Cameras = {
     }
   },
 
-  /* Read the list of devices. Chrome leaves out their names until a camera has been allowed: with `ask`, it's
-     asked for one (and that one let go again). */
-  async list(ask = false) {
+  /* read the list of devices */
+  async list() {
     const media = navigator.mediaDevices;
     if (!media) return [];
-    const read = async () =>
-      (await media.enumerateDevices()).filter((device) => device.kind === 'videoinput');
-    let found = await read();
-    if (ask && found.some((device) => !device.label)) {
-      const stream = await media.getUserMedia({ video: true });
-      for (const track of stream.getTracks()) track.stop();
-      found = await read();
-    }
-    this.devices = found.map(({ deviceId, label }) => ({ deviceId, label }));
+    const found = (await media.enumerateDevices()).filter((device) => device.kind === 'videoinput');
+    this.hidden = found.length > 0 && found.every((device) => !device.deviceId);
+    const met = Object.values(this.kept).filter((one) => one.deviceId);
+    this.devices = this.hidden
+      ? [...new Map(met.map(({ deviceId, label }) => [deviceId, { deviceId, label }])).values()]
+      : found.map(({ deviceId, label }) => ({ deviceId, label }));
     Bus.emit('cameras');
     return this.devices;
+  },
+
+  /* what a device is asked for */
+  wanted(input) {
+    const [width, height] = CAMERA_SIZES[input.size];
+    return { width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30 } };
+  },
+
+  /* open device `deviceId`; without one, whichever Chrome gives, or lets the user pick → its stream */
+  open(input, deviceId) {
+    const video = this.wanted(input);
+    if (deviceId) video.deviceId = { exact: deviceId };
+    return navigator.mediaDevices.getUserMedia({ audio: false, video });
   },
 
   /* The device input `id` is, among those listed: the same id, else the only one of its name that no other input
@@ -348,6 +362,29 @@ const Cameras = {
     return this.start(id);
   },
 
+  /* pick input `id`'s device in Chrome's own question (while its list is hidden) */
+  ask(id) {
+    this.keep(id, { deviceId: '', label: '', picture: {} });
+    return this.start(id);
+  },
+
+  /* input `id` has another size: opened again, but not where Chrome would ask again */
+  async resize(id) {
+    const input = this.input(id);
+    const feed = this.feeds.get(id);
+    if (!input || !this.isOn(id)) return;
+    if (!this.hidden || !feed || feed.state !== 'live') return this.start(id);
+    try {
+      await feed.track.applyConstraints(this.wanted(input));
+      if (this.feeds.get(id) !== feed) return;
+      CameraMemory.drop(id); // (it was recording the old size)
+      await this.applyPicture(id, feed);
+      Bus.emit('cameras');
+    } catch {
+      if (this.feeds.get(id) === feed) return this.start(id);
+    }
+  },
+
   async start(id) {
     const input = this.input(id);
     if (!input) return;
@@ -357,34 +394,37 @@ const Cameras = {
     this.keep(id, { on: true });
     Bus.emit('cameras');
     const stale = () => this.feeds.get(id) !== feed; // stopped, or started again, meanwhile
+    let stream = null;
+    const letGo = () => {
+      if (stream) for (const track of stream.getTracks()) track.stop();
+      stream = null;
+    };
     try {
       if (!navigator.mediaDevices) throw new Error('This browser gives no access to cameras.');
-      await this.list(true);
+      await this.list();
       if (stale()) return;
-      let device = this.match(id);
-      // a new input on a computer with one camera: that's the one
-      if (!device && !(this.kept[id] && this.kept[id].label) && this.devices.length === 1)
-        [device] = this.devices;
-      if (!device) {
-        const { label } = this.kept[id] || {};
-        const there = this.devices.some((one) => one.label === label);
-        feed.state = !this.devices.length || (label && !there) ? 'lost' : 'choose';
-        return;
+      if (this.hidden) {
+        // opening one is what makes Chrome ask; most pages get the list after that, one opened from a folder doesn't
+        stream = await this.open(input, (this.kept[id] || {}).deviceId);
+        await this.list();
+        if (stale()) return letGo();
       }
-      feed.deviceId = device.deviceId;
-      const [width, height] = CAMERA_SIZES[input.size];
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          deviceId: { exact: device.deviceId },
-          width: { ideal: width },
-          height: { ideal: height },
-          frameRate: { ideal: 30 },
-        },
-      });
-      if (stale()) {
-        for (const track of stream.getTracks()) track.stop();
-        return;
+      if (!this.hidden) {
+        let device = this.match(id);
+        // a new input on a computer with one camera: that's the one
+        if (!device && !(this.kept[id] && this.kept[id].label) && this.devices.length === 1)
+          [device] = this.devices;
+        if (!device) {
+          letGo();
+          const { label } = this.kept[id] || {};
+          const there = this.devices.some((one) => one.label === label);
+          feed.state = !this.devices.length || (label && !there) ? 'lost' : 'choose';
+          return;
+        }
+        feed.deviceId = device.deviceId;
+        if (stream && stream.getVideoTracks()[0].getSettings().deviceId !== device.deviceId) letGo();
+        if (!stream) stream = await this.open(input, device.deviceId);
+        if (stale()) return letGo();
       }
       feed.stream = stream;
       feed.track = stream.getVideoTracks()[0];
@@ -394,7 +434,10 @@ const Cameras = {
         feed.state = 'lost';
         Bus.emit('cameras');
       });
-      this.keep(id, { deviceId: device.deviceId, label: device.label });
+      feed.deviceId = feed.track.getSettings().deviceId || feed.deviceId;
+      this.keep(id, { deviceId: feed.deviceId, label: feed.track.label });
+      if (this.hidden) await this.list(); // (it has been met now)
+      if (stale()) return letGo();
       await this.applyPicture(id, feed);
       const video = (feed.video = document.createElement('video'));
       video.muted = video.playsInline = true;
@@ -406,14 +449,19 @@ const Cameras = {
       if (stale()) return;
       feed.state = 'live';
     } catch (error) {
-      if (stale()) return;
+      if (stale()) return letGo();
       this.release(feed);
+      if (error.name === 'OverconstrainedError' && error.constraint === 'deviceId') {
+        feed.state = 'lost'; // no camera here has that id (now)
+        return;
+      }
       feed.state = 'error';
       feed.problem =
         {
           NotAllowedError: "Chrome isn't allowed to use the camera: click the icon beside the address.",
           NotReadableError: 'Another program is using it.',
           NotFoundError: 'No camera found.',
+          OverconstrainedError: `The camera can't do what it was asked for (${error.constraint}).`, // (has no message)
         }[error.name] || errorText(error);
     } finally {
       Bus.emit('cameras');
@@ -565,7 +613,9 @@ const Cameras = {
     return {
       starting: 'Starting…',
       choose: 'Pick the device.',
-      lost: `${label || 'The camera'} isn't connected. It starts again when it's back.`,
+      lost: this.hidden
+        ? `${label || 'The camera'} wasn't found. Once it's back, switch Off and On, or pick Ask Chrome as the device.`
+        : `${label || 'The camera'} isn't connected. It starts again when it's back.`,
       error: feed.problem,
     }[feed.state];
   },
