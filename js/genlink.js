@@ -114,6 +114,7 @@ const GenLink = {
     const { flow } = lead;
     if (!this.FOLLOWS.includes(gen.play)) {
       const out = as(lead.n, lead.into, state.flow);
+      if (GenTour.is(leader.land)) out.gen.toured = { n: lead.n, ago: lead.into, every: length }; // (GenScenes)
       delete out.gen.sites;
       delete out.gen.led;
       return out;

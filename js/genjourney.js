@@ -178,9 +178,12 @@ const GenTour = {
       );
   },
 
+  /* how long it stays in one place */
+  beats: (gen) => ({ journey: 10, survey: 8, city: 8, scroll: 16 })[gen.play] * gen.pace || GenTour.DRIFT,
+
   /* which cycle it is at `flow` beats, and how many beats into it */
   cycle(gen, flow) {
-    const beats = { journey: 10, survey: 8, city: 8, scroll: 16 }[gen.play] * gen.pace || this.DRIFT;
+    const beats = this.beats(gen);
     const n = Math.floor(Math.max(0, flow) / beats);
     return { n, into: flow - n * beats };
   },

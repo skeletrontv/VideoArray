@@ -26,6 +26,8 @@
  * own moment (time offset, the beat its auto changes land on, its own hits), 'own' also its own pattern picks and
  * noise. The sound and the beats stay the composition's, so every cell still hits on the beat.
  *
+ * Its scene changes (another pattern, shot, place) can play with the project's Transitions: genscenes.js, from `paint`.
+ *
  * In folders: a recipe's id can sit in your folders (bins) next to clip ids. Media.playlistFor hands the schedule
  * `Generators.clipFor(project, id)`, a stand-in clip ({ live: id }, LENGTH seconds long), so swaps and playlists
  * pick it like a clip. Its layers carry `now` (the composition time, Schedule.stateAt); the preview and the export
@@ -476,6 +478,7 @@ const Generators = {
       traffic: 0, //        0–1: cars and trains in a wireframe city
       marks: true, //       callouts on a globe, a wireframe and an endless scroll
       change: 'cut', //     maps: how one picture takes over from another: a GEN_CHANGES name
+      scenes: 'own', //     its scene changes: a GEN_SCENES name ('project': with the project's Transitions)
       radar: 'off', //      maps: rings going out: a GEN_RADARS name (how many beats apart)
       pace: 4, //           beats a step of the survey takes
       display: 'mix', //    its displays: a GEN_DISPLAYS name
@@ -539,6 +542,7 @@ const Generators = {
         out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
         out.play = pick(out.play, GEN_PLAYS, 'drift');
         out.change = pick(out.change, GEN_CHANGES, 'cut');
+        out.scenes = pick(out.scenes, GEN_SCENES, 'own');
         out.link = typeof out.link === 'string' ? out.link : '';
         out.scroll = pick(out.scroll, GEN_WAYS, 'right');
         out.start = pick(out.start, GEN_STARTS, 'map');
@@ -628,7 +632,10 @@ const Generators = {
     const W = layer.clip.width;
     const H = layer.clip.height;
     const now = layer.now === undefined ? layer.time : layer.now;
-    const look = { t: layer.time, cell: cell ? cell.seed : null };
+    const rate = layer.frozen ? 0 : layer.speed || 1;
+    const look = { t: layer.time, cell: cell ? cell.seed : null, rate };
+    // (a scene change of its own, mixed by a TV transition, is one to the colour filter too)
+    const mixing = gen && gen.scenes === 'project' && cell && Effects.filterFor(cell, project) !== 'none';
     return {
       width: W,
       height: H,
@@ -637,7 +644,7 @@ const Generators = {
       overlay: layer.overlay,
       id: layer.key,
       wall: !!layer.wall,
-      transition: !!layer.transition,
+      transition: !!layer.transition || (!!mixing && GenScenes.mixing(gen, project, now, look)),
       // drawn at the size the source rect maps to, clipped to the destination (a crop shows its part)
       paint: (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
         if (!gen || !this.setup()) {
@@ -665,6 +672,7 @@ const Generators = {
 
   /* The beat at or before `time` → { index, time }: the track's or the BPM's, else a steady 120 BPM grid. */
   beatAt(project, time) {
+    if (GenScenes.past && Sound.liveBeats(project)) return GenScenes.past.beat;
     if (Sound.tempoOn(project) || Sound.active(project) || Sound.liveBeats(project)) {
       const beat = Sound.lastBeat(project, time);
       return beat || { index: -1, time: -Infinity };
@@ -692,6 +700,7 @@ const Generators = {
     const kept = Sound.liveHits(project, source);
     if (kept)
       return kept
+        .filter((hit) => !GenScenes.past || hit.clock < GenScenes.past.time)
         .slice(-count)
         .reverse()
         .map((hit) => ({ index: hit.index, since: Math.max(0, now - hit.clock), flow: hit.flow }));
@@ -736,6 +745,19 @@ const Generators = {
     return out;
   },
 
+  /* Which it shows in its `turn`th stretch of gen.every beats: the numbers of its pattern (shape, map, screen) and of layer
+     B's (-1: none). `seed`: a cell's (variation). */
+  picks(gen, seed, turn) {
+    const ascii = gen.style === 'ascii';
+    const names = Object.keys(ascii ? GEN_PATTERNS : GenShapes.of(gen));
+    const set = ascii ? gen.pattern : GenShapes.picked(gen);
+    const layer = ascii ? gen.pattern2 : 'none';
+    const pick = (salt) => Math.floor(seededRandom(seed + turn * 7919 + salt)() * names.length);
+    const a = set === 'auto' ? pick(1) : names.indexOf(set);
+    const b = layer === 'none' ? -1 : layer === 'auto' ? pick(2) : names.indexOf(layer);
+    return [a, layer === 'auto' && b === a ? (b + 5) % names.length : b];
+  },
+
   /* What `gen` draws, as the shaders' uniforms: `now` is the composition time (the sound and the beats), look.t the pattern's
      own time (a cell's offset, a clip layer's time; now when unset), look.cell the cell's seed (gen.vary). */
   state(gen, project, now, look = {}) {
@@ -752,13 +774,7 @@ const Generators = {
     const names = Object.keys(ascii ? GEN_PATTERNS : GenShapes.of(gen));
     const set = ascii ? gen.pattern : GenShapes.picked(gen);
     const layer = ascii ? gen.pattern2 : 'none';
-    const picked = (n) => {
-      const pick = (salt) => Math.floor(seededRandom(vary.seed + n * 7919 + salt)() * names.length);
-      const a = set === 'auto' ? pick(1) : names.indexOf(set);
-      const b = layer === 'none' ? -1 : layer === 'auto' ? pick(2) : names.indexOf(layer);
-      return [a, layer === 'auto' && b === a ? (b + 5) % names.length : b];
-    };
-    const [a, b] = picked(turn);
+    const [a, b] = this.picks(gen, vary.seed, turn);
     const u = {
       uTime: time * gen.speed + seed + vary.time,
       uBass: values.bass || 0,
@@ -789,7 +805,7 @@ const Generators = {
       uBy: Object.keys(GEN_COLOUR_BY).indexOf(gen.colourBy),
       uDrift: (Math.max(0, time) * gen.drift * 0.5) % 2,
     };
-    if (ascii && (set === 'auto') !== (layer === 'auto')) u.next = picked(turn + 1); // (its shader is made ahead)
+    if (ascii && (set === 'auto') !== (layer === 'auto')) u.next = this.picks(gen, vary.seed, turn + 1); // (its shader is made ahead)
     if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens'].includes(gen.style))
       u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
     if (gen.style === 'bio') GenBio.state(gen, project, now, time, beat, vary, u);
@@ -855,12 +871,12 @@ const Generators = {
       if (hit && since < length) {
         const fade = 1 - since / length;
         if (kind === 'invert') u.uInvert = 1;
-        if (kind === 'threshold') ((u.uThresh = 1), (u.uCorrupt = 0.1));
-        if (kind === 'blackout') ((u.uBlack = 1), (u.uThresh = 1));
+        if (kind === 'threshold') (u.uThresh = 1), (u.uCorrupt = 0.1);
+        if (kind === 'blackout') (u.uBlack = 1), (u.uThresh = 1);
         if (kind === 'whiteout') u.uWhite = fade;
         if (kind === 'corrupt') u.uCorrupt = 0.35 + 0.4 * fade;
         if (kind === 'freeze')
-          ((u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6));
+          (u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6);
       }
     }
     return u;
@@ -1092,8 +1108,16 @@ const Generators = {
     this.shapes = 0;
   },
 
+  missing: 0, // counts the pictures left empty: something they need was still being made, or can't be
+
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
+    if (gen.scenes === 'project' || gen.scenes === 'cut') GenScenes.paint(ctx, rect, gen, project, now, look);
+    else this.paintNow(ctx, rect, gen, project, now, look);
+  },
+
+  /* …as it is at `now`, without the project's Transitions over its scene changes (GenScenes) */
+  paintNow(ctx, rect, gen, project, now, look) {
     const linked = GenLink.follow(gen, project, now, look);
     if (linked) gen = linked.gen;
     if (gen.style === 'maps') gen = MapMotion.shot(gen, project, now, look);
@@ -1103,6 +1127,7 @@ const Generators = {
       GenScreens.paint(ctx, rect, gen, state);
     } else if (gen.style === 'maps' && ((Cameras.live && !GenMaps.ready(gen)) || !GenMaps.land(gen))) {
       // land on its way (Places.load and the maps' worker draw again when it's there)
+      this.missing++;
       ctx.fillStyle = gen.back;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     } else if (gen.style === 'maps' && gen.play !== 'drift')
@@ -1219,6 +1244,7 @@ const Generators = {
     const needsCharacters = !shaped || gen.finish !== 'plain';
     if ((shaped && !shape) || (needsCharacters && !this.characters(gl, gen, state, !live))) {
       // still being made: look again in a moment (one that can't be made stays empty)
+      this.missing++;
       const broken = shaped && GenShapes.failed(names[state.uPattern]);
       if (live && !broken) {
         this.waited = performance.now();

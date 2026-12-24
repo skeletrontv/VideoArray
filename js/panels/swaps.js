@@ -219,7 +219,7 @@ Object.assign(UI, {
           el('span', {}, 'Transition effects'),
           (controls.effectsMeta = el('span.fold-meta')),
           this.info(
-            'One of these is picked at random for each swap; with none, cells cut straight to the new clip. + Add puts one in, ✕ takes it out.\n\nMosh (at the bottom of + Add) is different: datamosh breakups (trails, freezes, stutters, rewinds, smears, block bleed) with settings of their own. It runs on its own timer, every N seconds or beats, whether cells swap or not.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nGlitch transitions break the picture up digitally. Pixel sort has settings of its own under it once it is in the list.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
+            'One of these is picked at random for each swap; with none, cells cut straight to the new clip. + Add puts one in, ✕ takes it out.\n\nLive sources with Scene changes on Your Transitions use them too, for their own changes (not transition clips), with Random transition on or off.\n\nMosh (at the bottom of + Add) is different: datamosh breakups (trails, freezes, stutters, rewinds, smears, block bleed) with settings of their own. It runs on its own timer, every N seconds or beats, whether cells swap or not.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nGlitch transitions break the picture up digitally. Pixel sort has settings of its own under it once it is in the list.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
           )
         ),
         el(
@@ -316,8 +316,11 @@ Object.assign(UI, {
     const forced = Project.data.cells.filter((cell) => cell.swaps === 'on').length;
     // off: the swap settings dim; Mosh (inside Transition effects) runs whether cells swap or not
     const off = !swaps.on && !forced;
+    // (live sources may play their own scene changes with the effects, whether cells swap or not)
+    const live = Generators.sent().some((gen) => gen.scenes === 'project');
+    const lit = live ? [controls.effects, controls.blendRow, controls.blendList] : [controls.effects];
     for (const node of [...controls.body.children, controls.blendList, controls.clipBox])
-      if (node !== controls.effects) node.classList.toggle('dimmed', off);
+      node.classList.toggle('dimmed', off && !lit.includes(node));
     this.refreshMoments();
     controls.note.textContent =
       !swaps.on && forced ? `Off for the grid · on in ${plural(forced, 'cell')}` : '';
