@@ -255,8 +255,8 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Views, scenes and the sequencer.** The bar along the top switches between eight views (or the keys 1 to 8, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder); **Scenes** (the scene builder: the clips on the left, the scenes, and the
-    Global and Cell settings on the right), **Wall** (the wall photo and its screens, set up once per venue with _Edit wall_, and the Global settings), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings) and
+14. **Views, scenes and the sequencer.** The bar along the top switches between seven views (or the keys 1 to 7, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder); **Scenes** (the scene builder: the clips on the left, the scenes, and the
+    Global and Cell settings on the right; its left panel has a second tab, _Wall_, for the wall photo and its screens, set up once per venue), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings) and
     **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings); **Sequencer**
     (scenes arranged over time) and **Render** (the export). The composition stays in the middle of all of them and plays on; only the panels round it change, with a flick of static (none where the system asks for less motion). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
@@ -288,7 +288,7 @@ and write video, which other browsers don't fully support yet.
     swaps, shuffles, noise and mosh (the same ones every time you render the batch). _4:3 mode_ _Both_ renders
     each with 16:9 → 4:3 mode off and on. Files are named after what they are
     (`videoarray-3x3-1920x1080-timeline-v2-43.mp4`).
-16. **Wall** (left pane): map your real monitor wall from a photo of it, taken with every screen lit (white or
+16. **Wall** (a tab at the top of the left panel in _Scenes_): map your real monitor wall from a photo of it, taken with every screen lit (white or
     any bright picture). _Photo…_ loads the picture and sets the wall up in one go: the photo is squared up
     (turned and keystoned until the straight edges of the stack run level and plumb, so it works with the
     screens off too), every lit screen gets a box on its glass, numbered in
@@ -386,7 +386,7 @@ render):
 
 ### Cameras
 
-The **Cameras** view (key 5) puts live cameras in cells: webcams, and capture cards. **+** adds an input; pick its
+The **Cameras** view (key 4) puts live cameras in cells: webcams, and capture cards. **+** adds an input; pick its
 _Device_ (with only one connected it's picked for you) and allow the camera when Chrome asks. Then select cells and
 press **Use in selected cells**, drag a camera's picture onto a cell, press **Fill the grid** (each cell gets a camera
 in turn), or pick it in a cell's source picker.
@@ -423,7 +423,7 @@ in turn), or pick it in a cell's source picker.
 
 ### New Year's countdown
 
-The **Overlays** view (key 6) has it. **Countdown** counts down to midnight on screens 1–4, and **Midnight** is what
+The **Overlays** view (key 5) has it. **Countdown** counts down to midnight on screens 1–4, and **Midnight** is what
 happens then: the screens glitch to black (2 s), the year strobes in TV static (8 s), fireworks go up behind it (60 s),
 and the clips fade back in under the year, which stays for as long as _Year for_ says.
 
@@ -442,7 +442,7 @@ A cell can play a **live source** instead of clips: a picture made fresh every f
 (ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Biology** (cells, dishes, plants), **Interface** (invented computer screens) and
 **Maps**.
 
-**The Live view (key 4)** is where they're made:
+**The Live view (key 3)** is where they're made:
 
 1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag; _Bar: Tall_ shows it in rows), or press **+ New**. The middle goes from the composition to the live preview; the _Composition / Live preview_ switch goes back.
 2. Set it up on the right and watch the big preview: **One** picture, **In cells** (your grid, each cell its own way) or

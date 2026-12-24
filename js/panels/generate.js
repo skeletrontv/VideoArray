@@ -139,7 +139,7 @@ Object.assign(UI, {
       'Effect',
       controls.style,
       this.info(
-        `Wall outline: a border effect round the shape of your wall's screens (set up in the Wall view: a photo, or Lay out a plan like the cross), drawn just inside the glass so it runs across the monitors and turns in the bezels.\n\n${Object.values(
+        `Wall outline: a border effect round the shape of your wall's screens (set up in Scenes, under Wall: a photo, or Lay out a plan like the cross), drawn just inside the glass so it runs across the monitors and turns in the bezels.\n\n${Object.values(
           OUTLINE_STYLES
         )
           .map(([label, text]) => `${label}: ${text}.`)
@@ -245,7 +245,7 @@ Object.assign(UI, {
       screens = Wall.outlineScreens(project.wall, project.cells);
       recipe.outline = Wall.outline(project.wall, screens, recipe.line === 'each');
       if (!recipe.outline) {
-        controls.status.textContent = 'Set up the wall first, in the Wall view (a photo, or Lay out)';
+        controls.status.textContent = 'Set up the wall first, in Scenes, under Wall (a photo, or Lay out)';
         return;
       }
     }

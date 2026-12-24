@@ -484,7 +484,7 @@ function check(ok, message) {
   );
 
   // the New Year countdown: the time across screens 1–4, the year at midnight, flashes only near midnight
-  // and the same every time, and the Overlays view on key 6
+  // and the same every time, and the Overlays view on key 5
   const countdown = await page.evaluate(() => {
     const c = Object.assign(Countdown.defaults(), { at: '00:00', seed: 42, buildup: 10, hold: 10 });
     const midnight = new Date(2026, 11, 31, 0, 0, 0, 0).getTime() + Countdown.DAY; // 1 January 2027
@@ -513,7 +513,7 @@ function check(ok, message) {
       same: flashes(-60000, 0) === flashes(-60000, 0),
       clock,
       cells: Countdown.cells(project).join(),
-      views: Object.keys(UI.VIEWS)[5],
+      views: Object.keys(UI.VIEWS)[4],
       // appearing: never before the build-up, about half the time halfway, nearly always at the end, the year always
       shown: [-11 * 60000, -5 * 60000, -10000, 500].map((from) => {
         let n = 0;
@@ -738,11 +738,11 @@ function check(ok, message) {
       for (const to of views)
         if (from !== to) ((await picture(from, to)) === scenes ? same : wrong).push(`${from} → ${to}`);
     UI.setView('sequencer');
-    UI.setView('wall');
+    UI.setView('overlays');
     return { same: same.length, wrong, views, playing: Scenes.on(Project.data) };
   });
   check(
-    rulers.views.length >= 5 && rulers.playing && !rulers.wrong.length,
+    rulers.views.length >= 4 && rulers.playing && !rulers.wrong.length,
     `the ruler is the same in ${rulers.views.join(', ')} (${rulers.same} ways there; wrong: ${rulers.wrong.join(', ') || 'none'})`
   );
 

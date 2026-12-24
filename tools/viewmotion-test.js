@@ -156,7 +156,7 @@ const check = (ok, what) => {
     ViewMotion.rate = 8;
   });
   await page.keyboard.press('3');
-  await page.keyboard.press('7');
+  await page.keyboard.press('6');
   const moving = await page.evaluate(() => [UI.view, ViewMotion.moving].join());
   check(moving === 'sequencer,true', `two keys in a row: the second counts at once (${moving})`);
   await page.waitForTimeout(300);
@@ -207,26 +207,44 @@ const check = (ok, what) => {
     Wall.photo = () => new OffscreenCanvas(160, 90); // (a wall with a photo)
     UI.setView('wall');
     out.wall = UI.wallEdit.box.hidden && !Preview.covered();
+    out.tab =
+      UI.view === 'scenes' &&
+      $('#side-tabs .on').textContent === 'Wall' &&
+      !$('section[data-key=wall]').hidden;
+    out.right = ['g-global', 'g-cell'].every((key) => !$(`#right [data-key=${key}]`).hidden);
     const edit = [...document.querySelectorAll('#wall button')].find((one) =>
       /Edit wall/.test(one.textContent)
     );
     edit.click();
     out.editor = !UI.wallEdit.box.hidden && Preview.covered() && edit.classList.contains('on');
-    UI.setView('scenes');
+    UI.setView('overlays');
     UI.setView('wall');
     out.again = UI.wallEdit.box.hidden && !edit.classList.contains('on');
+    // the other tab closes the editor too, and is remembered, as Wall is
+    edit.click();
+    $('#side-tabs [data-tab=scenes]').click();
+    out.scenes =
+      !Preview.covered() && $('section[data-key=wall]').hidden && !$('section[data-key=scenes]').hidden;
+    UI.setView('overlays');
+    out.bare = $('#side-tabs').hidden;
+    UI.setView('scenes');
+    out.kept = UI.sideTab() === 'scenes';
     Wall.photo = photo;
     T.motion(true);
     return out;
   });
   check(middle.library, 'playback goes on into the Library, where the composition shows');
   check(
+    middle.tab && middle.right && middle.scenes && middle.bare && middle.kept,
+    'Wall is a tab of the left panel in Scenes, only there, and the one open is remembered'
+  );
+  check(
     middle.wall && middle.editor && middle.again,
     `Wall opens on the composition, Edit wall on the editor (${JSON.stringify(middle)})`
   );
 
   /* ── by itself ── */
-  await page.keyboard.press('7');
+  await page.keyboard.press('6');
   await page.waitForTimeout(600);
   check((await page.evaluate(() => T.left())) === 0, 'it ends by itself, and leaves nothing');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -234,7 +252,7 @@ const check = (ok, what) => {
   check(await page.evaluate(() => UI.view === 'scenes' && !ViewMotion.moving), 'less motion asked for: none');
 
   /* ── the Live view: the slim bar and the switch in the middle ── */
-  await page.keyboard.press('4');
+  await page.keyboard.press('3');
   const live = await page.evaluate(async () => {
     const place = (name) =>
       ['x', 'y', 'width', 'height'].map((side) => Math.round($(name).getBoundingClientRect()[side])).join();

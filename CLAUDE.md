@@ -81,7 +81,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   (`stepOn`, `mask`). `swaps.sync` ('beat' | 'bass' | 'mid' | 'high') makes `Schedule.snapLength` move each swap
   onto `Sound.syncTimes` without drawing random numbers (unset = as before). The glitch reactions
   (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
-- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Overlays view, key 6; each overlay is a `.fold.starts-open` in `#overlays`): `project.countdown` draws
+- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Overlays view, key 5; each overlay is a `.fold.starts-open` in `#overlays`): `project.countdown` draws
   the time left to midnight, HH:MM:SS:hundredths, on screens 1–4 (`Countdown.cells`: wall screens labelled 1–4, else cells 1–4) in
   `Compositor.finish`, last. The one effect that may read the computer's clock: only while `Countdown.live` (set by
   `Preview.draw` for its frame) and Clock 'live'; renders and Clock 'timeline' count from `lead` s before midnight.
@@ -275,7 +275,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   differ; whatever decides it must be in its key. A live input's beats only know the latest: while the still is
   drawn, `GenScenes.past` says what they were. What can't be drawn yet counts itself in `Generators.missing`, and then it
   cuts. `Generators.picks` is what Auto picks. `tools/livescenes-test.js` checks it.
-- The Live view (`js/panels/liveview.js`, key 4; its key is 'sources', since old saved 'live' means Overlays): covers the
+- The Live view (`js/panels/liveview.js`, key 3; its key is 'sources', since old saved 'live' means Overlays): covers the
   preview and draws one recipe with `Generators.paint` in a loop of its own, asleep when held, hidden or rendering
   (`wakeLive`). Drafts are recipes with `draft` (true, or the id of the sent one they change): whatever lists or plays
   recipes outside this view goes through `Generators.sent`. Edits in the Live panel go through `liveEditable`, which
@@ -287,7 +287,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   picture has the same place as in Scenes; the gallery scrolls sideways there. `liveStage.middle` ('composition' | 'live') is what the
   middle shows: ask `UI.liveShown()`, never `view === 'sources'`, whether the live preview is on screen. Picking or changing a source
   shows the live preview (`showMiddle`), since the composition can't show a draft.
-- Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 5): `project.inputs` (a device each:
+- Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 4): `project.inputs` (a device each:
   size, `split`) and `project.cameras` (what cells play, source `{ kind: 'camera', id }`: a `part` of an input, 'whole'
   or a quarter 0–3, with `trim` and `mirror`). The schedule plays a stand-in clip (`Cameras.clipFor`: `live` like a live
   source's, so every `clip.live` guard holds, plus `camera`), so all that works on clips works on them;
@@ -367,8 +367,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   the project. Edits end in `Project.changed('bins')`. The composition stays in the middle of every view and plays on
   through a switch (the user's aim: only the controls round it change). The browser is a bar along the bottom like `#sequencer`
   (full width; `ViewMotion.look`'s `bar`), and gives its place to the loop editor (`body.loop-editing`). Delete there is for
-  the files or the cells, whichever was clicked last (`UI.browser.keys`). Wall opens on the composition; only Edit wall (and
-  a new photo or Detect) opens the wall's editor over it.
+  the files or the cells, whichever was clicked last (`UI.browser.keys`). The wall's section is a tab of the left panel
+  in Scenes (`VIEWS.scenes.tabs`, `UI.setSideTab`; `setView('wall')` leads there); only Edit wall (and a new photo or
+  Detect) opens the wall's editor over the composition.
 - No scroll bars (CSS hides them): `ScrollHints` (`js/scrollhints.js`) draws animated noise bands on one canvas over
   the window at the edges of panes that can scroll further. Its `SCROLLERS` lists every selector that sets
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
@@ -377,9 +378,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
 - Switching views (`js/viewmotion.js` → `ViewMotion`): `UI.setView` → `ViewMotion.switch(change)`, where `changeView` lays the new view out at once and
   the rest is compositor animations (transform / opacity only) from the old places to the new. Never animate a size: a
   panel or preview that changes size each frame resizes canvases while a show plays. A bottom bar that leaves stays on
-  screen as `.leaving` (its `hidden` is already true). `tools/viewmotion-test.js` checks that all 56 switches end up
+  screen as `.leaving` (its `hidden` is already true). `tools/viewmotion-test.js` checks that all 42 switches end up
   exactly as without one, and that keys and clicks count on the way.
-- Keys 1–8 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+- Keys 1–7 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
   (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its
