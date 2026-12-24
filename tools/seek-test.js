@@ -37,18 +37,21 @@ const { chromium } = require('playwright');
     // its way: no jumps or jerks (in views), the target in sight from the lock on and in the middle once there
     for (const land of ['mountains', 'islands', 'montreal']) {
       const gen = make({ land });
+      const when = GenSeek.when(gen.pace);
       await settle(gen);
       const worst = { step: 0, jerk: 0, outside: 0, lost: 0, off: 0 };
       const places = new Set();
       let before = null;
       let speed = null;
-      for (let i = 0; i < 30 * 16 * 6; i++) {
-        const { m, land: on } = shotAt(gen, i / 30);
+      for (let i = 0; i < 120 * 16 * 6; i++) {
+        const { m, land: on } = shotAt(gen, i / 120);
         const { x, y, span } = m.cam;
         const wrap = (v) => GenMaps.wrap(v, on);
         const [dx, dy] = [wrap(m.spot.x - x) / span, wrap(m.spot.y - y) / span];
-        if (m.at >= 2 && m.at < 7 && (Math.abs(dx) > 0.87 || Math.abs(dy) > 0.49)) worst.lost++;
-        if (!on.real && m.at >= 4.6 && m.at < 6.6) worst.off = Math.max(worst.off, Math.hypot(dx, dy));
+        if (m.at >= when.lock && m.at < when.leave && (Math.abs(dx) > 0.87 || Math.abs(dy) > 0.49))
+          worst.lost++;
+        if (!on.real && m.at >= when.there && m.at < when.leave)
+          worst.off = Math.max(worst.off, Math.hypot(dx, dy));
         if (on.real) {
           const reach = [Math.min(0.5, (span * 16) / 18), span / 2];
           if (Math.min(x - reach[0], 1 - x - reach[0], y - reach[1], 1 - y - reach[1]) < -1e-6)
@@ -131,12 +134,52 @@ const { chromium } = require('playwright');
       for (const v of from.getImageData(0, 0, 960, 540).data) hash = (hash * 31 + v) >>> 0;
       return hash;
     };
-    const moments = [2.5, 4.9, 7.1, 11, 14.4];
+    const moments = [2.5, 5.4, 5.9, 6.35, 14.4, 15.1]; // (wide, in the grain, getting sharp, out of focus, there, going out)
     const first = moments.map(draw);
     for (const key of ['seeks', 'called', 'ground']) delete wide[key];
     const again = [...moments].reverse().map(draw).reverse();
     out.same = first.every((one, i) => one === again[i]);
     out.differ = new Set(first).size;
+
+    // the camera: the zooms are quick, broken up on the way and sharp in between, at every length of cycle and with no sound
+    out.lens = {};
+    for (const pace of [1, 2, 4, 8]) {
+      const one = make({ pace });
+      const { zoom, there, clear, read, leave, home } = GenSeek.when(pace);
+      const at = (step) => shotAt(one, (step * pace) / 2 + 1e-6).m;
+      const calm = (step) => Object.values(at(step).lens).every((v) => v < 1e-3);
+      out.lens[pace] =
+        ((there - zoom) * pace) / 2 < 0.6 &&
+        at((zoom + there) / 2).lens.grain > 0.5 &&
+        at(clear).lens.grain < 1e-3 &&
+        at(read).lens.soft > 0.3 &&
+        at((leave + home) / 2).lens.grain > 0.4 &&
+        [1, zoom, leave, 7.95].every(calm) &&
+        read < leave &&
+        home < 8;
+    }
+    const without = make({ grain: 0, refocus: 'none', lens: 'off' });
+    out.off = [5.4, 5.9, 6.35, 15.1].every((t) => Object.entries(shotAt(without, t).m.lens).every(([key, v]) => key === 'rush' || v === 0)); // prettier-ignore
+    // as big a picture in fewer pixels (the preview's) is the same one: no further off than a sharp map is, whose thinnest
+    // lines are a pixel wide in both
+    const small = new OffscreenCanvas(480, 270).getContext('2d', { willReadFrequently: true });
+    const shrunk = new OffscreenCanvas(480, 270).getContext('2d', { willReadFrequently: true });
+    out.apart = [7.6, 5.4, 5.7, 5.9, 6.35].map((t) => {
+      draw(t);
+      shrunk.drawImage(ctx.canvas, 0, 0, 480, 270);
+      Generators.drawn = '';
+      small.setTransform(0.5, 0, 0, 0.5, 0, 0);
+      Generators.paint(small, { x: 0, y: 0, w: 960, h: 540 }, gen, Project.data, t, { t, cell: null });
+      const [a, b] = [small, shrunk].map((from) => from.getImageData(0, 0, 480, 270).data);
+      // (in blocks of 30: whole areas, not single grains)
+      const sums = new Map();
+      a.forEach((v, i) => {
+        const p = i >> 2;
+        const key = Math.floor((p % 480) / 30) + 100 * Math.floor(p / 480 / 30);
+        sums.set(key, (sums.get(key) || 0) + (v - b[i]) / 3600);
+      });
+      return Math.max(...[...sums.values()].map(Math.abs));
+    });
 
     // its rows in the panel
     UI.setView('sources');
@@ -146,7 +189,7 @@ const { chromium } = require('playwright');
     const shown = (node) => !node.closest('[hidden]');
     out.panel = {
       play: ui.play.value,
-      own: shown(ui.closer) && shown(ui.callCount),
+      own: [ui.closer, ui.callCount, ui.grain, ui.refocus, ui.lens].every(shown),
       others: [ui.scroll, ui.pace, ui.display, ui.callSound, ui.moveFold, ui.hud].some(shown),
     };
     return out;
@@ -154,7 +197,7 @@ const { chromium } = require('playwright');
 
   for (const [land, one] of Object.entries(got.cameras)) {
     const { step, jerk, outside, lost, off, places } = one;
-    check(step < 0.06 && jerk < 0.004, `${land}: the view moves without a jump or a jerk (${step.toFixed(3)}, ${jerk.toFixed(4)})`); // prettier-ignore
+    check(step < 0.08 && jerk < 0.006, `${land}: the view moves without a jump or a jerk (${step.toFixed(3)}, ${jerk.toFixed(4)})`); // prettier-ignore
     check(
       !outside && !lost && off < 1e-6,
       `${land}: the target is in sight from the lock on, then in the middle`
@@ -169,7 +212,11 @@ const { chromium } = require('playwright');
     `…with more on it (${got.land.peaks.join(' / ')} summits)`
   );
   check(got.worker, 'the worker makes the same land');
-  check(got.same && got.differ === 5, 'a moment looks the same whichever way the playhead comes to it');
+  check(got.same && got.differ === 6, 'a moment looks the same whichever way the playhead comes to it');
+  for (const [pace, ok] of Object.entries(got.lens))
+    check(ok, `${pace * 8} beats: a quick zoom, broken up on the way, then sharp, then a slip of the focus`);
+  check(got.off, 'without grain, blur and camera the picture stays sharp');
+  check(Math.max(...got.apart.slice(1)) < got.apart[0] + 1, `the preview’s smaller picture is as near in a zoom as a sharp one (${got.apart.map((v) => v.toFixed(1)).join(', ')})`); // prettier-ignore
   check(got.panel.play === 'seek' && got.panel.own && !got.panel.others, 'the panel shows its own rows');
   check(!errors.length, `no errors on the page ${errors.join(' / ')}`);
   await browser.close();

@@ -557,8 +557,11 @@ there a change shows in the cells at once.
 - **Zoom in on targets** (Maps, _Movement_; the ready-made **Zoom-in map**): a wide map seen from high up, twice as wide as
   the other invented ones. Small callouts come up on it, brackets go from one to the next and lock on to one, and the view
   zooms in on it, where the ground is called out: tops, the lowest and the steepest place, heights. Then back out, to the
-  next. _Zoom beats_: how long one takes (8 to 64 beats; 120 a minute without a track or BPM). _Closer_: 3 to 12 times.
-  _Zoom_: how far off it starts. It moves evenly, never in time with single beats. Contours, height bands and relief;
+  next. The zooms are quick, about a beat: the picture breaks up into film grain, gathers into focus, and the focus slips
+  for a moment. _Grain_: how much it breaks up. _Then_: that moment as a blur, a blue cast, both or none. _Camera_: an iris
+  closing over the zoom, a rangefinder circle whose halves meet, and the focal length, f-stop, shutter and ISO along the top.
+  _Zoom beats_: how long one place takes (8 to 64 beats; 120 a minute without a track or BPM). _Closer_: 3 to 12 times.
+  _Zoom_: how far off it starts. It keeps an even tempo, never in time with single beats. Contours, height bands and relief;
   Slices and Fly-over show contours.
 - **Callouts** On / Off (City rises, Endless scroll, Zoom in on targets, Journey): the labels on buildings, trains, tracked places and the
   globe.
@@ -719,6 +722,7 @@ js/gentraffic.js      GenTraffic: the wireframe's roads and train lines, its car
 js/genwire.js         GEN_STARTS, GEN_GROUNDS, GenWire: the wireframe city as a source of its own
 js/genscroll.js       GEN_WAYS, GenScroll: the endless scroll and what it tracks
 js/genseek.js         SEEK_DEFAULTS, GenSeek: the zoom-in map: its camera, target finder and callouts
+js/genlens.js         LENS_DEFAULTS, GEN_REFOCUS, GenLens: the camera it is seen through: grain, focus, iris, settings
 js/genfield.js        GenField: Targeting on an endless scroll: towns, roads, bases, boats, aircraft
 js/gencraft.js        GenCraft: their symbols and wireframe models
 js/gentargets.js      GenTargets: the windows at the corners

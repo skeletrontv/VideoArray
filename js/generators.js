@@ -494,6 +494,7 @@ const Generators = {
       onPing: 'off',
       onCity: 'off',
       ...SEEK_DEFAULTS, // a zoom-in map (genseek.js)
+      ...LENS_DEFAULTS, // …and its camera (genlens.js)
       ...FIELD_DEFAULTS, // endless scroll: what's on the land, corner windows, WAR (genfield.js)
       sides: GenField.sides(), // the colours at war: { colour, planes, boats, bases } each
       calls: 'off', //      callouts on the map: a GEN_CALLS name
@@ -556,6 +557,8 @@ const Generators = {
         out.screen = pick(out.screen, GEN_SCREENS, 'both');
         for (const key of Object.keys(GEN_TRIGGERS)) out[key] = pick(out[key], GEN_SOURCES, 'off');
         out.calls = pick(out.calls, GEN_CALLS, 'off');
+        out.refocus = pick(out.refocus, GEN_REFOCUS, 'blur');
+        out.lens = out.lens === 'off' ? 'off' : 'on';
         out.callCount = clamp(Math.round(out.callCount) || 5, 2, 9);
         out.callShow = Object.keys(GEN_CALL_WORDS)
           .filter((word) => String(out.callShow).split('+').includes(word))
@@ -586,6 +589,7 @@ const Generators = {
           'scrollSpeed',
           'traffic',
           'closer',
+          'grain',
         ])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);

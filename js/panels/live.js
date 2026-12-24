@@ -279,6 +279,15 @@ Object.assign(UI, {
         (value) => set((gen) => (gen.pace = Number(value)))
       ),
       closer: this.amount((value) => set((gen) => (gen.closer = value))),
+      grain: this.amount((value) => set((gen) => (gen.grain = value))),
+      refocus: this.toggles(Object.entries(GEN_REFOCUS), (value) => set((gen) => (gen.refocus = value))),
+      lens: this.toggles(
+        [
+          ['on', 'On'],
+          ['off', 'Off'],
+        ],
+        (value) => set((gen) => (gen.lens = value))
+      ),
       finish: this.toggles(Object.entries(GEN_FINISHES), (value) => set((gen) => (gen.finish = value))),
       density: this.amount((value) => set((gen) => (gen.density = value))),
       width: this.amount((value) => set((gen) => (gen.width = value))),
@@ -520,7 +529,7 @@ Object.assign(UI, {
           this.toggleRow(
             'Zoom beats',
             controls.seekEvery,
-            'How long one target takes, from the wide view in and back out: 32 beats are 8 bars. With no track or BPM the beats come at 120 a minute. It moves evenly all the way, never in time with single beats.'
+            'How long one target takes, from the wide view in and back out: 32 beats are 8 bars. The zooms themselves are always about a beat long. With no track or BPM the beats come at 120 a minute. It keeps an even tempo, never moving with single beats.'
           ),
           this.row(
             'Closer',
@@ -529,6 +538,24 @@ Object.assign(UI, {
             this.info(
               'How close it gets to a target: 3 to 12 times. Zoom, above, says how far off it starts: 0 is the furthest.'
             )
+          ),
+          this.row(
+            'Grain',
+            controls.grain,
+            controls.grain.readout,
+            this.info(
+              'How far the picture breaks up into film grain while it zooms, before it comes into focus. 0: it stays sharp.'
+            )
+          ),
+          this.toggleRow(
+            'Then',
+            controls.refocus,
+            'A short moment once the picture is sharp again. Blur: the focus slips, and lands. Blue: the colours turn cold.'
+          ),
+          this.toggleRow(
+            'Camera',
+            controls.lens,
+            'An iris that closes down over the zoom, a rangefinder circle whose halves meet as the focus lands, and the camera’s settings along the top (with Lettering on Full).'
           )
         )),
         (controls.wireRows = el(
@@ -1002,6 +1029,9 @@ Object.assign(UI, {
     controls.seekRows.hidden = !seek;
     controls.seekEvery.show(String(gen.pace));
     controls.closer.show(gen.closer);
+    controls.grain.show(gen.grain);
+    controls.refocus.show(gen.refocus);
+    controls.lens.show(gen.lens);
     controls.callSound.hidden = controls.strobeRow.hidden = seek; // (nothing on it flickers)
     controls.wireRows.hidden = !city && play !== 'journey';
     controls.startRow.hidden = !city;

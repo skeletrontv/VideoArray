@@ -495,7 +495,9 @@ const GenShow = {
     let arriving = false; // (no lettering yet for what isn't there)
     if (plan.map) {
       const show = (one) => (at) =>
-        GenJourney.picture(pen, at, { ...one.m, stage: one.m.stage || 'map' }, one, draw);
+        one.m.lens
+          ? GenLens.picture(pen, at, one, draw)
+          : GenJourney.picture(pen, at, { ...one.m, stage: one.m.stage || 'map' }, one, draw);
       const old = this.before(gen, state, shot, box, size);
       arriving = !!old && old.moved && old.k < 0.55;
       if (old) {

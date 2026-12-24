@@ -198,6 +198,10 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   points and 48 km a side, a land of its own under a key of its own (`land.side` / `land.km` are set on it, never on the usual ones, whose
   `random()` calls it leaves alone); a linked follower gets `gen.vast`. Its level lines (`state.smooth` → `view.fine` → `uFine`)
   fade in between each two as it gets closer; `uFine` below 0 draws the other maps as before. `tools/seek-test.js`.
+  Its zooms last `GenSeek.BEATS`, whatever the pace (`when(pace)`: the steps they fall on). What they do to the picture is
+  `js/genlens.js` → `GenLens` (`gen.grain` / `refocus` / `lens`): `at` (how much of each, from the time since the zoom
+  began) is `moment`'s `lens`; `picture` draws the map through it in 2D (few big pixels, lots of them thrown apart through
+  patterns made once; the blur is copies over the iris's shape at a quarter of the size), a sharp picture straight as before.
   Links (`js/genlink.js`, `gen.link`): `GenLink.follow` swaps a recipe for one with its leader's land, `sites(n)` (asked for
   in `GenShow.target`, by leader and followers alike) and, for a wireframe, `led` (cycle, beats since the pick, flow).
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.
