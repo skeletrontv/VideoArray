@@ -266,14 +266,14 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   differ; whatever decides it must be in its key. A live input's beats only know the latest: while the still is
   drawn, `GenScenes.past` says what they were. What can't be drawn yet counts itself in `Generators.missing`, and then it
   cuts. `Generators.picks` is what Auto picks. `tools/livescenes-test.js` checks it.
-- The Live view (`js/panels/liveview.js`, key 8; its key is 'sources', since old saved 'live' means Overlays): covers the
+- The Live view (`js/panels/liveview.js`, key 4; its key is 'sources', since old saved 'live' means Overlays): covers the
   preview and draws one recipe with `Generators.paint` in a loop of its own, asleep when held, hidden or rendering
   (`wakeLive`). Drafts are recipes with `draft` (true, or the id of the sent one they change): whatever lists or plays
   recipes outside this view goes through `Generators.sent`. Edits in the Live panel go through `liveEditable`, which
   makes that copy only in the Live view; `sendLive` puts it back under the same id. The panel section is moved between
   `#right` and the Global group (`moveLiveSection`); what the view replaces has the class `not-in-live`.
   `tools/liveview-test.js` checks it all.
-- Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 7): `project.inputs` (a device each:
+- Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 5): `project.inputs` (a device each:
   size, `split`) and `project.cameras` (what cells play, source `{ kind: 'camera', id }`: a `part` of an input, 'whole'
   or a quarter 0–3, with `trim` and `mirror`). The schedule plays a stand-in clip (`Cameras.clipFor`: `live` like a live
   source's, so every `clip.live` guard holds, plus `camera`), so all that works on clips works on them;

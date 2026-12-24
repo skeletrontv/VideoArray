@@ -126,7 +126,7 @@ const asFromFolder = () => {
     `--use-file-for-fake-video-capture=${feed}`,
   ]);
   let page = await grid.load();
-  await page.keyboard.press('7');
+  await page.keyboard.press('5');
   await page.click('#cameras button.icon:not(.take-out)');
   const first = await page.evaluate(async () => {
     const out = { view: UI.view, live: await until(() => /^Live/.test(UI.camerasUi.status.textContent)) };
@@ -143,7 +143,7 @@ const asFromFolder = () => {
     out.whole = [at(0, 0.3, 0.3), at(0, 0.8, 0.3), at(0, 0.3, 0.8), at(5, 0.8, 0.8)].join();
     return out;
   });
-  check(first.view === 'cameras' && first.live, 'key 7, then +: the one camera there is starts by itself');
+  check(first.view === 'cameras' && first.live, 'key 5, then +: the one camera there is starts by itself');
   check(
     first.videos === 1 && first.opened === 0 && first.whole === 'red,green,blue,yellow',
     `one device and one video feed all 16 cells (${JSON.stringify(first)})`

@@ -71,7 +71,7 @@ Object.assign(UI, {
     {
       group: 'View',
       keys: '1 – 8',
-      does: 'Library, Wall, Scenes, Sequencer, Render, Overlays, Cameras, Live (the numbers on the tabs)',
+      does: 'Library, Scenes, Wall, Live, Cameras, Overlays, Sequencer, Render (the numbers on the tabs)',
       match: (event, key, command) =>
         !command && !event.altKey && !event.shiftKey && /^(Digit|Numpad)[1-8]$/.test(event.code),
       run: (event) => UI.setView(Object.keys(UI.VIEWS)[Number(event.code.slice(-1)) - 1]),
