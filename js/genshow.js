@@ -320,7 +320,8 @@ const GenShow = {
 
   /* A cell: `draw(ctx, box, state)` draws the map into a box of ctx (Generators.paintPicture). */
   paint(ctx, rect, gen, state, draw) {
-    if (gen.lettering !== 'off' || (gen.finish === 'ascii' && gen.chars === 'map')) GenMaps.loadFont();
+    if (gen.lettering !== 'off' || GenField.on(gen) || (gen.finish === 'ascii' && gen.chars === 'map'))
+      GenMaps.loadFont();
     const m = ctx.getTransform();
     const scale = Math.hypot(m.a, m.b);
     const w = clamp(Math.ceil(rect.w * scale), 1, 4096);
@@ -502,7 +503,8 @@ const GenShow = {
       } else show(shot)(plan.map);
       if (state.uBlack || state.uWhite > 0.5) return;
     }
-    if (gen.lettering === 'off' || GenMaps.font !== 'ready') return;
+    const field = GenField.on(gen);
+    if ((gen.lettering === 'off' && !field) || GenMaps.font !== 'ready') return;
 
     const half = Math.floor(flow * 2);
     let where = [half - 1, half].map((k) =>
@@ -532,7 +534,7 @@ const GenShow = {
     looks.box = { x: 0, y: 0, w: box.w, h: box.h };
     const calling = { ...m, land, seed, flow, gen, state, slices };
     const calls = stage === 'map' ? GenCalls.up(pen, box, calling, size, looks) : { list: [], left: 0 };
-    if (gen.play === 'scroll') {
+    if (gen.play === 'scroll' && !field) {
       const seen = GenMaps.view(gen, its, box.w, box.h);
       calls.tracked = gen.marks ? GenScroll.tracked(land, gen, { cam }, seen, looks.box) : [];
       calls.list = GenScroll.calls(calls.tracked, land, looks.box, size === 'little' ? 2 : gen.callCount);
@@ -554,6 +556,8 @@ const GenShow = {
       slices,
       cam: its.cam,
       raw: cam,
+      its,
+      views: shot.frame,
       area: where[1],
       data: this.between(before, now, fresh),
       pick,
@@ -595,7 +599,7 @@ const GenShow = {
     const cycle = Math.floor(state.flow / gen.pace / 8);
     const deck = gen.display === 'mix' ? this.hash(state.uOwn, cycle, 41) < 0.5 : gen.display === 'deck';
     const onlyData = gen.screen === 'data' || (gen.screen === 'mix' && state.role < 0.5);
-    if (gen.lettering !== 'full') return plan;
+    if (gen.lettering !== 'full' || GenField.on(gen)) return plan;
     const gap = Math.round(t * 0.6);
     const stack = (box, names) => {
       const total = names.reduce((sum, [, share]) => sum + share, 0);
@@ -744,6 +748,14 @@ const GenShow = {
         over(x + near, y - near, up),
       ];
     };
+    if (GenField.on(s.gen)) {
+      // what's on the land and round it instead of the displays; the sound still sets off its squares and rings
+      const between = () => {
+        this.struck(pen, map, s, over, size);
+        this.radar(pen, map, s, over, size);
+      };
+      return GenField.paint(pen, view, map, s, size, between);
+    }
     if (full && s.magnified < 1.05 && s.step !== 'SCROLL') this.sweepLine(pen, map, s);
     if (full && !s.slices && view.map !== 'flight' && Math.abs(s.cam.spin) < 0.001) this.rulers(pen, map, s);
     if (s.step === 'GRID' || (s.step === 'ZOOM' && s.p < 0.6)) this.grid(pen, map, s, over, square, size);

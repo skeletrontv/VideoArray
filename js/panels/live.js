@@ -272,6 +272,7 @@ Object.assign(UI, {
         onchange: (event) => set((gen) => (gen.title = event.target.value.trim())),
       }),
       ...this.mapControls(set),
+      ...this.fieldControls(set),
       finish: this.toggles(Object.entries(GEN_FINISHES), (value) => set((gen) => (gen.finish = value))),
       density: this.amount((value) => set((gen) => (gen.density = value))),
       width: this.amount((value) => set((gen) => (gen.width = value))),
@@ -475,11 +476,11 @@ Object.assign(UI, {
           'The streets and metro lines of a real place. Small streets show once it is close enough.'
         )),
         this.row('Zoom', controls.zoom, controls.zoom.readout),
-        this.toggleRow(
+        (controls.letteringRow = this.toggleRow(
           'Lettering',
           controls.lettering,
           'Full: readouts round the map as well as names on it. Map: only what is on the map itself. How much there is follows the size of the cell: small cells get the name, one or two big things and no small print.'
-        ),
+        )),
         this.row(
           'Movement',
           controls.play,
@@ -504,7 +505,8 @@ Object.assign(UI, {
             controls.scroll,
             'Which way the view travels. Invented land goes on for ever. A real place ends, so there the view goes to and fro, a little further along each time; Map: Fly-over keeps going.'
           ),
-          this.row('Pace', controls.scrollSpeed, controls.scrollSpeed.readout)
+          this.row('Pace', controls.scrollSpeed, controls.scrollSpeed.readout),
+          this.fieldRows(controls)
         )),
         (controls.wireRows = el(
           'div',
@@ -538,27 +540,27 @@ Object.assign(UI, {
         (controls.surveyRows = el(
           'div',
           {},
-          this.toggleRow(
+          (controls.paceRow = this.toggleRow(
             'Step beats',
             controls.pace,
             'How long each step takes: 4 is a bar. With no track or BPM the beats come at 120 a minute.'
-          ),
-          this.toggleRow(
+          )),
+          (controls.screenRow = this.toggleRow(
             'Cells show',
             controls.screen,
             'Both: the map with displays beside it. Data: only displays, different ones in each cell. Mix: some cells one, some the other.'
-          ),
-          this.toggleRow(
+          )),
+          (controls.displayRow = this.toggleRow(
             'Displays',
             controls.display,
             'Hi-fi: lit segments, a spectrum of the heights, level meters, a compass. Tape: reels, a counter, needles, a waveform. Mix: one or the other for each survey. They need Lettering on Full.'
-          ),
-          this.row(
+          )),
+          (controls.focusRow = this.row(
             'Pixelate',
             controls.focus,
             controls.focus.readout,
             this.info('How big the pixels get while it zooms in, before it sharpens.')
-          ),
+          )),
           this.row(
             'Strobe',
             controls.strobe,
@@ -616,7 +618,11 @@ Object.assign(UI, {
             )
           )
         )),
-        this.row('Title', controls.title, this.info('The name written on the map. Empty: an invented one.'))
+        (controls.titleRow = this.row(
+          'Title',
+          controls.title,
+          this.info('The name written on the map. Empty: an invented one.')
+        ))
       ),
       only(
         'dots vectors lines forms maps bio',
@@ -1178,6 +1184,7 @@ Object.assign(UI, {
       gen.style === 'maps' && shots ? [] : ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
     const survey = gen.style === 'maps' && gen.play !== 'drift';
     controls.surveyRows.hidden = !survey;
+    this.refreshField(gen); // (after refreshMoves: it hides some of those rows)
     const screens = gen.style === 'screens';
     const plain = !ascii && (screens || gen.finish === 'plain');
     controls.glowRow.hidden = ascii || gen.style === 'dots' || (gen.style === 'maps' && !survey);
