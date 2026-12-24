@@ -615,6 +615,8 @@ mat2 turn(float a){ float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
 float thick(){ return max(.0008 + .012 * uWidth * uWidth, .6 * uPx); }
 // a line d away: its core, and its glow
 float stroke(float d){ float w = thick(); return max(1. - smoothstep(w - .5 * uPx, w + uPx, d), uGlow * .55 * exp(-d / (.006 + .03 * uGlow))); }
+// further from a line than this there is nothing to see of it: not its core, and its glow is under a level
+float glowing(){ return max(thick() + uPx, uGlow > 0. ? 6.5 * (.006 + .03 * uGlow) : 0.); }
 // a surface with normal n seen along rd: lit from above on one side, its rim caught by uGlow
 float lit(vec3 n, vec3 rd){
   float d = dot(n, gLight), s = pow(max(dot(reflect(-gLight, n), -rd), 0.), 24.);
@@ -830,11 +832,12 @@ float ground(vec2 p){
 vec3 shape(vec2 q, float t){
   vec3 ro = vec3(.6 * sin(t * .11), 1.5, t * 1.3), rd = normalize(vec3(q.x, q.y - .12, .75));
   float x = .4, was = x, gap = mix(1.1, .3, uDensity);
+  float most = 1.9 * (.2 + 1.2 * uAmount) * (.8 + .4 * uBass) + 1e-3; // no hill is higher
   bool hit = false;
   for (int i = 0; i < 60; i++) {
     vec3 p = ro + rd * x;
-    hit = p.y < ground(p.xz);
-    if (hit || x > 22.) break;
+    if (p.y < most) hit = p.y < ground(p.xz);
+    if (hit || x > 22. || (p.y >= most && rd.y >= 0.)) break; // (looking up over them all)
     was = x;
     x += .07 + x * .055;
   }
@@ -1073,7 +1076,7 @@ vec3 shape(vec2 q, float t){
   },
 
   source(name) {
-    if (name.startsWith('asciiField')) return Generators.fieldSource(name); // the ASCII patterns and their pixels (generators.js)
+    if (/^ascii(Field|Over|Under)/.test(name)) return Generators.fieldSource(name); // the ASCII patterns and their pixels (generators.js)
     if (name === 'asciiPixels') return GEN_GLYPH_FS;
     if (typeof this.CODE[name] === 'string') return this.CODE[name]; // a whole shader (the Screens' monitor)
     return this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
@@ -1115,6 +1118,11 @@ vec3 shape(vec2 q, float t){
   programs: new Map(), // name → { gl, p, shaders, ready, u } or { failed }
   AT_ONCE: 2, // made at the same time: on Windows a 3D shape's takes the processor seconds, and the gallery asks for 20
 
+  /* how long it took to make (seen when it was next asked about) */
+  took(made) {
+    made.ms ??= performance.now() - made.began;
+  },
+
   /* how many of gl's are still being made */
   making(gl, later) {
     if (gl.isContextLost()) return Infinity; // (it would call them all done)
@@ -1126,6 +1134,7 @@ vec3 shape(vec2 q, float t){
       if (!made.done && !later) made.done = gl.getProgramParameter(made.p, gl.LINK_STATUS) !== null;
       else if (!made.done) made.done = gl.getProgramParameter(made.p, later.COMPLETION_STATUS_KHR);
       if (!made.done) count++;
+      else this.took(made);
     }
     return count;
   },
@@ -1148,6 +1157,11 @@ vec3 shape(vec2 q, float t){
   /* the context `gl` is gone (Generators.lose) */
   lost(gl) {
     const making = [...this.programs.values()].filter((made) => made.gl === gl && !made.done && !made.ready);
+    Diagnostics.note('graphics card lost', {
+      look: Diagnostics.shown || '',
+      making: making.map(({ name }) => name),
+      autoStep: Preview.power,
+    });
     if (making.length === 1) {
       const [{ name }] = making;
       this.skips(name); // (reads the list)
@@ -1175,6 +1189,7 @@ vec3 shape(vec2 q, float t){
         this.doubted.has(name) || [...this.programs.values()].some((one) => one.alone && !one.done);
       if (making >= (alone ? 1 : this.AT_ONCE)) return null;
     }
+    const began = performance.now();
     gl.getExtension('EXT_shader_texture_lod'); // (LOOK)
     const shaders = [
       [gl.VERTEX_SHADER, GEN_VS],
@@ -1189,10 +1204,16 @@ vec3 shape(vec2 q, float t){
     for (const shader of shaders) gl.attachShader(p, shader);
     gl.bindAttribLocation(p, 0, 'a');
     gl.linkProgram(p);
-    made = { name, gl, p, shaders, ready: false, failed: false, u: {} };
+    made = { name, gl, p, shaders, ready: false, failed: false, u: {}, began };
     made.alone = this.doubted.has(name);
     this.programs.set(name, made);
     return made;
+  },
+
+  /* is there one that doesn't work here? */
+  anyFailed() {
+    this.skips(''); // (reads the list)
+    return Object.keys(this.skipped).length > 0 || [...this.programs.values()].some((made) => made.failed);
   },
 
   failed(name) {
@@ -1210,11 +1231,15 @@ vec3 shape(vec2 q, float t){
     if (!wait && later && !gl.getProgramParameter(made.p, later.COMPLETION_STATUS_KHR)) return null;
     if (!gl.getProgramParameter(made.p, gl.LINK_STATUS)) {
       made.failed = !gl.isContextLost();
-      if (made.failed) console.warn(`Live source ${name}:`, gl.getShaderInfoLog(made.shaders[1]));
+      if (made.failed) {
+        console.warn(`Live source ${name}:`, gl.getShaderInfoLog(made.shaders[1]));
+        Diagnostics.note('shader refused', { shader: name });
+      }
       return null;
     }
     made.u = Generators.uniforms(gl, made.p);
     made.ready = made.done = true;
+    this.took(made);
     this.doubted.delete(name);
     return made;
   },

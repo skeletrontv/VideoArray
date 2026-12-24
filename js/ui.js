@@ -7,7 +7,7 @@
  * to UI (with Object.assign) and its [i] text to UI.SECTION_INFO:
  *   along the top: views.js (which sections each view shows)
  *   left panel:    library.js, images.js, wall.js (and the wall editor over the preview), scenes.js, presets.js,
- *                  project.js, preview.js
+ *                  project.js, preview.js, diagnostics.js
  *   Library view:  browser.js in the middle; on the right generate.js (test cards), formatting.js, drive.js
  *                  (Google Drive), loops.js (the loop finder)
  *   other views:   sequencer.js, cameras.js, countdown.js, newyear.js (Overlays)
@@ -204,6 +204,7 @@ const UI = {
     this.buildExport();
     this.buildProject();
     this.buildPreviewSettings();
+    this.buildDiagnostics();
     this.buildTransport();
     this.bindDropZone();
     this.bindKeys();

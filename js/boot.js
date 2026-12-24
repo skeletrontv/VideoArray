@@ -13,6 +13,7 @@
   // each step runs even if one before it fails (a panel's error with a saved project once kept the proxy maker
   // from starting); the error is thrown again a moment later, so it still shows in the console
   const steps = [
+    () => Diagnostics.init(),
     () => Project.load(),
     () => Preview.init(),
     () => UI.init(),

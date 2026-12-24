@@ -11,6 +11,7 @@
 'use strict';
 
 Object.assign(GenShapes, {
+  STEEP: '\n#define STEEP\n', // ahead of SCOPE: d can be far off though the outline is near
   SCOPE: `
 uniform float uScope, uSteps, uSwell, uStir, uFlash, uFlashed, uClose;
 struct Bit {
@@ -32,7 +33,12 @@ vec3 shape(vec2 q, float t){
   }
   if (uScope < 1.5) {
     float e = max(.0022, uPx);
-    Bit x = bit(q + vec2(e, 0.), t), y = bit(q + vec2(0., e), t);
+    Bit x = b, y = b;
+    // it slopes only where it is: well outside there's nothing more to ask (STEEP: d isn't quite a distance there)
+#ifndef STEEP
+    if (b.d < .02 + 2. * (uPx + e))
+#endif
+    { x = bit(q + vec2(e, 0.), t); y = bit(q + vec2(0., e), t); }
     // the plate it lies on is not quite smooth either
     float grit = .0035 * noise(q * 60.), high = b.high * fill;
     vec2 g = vec2(x.high * inside(x.d) - high + .0035 * noise((q + vec2(e, 0.)) * 60.) - grit,
@@ -289,6 +295,7 @@ Bit bit(vec2 q, float t){
   ],
 
   veins: [
+    'STEEP',
     'SCOPE',
     'CELLS',
     `
@@ -434,6 +441,7 @@ Bit bit(vec2 q, float t){
   ],
 
   diatoms: [
+    'STEEP',
     'SCOPE',
     'CELLS',
     `

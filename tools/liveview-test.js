@@ -291,7 +291,9 @@ function check(ok, message) {
   const loops = await page.evaluate(() => {
     // the body of each loop: no ways out but break, no picture compared with the pixels next to it
     const wrong = [];
-    for (const name of ['asciiField', 'asciiPixels', ...Object.keys(GenShapes.CODE)]) {
+    const patterns = Object.keys(GEN_PATTERNS).flatMap((_, i) => [`asciiOver:${i}`, `asciiUnder:${i}`]);
+    const pairs = ['asciiField:0,1', 'asciiField:24,-1'];
+    for (const name of [...patterns, ...pairs, 'asciiPixels', ...Object.keys(GenShapes.CODE)]) {
       const code = GenShapes.source(name).replace(/\/\/.*|\/\*[^]*?\*\//g, '');
       for (const { index } of code.matchAll(/\bfor\s*\(/g)) {
         let i = index;
