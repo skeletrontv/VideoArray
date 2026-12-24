@@ -1766,14 +1766,15 @@ async function fillOnePerCell(page) {
     `bars trim from the start and B cuts one in two that plays on unchanged; scenes on upper layers get the Change too (${JSON.stringify(blade)} ${JSON.stringify(changes)})`
   );
 
-  // keys 1–5 switch views; Space only plays / pauses, even on a focused button; the folder buttons; no scroll
+  // keys 1–8 switch views in the tabs' order; Space only plays / pauses, even on a focused button; the folder buttons; no scroll
   // bars, and noise bands where a pane has more to show (every scrolling box in the page is in SCROLLERS)
   const viewBefore = await page.evaluate(() => {
     if (document.activeElement) document.activeElement.blur();
     return UI.view;
   });
   const viewKeys = [];
-  for (const digit of ['2', '5', '3', '1']) {
+  // Scenes after the Sequencer, which turns the sequence on: the tests below need the working setup playing
+  for (const digit of ['3', '4', '5', '6', '7', '8', '2', '1']) {
     await page.keyboard.press(digit);
     viewKeys.push(await page.evaluate(() => UI.view));
   }
@@ -1818,7 +1819,7 @@ async function fillOnePerCell(page) {
   await page.evaluate((view) => UI.setView(view), viewBefore);
   await showAll();
   check(
-    viewKeys.join() === 'wall,render,scenes,library' &&
+    viewKeys.join() === 'wall,sources,cameras,overlays,sequencer,render,scenes,library' &&
       space.playing &&
       space.pressed === 0 &&
       browserButtons.includes('+ New folder') &&
@@ -1827,7 +1828,7 @@ async function fillOnePerCell(page) {
       !hints.missing &&
       hints.bars === 'none' &&
       (hints.can ? hints.edges === 'bottom' : hints.edges === ''),
-    `keys 1–5 switch views, Space plays (not the focused button), folder buttons, noise bands instead of scroll bars (${viewKeys.join()} ${JSON.stringify(space)} ${browserButtons} ${JSON.stringify(hints)})`
+    `keys 1–8 switch views, Space plays (not the focused button), folder buttons, noise bands instead of scroll bars (${viewKeys.join()} ${JSON.stringify(space)} ${browserButtons} ${JSON.stringify(hints)})`
   );
   // test cards: a countdown leader made in the app joins the library's Generated folder as a 4 s clip
   const card = await page.evaluate(async () => {

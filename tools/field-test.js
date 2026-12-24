@@ -213,7 +213,7 @@ const { chromium } = require('playwright');
   console.log(`  a frame at 960 × 540: displays ${got.ms[0]} ms, targeting ${got.ms[1]}, war ${got.ms[2]}`);
 
   // the panel
-  await page.keyboard.press('8');
+  await page.keyboard.press('4');
   await page.evaluate(() => {
     UI.addLive();
     UI.applyLiveLook('strip');

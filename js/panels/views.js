@@ -1,6 +1,7 @@
-/* panels/views.js: the bar along the top and the eight views it switches between: Library, Wall, Scenes, Sequencer,
- * Render, Overlays (what's drawn over the screens: the countdown, panels/countdown.js, and the Global settings) and
- * Cameras (panels/cameras.js, with the Cell settings) and Live (making live sources, panels/liveview.js). Each view shows only the sections it needs in the side panels
+/* panels/views.js: the bar along the top and the eight views it switches between, in three groups: Library; Scenes,
+ * Wall, Live (making live sources, panels/liveview.js), Cameras (panels/cameras.js, with the Cell settings) and
+ * Overlays (what's drawn over the screens: the countdown, panels/countdown.js, and the Global settings); Sequencer and
+ * Render. Each view shows only the sections it needs in the side panels
  * (VIEWS: data-keys of the sections and groups); the preview and the transport stay in the middle of every view.
  *
  * Adds to UI: VIEWS, buildViews, setView
@@ -17,24 +18,31 @@
 'use strict';
 
 Object.assign(UI, {
+  /* The tabs in order; the keys 1 to 8 follow it. `gap`: a small gap before this one (a new group of tabs). */
   VIEWS: {
     library: {
       label: 'Library',
       left: ['library', 'images', 'project'],
       right: ['formatting', 'loop', 'generate'],
     },
+    scenes: {
+      label: 'Scenes',
+      left: ['library', 'scenes', 'presets'],
+      right: ['g-global', 'g-cell'],
+      gap: true,
+    },
     wall: { label: 'Wall', left: ['wall'], right: ['g-global'] },
-    scenes: { label: 'Scenes', left: ['library', 'scenes', 'presets'], right: ['g-global', 'g-cell'] },
+    sources: { label: 'Live', left: ['sources', 'send', 'diagnostics'], right: ['live'] },
+    cameras: { label: 'Cameras', left: ['cameras', 'preview', 'diagnostics'], right: ['g-cell'] },
+    overlays: { label: 'Overlays', left: ['overlays', 'preview', 'diagnostics'], right: ['g-global'] },
     sequencer: {
       label: 'Sequencer',
       left: ['sequence'],
       right: ['bar', 'sequence-settings'],
       sequencer: true,
+      gap: true,
     },
     render: { label: 'Render', left: ['project', 'preview', 'diagnostics'], right: ['g-output'] },
-    overlays: { label: 'Overlays', left: ['overlays', 'preview', 'diagnostics'], right: ['g-global'] },
-    cameras: { label: 'Cameras', left: ['cameras', 'preview', 'diagnostics'], right: ['g-cell'] },
-    sources: { label: 'Live', left: ['sources', 'send', 'diagnostics'], right: ['live'] },
   },
 
   buildViews() {
@@ -44,6 +52,7 @@ Object.assign(UI, {
         'button',
         {
           type: 'button',
+          className: view.gap ? 'gap' : '',
           dataset: { view: key },
           title: `${view.label} (${index + 1})`,
           onclick: () => this.setView(key),

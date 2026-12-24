@@ -257,10 +257,11 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-14. **Views, scenes and the sequencer.** The bar along the top switches between eight views (or the keys 1 to 8, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
-    screens, set up once per venue, and the Global settings), **Scenes** (the scene builder: the clips on the left, the scenes, and the
-    Global and Cell settings on the right), **Sequencer** (scenes arranged over time) **Render** (the
-    export) and **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings) and **Cameras** (live camera inputs, and the Cell settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
+14. **Views, scenes and the sequencer.** The bar along the top switches between eight views (or the keys 1 to 8, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder); **Scenes** (the scene builder: the clips on the left, the scenes, and the
+    Global and Cell settings on the right), **Wall** (the wall photo and its screens, set up once per venue, and the
+    Global settings), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings) and
+    **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings); **Sequencer**
+    (scenes arranged over time) and **Render** (the export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
@@ -338,7 +339,8 @@ a strip above the ticks shows which scene plays when. **⛶ Full** shows the pre
 | `←` `→` (`Shift`: a second) · `Home` `End`       | one frame back / on · the first / last frame               |
 | `I` `O` · `Alt+X`                                | the render range starts / ends here · forget the range     |
 | `S`                                              | save a still of this frame                                 |
-| `1`–`5`                                          | Library, Wall, Scenes, Sequencer, Render                   |
+| `1`–`4`                                          | Library, Scenes, Wall, Live                                |
+| `5`–`8`                                          | Cameras, Overlays, Sequencer, Render                       |
 | `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                              |
 | `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells             |
 | Sequencer: `Ctrl+C` `Ctrl+V` · `Ctrl+D` · `B`    | copy / paste a bar · duplicate it · cut it at the playhead |
@@ -388,7 +390,7 @@ render):
 
 ### Cameras
 
-The **Cameras** view (key 7) puts live cameras in cells: webcams, and capture cards. **+** adds an input; pick its
+The **Cameras** view (key 5) puts live cameras in cells: webcams, and capture cards. **+** adds an input; pick its
 _Device_ (with only one connected it's picked for you) and allow the camera when Chrome asks. Then select cells and
 press **Use in selected cells**, drag a camera's picture onto a cell, press **Fill the grid** (each cell gets a camera
 in turn), or pick it in a cell's source picker.
@@ -444,7 +446,7 @@ A cell can play a **live source** instead of clips: a picture made fresh every f
 (ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Biology** (cells, dishes, plants), **Interface** (invented computer screens) and
 **Maps**.
 
-**The Live view (key 8)** is where they're made:
+**The Live view (key 4)** is where they're made:
 
 1. Pick one in the gallery under the preview, or press **+ New**.
 2. Set it up on the right and watch the big preview: **One** picture, **In cells** (your grid, each cell its own way) or

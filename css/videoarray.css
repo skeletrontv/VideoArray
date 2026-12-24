@@ -122,6 +122,11 @@ body {
   padding: 0 20px;
   cursor: pointer;
 }
+/* a new group of tabs */
+#view-tabs button.gap {
+  margin-left: 16px;
+  border-left: 1px solid var(--line);
+}
 #view-tabs button:hover {
   color: var(--text);
 }
