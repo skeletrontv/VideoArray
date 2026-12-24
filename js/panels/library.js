@@ -2,7 +2,7 @@
  * removing from the library, and the clip inspector (in/out points and favourites).
  *
  * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, saveProxies, refreshProxies,
- *             refreshProxyProgress, proxyNotices, refreshLibrary, binRows, treeRow, binRow, folderRow, liveRow,
+ *             refreshProxyProgress, proxyNotices, diskFolders, isAppFolder, refreshLibrary, binRows, treeRow, binRow, folderRow, liveRow,
  *             refreshLiveThumb, starButton, clipRow, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder,
  *             inspectClip, closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
  *
@@ -305,6 +305,18 @@ Object.assign(UI, {
 
   /* ── the list: one tree of folders ── */
 
+  /* the folders from disk that none of yours stands for */
+  diskFolders() {
+    const covered = new Set(Project.data.bins.map((bin) => bin.path).filter(Boolean));
+    return Media.folderList().filter((folder) => !covered.has(folder.id));
+  },
+
+  /* one the app makes: Generated, Loops, Formatted, Face clips (or a folder inside one), Live sources */
+  isAppFolder(folder) {
+    const made = [Generator.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER, FaceClips.FOLDER];
+    return !!folder.live || made.includes(folder.id.split('/')[0]);
+  },
+
   /* Every folder once, as a tree you open and close: your folders first (the ones you added, with their sub
      folders inside, and the ones made in the Library view, tagged "made"), then the folders from disk that none of
      yours stands for (the app's own Generated, Loops, Formatted and Live sources, tagged "app"; Loose files; one whose folder you deleted).
@@ -329,8 +341,7 @@ Object.assign(UI, {
     list.textContent = '';
     list.append(...this.binRows('', 0));
     // folders from disk: a sub folder sits inside its parent, as in your folders
-    const covered = new Set(Project.data.bins.map((bin) => bin.path).filter(Boolean));
-    const shown = folders.filter((folder) => !covered.has(folder.id));
+    const shown = this.diskFolders();
     const ids = new Set(shown.map((folder) => folder.id));
     const parentOf = (folder) => {
       const slash = folder.id.lastIndexOf('/');
@@ -419,17 +430,12 @@ Object.assign(UI, {
   /* A folder from disk that none of yours stands for; the app's own (Generated, Loops, Formatted, Face clips, Live sources) are tagged
      "app". The live sources' has no ✕: each of them has one. */
   folderRow(folder, depth, open) {
-    const app =
-      folder.live ||
-      [Generator.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER, FaceClips.FOLDER].includes(
-        folder.id.split('/')[0]
-      );
     return this.treeRow({
       key: folder.id,
       depth,
       open,
       name: folder.name,
-      tag: app ? 'app' : '',
+      tag: this.isAppFolder(folder) ? 'app' : '',
       title: folder.live
         ? 'Every live source of this project\nDrag onto a cell, or onto selected cells: it plays them one after another'
         : `${folder.id}\nDrag onto a cell, or onto selected cells: it plays its sub folders too`,

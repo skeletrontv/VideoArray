@@ -391,7 +391,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   generated clips) becomes bins too (`fileIntoBins`), marked with `bin.path`; adding it again fills those. The side
   panel's list (`refreshLibrary`) is one tree of names (no find, sort, counts or times): your folders
   (`binRows`), then only the disk folders no `bin.path` names (Generated, Loops, Loose files…), so each folder
-  is listed once. Only the browser's Remove takes a file out of bins; `Library.remove` itself still never edits
+  is listed once. The browser's folders are on the far right, the open one's files left of them (files are dragged from left
+  to right); under the bins it lists the app's own (`UI.appRow`, `isAppFolder`), open as `browser.bin` `'folder:<id>'`: ask
+  `UI.openedFolder()` what's open, and `Media.bin` (null for those) before anything that edits. Only the browser's Remove takes a file out of bins; `Library.remove` itself still never edits
   the project. Edits end in `Project.changed('bins')`. The composition stays in the middle of every view and plays on
   through a switch (the user's aim: only the controls round it change). The browser is a bar along the bottom like `#sequencer`
   (full width; `ViewMotion.look`'s `bar`), and gives its place to the loop editor (`body.loop-editing`). Delete there is for
