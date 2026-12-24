@@ -1500,7 +1500,7 @@ body:not(.playing) .cell-label {
     text-align: center;
   }
   /* a render: its progress needs the room */
-  body.exporting .transport-row > :is(#monitor-view, #wall-view, #beat) {
+  body.exporting .transport-row > :is(#monitor-view, #wall-view, #beat, #quality) {
     display: none;
   }
 }
@@ -1512,17 +1512,12 @@ body:not(.playing) .cell-label {
     margin-left: 0;
   }
 }
-@container transport (max-width: 645px) {
-  .transport-row > #fps {
-    width: 15ch;
-  }
-  #fps small {
-    display: none;
-  }
-}
 @container transport (max-width: 585px) {
   .transport-row > :is(#to-start, #rec, #keys) {
     display: none;
+  }
+  .transport-row #time {
+    font-size: 16px;
   }
 }
 @container transport (max-width: 465px) {
@@ -1574,37 +1569,82 @@ body:not(.playing) .cell-label {
 #transport-status.error {
   color: var(--danger);
 }
-/* the frame rate (the preview's, or the render's while rendering) and the REC box beside it */
-#fps {
+/* the Quality and FPS boxes: a small name over a value, a drop-down unseen on top, the details above on hover */
+.gauge {
+  position: relative;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  width: 23ch; /* of the small line's: "auto −4 · 100% dropped" */
-  font-size: 10px;
-  text-align: right;
-  line-height: 12px;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 33px;
+  border: 1px solid var(--line-strong);
   color: var(--text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+#fps {
+  width: 46px;
+}
+.gauge small {
+  font-size: 9px;
+  line-height: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.gauge b {
+  font-size: 13px;
+  font-weight: normal;
+  line-height: 16px;
+}
+/* a corner that says there's a list */
+.gauge::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  border: 2px solid;
+  border-color: transparent var(--muted) var(--muted) transparent;
+}
+.gauge select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
   cursor: pointer;
 }
-#fps b {
-  font-size: 16px;
-  font-weight: normal;
-  line-height: 19px;
-}
-#fps small {
-  font-size: inherit;
-}
-#fps small:empty {
-  display: none;
-}
-#fps:hover {
+.gauge:hover,
+.gauge:focus-within {
+  border-color: var(--fg);
   color: var(--fg);
-  text-shadow: var(--glow);
 }
-#fps.warn,
+.gauge.warn {
+  border-color: var(--danger);
+}
+.gauge.warn b,
 .diag-value.warn {
   color: var(--danger);
+}
+.gauge-tip {
+  display: none;
+  position: absolute;
+  right: -1px;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 17px;
+  pointer-events: none;
+}
+.gauge:hover .gauge-tip {
+  display: flex;
+  flex-direction: column;
 }
 #rec {
   display: inline-flex;

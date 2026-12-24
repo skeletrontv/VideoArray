@@ -421,11 +421,11 @@ async function fillOnePerCell(page) {
   // the preview draws no faster than the composition's frame rate, and says how fast it goes
   const rate = await page.evaluate(() => ({
     stats: Preview.stats,
-    label: $('#fps').textContent,
+    label: $('#fps b').textContent,
     fps: Project.data.fps,
   }));
   check(
-    rate.stats && rate.stats.fps > 5 && rate.stats.fps <= rate.fps + 2 && /^\d+ fps/.test(rate.label),
+    rate.stats && rate.stats.fps > 5 && rate.stats.fps <= rate.fps + 2 && /^\d+$/.test(rate.label),
     `the transport shows the frame rate, at most the composition's ${rate.fps} (${rate.label})`
   );
   // Preview settings: a 60 fps composition previews at the 30 fps cap (but every frame with Mosh on, which
@@ -3071,7 +3071,7 @@ async function fillOnePerCell(page) {
     `monitor view squeezes each cell to 4:3 with black sides, kept with the computer (${monitors.band} / ${monitors.middle})`
   );
 
-  // Quality Low (Q): half size at most, the colour filters applied over the finished cells, kept with the computer
+  // Quality 50% (Q): half size, the colour filters applied over the finished cells, kept with the computer
   const quality = await qol.evaluate(async () => {
     // until the change is drawn (seconds, on a busy machine) and every cell has its picture
     const wait = async () => {
@@ -3111,18 +3111,18 @@ async function fillOnePerCell(page) {
       saved: JSON.parse(localStorage.getItem('videoarray.preview')).quality,
       reset: Compositor.quality,
     };
-    Preview.setSetting('quality', 'high');
+    Preview.setSetting('quality', '100');
     Object.assign(Project.data.look, look);
     Project.changed('look');
     return { high, low };
   });
   check(
     quality.low.width <= Math.ceil(quality.high.width / 2) + 1 &&
-      quality.low.saved === 'low' &&
+      quality.low.saved === '50' &&
       quality.low.reset === 'high' &&
       quality.low.tint.r > 2 * quality.low.tint.gb &&
       quality.high.tint.r > 2 * quality.high.tint.gb,
-    `Quality Low (Q) halves the preview and keeps the colour filter, kept with the computer (width ${quality.high.width} → ${quality.low.width}, red ${quality.high.tint.r} vs ${quality.high.tint.gb} → ${quality.low.tint.r} vs ${quality.low.tint.gb})`
+    `Quality 50% (Q) halves the preview and keeps the colour filter, kept with the computer (width ${quality.high.width} → ${quality.low.width}, red ${quality.high.tint.r} vs ${quality.high.tint.gb} → ${quality.low.tint.r} vs ${quality.low.tint.gb})`
   );
 
   // a range and a still are exactly the frames of the whole render (captured losslessly, with swaps on)

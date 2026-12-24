@@ -491,7 +491,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   holds a whole frame) at most `RENDER_VIEW_RATE` times a second. Don't draw into the preview from anything else
   while suspended, and don't let `resize` call `draw` then (that wakes the players).
 - The play bar (`.transport-row`) is always one line, down to a window of 1000 (container queries: words go first, then what
-  keys do too); `#fps` keeps its width whatever it says. `tools/viewmotion-test.js` checks: anything added there needs its place.
+  keys do too); the `.gauge` boxes (Quality, FPS: `UI.gauges`) keep their width whatever they say, the rest is in their hover tip. `tools/viewmotion-test.js` checks: anything added there needs its place.
 - Full screen is `#preview-area` (`UI.toggleFullscreen`); the overlay hides and `Preview.resize` drops the margin.
 
 ## Export outputs
@@ -510,7 +510,7 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 
 ## Performance
 
-- Preview draws at screen resolution (`Preview.scale`, × `settings.size`), never the full output size, and only
+- Preview draws at screen resolution (`Preview.scale`, × `Preview.size()`), never the full output size, and only
   when `Preview.due` says so: once per frame of `Preview.rate()` while playing (the composition's fps, or the
   Preview cap if lower; never capped with Mosh on, which needs every frame), on `dirty` (set by Bus events), and
   while paused `PAUSED_RATE` only until every cell has its picture (`CellPlayer.settled`; live input keeps it up).
@@ -543,22 +543,23 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   `ProxyMaker.limit` GB (this browser's), the longest unused first, never those of clips in the library.
 - `Preview.measure` fills `Preview.stats` once a second (draw rate, clip frame rate and dropped
   frames from each deck's `quality()`) for the transport's readout.
-- Quality Low (`Preview.settings.quality`, `Q`), for live shows on slow machines (the user's: 8th-gen Core i3, Intel
-  graphics): `Preview.draw` sets `Compositor.quality = 'low'` for that frame only and puts back `'high'` (the
-  render never changes it). Low: size at most half (`Preview.size()`), `imageSmoothingQuality` from
+- Quality (`Preview.settings.quality`: 'auto' or '100' / '75' / '50' / '25', per cent of the size on screen, `Preview.size()`;
+  the play bar's box and the panel show the same setting). At 50% and under (`Preview.low()`, called Low in the code; `Q`), for
+  live shows on slow machines (the user's: 8th-gen Core i3, Intel graphics): `Preview.draw` sets `Compositor.quality = 'low'`
+  for that frame only and puts back `'high'` (the render never changes it). Low: `imageSmoothingQuality` from
   `Compositor.smoothing()`, every cell's colour filter deferred to `paintCells` (below, also for blends),
   `Transitions.grid` half as fine and never finer than the preview's pixels, and the fps cap counts with Mosh on.
-  It's the one place the preview may differ from the render. `node tools/bench-preview.js` times High against
-  Low (busy 4×4, full screen 1080p: 39 → 17 ms a draw here). Glitch buffers are `willReadFrequently` only when
+  It's the one place the preview may differ from the render. `node tools/bench-preview.js` times 100% against
+  50% (busy 4×4, full screen 1080p: 39 → 17 ms a draw here). Glitch buffers are `willReadFrequently` only when
   read back (`buffer(name, w, h, read)`: pixel sort); otherwise every draw into them copies from the graphics
   card to the processor.
 - Quality Auto (the default; `Preview.adapt`, once a second while playing): `Preview.power` counts the steps taken
-  (`POWER_STEPS`: ¾ size, Low, `SLOW_FPS`, `Compositor.light` = no textures or Mosh). Under `LATE` of the frames for
+  (`POWER_STEPS`: 75%, 50%, `SLOW_FPS`, `Compositor.light` = no textures or Mosh). Under `LATE` of the frames for
   `LATE_FOR` s takes the next step that changes anything (`powerStep`); `patience` s with every frame drawn and the
   screen's own animation rate kept up (that falls when the graphics card is behind, which script timings don't show)
   takes one back. `bide()` holds judgement after starts, jumps and steps. Ask `Preview.low()`, never
-  `settings.quality`. `light` and `quality` are set by `Preview.draw` for its frame only. New heavy features should look at `Preview.power` too. Tests that judge pictures set Quality High first.
-- `Preview.settings` (decode, fpsCap, size, quality) belong to the computer, not the project: kept in localStorage
+  `settings.quality`. `light` and `quality` are set by `Preview.draw` for its frame only. New heavy features should look at `Preview.power` too. Tests that judge pictures set Quality 100 first.
+- `Preview.settings` (decode, fpsCap, quality) belong to the computer, not the project: kept in localStorage
   (`videoarray.preview`, with `SETTINGS_VERSION`), changed with `Preview.setSetting`, never in `Project.data` or
   the render. Decode defaults to `'cpu'` (Processor): on the user's machine a 4×4 grid of 240p proxies
   had the GPU's Video Decode engine at 91% and the preview at 28 fps with `'gpu'`; with `'cpu'` decoding left the

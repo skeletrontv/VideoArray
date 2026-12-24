@@ -292,7 +292,8 @@ const check = (ok, what) => {
           UI.setView(key);
           for (const rendering of [false, true]) {
             document.body.classList.toggle('exporting', rendering);
-            $('#fps').replaceChildren(el('b', {}, '120.5 fps '), el('small', {}, 'auto −4 · 100% dropped'));
+            $('#fps b').textContent = '99.9';
+            $('#quality b').textContent = '100%';
             $('#transport-status').textContent = 'a long line about what the render is at just now, '.repeat(
               4
             );
@@ -312,7 +313,7 @@ const check = (ok, what) => {
           document.body.classList.remove('exporting');
         }
         $('#transport-status').textContent = '';
-        UI.refreshFps();
+        UI.refreshGauges();
         T.motion(true);
         return wrong;
       }, width))

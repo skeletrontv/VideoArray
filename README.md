@@ -169,8 +169,8 @@ and write video, which other browsers don't fully support yet.
      the same result: in the preview, in every render, and after reopening the project.
 6. **Render.** Set the duration and the format, then _Render…_. Rendering is frame by frame, not real time,
    so nothing is dropped however big the grid. While it renders, the side panels dim and the preview shows the
-   frames as they're made; the timecode and the ruler follow the render, the _REC_ box pulses red, the frame
-   rate readout shows the render's speed, and _■ Stop_ cancels.
+   frames as they're made; the timecode and the ruler follow the render, the _REC_ box pulses red, the _FPS_
+   box shows the render's speed, and _■ Stop_ cancels.
    - **MP4 (made in the browser):** H.264, HEVC, AV1 or VP9 at the chosen quality. Chrome asks where to save
      and writes the file as it renders.
    - **PNG frames (lossless):** pick a folder; each render writes its frames (`frame_000001.png` …) into a new
@@ -340,34 +340,33 @@ Click or drag on the ruler to move the playhead to that frame; hover it to read 
 | `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                              |
 | `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells             |
 | Sequencer: `Ctrl+C` `Ctrl+V` · `Ctrl+D` · `B`    | copy / paste a bar · duplicate it · cut it at the playhead |
-| `F` · `M` · `Q`                                  | full screen · monitor view · preview quality Low, and back |
+| `F` · `M` · `Q`                                  | full screen · monitor view · preview quality 50%, and back |
 | `Ctrl+Z` · `Ctrl+Shift+Z` or `Ctrl+Y` · `Ctrl+S` | undo · redo · save the project file                        |
 
 On a Mac, `Cmd` works for `Ctrl`. Quick edits of the same kind, like dragging a slider, make one undo step. Keys
 don't act while you type in a field (except `Ctrl+S`), and while a render runs only `F`, `M`, `W`, `Q` and `?` do.
 
-**Frame rate:** the end of the transport bar shows how many frames a second the preview draws while playing
-(never more than the composition's frame rate or the Preview cap; while rendering, how many frames a second the
-render makes), and what share of the clips' frames the
-video decoders dropped because they came too late. Hover it for the clips' own frame rate and how many videos
-are open; click it for the Preview settings. Red means the preview can't keep up: set _Quality_ to Low (`Q`),
-make proxies, try the other _Decode_, use fewer cells or fewer blends at once. It says `low` while Quality is Low.
+**Quality and FPS** are two small boxes at the end of the transport bar. _FPS_ shows how many frames a second the
+preview draws while playing (while rendering, how many the render makes), in red when the preview can't keep up. Click
+it to choose the most it may draw. _Quality_ shows how big the preview is drawn; click it to choose. Hover either for
+the rest: the share of the clips' frames that came too late to show, and the step Quality Auto is on. When it's red:
+pick a lower _Quality_ (`Q` for 50%), make proxies, try the other _Decode_ (left panel), use fewer cells or fewer
+blends at once.
 
 **Preview settings** (left panel, kept in this browser for this computer; they don't change the project or the
 render):
 
-- _Quality_: **Auto** (default) draws as High does for as long as this computer keeps up. When the preview falls
-  behind for two seconds it gets lighter one step at a time: ¾ size, then Low, then 20 frames a second, then
-  without grain, dust, scanlines, VHS and Mosh. With time to spare for half a minute it takes a step back, waiting
-  longer each time that was too soon. The frame-rate readout says `auto −2` on the second step. `Q` switches to Low
-  and back. **Low** is for live shows on slow computers (an Intel Core i3 with its own graphics, say). It
-  draws the preview at half size at most, scales clips the quick way, applies the colour filters once over the
-  finished cells instead of to every clip as it's drawn (one filtered pass per filter instead of one per clip),
-  works the glitch transitions and glitch reactions out on fewer pixels (coarser blocks, falling a little
-  differently from the render), and keeps the frame-rate cap with Mosh on (trails then fade a little faster).
-  On a busy 4×4 grid (glitch transitions every 0.7 s, B&W hard, VHS, grain, scanlines, Mosh trails) full screen
-  at 1080p, a draw took 39 ms at High and 17 ms at Low here (no graphics card), 10 → 28 frames a second
-  (`node tools/bench-preview.js`). **High** always draws as the render does. The render always draws High.
+- _Quality_: how big the preview is drawn, of its size on screen. **100%** and **75%** draw everything as the render
+  does. **50%** and **25%** are for live shows on slow computers (an Intel Core i3 with its own graphics, say): they
+  also scale clips the quick way, apply the colour filters once over the finished cells instead of to every clip as
+  it's drawn (one filtered pass per filter instead of one per clip), work the glitch transitions and glitch reactions
+  out on fewer pixels (coarser blocks, falling a little differently from the render), and keep the frame-rate cap with
+  Mosh on (trails then fade a little faster). `Q` switches to 50% and back. **Auto** (default) is 100% for as long as
+  this computer keeps up. When the preview falls behind for two seconds it gets lighter one step at a time: 75%, then
+  50%, then 20 frames a second, then without grain, dust, scanlines, VHS and Mosh. With time to spare for half a minute
+  it takes a step back, waiting longer each time that was too soon. On a busy 4×4 grid (glitch transitions every 0.7 s,
+  B&W hard, VHS, grain, scanlines, Mosh trails) full screen at 1080p, a draw took 39 ms at 100% and 17 ms at 50% here
+  (no graphics card), 10 → 28 frames a second (`node tools/bench-preview.js`). The render is always 100%.
 - _Decode_: **Processor** (default) decodes proxies and other clips of 480p or less on the processor (WebCodecs
   in software mode). The graphics card's video decoder costs nearly as much per frame for a small video as for a
   big one, so many small videos tie it up, while the processor gets through a 240p frame in a fraction of a
@@ -377,7 +376,6 @@ render):
   graphics card's video decoder: try it when Task Manager shows the processor near its limit.
 - _Frame rate_: the most frames a second the preview draws (default 30): a 60 fps composition previews at 30.
   With Mosh on it draws every frame, because Mosh builds each frame from the last ones.
-- _Size_: **Half** draws the preview at half resolution: softer, but a third of the drawing work here.
 - _Effects_: **Combined** is on trial. It works out the colour filters, Mosh's trails, VHS, scanlines, grain and
   the vignette in one go on the graphics card, where **Standard** (default) paints the picture again for each. Which
   is faster depends on the computer: _Compare speed_ plays the project both ways for about 16 seconds, as fast as
@@ -801,7 +799,7 @@ values in them; called on every change, so it never rebuilds a control you're ty
   the Frame on top). Grain, dust and glitches come from a stored seed and the frame number. The preview plays
   the clips in real time; the export decodes the exact frame each cell needs at each output frame. So the render
   matches the preview, and shuffles are seeded per cell so they come out the same every time.
-- **Preview** draws at screen resolution (or half, with _Size: Half_), not the output size, and only as often as
+- **Preview** draws at screen resolution (or less, with _Quality_), not the output size, and only as often as
   there's something new: once per frame of the composition's frame rate (or the Preview cap, if lower) while
   playing (a 144 Hz screen doesn't make it draw 144 times a second). Paused, it draws once per change and then
   stops; a live countdown redraws only its own screens. Hidden or covered (the Library, the wall and loop editors,

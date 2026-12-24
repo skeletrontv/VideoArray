@@ -27,7 +27,7 @@ function check(ok, message) {
   await page.reload();
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.lookUi && Project.data);
   await page.evaluate(async () => {
-    Preview.setSetting('quality', 'high');
+    Preview.setSetting('quality', '100');
     UI.setView('scenes');
     const project = Project.data;
     Object.assign(project, { cols: 2, rows: 2, width: 1280, height: 720 });

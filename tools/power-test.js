@@ -71,8 +71,8 @@ const check = (ok, name) => {
     Project.changed('look');
     Preview.setPower(3);
     out.useless = second(0.5, 20, 6);
-    // High and Low never step
-    Preview.setSetting('quality', 'high');
+    // a fixed quality never step
+    Preview.setSetting('quality', '100');
     out.high = [Preview.power, second(0.3, 20, 6), Preview.canvas.width / full];
     Preview.setSetting('quality', 'auto');
     return out;
@@ -84,7 +84,7 @@ const check = (ok, name) => {
   );
   check(
     down.join(', ') === '1:0.75 30, 2:0.50 low 30, 3:0.50 low 20, 4:0.50 low 20, 4:0.50 low 20',
-    `falling behind takes a step at a time: size, Low, frame rate, effects (${down.join(', ')})`
+    `falling behind takes a step at a time: size, 50%, frame rate, effects (${down.join(', ')})`
   );
   check(steps.light === 0, 'the last step draws without the heavy effects');
   check(
@@ -94,7 +94,7 @@ const check = (ok, name) => {
   check(steps.busy === 4 && steps.back === '4,3', 'a step is taken back only with time to spare');
   check(steps.again.join() === '4,60,4,3', `and later when that was too soon (${steps.again})`);
   check(steps.useless === 3, 'a step that would change nothing is skipped');
-  check(steps.high.join() === '0,0,1', 'High never steps');
+  check(steps.high.join() === '0,0,1', '100% never steps');
 
   // for real: draws made slow, with the constants shortened
   const real = await page.evaluate(async () => {
@@ -113,8 +113,8 @@ const check = (ok, name) => {
     const paused = Preview.power;
     Clock.play();
     await wait(9000);
-    const eased = { power: Preview.power, fps: Preview.stats.fps, label: UI.fpsLabel?.textContent };
-    const readout = document.body.innerText.match(/\d+ fps · auto −\d/);
+    const eased = { power: Preview.power, fps: Preview.stats.fps, label: $('#fps b').textContent };
+    const readout = $('#fps .gauge-tip').textContent.match(/dropped.*Auto −\d/);
     load = 0;
     let back = Preview.power;
     for (let i = 0; i < 90 && Preview.power; i++) await wait(500);
@@ -139,9 +139,43 @@ const check = (ok, name) => {
       load({ quality: 'high', version: 2 }),
       load({ quality: 'high', version: 3 }),
       load({ quality: 'low', version: 2 }),
+      load({ quality: 'high', size: 0.5, version: 3 }),
+      load({ quality: '25', version: 4 }),
     ].join();
   });
-  check(saved === 'auto,high,low', `older settings: ${saved}`);
+  check(saved === 'auto,100,50,50,25', `older settings: ${saved}`);
+
+  // the boxes on the play bar and the panel are one setting
+  const boxes = await page.evaluate(() => {
+    const pick = (select, value) => {
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const { quality, fps } = UI.gauges;
+    Preview.setSetting('quality', '100');
+    const full = Preview.canvas.width;
+    const out = [];
+    for (const share of ['75', '50', '25']) {
+      pick(quality.select, share);
+      const right = Math.abs(Preview.canvas.width / full - share / 100) < 0.01;
+      out.push(`${quality.value.textContent} ${right} ${Preview.low()} ${$('#preview-quality').value}`);
+    }
+    pick($('#preview-quality'), 'auto');
+    pick($('#preview-rate'), '24');
+    out.push(`${quality.value.textContent} ${quality.select.value} ${fps.select.value}`);
+    pick(fps.select, '15');
+    out.push(`${Preview.rate()} ${$('#preview-rate').value}`);
+    pick(fps.select, '30');
+    UI.toggleQuality();
+    out.push(Preview.settings.quality);
+    UI.toggleQuality();
+    out.push(Preview.settings.quality);
+    return out.join();
+  });
+  check(
+    boxes === '75% true false 75,50% true true 50,25% true true 25,Auto auto 24,15 15,50,auto',
+    `Quality and FPS on the play bar set what the panel sets, and Q goes to 50% and back (${boxes})`
+  );
   check(!errors.length, `no page errors ${errors.join('; ')}`);
 
   await browser.close();

@@ -48,7 +48,7 @@ function makeFeed() {
       while (!test() && performance.now() < end) await wait(20);
       return !!test();
     };
-    Preview.setSetting('quality', 'high');
+    Preview.setSetting('quality', '100');
     const out = {};
     UI.setView('cameras');
     UI.addCameraInput();

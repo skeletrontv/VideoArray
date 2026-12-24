@@ -218,7 +218,7 @@ class FrameDeck {
     this.lap = 0;
     this.loopFrom = null; // with a looping layer: the loop's start and end, in file time
     this.loopTo = Infinity;
-    this.decoded = 0; //  counters for the frame-rate readout
+    this.decoded = 0; //  counters for the FPS box
     this.late = 0;
   }
 

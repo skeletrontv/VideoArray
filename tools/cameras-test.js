@@ -87,7 +87,7 @@ const open = async (args, before) => {
                 ? 'blue'
                 : 'other';
       };
-      Preview.setSetting('quality', 'high');
+      Preview.setSetting('quality', '100');
     });
     return page;
   };
