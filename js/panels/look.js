@@ -1,4 +1,4 @@
-/* panels/look.js: the Look and Frame sections (Global group). Look: a colour filter and textures (grain, dust,
+/* panels/look.js: the Look section (Global group), with the Frame's settings in a fold at its end. Look: a colour filter and textures (grain, dust,
  * scanlines, VHS) over every cell. Frame: camera-monitor overlays (vignette, border, CAM label, REC, timecode,
  * date stamp) on each cell or once over the whole frame.
  *
@@ -132,7 +132,10 @@ Object.assign(UI, {
         onchange: (event) => set((frame) => (frame.dateText = event.target.value.toUpperCase())),
       }),
     });
-    $('#frame').append(
+    controls.fold = this.fold(
+      'frame',
+      'Frame',
+      [this.info(this.SECTION_INFO.frame)],
       this.row('On', controls.scope),
       this.row('Vignette', controls.vignette, controls.vignette.readout),
       this.row('Border', controls.border, controls.colour),
@@ -154,6 +157,7 @@ Object.assign(UI, {
         )
       )
     );
+    $('#look').append(controls.fold);
   },
 
   refreshLook() {
@@ -169,6 +173,9 @@ Object.assign(UI, {
     lookControls.bulge.checked = look.bulge;
     const frame = Project.data.frame;
     const frameControls = this.frameUi;
+    // (the date's text and the colour are nothing by themselves)
+    const { dateText, colour, scope, ...plain } = Project.frameDefaults();
+    frameControls.fold.count(Object.keys(plain).filter((key) => frame[key] !== plain[key]).length);
     frameControls.scope.value = frame.scope;
     frameControls.vignette.show(frame.vignette);
     frameControls.border.value = frame.border;

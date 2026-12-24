@@ -21,6 +21,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `number`, `range`, `amount`, `check`, `button`, `info`, `folderOption`; `toggles` in a `toggleRow`: a few one-word choices side by side, equal widths, filling the row like a select), `refresh…` shows the project's values
   in them and is called from `UI.refreshSettings` / the Bus wiring in `UI.init`. Shared helpers: `plural`,
   `errorText`, `newSeed` (core.js), `UI.sourceValue` / `UI.sourceFromValue` (a cell source ↔ a select value).
+  `UI.fold(key, name, more, ...rows)` is a group of settings inside a section, whose head counts what's changed (`2*`,
+  `node.count(n)`); `UI.pickAgain(select)` for a drop-down where picking the current choice must do something.
   `UI.asciiBar(fraction, width)` is the text progress bar (render, proxies); `UI.marquee()` a line that scrolls
   when too long (`node.show(text)`). A `.fold[data-key]` inside a section (the proxy settings) is folded until
   opened; `Chrome` remembers opened folds in `state.open` (sections it remembers folded, in `state.collapsed`).
@@ -29,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - **Layout rules** (the block at the end of `css/videoarray.css`): both side panels `--side` wide; a row is a
   30% label and 70% controls ending in a square `--control` slot ([i], a unit, an icon button; empty otherwise, so
   right edges line up); controls fill, number fields share equally, button rows fill the width; three text sizes
-  (10px small caps / units / hints, 11.5px text, 14px titles); everything clickable `--control` tall; spacing in
+  (10px small caps / units / hints, 11.5px text, 14px titles); everything clickable `--control` tall (in the top and play bars `--bar`, set on `.transport-row > button` for all); spacing in
   4px steps. A row with fields is one shared grid (`UI.splitRow`: field | joiner | field | end slot, a lone
   field across all three), and a number field's unit (s, px, beats…) goes inside it, faded (`UI.withSuffixes`: pass
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
@@ -81,7 +83,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   (`stepOn`, `mask`). `swaps.sync` ('beat' | 'bass' | 'mid' | 'high') makes `Schedule.snapLength` move each swap
   onto `Sound.syncTimes` without drawing random numbers (unset = as before). The glitch reactions
   (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
-- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Overlays view, key 5; each overlay is a `.fold.starts-open` in `#overlays`): `project.countdown` draws
+- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Overlays tab in Scenes; each overlay is a `.fold.starts-open` in `#overlays`): `project.countdown` draws
   the time left to midnight, HH:MM:SS:hundredths, on screens 1–4 (`Countdown.cells`: wall screens labelled 1–4, else cells 1–4) in
   `Compositor.finish`, last. The one effect that may read the computer's clock: only while `Countdown.live` (set by
   `Preview.draw` for its frame) and Clock 'live'; renders and Clock 'timeline' count from `lead` s before midnight.
@@ -398,9 +400,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
 - Switching views (`js/viewmotion.js` → `ViewMotion`): `UI.setView` → `ViewMotion.switch(change)`, where `changeView` lays the new view out at once and
   the rest is compositor animations (transform / opacity only) from the old places to the new. Never animate a size: a
   panel or preview that changes size each frame resizes canvases while a show plays. A bottom bar that leaves stays on
-  screen as `.leaving` (its `hidden` is already true). `tools/viewmotion-test.js` checks that all 42 switches end up
+  screen as `.leaving` (its `hidden` is already true). `tools/viewmotion-test.js` checks that all 30 switches end up
   exactly as without one, and that keys and clicks count on the way.
-- Keys 1–7 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+- Keys 1–6 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
   (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its
@@ -516,8 +518,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   holds a whole frame) at most `RENDER_VIEW_RATE` times a second. Don't draw into the preview from anything else
   while suspended, and don't let `resize` call `draw` then (that wakes the players).
 - The top bar (`#views`): File, Undo and Redo (`#project`, `js/panels/project.js`) as wide as the left panel, the tabs, the
-  name, version and themes as wide as the right one. The tabs shrink by container queries down to a window of 1000, and
-  `UI.paintTabGaps` draws the fade between their groups. `tools/viewmotion-test.js` checks it all fits.
+  name, version and themes as wide as the right one. The tabs are all equally wide
+  and fill the room between, with a gap (`.tab-gap`) at either end and between their groups; they shrink by container queries
+  down to a window of 1000. `tools/viewmotion-test.js` checks it all fits.
 - The play bar (`.transport-row`) is always one line, down to a window of 1000 (container queries: words go first, then what
   keys do too); the `.gauge` boxes (Quality, FPS: `UI.gauges`) keep their width whatever they say, the rest is in their hover tip. `tools/viewmotion-test.js` checks: anything added there needs its place.
 - Full screen is `#preview-area` (`UI.toggleFullscreen`); the overlay hides and `Preview.resize` drops the margin.

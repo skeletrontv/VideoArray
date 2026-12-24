@@ -30,6 +30,7 @@
           <div class="brand-version" title="Version: the date of the latest change">v2026.12.24.31</div>
           <div class="themes" id="themes"></div>
         </div>
+        <button id="keys" type="button" title="Keyboard shortcuts (?)">?</button>
       </header>
     </nav>
     <aside id="left" class="panel">
@@ -111,6 +112,14 @@
         <div class="transport-row">
           <button id="to-start" type="button" title="Back to the start (Home)">|◀</button>
           <button id="play" type="button" title="Play / pause (Space)">Play</button>
+          <button
+            id="to-end"
+            type="button"
+            title="5 seconds before the end"
+            aria-label="5 seconds before the end"
+          >
+            ▶|
+          </button>
           <button id="playback" type="button">
             <span data-playback="clip">Clip</span><span data-playback="show">Show</span>
           </button>
@@ -146,7 +155,6 @@
           <label id="quality" class="gauge"><small>Quality</small><b>Auto</b></label>
           <label id="fps" class="gauge"><small>FPS</small><b>–</b></label>
           <span id="rec" title="REC: pulses while a render runs"><span class="word">REC</span></span>
-          <button id="keys" type="button" title="Keyboard shortcuts (?)">?</button>
         </div>
         <div id="ruler" tabindex="0" title="Click or drag to move the playhead">
           <canvas id="ruler-canvas"></canvas>
@@ -207,10 +215,6 @@
           <section data-key="look">
             <h2>Look</h2>
             <div id="look"></div>
-          </section>
-          <section data-key="frame">
-            <h2>Frame</h2>
-            <div id="frame"></div>
           </section>
           <section data-key="logos">
             <h2>Logos</h2>
