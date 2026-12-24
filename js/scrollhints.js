@@ -20,7 +20,7 @@ const ScrollHints = {
   RATE: 12, // noise frames a second
   SCAN_MS: 500,
   SCROLLERS:
-    '#sequencer, #left, #right, .panel, .shortcut-box, .loop-list, .loop-side, .br-tree, .br-scroll, .br-details, .live-cards',
+    '#sequencer, #left, #right, .panel, .shortcut-box, .loop-list, .loop-side, .br-tree, .br-scroll, .br-details, .live-cards, .launch-list',
   STICKY: 'thead th, .seq-ruler', // what sticks to the top of a pane while it scrolls
   SIDE: '.seq-side', // a strip down the right of a pane (the Sequencer's zoom buttons): bands stop short of it
   canvas: null,

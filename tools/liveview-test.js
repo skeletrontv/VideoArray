@@ -25,7 +25,7 @@ function check(ok, message) {
   page.on('console', (message) => {
     if (message.type() === 'error' || /^Live source \w+:/.test(message.text())) errors.push(message.text());
   });
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveViewUi && Project.data);

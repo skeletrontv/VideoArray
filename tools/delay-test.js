@@ -40,7 +40,7 @@ function makeFeed() {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   const out = await page.evaluate(async () => {
     window.wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     window.until = async (test, ms = 8000) => {

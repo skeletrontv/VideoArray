@@ -75,7 +75,7 @@ function makeMedia() {
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => typeof UI !== 'undefined' && Project.data && UI.audioUi);

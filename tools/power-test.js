@@ -19,7 +19,7 @@ const check = (ok, name) => {
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
 
   // the decisions, one second at a time
   const steps = await page.evaluate(() => {

@@ -27,6 +27,7 @@ const Library = {
   PROBES_AT_ONCE: 4,
   queue: [],
   running: 0,
+  restored: null, //      restoreFolders at start-up, done or not (boot.js)
   waitingFolders: [], // remembered folders Chrome wants a click for: records of FolderStore (see reconnect)
 
   isVideo(name) {

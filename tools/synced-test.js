@@ -22,7 +22,7 @@ const check = (name, ok, more = '') => {
   const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.on('pageerror', (error) => check('no errors on the page', false, String(error)));
-  await page.goto(`file://${path.join(__dirname, '..', 'index.html')}`);
+  await page.goto(`file://${path.join(__dirname, '..', 'index.html')}#continue`);
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveUi && Project.data);
 
   await page.evaluate(() => {

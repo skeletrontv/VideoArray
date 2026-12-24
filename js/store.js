@@ -3,7 +3,7 @@
  * Defines: Saved, BrowserStore
  *
  * Saved: small settings (localStorage), as JSON under one key each. BrowserStore: files and records (IndexedDB), one
- * object per kind: FolderStore, ProxyStore, GeneratedStore, MomentStore, WallPhotos, WallSetups, TrackingFiles, each
+ * object per kind: FolderStore, RecentStore, ProxyStore, GeneratedStore, MomentStore, WallPhotos, WallSetups, TrackingFiles, each
  * defined beside the code that uses it.
  */
 'use strict';

@@ -36,7 +36,7 @@ function makeClips() {
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   await page.evaluate(() => {
     localStorage.clear();
     Preview.setSetting('quality', '100'); // (Auto would change the canvas's size on a slow computer)
@@ -387,7 +387,11 @@ function makeClips() {
   });
   check(hidden.fed === '04' && hidden.all === 9, `Wall view plays only the cells on screens (${hidden.fed})`);
   check(
-    hidden.over > 5 && hidden.library.draws === 0 && hidden.running === 0 && hidden.editor.draws === 0 && hidden.back > 20,
+    hidden.over > 5 &&
+      hidden.library.draws === 0 &&
+      hidden.running === 0 &&
+      hidden.editor.draws === 0 &&
+      hidden.back > 20,
     `hidden or covered, nothing is drawn or decoded, and it comes back (${JSON.stringify(hidden)})`
   );
 

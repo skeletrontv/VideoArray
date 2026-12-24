@@ -93,7 +93,7 @@ function makeFeed() {
   const load = async () => {
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'index.html') + '#continue');
     await page.evaluate(() => {
       window.wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       window.until = async (test, ms = 30000) => {

@@ -38,7 +38,7 @@ function makeClips() {
   const page = await browser.newPage({ viewport: { width: Number(width), height: Number(height) } });
   page.on('pageerror', (error) => console.log('page error:', error.message));
   await page.addInitScript(() => localStorage.clear());
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   await page.evaluate(() => {
     Project.data.proxies.make = false;
     Project.changed('proxies');

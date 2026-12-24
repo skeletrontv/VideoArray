@@ -23,7 +23,7 @@ const names = (list) => (list.length ? `: ${list.join(', ')}` : '');
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveUi && Project.data);
 
   await page.evaluate(async () => {

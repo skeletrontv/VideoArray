@@ -3780,3 +3780,263 @@ body[data-view='sources'].live-composition #preview-area {
 .view-old-ruler canvas {
   position: absolute;
 }
+
+/* ── the launch window (panels/launch.js): a classic Windows dialog in the theme's colour, over a half-black app ── */
+#launch {
+  --lit: color-mix(in srgb, var(--fg) 62%, var(--ink)); /* the two sides of a raised edge */
+  --shade: #000;
+  --face: color-mix(in srgb, var(--fg) 17%, var(--ink));
+  position: fixed;
+  inset: 0;
+  z-index: 45; /* under the scroll hints */
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+}
+#launch[hidden] {
+  display: none;
+}
+#launch :is(.launch-window, button) {
+  background: var(--face);
+  border: 2px solid;
+  border-color: var(--lit) var(--shade) var(--shade) var(--lit);
+}
+#launch .launch-window {
+  display: flex;
+  flex-direction: column;
+  width: min(860px, 100%);
+  max-height: 100%;
+  padding: 3px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.75);
+}
+.launch-title {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 5px 0 10px;
+  background: var(--fg);
+  color: var(--ink);
+  font-weight: 700;
+}
+.launch-title #launch-title {
+  flex: 1;
+}
+.launch-icon {
+  font-size: 16px;
+}
+#launch button {
+  height: 32px;
+  min-width: 96px;
+  padding: 0 14px;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#launch button:hover:not(:disabled) {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 26%, var(--ink));
+}
+#launch button:active:not(:disabled) {
+  border-color: var(--shade) var(--lit) var(--lit) var(--shade);
+}
+#launch button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#launch button.default {
+  height: 38px;
+  min-width: 120px;
+  color: var(--fg);
+  font-weight: 700;
+  outline: 1px solid var(--fg);
+  outline-offset: 1px;
+}
+#launch button.launch-x {
+  flex: none;
+  min-width: 0;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  color: var(--fg);
+  font-size: 16px;
+  line-height: 1;
+}
+.launch-body {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 0;
+  padding: 14px;
+}
+.launch-art {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+.launch-art,
+#launch input,
+.launch-list {
+  border: 2px solid;
+  border-color: var(--shade) var(--lit) var(--lit) var(--shade);
+}
+.launch-art canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.launch-art > div {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 70px 16px 16px;
+  background: linear-gradient(transparent, #000 45%);
+}
+.launch-art strong {
+  color: var(--fg);
+  font-size: 28px;
+  line-height: 1.1;
+  letter-spacing: 0.16em;
+  text-shadow: var(--glow);
+}
+#launch small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.launch-art a {
+  color: var(--fg);
+  text-underline-offset: 3px;
+}
+.launch-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+#launch fieldset {
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 14px 14px;
+  border: 1px solid var(--lit);
+}
+#launch fieldset[hidden] {
+  display: none;
+}
+#launch fieldset:last-child {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#launch legend {
+  padding: 0 6px;
+  color: var(--fg);
+}
+.launch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.launch-row.end {
+  flex: none;
+  margin-top: 14px;
+}
+.launch-text {
+  flex: 1;
+  min-width: 0;
+}
+.launch-text b {
+  display: block;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#launch input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--ink);
+}
+#launch input:focus {
+  outline: 1px solid var(--fg);
+}
+#launch input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.launch-thumb {
+  flex: none;
+  width: 128px;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border: 1px solid var(--line-strong);
+}
+.launch-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.launch-list {
+  min-height: 60px;
+  max-height: 184px; /* (six, and a bit of the next) */
+  overflow-y: auto;
+  background: var(--ink);
+}
+.launch-list p {
+  margin: 0;
+  padding: 18px 10px;
+  color: var(--muted);
+}
+#launch .launch-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 108px;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+.launch-list .launch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.launch-list span:last-child {
+  text-align: right;
+}
+#launch .launch-list button.on {
+  background: var(--fg);
+  color: var(--ink);
+}
+.launch-status {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.launch-status.error {
+  color: var(--danger);
+}
+@media (max-width: 760px) {
+  .launch-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .launch-art {
+    display: none;
+  }
+}
