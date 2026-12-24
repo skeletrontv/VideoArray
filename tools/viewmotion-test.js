@@ -112,6 +112,10 @@ const check = (ok, what) => {
       top('#live-strip') > top('#transport') + 100 &&
       top('#transport') === old.transport &&
       JSON.stringify($('#preview-stack').getBoundingClientRect()) === JSON.stringify(old.picture);
+    for (const one of ViewMotion.running) one.currentTime = 140; // (nearly there: it covers the old ruler)
+    const spot = $('#ruler').parentNode.getBoundingClientRect();
+    out.strip &&= !!document.elementFromPoint(spot.left + 40, spot.bottom - 40).closest('#live-strip');
+    out.strip &&= getComputedStyle($('#live-strip')).zIndex === '1';
     UI.liveStage.bar = 'tall';
     UI.placeLive();
     start('scenes', 'sources');

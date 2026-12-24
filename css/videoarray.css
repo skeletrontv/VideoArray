@@ -3430,6 +3430,7 @@ body[data-view='sources'].live-composition #preview-area {
 }
 .view-moving #live-strip {
   position: relative;
+  z-index: 1; /* (over the ruler as it was) */
 }
 .view-moving #live-strip.leaving {
   display: flex;
