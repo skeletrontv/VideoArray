@@ -85,7 +85,10 @@ const settled = (page, clips) =>
 const status = (page) => page.locator('#project-status').textContent();
 const saved = (page) =>
   page.waitForFunction(() => !UI.choosingSave && !Bundle.saving, null, { timeout: 60000 });
-const button = (page, name) => page.locator('#project-actions').getByRole('button', { name }).click();
+const button = async (page, name) => {
+  await page.click('#file');
+  await page.locator('#project-actions').getByRole('menuitem', { name }).click();
+};
 
 (async () => {
   fs.rmSync(zipFile, { force: true });
@@ -164,7 +167,7 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
     fromFile,
     false
   );
-  await third.locator('#project-actions input[type=file]').setInputFiles(zipFile);
+  await third.locator('#project input[type=file]').setInputFiles(zipFile);
   await settled(third, 4);
   check((await third.evaluate(() => JSON.stringify(Project.data))) === before, 'opens from a file:// page');
   // (the clips can be there a moment before it says it's done)
@@ -228,7 +231,7 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
     }, data);
   await put(bytes.slice(0, Math.floor(bytes.length / 8) * 4));
   const untouched = await other.evaluate(() => JSON.stringify(Project.data));
-  await button(other, 'Open project');
+  await button(other, 'Open');
   for (let i = 0; i < 100 && !other.said; i++) await other.waitForTimeout(50);
   check(
     /isn't complete/.test(other.said) &&
@@ -236,7 +239,7 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
     'a cut-off zip is refused and the open project left alone'
   );
   await put(bytes);
-  await button(other, 'Open project');
+  await button(other, 'Open');
   await settled(other, 4);
   await other.waitForFunction(() => Sound.buffer && $('#project-status').textContent === 'Opened');
   check(
@@ -341,7 +344,7 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
   const json = path.join(dir, 'project.json');
   fs.writeFileSync(json, before);
   await other.evaluate(() => (window.showOpenFilePicker = undefined));
-  await other.locator('#project-actions input[type=file]').setInputFiles(json);
+  await other.locator('#project input[type=file]').setInputFiles(json);
   await other.waitForFunction(() => /^Opened/.test($('#project-status').textContent));
   check(
     (await status(other)) === 'Opened. Now add: Show',

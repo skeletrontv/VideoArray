@@ -325,6 +325,100 @@ const check = (ok, what) => {
     `the play bar stays on one line in every view, down to a window of 1000 (${narrow.join(', ') || 'all'})`
   );
 
+  /* ── the top bar: the project's buttons and the name as wide as the panels under them, the tabs whole between ── */
+  const top = [];
+  for (const width of [1920, 1600, 1440, 1366, 1200, 1100, 1000]) {
+    await page.setViewportSize({ width, height: 800 });
+    top.push(
+      ...(await page.evaluate(async (width) => {
+        await T.wait(60);
+        const side = (name) => $(name).getBoundingClientRect();
+        const buttons = [...document.querySelectorAll('#views button')];
+        const tabs = [...document.querySelectorAll('#view-tabs button')];
+        const last = tabs[tabs.length - 1].getBoundingClientRect();
+        const ok =
+          side('#project').width === side('#left').width &&
+          side('#views .brand').left === side('#right').left &&
+          side('#views').height < 73 &&
+          last.right <= side('#view-tabs').right &&
+          buttons.every((one) => one.scrollWidth <= one.clientWidth + 1);
+        return ok ? [] : [width];
+      }, width))
+    );
+  }
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const bar = await page.evaluate(() => {
+    UI.projectStatus(
+      'A line far too long for the place it has under File, Undo and Redo in the top bar',
+      true
+    );
+    const long = !$('#project-note').hidden;
+    UI.projectStatus('Opened');
+    const fades = UI.tabGaps.map((canvas) => {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, 8, 35);
+      const lit = (from, to) => {
+        let n = 0;
+        for (let i = from * 8; i < to * 8; i++) n += data[i * 4 + 3] > 0;
+        return n;
+      };
+      return lit(0, 10) < lit(12, 22) && lit(12, 22) < lit(25, 35);
+    });
+    const out = [long, $('#project-note').hidden, fades.length, ...fades].join();
+    UI.projectStatus('');
+    return out;
+  });
+  await page.click('#file');
+  const file = [await page.locator('#project-actions').innerText()];
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  file.push(await page.evaluate(() => document.activeElement.firstChild.textContent));
+  await page.keyboard.press('Escape');
+  file.push(await page.locator('#project-actions').isVisible());
+  await page.click('#file');
+  await page.click('#preview-area', { position: { x: 5, y: 5 } });
+  file.push(await page.locator('#project-actions').isVisible());
+  check(
+    /New[^]*Open[^]*Save[^]*Save with clips/.test(file[0]) && file.slice(1).join() === 'Open…,false,false',
+    `File drops down, the arrows go through it, Escape or a click elsewhere closes it (${file.slice(1).join()})`
+  );
+
+  /* ── a clicked button isn't left outlined by the next shortcut ── */
+  const outlined = () =>
+    page.evaluate(
+      () =>
+        [...document.querySelectorAll('button')].filter(
+          (one) => getComputedStyle(one).outlineStyle !== 'none'
+        ).length
+    );
+  const lit = [];
+  for (const [name, key] of [
+    ['#view-tabs [data-view=cameras]', '2'],
+    ['#side-tabs [data-tab=wall]', '4'],
+    ['#monitor-view', 'm'],
+    ['#file', 'Escape'],
+  ]) {
+    if (name.startsWith('#side')) await page.click('#view-tabs [data-view=scenes]');
+    await page.click(name);
+    await page.keyboard.press(key);
+    lit.push(await outlined());
+  }
+  await page.keyboard.press('Tab');
+  lit.push(await outlined());
+  await page.click('#preview-area', { position: { x: 5, y: 5 } });
+  await page.evaluate(() => {
+    UI.setSideTab('scenes');
+    UI.setView('scenes');
+  });
+  check(lit.join() === '0,0,0,0,1', `only Tab outlines the button it is on (${lit})`);
+  check(
+    !top.length,
+    `the top bar lines up with the panels, down to a window of 1000 (${top.join() || 'all'})`
+  );
+  check(
+    bar === 'true,true,2,true,true',
+    `a long message drops down, the gaps between the tabs fade (${bar})`
+  );
+
   /* ── by itself ── */
   await page.keyboard.press('6');
   await page.waitForTimeout(600);
