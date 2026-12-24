@@ -4,8 +4,8 @@
  * makes, names and tunes them; the cell's source picker plays them.
  *
  * Defines: TRIGGER_INFO, BIO_INFO
- * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, useLive, liveToBin,
- * refreshPlace, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges
+ * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, deleteLive, openLive,
+ * useLive, liveToBin, refreshPlace, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's). In the Live view edits go to a
@@ -14,7 +14,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Pick one as a cell's source (Live sources in the picker), or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 /* what each trigger does, for its [i] */
 const TRIGGER_INFO = (key) =>
@@ -853,6 +853,7 @@ Object.assign(UI, {
     gen.name = this.liveName(`${from.name} ${wire ? 'wireframe' : 'map'}`.slice(0, 36));
     Project.data.generators.push(gen);
     this.liveId = gen.id;
+    Schedule.mediaChanged();
     Project.changed('generators', { apart: true });
   },
 
@@ -972,6 +973,7 @@ Object.assign(UI, {
     if (this.view === 'sources') gen.draft = true;
     Project.data.generators.push(gen);
     this.liveId = gen.id;
+    Schedule.mediaChanged(); // (cells playing the Library's Live sources folder play it too)
     Project.changed('generators', { apart: true });
   },
 
@@ -1053,14 +1055,42 @@ Object.assign(UI, {
     const shown = this.liveGen();
     if (!shown) return;
     // (a changed copy goes with the one it's of)
-    const gen = Generators.find(Project.data, shown.draft) || shown;
-    Project.data.generators = Project.data.generators.filter(
-      (other) => other !== gen && other.draft !== gen.id
-    );
-    for (const bin of Project.data.bins) bin.clipIds = bin.clipIds.filter((id) => id !== gen.id);
-    this.liveId = null;
-    Schedule.mediaChanged(); // folders that held it play without it
+    this.takeOutLive([(Generators.find(Project.data, shown.draft) || shown).id]);
+    Project.changed('bins', { apart: true }); // (folders that held it play without it)
+  },
+
+  /* those recipes, their changed copies and their places in your folders, gone; the caller records the edit */
+  takeOutLive(ids) {
+    const gone = new Set(ids);
+    const project = Project.data;
+    project.generators = project.generators.filter((gen) => !gone.has(gen.id) && !gone.has(gen.draft));
+    for (const bin of project.bins) bin.clipIds = bin.clipIds.filter((id) => !gone.has(id));
+    if (gone.has(this.liveId)) this.liveId = null;
+    ids.forEach((id) => LiveThumbs.forget(id));
+  },
+
+  /* ✕ in the Library: asks first when cells play them. → whether they went */
+  deleteLive(ids) {
+    if (!this.confirmLive(ids)) return false;
+    this.takeOutLive(ids);
     Project.changed('bins', { apart: true });
+    return true;
+  },
+
+  confirmLive(ids) {
+    if (Exporter.running) return false;
+    const { cells } = Library.usage((source) => source.kind === 'gen' && ids.includes(source.id));
+    if (!cells) return true;
+    const what = ids.length > 1 ? plural(ids.length, 'live source') : 'this live source';
+    return window.confirm(
+      `Delete ${what}?\n\n${plural(cells, 'cell')} would lose what they play. Ctrl+Z brings it back.`
+    );
+  },
+
+  /* change one in the Live view */
+  openLive(id) {
+    this.liveId = id;
+    this.setView('sources');
   },
 
   /* put it in one of your folders, after its files (it then plays like a clip there) */

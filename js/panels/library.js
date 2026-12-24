@@ -3,7 +3,7 @@
  *
  * Adds to UI: buildLibrary, addFolder, refreshReconnect, buildProxyBox, saveProxies, refreshProxies,
  *             refreshProxyProgress, proxyNotices, refreshLibrary, binRows, treeRow, binRow, folderRow, liveRow,
- *             clipRow, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder,
+ *             refreshLiveThumb, starButton, clipRow, dragSource, refreshMarks, removeButton, confirmRemoval, removeClips, removeLibraryFolder,
  *             inspectClip, closeInspector, refreshInspector, buildInspector, marks, tidyMarks, toggleFavourite
  *
  * The clips are Library's (media.js: adding and reading them) and Media's (core.js: what's loaded); proxies are
@@ -12,7 +12,7 @@
 'use strict';
 
 UI.SECTION_INFO.library =
-  'Add folders or single files, or drop them anywhere on the page.\n\nThe list is one tree of folders: the folders you add (their sub folders inside), the ones you make in the Library view (made), the ones the app makes (app: Generated, Loops) and loose files. Click a folder to open it.\n\nFolders you add with Add folder or by dropping them are remembered in this browser: next time they come back by themselves, or with one click on Reconnect if Chrome asks first. Removing a folder forgets it.\n\nA folder in a cell plays its clips, then the clips in its sub folders.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
+  'Add folders or single files, or drop them anywhere on the page.\n\nThe list is one tree of folders: the folders you add (their sub folders inside), the ones you make in the Library view (made), the ones the app makes (app: Generated, Loops, Live sources) and loose files. Click a folder to open it.\n\nFolders you add with Add folder or by dropping them are remembered in this browser: next time they come back by themselves, or with one click on Reconnect if Chrome asks first. Removing a folder forgets it.\n\nA folder in a cell plays its clips, then the clips in its sub folders.\n\nLive sources, sent from the Live view, are files here too: drag one, or their whole folder, onto a cell, and sort them into your folders in the Library view. Click one to change it in the Live view; ✕ deletes it.\n\nDrag a folder or clip onto a cell to assign it. Drop on a selected cell to assign it to every selected cell. Click a clip for in/out points; ☆ makes it a favourite; ✕ (shown under the pointer) removes a clip or a whole folder from the library: the files stay on your computer, and cells that used it show "not loaded" until you add it again.\n\nChrome plays 8-bit H.264 (MP4 or MOV), VP9 and AV1, and HEVC where the computer has a decoder. It can\'t play ProRes, DNxHR, DVCPRO HD, HAP, AVC-Intra or 10-bit / 4:2:2 H.264, which cameras and editing software often put in MOVs: those show in red with their codec (hover for more).\n\nThese still play: with the ffmpeg helper running (start-ffmpeg-helper.bat, needs ffmpeg: winget install ffmpeg), the app makes a proxy of each one that plays everywhere (see Make proxies). For full-size copies, drag the folder onto make-playable-copies.bat: it writes H.264 copies into a "playable" folder beside the originals.';
 
 Object.assign(UI, {
   openFolders: new Set(), // the folders shown open in the list: a folder's id, or 'bin:' + your folder's id
@@ -307,7 +307,7 @@ Object.assign(UI, {
 
   /* Every folder once, as a tree you open and close: your folders first (the ones you added, with their sub
      folders inside, and the ones made in the Library view, tagged "made"), then the folders from disk that none of
-     yours stands for (the app's own Generated, Loops and Formatted, tagged "app"; Loose files; one whose folder you deleted).
+     yours stands for (the app's own Generated, Loops, Formatted and Live sources, tagged "app"; Loose files; one whose folder you deleted).
      An open folder shows its clips, then the folders inside it. Just names: no counts or times. */
   refreshLibrary() {
     const folders = Media.folderList();
@@ -317,6 +317,7 @@ Object.assign(UI, {
       proxies && `${proxies} ${proxies === 1 ? 'proxy' : 'proxies'}`,
       waiting && `reading ${waiting}`,
       failed && `${failed} can't play`,
+      Generators.sent().length && `${Generators.sent().length} live`,
     ];
     $('#library-status').textContent = folders.length
       ? counts.filter(Boolean).join(' · ')
@@ -342,7 +343,10 @@ Object.assign(UI, {
         const open = this.openFolders.has(folder.id);
         list.append(this.folderRow(folder, depth, open));
         if (!open) continue;
-        list.append(...folder.clipIds.map((id) => this.clipRow(Media.clip(id), depth + 1)));
+        const row = folder.live
+          ? (id) => this.liveRow(id, depth + 1)
+          : (id) => this.clipRow(Media.clip(id), depth + 1);
+        list.append(...folder.clipIds.map(row));
         if (depth < 20) walk(folder.id, depth + 1);
       }
     };
@@ -412,40 +416,80 @@ Object.assign(UI, {
     });
   },
 
-  /* A folder from disk that none of yours stands for; the app's own (Generated, Loops, Formatted, Face clips) are tagged "app". */
+  /* A folder from disk that none of yours stands for; the app's own (Generated, Loops, Formatted, Face clips, Live sources) are tagged
+     "app". The live sources' has no ✕: each of them has one. */
   folderRow(folder, depth, open) {
-    const app = [Generator.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER, FaceClips.FOLDER].includes(
-      folder.id.split('/')[0]
-    );
+    const app =
+      folder.live ||
+      [Generator.FOLDER, LoopFinder.FOLDER, Formatter.FOLDER, FaceClips.FOLDER].includes(
+        folder.id.split('/')[0]
+      );
     return this.treeRow({
       key: folder.id,
       depth,
       open,
       name: folder.name,
       tag: app ? 'app' : '',
-      title: `${folder.id}\nDrag onto a cell, or onto selected cells: it plays its sub folders too`,
+      title: folder.live
+        ? 'Every live source of this project\nDrag onto a cell, or onto selected cells: it plays them one after another'
+        : `${folder.id}\nDrag onto a cell, or onto selected cells: it plays its sub folders too`,
       source: { kind: 'folder', id: folder.id },
-      remove: this.removeButton('Remove this folder from the library (the files stay on your computer)', () =>
-        this.removeLibraryFolder(folder)
-      ),
+      remove: folder.live
+        ? ''
+        : this.removeButton('Remove this folder from the library (the files stay on your computer)', () =>
+            this.removeLibraryFolder(folder)
+          ),
     });
   },
 
-  /* A live source or a camera in one of your folders: its name; drag it onto a cell to play it there. */
+  /* A live source, or a camera in one of your folders: its picture (LiveThumbs), name, ☆ and ✕; drag it onto a cell
+     to play it there. A click on a live source opens it in the Live view. */
   liveRow(id, depth) {
     const clip = Media.standIn(id);
     const [mark, name] = [clip.name.slice(0, 1), clip.name.slice(2)];
-    const [what, where] = clip.camera ? ['camera', 'the Cameras view'] : ['live source', 'Live sources'];
+    const [what, where] = clip.camera ? ['camera', 'the Cameras view'] : ['live source', 'the Live view'];
     return el(
       'div.clip',
       {
         draggable: true,
-        title: `${name}: a ${what}\nDrag onto a cell; change it in ${where}`,
+        dataset: { live: id },
+        title: `${name}: a ${what}\n${clip.camera ? `Drag onto a cell; change it in ${where}` : 'Click to change it in the Live view; drag onto a cell'}`,
         style: `padding-left: ${8 + depth * 14}px`,
         ondragstart: this.dragSource(Fill.sourceOf(id)),
+        onclick: (event) => !clip.camera && !event.target.closest('button') && this.openLive(id),
       },
-      el('span.clip-thumb.live-thumb', {}, mark),
-      el('span.name', {}, name)
+      this.liveThumb(id, mark),
+      el('span.name', {}, name),
+      clip.camera ? '' : this.starButton(id),
+      clip.camera
+        ? ''
+        : this.removeButton('Delete this live source (Ctrl+Z brings it back)', () => this.deleteLive([id]))
+    );
+  },
+
+  /* a live source's picture, or its mark while there's none */
+  liveThumb(id, mark = '≋') {
+    const gen = Generators.find(Project.data, id);
+    const url = gen ? LiveThumbs.url(gen) : '';
+    return url ? el('img.clip-thumb', { alt: '', src: url }) : el('span.clip-thumb.live-thumb', {}, mark);
+  },
+
+  /* its picture was made: into its rows (it can be in several folders) */
+  refreshLiveThumb(id) {
+    for (const row of document.querySelectorAll(`#library-list [data-live="${CSS.escape(id)}"]`))
+      row.querySelector('.clip-thumb').replaceWith(this.liveThumb(id));
+  },
+
+  starButton(id) {
+    const fav = !!(Project.data.clipMarks[id] || {}).fav;
+    return el(
+      `button.star${fav ? '.on' : ''}`,
+      {
+        type: 'button',
+        title: 'Favourite: favourites can fill cells (★ Favourites) and feed swaps',
+        onclick: () => this.toggleFavourite(id),
+      },
+      fav ? '★' : '☆'
     );
   },
 
@@ -453,7 +497,6 @@ Object.assign(UI, {
      why. Clicking opens the inspector. */
   clipRow(clip, depth = 1) {
     const playable = clip.status === 'ready' || clip.status === 'probing';
-    const fav = !!(Project.data.clipMarks[clip.id] || {}).fav;
     const title = playable
       ? `${Media.label(clip)}\n${clip.width}×${clip.height} ${clip.codec}\nClick for in/out points; drag onto a cell`
       : clip.problem;
@@ -472,16 +515,7 @@ Object.assign(UI, {
       thumb,
       el('span.name', {}, Media.label(clip)),
       playable ? '' : el('span.meta', {}, `✕ ${(clip.codecLabel || "can't play").replace(/ \(.*\)$/, '')}`),
-      playable &&
-        el(
-          `button.star${fav ? '.on' : ''}`,
-          {
-            type: 'button',
-            title: 'Favourite: favourites can fill cells (★ Favourites) and feed swaps',
-            onclick: () => this.toggleFavourite(clip.id),
-          },
-          fav ? '★' : '☆'
-        ),
+      playable && this.starButton(clip.id),
       this.removeButton('Remove this clip from the library (the file stays on your computer)', () =>
         this.removeClips([clip.id], `"${Media.label(clip)}"`)
       )
@@ -498,8 +532,8 @@ Object.assign(UI, {
 
   /* The stars and lengths in the clip rows, changed in place (a rebuild would swallow a click in progress). */
   refreshMarks() {
-    for (const row of document.querySelectorAll('#library-list .clip[data-clip]')) {
-      const clip = Media.clip(row.dataset.clip);
+    for (const row of document.querySelectorAll('#library-list .clip:is([data-clip], [data-live])')) {
+      const clip = Media.clip(row.dataset.clip) || Media.standIn(row.dataset.live);
       if (!clip || clip.status !== 'ready') continue;
       const fav = !!(Project.data.clipMarks[clip.id] || {}).fav;
       const star = row.querySelector('button.star');

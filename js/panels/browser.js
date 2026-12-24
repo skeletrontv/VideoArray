@@ -6,7 +6,7 @@
  *             browserClips, usedClips, proxyState, browserRow, browserPick, binsRow, binDrop, newBin, deleteBin,
  *             editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer, tagClips, wallTag, removeBrowserClips,
  *             useBinInCells, crossButton, columnGrip, sizeTable, browserStep, browserDelete, toggleRename,
- *             refreshRename, applyNames
+ *             refreshRename, applyNames, liveDetails, playLive
  *
  * Your folders are Project.data.bins: { id, name, colour, parent, clipIds }. They only list files (a file stays
  * where it is on disk, and can be in several folders), nest (parent), and are a source like a folder from disk:
@@ -29,7 +29,7 @@ UI.WALL_TAG_INFO =
   'Wall: a wall clip (or, on a folder, every file in it and the folders inside it). Once anything is tagged, a video matrix group is one picture only while its first cell plays a wall clip, as a clip or as a transition clip; the rest of the time every cell in the group plays its own source. No other cell ever picks a wall clip itself, so wall clips only play across the wall.';
 
 UI.BROWSER_INFO =
-  "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Drag the line at the right of a column name to make that column wider or narrower (the columns after it move along); double click it to put them all back.\n\nSmart rename (pick files first) gives them shorter names in the app; the files keep theirs. Shift + click picks a run of files, Ctrl + click adds or drops one.";
+  "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Drag the line at the right of a column name to make that column wider or narrower (the columns after it move along); double click it to put them all back.\n\nLive sources are files here too (Live lists only them): drag them onto folders like clips. Details plays the picked one and has its name; Edit opens it in the Live view.\n\nSmart rename (pick files first) gives them shorter names in the app; the files keep theirs. Shift + click picks a run of files, Ctrl + click adds or drops one.";
 
 Object.assign(UI, {
   browser: { bin: '', sel: [], anchor: '', sort: 'name', dir: 1, find: '', filter: 'all' },
@@ -104,12 +104,22 @@ Object.assign(UI, {
     ui.player = el('video', { muted: true, loop: true, playsInline: true, controls: true });
     ui.player.muted = true;
     ui.picture = el('img', { alt: '', hidden: true }); // a picked image (a GIF plays)
+    // a picked live source, running (playLive); a click holds it
+    ui.live = el('canvas', {
+      hidden: true,
+      title: 'Click to hold it still, or run it',
+      onclick: () => {
+        this.livePlayer.held = !this.livePlayer.held;
+        this.playLive();
+      },
+    });
+    document.addEventListener('visibilitychange', () => this.playLive());
     ui.details = el('div.br-details');
     const player = el(
       'div.br-pane',
       {},
       el('div.br-head', {}, el('span.lab', {}, 'Details')),
-      el('div.br-player', {}, el('div.br-screen', {}, ui.player, ui.picture), ui.details)
+      el('div.br-player', {}, el('div.br-screen', {}, ui.player, ui.picture, ui.live), ui.details)
     );
     // left bottom: every file
     ui.find = el('input', {
@@ -382,7 +392,7 @@ Object.assign(UI, {
     const used = new Set();
     const add = (source) => {
       if (!source) return;
-      if (source.kind === 'clip') used.add(source.id);
+      if (['clip', 'gen', 'camera'].includes(source.kind)) used.add(source.id);
       else if (source.kind === 'folder') Media.folderClipIds(source.id).forEach((id) => used.add(id));
       else if (source.kind === 'bin') Media.binClipIds(source.id, project).forEach((id) => used.add(id));
       else if (source.kind === 'favourites')
@@ -535,6 +545,7 @@ Object.assign(UI, {
       )
         return false;
       if (b.filter !== 'all' && Images.image(clip.id)) return false; // (they're about clips)
+      if (b.filter === 'live') return !!clip.live && !clip.camera;
       if (b.filter === 'unfiled') return !binsOf.has(clip.id);
       if (b.filter === 'unused') return !used.has(clip.id);
       return true;
@@ -564,6 +575,7 @@ Object.assign(UI, {
         ['all', 'All'],
         ['unfiled', 'In no folder'],
         ['unused', 'Unused'],
+        ['live', 'Live'],
       ].map(([key, label]) =>
         this.button(
           label,
@@ -688,20 +700,27 @@ Object.assign(UI, {
       ];
     }
     // ✕ at the end: in a folder's list it takes the file out of that folder, in All files it removes the file
-    // (a live source is deleted in the Live sources section, not here)
+    // or deletes the live source (a camera goes in the Cameras view, not here)
     cells.push(
       el(
         'td.br-x-cell',
         {},
-        clip && clip.live && !number
+        clip && clip.camera && !number
           ? null
-          : this.crossButton(number ? 'Take out of this folder' : 'Remove from the project', () => {
-              // on a picked row: every picked file goes (the ones in this list); else just this one
-              const ids = picked ? b.sel.filter((x) => scope.includes(x)) : [id];
-              if (number) this.takeOutOfBin(ids);
-              else this.removeBrowserClips(ids);
-              if (picked) b.sel = b.sel.filter((x) => !ids.includes(x));
-            })
+          : this.crossButton(
+              number
+                ? 'Take out of this folder'
+                : clip && clip.live
+                  ? 'Delete this live source'
+                  : 'Remove from the project',
+              () => {
+                // on a picked row: every picked file goes (the ones in this list); else just this one
+                const ids = picked ? b.sel.filter((x) => scope.includes(x)) : [id];
+                if (number) this.takeOutOfBin(ids);
+                else this.removeBrowserClips(ids);
+                if (picked) b.sel = b.sel.filter((x) => !ids.includes(x));
+              }
+            )
       )
     );
     const row = el(
@@ -782,6 +801,9 @@ Object.assign(UI, {
     const image = b.sel.length === 1 ? Images.image(b.sel[0]) : null;
     ui.picture.hidden = !image || !image.url;
     if (!ui.picture.hidden && ui.picture.src !== image.url) ui.picture.src = image.url;
+    const live = b.sel.length === 1 ? Media.standIn(b.sel[0]) : null;
+    ui.live.hidden = !live || !!live.camera;
+    this.playLive();
     ui.details.textContent = '';
     if (!b.sel.length) {
       ui.details.append(
@@ -794,28 +816,32 @@ Object.assign(UI, {
       {},
       el('span.unit', {}, 'Tag'),
       ...Object.entries(BIN_COLOURS).map(([name, colour]) =>
-        el(`button.br-swatch${clip && (Project.data.tags[clip.id] || 'none') === name ? '.on' : ''}`, {
-          type: 'button',
-          title: name,
-          style: `background: ${colour || 'var(--line)'}`,
-          onclick: () => this.tagClips(b.sel, name),
-        })
+        el(
+          `button.br-swatch${(clip || live) && (Project.data.tags[b.sel[0]] || 'none') === name ? '.on' : ''}`,
+          {
+            type: 'button',
+            title: name,
+            style: `background: ${colour || 'var(--line)'}`,
+            onclick: () => this.tagClips(b.sel, name),
+          }
+        )
       )
     );
     const remove = this.button('Remove', () => this.removeBrowserClips(b.sel), '.small.quiet');
     const tagged = b.sel.every((id) => Project.data.wallClips[id]);
     const wall = this.button(tagged ? '▦ Wall ✓' : '▦ Wall', () => this.wallTag(b.sel, !tagged), '.small');
     wall.title = UI.WALL_TAG_INFO;
-    const live = b.sel.length === 1 ? Media.standIn(b.sel[0]) : null;
+    if (live && !live.camera) {
+      this.liveDetails(live.id, binsOf, [swatches, wall, remove]);
+      return;
+    }
     if (live) {
       ui.details.append(
         el('div.br-name', {}, live.name),
         el(
           'div.unit',
           {},
-          live.camera
-            ? 'Camera: live, never a file. Drag it onto a folder to mix it with clips; change it in the Cameras view.'
-            : 'Live source: drawn as it plays, never a file. Drag it onto a folder to mix it with clips; change it in Live sources.'
+          'Camera: live, never a file. Drag it onto a folder to mix it with clips; change it in the Cameras view.'
         ),
         swatches
       );
@@ -883,6 +909,89 @@ Object.assign(UI, {
         remove
       )
     );
+  },
+
+  /* Details of a picked live source: its name (typed here, it's renamed everywhere), what it is, where it plays. */
+  liveDetails(id, binsOf, [swatches, wall, remove]) {
+    const gen = Generators.find(Project.data, id);
+    const wire = gen.style === 'maps' && gen.play === 'city';
+    const cells = Library.usage((source) => source.kind === 'gen' && source.id === id).cells;
+    const line = (label, value) => [el('span.unit', {}, label), el('span', {}, value)];
+    const name = el('input', {
+      type: 'text',
+      maxLength: 40,
+      spellcheck: false,
+      value: gen.name,
+      title: 'Its name',
+      onchange: (event) => {
+        // (undo may have put another recipe in its place since)
+        const now = Generators.find(Project.data, id);
+        if (!now) return;
+        now.name = event.target.value.trim() || now.name;
+        const copy = Project.data.generators.find((other) => other.draft === id);
+        if (copy) copy.name = now.name; // (else sending the changed copy would put the old name back)
+        Project.changed('generators', { apart: true });
+      },
+    });
+    remove.textContent = 'Delete';
+    this.browserUi.details.append(
+      name,
+      el(
+        'div.br-grid',
+        {},
+        line('Live', wire ? 'Wireframe city' : GEN_STYLES[gen.style]),
+        line('Folders', (binsOf.get(id) || []).join(', ') || '–'),
+        line('In cells', cells ? plural(cells, 'cell') : '–')
+      ),
+      swatches,
+      el(
+        'div.buttons',
+        {},
+        this.starButton(id),
+        this.button('Edit', () => this.openLive(id), '.small'),
+        wall,
+        remove
+      )
+    );
+  },
+
+  livePlayer: { time: 0, last: 0, held: false, looping: false },
+
+  /* The picked live source running in Details, on a clock of its own and the made-up beat (the Library view pauses the
+     transport). The loop ends when it's held, nothing live is picked, or the view is left or covered. */
+  playLive() {
+    const player = this.livePlayer;
+    if (player.looping) return;
+    player.looping = true;
+    const tick = (now) => {
+      player.looping = false;
+      const canvas = this.browserUi.live;
+      const gen = this.browser.sel.length === 1 && Generators.find(Project.data, this.browser.sel[0]);
+      const off = this.view !== 'library' || document.hidden || Exporter.running;
+      if (off || !gen || document.body.classList.contains('loop-editing')) return;
+      let drawn = player.shown === LiveThumbs.mark(gen) && canvas.width > 1;
+      if (now - player.last >= 1000 / Math.min(30, Preview.rate()) - 4) {
+        if (!player.held) player.time += Math.min(0.1, (now - player.last) / 1000);
+        player.last = now;
+        const ratio = (window.devicePixelRatio || 1) * Preview.size();
+        const w = Math.max(16, Math.round(canvas.clientWidth * ratio));
+        const h = Math.round((w * 9) / 16);
+        if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+        const live = Cameras.live;
+        Cameras.live = true; // (shaders are made in the background)
+        try {
+          Generators.newFrame();
+          drawn = this.drawLiveCard({ canvas, gen }, player.time);
+          player.shown = drawn ? LiveThumbs.mark(gen) : '';
+        } finally {
+          Cameras.live = live;
+        }
+      }
+      if (player.held && drawn) return;
+      player.looping = true;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   },
 
   /* ── editing your folders (each one undo step) ── */
@@ -1024,15 +1133,21 @@ Object.assign(UI, {
     Project.changed('bins', { apart: true });
   },
 
-  /* Remove from the library (the files on disk stay) and from every one of your folders */
+  /* Remove from the library (the files on disk stay) and from every one of your folders; live sources are deleted
+     (cameras stay: they go in the Cameras view). Asks first where cells use them. */
   removeBrowserClips(ids) {
-    ids = ids.filter((id) => !Media.standIn(id)); // live sources and cameras stay
-    if (!ids.length) return;
+    const live = ids.filter((id) => Generators.find(Project.data, id));
+    ids = ids.filter((id) => !Media.standIn(id));
+    if (!ids.length) {
+      if (live.length && this.deleteLive(live)) this.browser.sel = [];
+      return this.refreshBrowser();
+    }
     const gone = new Set(ids);
     const usage = Library.usage(
       (source) => (source.kind === 'clip' || source.kind === 'image') && gone.has(source.id)
     );
     if (!this.confirmRemoval(plural(ids.length, 'file'), usage)) return;
+    if (live.length && this.confirmLive(live)) this.takeOutLive(live);
     for (const bin of Project.data.bins) bin.clipIds = bin.clipIds.filter((id) => !gone.has(id));
     Project.changed('bins', { apart: true });
     if (gone.has(this.inspecting)) this.closeInspector();

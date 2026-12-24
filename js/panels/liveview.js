@@ -28,7 +28,7 @@ const LookStore = new BrowserStore('videoarray-looks', 'pictures');
 UI.SECTION_INFO.sources =
   'The live sources of this project. Pick one in the gallery under the preview, or press + New, and change it on the right.\n\n• Draft: only here. Nothing plays it until you send it to Scenes.\n• Edited: you changed one that is in Scenes. The scenes still play it as you sent it, until you update it.\n• In Scenes: cells can play it.';
 UI.SECTION_INFO.send =
-  "Makes this live source one that Scenes can use: it joins the Source list of every cell, and the Library's files.\n\nIt can go straight somewhere too:\n\nPicked cells: the cells lit in the little grid, in the scene that is open.\n\nEvery cell: all of them. With Cells on Own (right panel) no two look alike.\n\nWhole wall: one picture across every screen of your wall, as a video matrix group. It needs a wall (Wall view).\n\nA folder: it plays there next to clips, when swaps and playlists get to it.";
+  'Makes this live source one that Scenes can use: it becomes a file in the Library (folder Live sources), to sort into your folders and drag onto cells.\n\nIt can go straight somewhere too:\n\nPicked cells: the cells lit in the little grid, in the scene that is open.\n\nEvery cell: all of them. With Cells on Own (right panel) no two look alike.\n\nWhole wall: one picture across every screen of your wall, as a video matrix group. It needs a wall (Wall view).\n\nA folder: it plays there next to clips, when swaps and playlists get to it.';
 
 Object.assign(UI, {
   liveStage: {
@@ -337,7 +337,7 @@ Object.assign(UI, {
     const where = controls.where.value || 'list';
     const screens = this.liveScreens();
     const options = [
-      ['list', 'Source list only'],
+      ['list', 'Library only'],
       ['cells', 'Picked cells'],
       ['all', 'Every cell'],
       [

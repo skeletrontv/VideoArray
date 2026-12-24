@@ -603,6 +603,14 @@ const Generators = {
 
   /* ── a recipe as a clip in your folders ── */
 
+  /* The Library's folder of all of them, beside Generated and Loops (Media.folder): made up from the project's
+     recipes, never in Media.folders. (The mark in front: no folder from disk is likely to have its id.) */
+  FOLDER: '≋ Live sources',
+  folder(project = Project.data) {
+    const clipIds = this.sent(project).map((gen) => gen.id);
+    return { id: this.FOLDER, name: 'Live sources', clipIds, live: true };
+  },
+
   clips: new Map(), // recipe id → its stand-in clip (kept, so caches keyed by the object hold)
 
   /* the stand-in clip for recipe `id` (null if the project has no such recipe) */
@@ -612,7 +620,7 @@ const Generators = {
     let clip = this.clips.get(id);
     if (!clip) {
       clip = { id, live: id, status: 'ready', duration: this.LENGTH, width: 1920, height: 1080 };
-      clip.folderId = 'Live sources';
+      clip.folderId = this.FOLDER;
       this.clips.set(id, clip);
     }
     clip.name = `≋ ${gen.name}`;

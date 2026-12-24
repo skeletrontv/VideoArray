@@ -259,6 +259,7 @@ const UI = {
       const img = document.querySelector(`#library-list [data-clip="${CSS.escape(id)}"] img`);
       const clip = Media.clip(id);
       if (img && clip) img.src = clip.thumb;
+      this.refreshLiveThumb(id); // (a live source's)
     });
     // a clip or folder dropped on cells of the preview
     Bus.on('assign', ({ cells, source }) => {
@@ -693,6 +694,22 @@ const UI = {
   sourceFromValue(value) {
     const colon = value.indexOf(':');
     return value ? { kind: value.slice(0, colon), id: value.slice(colon + 1) } : null;
+  },
+
+  /* One <optgroup> per folder with its files, each a source to pick: clips, and the live sources in theirs. */
+  fileGroups() {
+    const entry = (id) => Media.clip(id) || Media.standIn(id);
+    return Media.folderList()
+      .filter((folder) => folder.clipIds.length) // a folder of folders has no clips of its own
+      .map((folder) =>
+        el(
+          'optgroup',
+          { label: folder.id },
+          folder.clipIds.map((id) =>
+            el('option', { value: this.sourceValue(Fill.sourceOf(id)) }, Media.label(entry(id)))
+          )
+        )
+      );
   },
 
   /* An <option> for a folder from disk: its path and how many clips it has. */
