@@ -490,7 +490,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `Exporter.view.canvas` (the render's output canvas, set after each finished frame; between awaits it always
   holds a whole frame) at most `RENDER_VIEW_RATE` times a second. Don't draw into the preview from anything else
   while suspended, and don't let `resize` call `draw` then (that wakes the players).
-- The top bar (`#views`): the project's buttons (`#project`, `js/panels/project.js`) as wide as the left panel, the tabs, the
+- The top bar (`#views`): File, Undo and Redo (`#project`, `js/panels/project.js`) as wide as the left panel, the tabs, the
   name, version and themes as wide as the right one. The tabs shrink by container queries down to a window of 1000, and
   `UI.paintTabGaps` draws the fade between their groups. `tools/viewmotion-test.js` checks it all fits.
 - The play bar (`.transport-row`) is always one line, down to a window of 1000 (container queries: words go first, then what

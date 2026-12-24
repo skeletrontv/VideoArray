@@ -85,7 +85,10 @@ const settled = (page, clips) =>
 const status = (page) => page.locator('#project-status').textContent();
 const saved = (page) =>
   page.waitForFunction(() => !UI.choosingSave && !Bundle.saving, null, { timeout: 60000 });
-const button = (page, name) => page.locator('#project-actions').getByRole('button', { name }).click();
+const button = async (page, name) => {
+  await page.click('#file');
+  await page.locator('#project-actions').getByRole('menuitem', { name }).click();
+};
 
 (async () => {
   fs.rmSync(zipFile, { force: true });
@@ -164,7 +167,7 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
     fromFile,
     false
   );
-  await third.locator('#project-actions input[type=file]').setInputFiles(zipFile);
+  await third.locator('#project input[type=file]').setInputFiles(zipFile);
   await settled(third, 4);
   check((await third.evaluate(() => JSON.stringify(Project.data))) === before, 'opens from a file:// page');
   // (the clips can be there a moment before it says it's done)
@@ -341,7 +344,7 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
   const json = path.join(dir, 'project.json');
   fs.writeFileSync(json, before);
   await other.evaluate(() => (window.showOpenFilePicker = undefined));
-  await other.locator('#project-actions input[type=file]').setInputFiles(json);
+  await other.locator('#project input[type=file]').setInputFiles(json);
   await other.waitForFunction(() => /^Opened/.test($('#project-status').textContent));
   check(
     (await status(other)) === 'Opened. Now add: Show',

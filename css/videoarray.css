@@ -117,22 +117,22 @@ body {
   padding: 0 12px;
   border-right: 1px solid var(--line);
 }
-#project-actions,
-#project-state {
+#project-row,
+#project-line {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 #project button {
   height: 26px;
-  padding: 0 7px;
+  padding: 0 8px;
   font-size: 11.5px;
   white-space: nowrap;
 }
-#project-actions button {
-  flex: 1 1 auto;
+#project-row button {
+  flex: 1 1 0;
 }
-#project-state button {
+#project-row .info {
   flex: none;
   width: 26px;
   padding: 0;
@@ -141,15 +141,64 @@ body {
   opacity: 0.35;
   cursor: default;
 }
+#file::after {
+  content: ' ▾';
+}
+#file.on {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--ink);
+}
+#project-line {
+  height: 18px;
+}
+#project-line button {
+  height: 18px;
+  padding: 0 6px;
+  font-size: 10px;
+}
 #project-status {
   flex: 1;
   min-width: 0;
-  padding: 0 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 10px;
   color: var(--muted);
+}
+/* File's menu, and a line too long for its place: under the bar, over the panel */
+#project-actions {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  right: -1px;
+  z-index: 40;
+  padding: 4px 0;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+}
+#project-actions[hidden] {
+  display: none;
+}
+#project-actions button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+#project-actions button:is(:hover, :focus-visible) {
+  background: var(--fg);
+  color: var(--ink);
+  outline: 0;
+}
+#project-actions small {
+  font-size: 10px;
+  opacity: 0.6;
 }
 #project-note {
   position: absolute;
@@ -1021,9 +1070,15 @@ input[type='checkbox']:checked {
   box-shadow: inset 0 0 0 2px var(--ink);
   border-color: var(--fg);
 }
+/* buttons show the focus only while Tab moves it (body.tabbing, shortcuts.js): a clicked button keeps it, and at the
+   next shortcut Chrome would outline it as if it were picked */
+button:focus,
+#ruler:focus {
+  outline: 0;
+}
 select:focus,
 input:focus,
-button:focus-visible {
+body.tabbing button:focus-visible {
   outline: 1px solid var(--fg);
   outline-offset: 0;
   border-color: var(--fg);
@@ -1773,7 +1828,7 @@ body:not(.playing) .cell-label {
   cursor: pointer;
   touch-action: none;
 }
-#ruler:focus-visible {
+body.tabbing #ruler:focus-visible {
   outline: 1px solid var(--fg);
 }
 #ruler-canvas {
@@ -3099,7 +3154,7 @@ body.col-resizing * {
   cursor: pointer;
 }
 .br-x:hover,
-.br-x:focus-visible {
+body.tabbing .br-x:focus-visible {
   border-color: #ff5a4d;
   outline: none;
 }

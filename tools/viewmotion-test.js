@@ -348,7 +348,10 @@ const check = (ok, what) => {
   }
   await page.setViewportSize({ width: 1600, height: 900 });
   const bar = await page.evaluate(() => {
-    UI.projectStatus('A line far too long for the place it has beside Undo and Redo in the top bar', true);
+    UI.projectStatus(
+      'A line far too long for the place it has under File, Undo and Redo in the top bar',
+      true
+    );
     const long = !$('#project-note').hidden;
     UI.projectStatus('Opened');
     const fades = UI.tabGaps.map((canvas) => {
@@ -364,6 +367,49 @@ const check = (ok, what) => {
     UI.projectStatus('');
     return out;
   });
+  await page.click('#file');
+  const file = [await page.locator('#project-actions').innerText()];
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  file.push(await page.evaluate(() => document.activeElement.firstChild.textContent));
+  await page.keyboard.press('Escape');
+  file.push(await page.locator('#project-actions').isVisible());
+  await page.click('#file');
+  await page.click('#preview-area', { position: { x: 5, y: 5 } });
+  file.push(await page.locator('#project-actions').isVisible());
+  check(
+    /New[^]*Open[^]*Save[^]*Save with clips/.test(file[0]) && file.slice(1).join() === 'Open…,false,false',
+    `File drops down, the arrows go through it, Escape or a click elsewhere closes it (${file.slice(1).join()})`
+  );
+
+  /* ── a clicked button isn't left outlined by the next shortcut ── */
+  const outlined = () =>
+    page.evaluate(
+      () =>
+        [...document.querySelectorAll('button')].filter(
+          (one) => getComputedStyle(one).outlineStyle !== 'none'
+        ).length
+    );
+  const lit = [];
+  for (const [name, key] of [
+    ['#view-tabs [data-view=cameras]', '2'],
+    ['#side-tabs [data-tab=wall]', '4'],
+    ['#monitor-view', 'm'],
+    ['#file', 'Escape'],
+  ]) {
+    if (name.startsWith('#side')) await page.click('#view-tabs [data-view=scenes]');
+    await page.click(name);
+    await page.keyboard.press(key);
+    lit.push(await outlined());
+  }
+  await page.keyboard.press('Tab');
+  lit.push(await outlined());
+  await page.click('#preview-area', { position: { x: 5, y: 5 } });
+  await page.evaluate(() => {
+    UI.setSideTab('scenes');
+    UI.setView('scenes');
+  });
+  check(lit.join() === '0,0,0,0,1', `only Tab outlines the button it is on (${lit})`);
   check(
     !top.length,
     `the top bar lines up with the panels, down to a window of 1000 (${top.join() || 'all'})`

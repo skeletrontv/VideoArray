@@ -9,10 +9,13 @@
   <body>
     <nav id="views" aria-label="Views">
       <div id="project">
-        <div id="project-actions"></div>
-        <div id="project-state">
+        <div id="project-row">
+          <button id="file" type="button" aria-haspopup="menu" aria-expanded="false">File</button>
+        </div>
+        <div id="project-line">
           <div id="project-status"></div>
         </div>
+        <div id="project-actions" role="menu" hidden></div>
         <div id="project-note" hidden></div>
       </div>
       <div id="view-tabs"></div>

@@ -214,6 +214,10 @@ Object.assign(UI, {
   ],
 
   bindKeys() {
+    // the focus is outlined from a Tab to the next click (see button:focus in the CSS)
+    const tabbing = (on) => document.body.classList.toggle('tabbing', on);
+    window.addEventListener('keydown', (event) => event.key === 'Tab' && tabbing(true), true);
+    window.addEventListener('pointerdown', () => tabbing(false), true);
     window.addEventListener('keydown', (event) => {
       if (event.defaultPrevented) return; // a control used it (the ruler's arrows, the Find box's Escape)
       const key = event.key.toLowerCase();

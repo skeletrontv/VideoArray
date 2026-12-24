@@ -631,8 +631,8 @@ on for the whole composition, or per cell.
 
 ### Saving
 
-The composition is kept in the browser between visits. The project's buttons are at the left of the top bar in every
-view: _New_, _Open_, _Save_, _Save with clips_, ↶ and ↷ (undo, redo). To move the composition to another browser or
+The composition is kept in the browser between visits. The **File** menu
+(_New_, _Open_, _Save_, _Save with clips_), _Undo_ and _Redo_ are at the left of the top bar in every view. To move the composition to another browser or
 computer, or keep a copy:
 
 - **Save with clips** writes one `.zip` with everything: the project, every clip and picture in the library (the
@@ -642,7 +642,7 @@ computer, or keep a copy:
   together (over 4 GB needs a drive that isn't FAT32).
 - **Save** (`Ctrl+S`) writes only a small `.json`. Cells refer to clips by their path inside the folder you
   added (`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them; after opening one, the line
-  beside ↷ names the folders still to add. Cells whose clips aren't loaded show hatched.
+  under _File_ names the folders still to add. Cells whose clips aren't loaded show hatched.
 
 Opening either replaces the composition (Undo brings it back) and adds to the clips already loaded. Preview
 settings and the theme belong to each computer and aren't saved.
