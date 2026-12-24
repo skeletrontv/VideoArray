@@ -253,7 +253,9 @@ function makeFeed() {
       return [width, height, Math.round(duration * 10) / 10].join('x');
     });
     out.files = [];
-    for (const id of FaceClips.ids()) {
+    // (CAM 1's first, whichever was made first)
+    const cam = (id) => id.slice(id.indexOf('CAM'));
+    for (const id of [...FaceClips.ids()].sort((a, b) => cam(a).localeCompare(cam(b)))) {
       const bytes = new Uint8Array(await Media.clip(id).file.arrayBuffer());
       out.files.push(btoa(bytes.reduce((text, byte) => text + String.fromCharCode(byte), '')));
     }
