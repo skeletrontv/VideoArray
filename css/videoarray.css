@@ -1490,7 +1490,7 @@ body:not(.playing) .cell-label {
 .transport-row > button {
   white-space: nowrap;
 }
-@container transport (max-width: 880px) {
+@container transport (max-width: 905px) {
   .transport-row > button .word {
     display: none;
   }
@@ -1506,7 +1506,7 @@ body:not(.playing) .cell-label {
     display: none;
   }
 }
-@container transport (max-width: 730px) {
+@container transport (max-width: 786px) {
   #rec .word {
     display: none;
   }
@@ -1514,7 +1514,7 @@ body:not(.playing) .cell-label {
     margin-left: 0;
   }
 }
-@container transport (max-width: 585px) {
+@container transport (max-width: 655px) {
   .transport-row > :is(#to-start, #rec, #keys) {
     display: none;
   }
@@ -1522,8 +1522,16 @@ body:not(.playing) .cell-label {
     font-size: 16px;
   }
 }
-@container transport (max-width: 465px) {
+@container transport (max-width: 521px) {
   .transport-row > :is(#monitor-view, #beat) {
+    display: none;
+  }
+}
+@container transport (max-width: 415px) {
+  .transport-row > #readout {
+    margin-right: -10px;
+  }
+  .transport-row > #wall-view {
     display: none;
   }
 }
