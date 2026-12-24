@@ -198,13 +198,16 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   points and 48 km a side, a land of its own under a key of its own (`land.side` / `land.km` are set on it, never on the usual ones, whose
   `random()` calls it leaves alone); a linked follower gets `gen.vast`. Its level lines (`state.smooth` → `view.fine` → `uFine`)
   fade in between each two as it gets closer; `uFine` below 0 draws the other maps as before. `tools/seek-test.js`.
-  Its transitions (`js/genlens.js` → `GenLens`, panel `js/panels/lens.js`, `gen.cam…`): a shot is one of each of `CAM_MOVES`,
-  `CAM_BREAKS`, `CAM_FROM`, `CAM_FOCUS`, `CAM_LIGHT` and a shake; `pick` says which for a zoom (`camMix`), `times` how long
-  (`GenSeek.when` puts them in the cycle), `way` / `shaken` move the camera, `at` works out the levels from the time since it
-  began, `picture` draws a source through them (it needs only a function that draws it sharp). A new part: a name at the
-  end of its list and, for a break-up or a light, a function of that name on `GenLens`; a break-up only draws a whole
-  picture of few pixels into `out`, `broken` lays it over in strips. Moves must be 0 and 1 at their ends (the test checks).
-  Keep whole pictures of a break-up about as bright as the map (no flashes).
+  The target is in the very middle from the moment the view goes in till it's out again (`look`; near a real land's edge the
+  wide view is less wide for it): the test checks.
+  Its transitions (`js/genlens.js` → `GenLens`, `js/genscan.js` → `GenScan`, panel `js/panels/lens.js`, `gen.cam…`): a shot is
+  one of each of `CAM_MOVES`, `CAM_BREAKS`, `CAM_FROM`, `CAM_FOCUS`, `CAM_LIGHT`, `CAM_SCANS` and a shake; `pick` says which for
+  a zoom (`camMix`), `times` how long (`GenSeek.when` puts them in the cycle), `way` / `shaken` move the camera, `at` works
+  out the levels from the time since it began, `picture` draws a source through them (it needs only a function that draws it
+  sharp). Everything round is round `lens.centre`; a scan that `reveals` draws the view before (`lens.old`) where it hasn't
+  been. A new part: a name at the end of its list and, for a break-up or a light, a function of that name on `GenLens`, for
+  a scan on `GenScan`; a break-up only draws a whole picture of few pixels into `out`, `broken` lays it over in strips. Moves
+  must be 0 and 1 at their ends (the test checks). Keep whole pictures of a break-up about as bright as the map (no flashes).
   Links (`js/genlink.js`, `gen.link`): `GenLink.follow` swaps a recipe for one with its leader's land, `sites(n)` (asked for
   in `GenShow.target`, by leader and followers alike) and, for a wireframe, `led` (cycle, beats since the pick, flow).
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.

@@ -1,10 +1,10 @@
 /* genlens.js: camera transitions made of parts that combine: how the view moves (CAM_MOVES), how the picture breaks up on
- * the way (CAM_BREAKS) and from which side (CAM_FROM), what the focus does (CAM_FOCUS) and what the light does (CAM_LIGHT),
- * with a shake as it lands. A viewfinder (a split-image circle, the camera's settings) goes over them.
+ * the way (CAM_BREAKS) and from which side (CAM_FROM), what scans over it (CAM_SCANS, genscan.js), what the focus does
+ * (CAM_FOCUS) and what the light does (CAM_LIGHT), with a shake as it lands: all centred on the spot the zoom is for.
  *
  * Defines: CAM_MOVES, CAM_BREAKS, CAM_FROM, CAM_FOCUS, CAM_LIGHT, CAM_MIXES, CAM_SHOTS, LENS_DEFAULTS, GenLens
  *
- * The zoom-in map (genseek.js) is the first to use it. A transition is a shot { move, breaks, from, focus, light, shake }:
+ * The zoom-in map (genseek.js) is the first to use it. A transition is a shot { move, breaks, from, focus, light, shake, scan }:
  * the recipe's own, or with `gen.camMix` another one each time (`pick`): of the ready-made ones, or of any parts.
  * `times` says how long its stages take, in beats: `move` the view goes there, `sharpen` the picture gathers again, `soft`
  * the focus settles. `at` works out all levels from the time since it began and nothing else, never from the beats of a
@@ -26,7 +26,9 @@ const CAM_MOVES = {
   steps: 'Punches',
   whip: 'Whip pan',
   cut: 'Cut',
+  triple: 'Triple zoom',
 };
+
 const CAM_BREAKS = {
   none: 'None',
   grain: 'Film grain',
@@ -44,27 +46,46 @@ const CAM_FROM = {
   in: 'Edges inwards',
   tiles: 'In tiles',
 };
-const CAM_FOCUS = { none: 'Stays sharp', slip: 'Slips after', pull: 'Pulls into focus', hunt: 'Hunts' };
-const CAM_LIGHT = { none: 'None', iris: 'Iris closes', shutter: 'Shutter', leak: 'Light leak' };
+const CAM_FOCUS = {
+  none: 'Stays sharp',
+  slip: 'Slips after',
+  pull: 'Pulls into focus',
+  hunt: 'Hunts',
+  each: 'At every move',
+};
+
+const CAM_LIGHT = { none: 'None', iris: 'Aperture closes', shutter: 'Shutter', leak: 'Light leak' };
 const CAM_MIXES = { same: 'Same', ready: 'Mixed', any: 'Any' };
-/* The ready-made ones: [name, move, breaks, from, focus, light, shake] */
+/* The ready-made ones: [name, move, breaks, from, focus, light, shake, scan] */
 const CAM_SHOTS = {
-  crash: ['Crash zoom', 'zoom', 'grain', 'all', 'slip', 'iris', 0.2],
-  fall: ['Grain fall', 'snap', 'grain', 'down', 'pull', 'none', 0],
-  wipe: ['Pixel wipe', 'snap', 'pixels', 'right', 'slip', 'none', 0],
-  mosaic: ['Mosaic cut', 'cut', 'pixels', 'all', 'pull', 'none', 0],
-  whip: ['Whip pan', 'whip', 'smear', 'right', 'slip', 'none', 0.4],
-  shutter: ['Shutter', 'cut', 'none', 'down', 'slip', 'shutter', 0.3],
-  irisout: ['Iris out', 'zoom', 'grain', 'out', 'slip', 'iris', 0],
-  punch: ['Punch in', 'steps', 'pixels', 'tiles', 'none', 'none', 0.8],
-  signal: ['Signal loss', 'cut', 'static', 'all', 'hunt', 'none', 0.3],
-  rise: ['Static rise', 'zoom', 'static', 'up', 'pull', 'none', 0],
-  leak: ['Light leak', 'zoom', 'grain', 'left', 'pull', 'leak', 0],
-  pull: ['Focus pull', 'zoom', 'none', 'all', 'pull', 'none', 0],
-  hunt: ['Focus hunt', 'over', 'none', 'all', 'hunt', 'iris', 0],
-  tiles: ['Tile drop', 'snap', 'grain', 'tiles', 'slip', 'none', 0.5],
-  streak: ['Streak down', 'zoom', 'smear', 'down', 'slip', 'none', 0],
-  close: ['Edges in', 'over', 'static', 'in', 'pull', 'iris', 0],
+  triple: ['Triple zoom', 'triple', 'none', 'all', 'each', 'none', 0, 'none'],
+  triplegrain: ['Triple grain', 'triple', 'grain', 'all', 'none', 'none', 0.2, 'none'],
+  triplelock: ['Triple lock', 'triple', 'none', 'all', 'each', 'none', 0, 'cross'],
+  aperture: ['Aperture', 'cut', 'none', 'all', 'none', 'iris', 0, 'none'],
+  aperturepull: ['Aperture pull', 'zoom', 'none', 'all', 'pull', 'iris', 0, 'none'],
+  across: ['Scan across', 'cut', 'none', 'right', 'none', 'none', 0, 'line'],
+  scandown: ['Scan down', 'cut', 'none', 'down', 'slip', 'none', 0, 'line'],
+  box: ['Box scan', 'cut', 'none', 'out', 'none', 'none', 0, 'line'],
+  radar: ['Radar sweep', 'cut', 'none', 'all', 'none', 'none', 0, 'radar'],
+  rows: ['Interlace', 'cut', 'none', 'right', 'none', 'none', 0, 'rows'],
+  band: ['Scanner pass', 'zoom', 'none', 'down', 'pull', 'none', 0, 'band'],
+  cross: ['Crosshair', 'zoom', 'none', 'all', 'slip', 'none', 0, 'cross'],
+  scangrain: ['Grain scan', 'snap', 'grain', 'right', 'none', 'none', 0, 'line'],
+  scanpixels: ['Pixel scan', 'cut', 'pixels', 'down', 'none', 'none', 0, 'line'],
+  crash: ['Crash zoom', 'zoom', 'grain', 'all', 'slip', 'iris', 0.2, 'none'],
+  fall: ['Grain fall', 'snap', 'grain', 'down', 'pull', 'none', 0, 'none'],
+  wipe: ['Pixel wipe', 'snap', 'pixels', 'right', 'slip', 'none', 0, 'none'],
+  mosaic: ['Mosaic cut', 'cut', 'pixels', 'all', 'pull', 'none', 0, 'none'],
+  whip: ['Whip pan', 'whip', 'smear', 'right', 'slip', 'none', 0.4, 'none'],
+  shutter: ['Shutter', 'cut', 'none', 'down', 'slip', 'shutter', 0.3, 'none'],
+  punch: ['Punch in', 'steps', 'pixels', 'tiles', 'none', 'none', 0.8, 'none'],
+  signal: ['Signal loss', 'cut', 'static', 'all', 'hunt', 'none', 0.3, 'none'],
+  rise: ['Static rise', 'zoom', 'static', 'up', 'pull', 'none', 0, 'none'],
+  leak: ['Light leak', 'zoom', 'grain', 'left', 'pull', 'leak', 0, 'none'],
+  pull: ['Focus pull', 'zoom', 'none', 'all', 'pull', 'none', 0, 'none'],
+  hunt: ['Focus hunt', 'over', 'none', 'all', 'hunt', 'none', 0, 'none'],
+  tiles: ['Tile drop', 'snap', 'grain', 'tiles', 'slip', 'none', 0.5, 'none'],
+  streak: ['Streak down', 'zoom', 'smear', 'down', 'slip', 'none', 0, 'none'],
 };
 const LENS_DEFAULTS = {
   camMix: 'ready', //    CAM_MIXES: each zoom the one below, another ready-made one, or any parts
@@ -73,11 +94,12 @@ const LENS_DEFAULTS = {
   camFrom: 'all', //     CAM_FROM
   camFocus: 'slip', //   CAM_FOCUS
   camLight: 'iris', //   CAM_LIGHT
+  camScan: 'none', //    CAM_SCANS
   camShake: 0.2, //      0–1
   camSpeed: 0.6, //      0–1: how short it is (GenLens.times)
   camGrain: 0.6, //      0–1: how coarse and scattered the break-up is
   camBlur: 0.6, //       0–1: how far out of focus it goes
-  camView: 'on', //      'on' | 'off': the viewfinder
+  camView: 'on', //      'on' | 'off': the camera's settings along the top
 };
 Object.assign(GEN_LOOK_BASE, LENS_DEFAULTS);
 
@@ -86,7 +108,8 @@ const GenLens = {
   BLADES: 7, //  of the iris
   TILE: 256, //  the side of a pattern of grain
   PARTS: 6, //   the grains are in so many lots, each thrown its own way
-  STOPS: ['1.4', '2', '2.8', '4', '5.6', '8', '11'],
+  STOPS: ['1.4', '2', '2.8', '4', '5.6', '8', '11', '16', '22'],
+  LONGER: { triple: 2.6, iris: 1.7, scan: 1.6 }, // how much longer than the others these take
 
   smooth(k) {
     const p = clamp(k, 0, 1);
@@ -102,6 +125,7 @@ const GenLens = {
       ['camFrom', CAM_FROM],
       ['camFocus', CAM_FOCUS],
       ['camLight', CAM_LIGHT],
+      ['camScan', CAM_SCANS],
     ])
       gen[key] = pick(gen[key], list, LENS_DEFAULTS[key]);
     gen.camView = gen.camView === 'off' ? 'off' : 'on';
@@ -111,8 +135,8 @@ const GenLens = {
 
   /* a ready-made one as a recipe's settings */
   settingsOf(name) {
-    const [, camMove, camBreak, camFrom, camFocus, camLight, camShake] = CAM_SHOTS[name];
-    return { camMove, camBreak, camFrom, camFocus, camLight, camShake };
+    const [, camMove, camBreak, camFrom, camFocus, camLight, camShake, camScan] = CAM_SHOTS[name];
+    return { camMove, camBreak, camFrom, camFocus, camLight, camShake, camScan };
   },
   /* the ready-made one a recipe's settings are, or '' */
   nameOf(gen) {
@@ -120,14 +144,17 @@ const GenLens = {
     return Object.keys(CAM_SHOTS).find(same) || '';
   },
 
-  /* transition number i of a recipe → { name, move, breaks, from, focus, light, shake } */
+  /* transition number i of a recipe → { name, move, breaks, from, focus, light, shake, scan } */
   pick(gen, seed, i) {
     let own = gen;
     let name = '';
     if (gen.camMix === 'ready') {
       // (all of them before any comes again)
       const names = Object.keys(CAM_SHOTS);
-      const step = [3, 5, 7, 9, 11, 13][Math.floor(GenShow.hash(seed, 0, 251) * 6)];
+      // (steps with no divisor in common with how many there are)
+      const common = (a, b) => (b ? common(b, a % b) : a);
+      const steps = names.map((_, k) => k).filter((k) => k > 2 && common(k, names.length) === 1);
+      const step = steps[Math.floor(GenShow.hash(seed, 0, 251) * steps.length)];
       name = names[mod(Math.floor(GenShow.hash(seed, 0, 252) * names.length) + i * step, names.length)];
       own = this.settingsOf(name);
     } else if (gen.camMix === 'any') {
@@ -141,10 +168,13 @@ const GenLens = {
         camFrom: one(CAM_FROM, 255),
         camFocus: one(CAM_FOCUS, 256),
         camLight: one(CAM_LIGHT, 257),
+        // (one in three has a scan)
+        camScan: GenShow.hash(seed, i, 259) < 0.35 ? one(CAM_SCANS, 260) : 'none',
         camShake: gen.camShake,
       };
       // (something has to happen to the picture)
-      if (own.camBreak === 'none' && own.camFocus === 'none') own.camBreak = 'grain';
+      if (own.camBreak === 'none' && own.camFocus === 'none' && own.camScan === 'none')
+        own.camBreak = 'grain';
     }
     return {
       name,
@@ -154,13 +184,23 @@ const GenLens = {
       focus: gen.camBlur > 0 ? own.camFocus : 'none',
       light: own.camLight,
       shake: own.camShake,
+      scan: own.camScan || 'none',
     };
   },
 
-  /* how long each stage takes, in beats, the move no longer than `most` */
-  times(gen, most = 9) {
-    const move = Math.min(most, 0.3 * 5 ** (1 - (gen.camSpeed ?? LENS_DEFAULTS.camSpeed)));
-    return { move, sharpen: move * 1.1, soft: move };
+  /* how long each stage of a shot takes, in beats, the move no longer than `most` */
+  times(gen, shot, most = 9) {
+    const each = 0.3 * 5 ** (1 - (gen.camSpeed ?? LENS_DEFAULTS.camSpeed));
+    const { LONGER } = this;
+    const longer = Math.max(
+      shot.move === 'triple' ? LONGER.triple : 1,
+      shot.light === 'iris' ? LONGER.iris : 1,
+      shot.scan !== 'none' ? LONGER.scan : 1
+    );
+    const move = Math.min(most, each * longer);
+    const own = Math.min(move, each);
+    // (a triple zoom has had its focus on the way)
+    return { move, sharpen: own * (shot.move === 'triple' ? 0.6 : 1.1 * Math.min(longer, 1.6)), soft: own };
   },
 
   /* ── the camera's way ── */
@@ -179,8 +219,20 @@ const GenLens = {
       const p = Math.min(1, (Math.floor(k * 3) + GenShow.out(((k * 3) % 1) * 2.2)) / 3);
       return [p, p];
     }
-    if (move === 'whip') return [this.smooth((k - 0.35) / 0.65), this.smooth(k / 0.5)];
+    if (move === 'triple') {
+      const [i, go] = this.burst(k);
+      const p = (i + go ** 3 * (4 - 3 * go)) / 3; // (each eases in, and stops short)
+      return [p, p];
+    }
+    // (first across, and only then in: what it goes to is in the middle all the way)
+    if (move === 'whip') return [this.smooth((k - 0.4) / 0.6), this.smooth(k / 0.4)];
     return [this.smooth(k), this.smooth(k)];
+  },
+
+  /* a triple zoom `k` of the way: which of its three it is, and how far that is (1: the pause after it) */
+  burst(k) {
+    const i = Math.min(2, Math.floor(k * 3));
+    return [i, clamp((k * 3 - i) / 0.74, 0, 1)];
   },
 
   /* the shake as it lands, `b` beats after it began → [x, y], in views */
@@ -193,10 +245,10 @@ const GenLens = {
 
   /* ── how much of each ── */
 
-  /* All levels `b` beats into a transition → { shot, b, times, grain (how broken up), rush (how fast it goes), iris, light,
-     soft, split (the viewfinder's circle) }, 0–1 each. */
+  /* All levels `b` beats into a transition → { shot, b, times, grain (how broken up), rush (how fast it goes), iris (1: shut),
+     light, soft, scan (how far over the picture) }, 0–1 each. */
   at(b, times, shot, gen) {
-    const out = { shot, b, times, grain: 0, rush: 0, iris: 0, light: 0, soft: 0, split: 0 };
+    const out = { shot, b, times, grain: 0, rush: 0, iris: 0, light: 0, soft: 0, scan: 0 };
     const { move, sharpen, soft } = times;
     const clear = move + sharpen;
     const end = clear + soft;
@@ -204,12 +256,22 @@ const GenLens = {
     const ease = (k) => this.smooth(k);
     if (shot.breaks !== 'none') out.grain = Math.min(this.cover(b, 0, times, shot)[0], this.cover(b, 1, times, shot)[1]); // prettier-ignore
     const k = clamp(b / move, 0, 1);
-    out.rush = 16 * (k * (1 - k)) ** 2;
-    if (shot.light === 'iris') out.iris = ease(b / (move * 0.5)) * (1 - ease((b - move * 0.7) / (clear - move * 0.7))); // prettier-ignore
+    const go = shot.move === 'triple' ? this.burst(k)[1] : k;
+    out.rush = 16 * (go * (1 - go)) ** 2;
+    // (shut before the view is half way, open again on where it got to)
+    if (shot.light === 'iris') out.iris = ease(b / (move * 0.42)) * (1 - ease((b - move * 0.7) / (clear - move * 0.7))); // prettier-ignore
+    if (shot.scan !== 'none') {
+      // over a broken up picture it goes as that gathers
+      const [from, to] =
+        shot.breaks !== 'none' ? [move * 0.75, clear - sharpen * 0.1] : [0, move + sharpen * 0.6];
+      const p = shot.scan === 'cross' ? b / clear : (b - from) / (to - from);
+      if (p > 0 && p < 1) out.scan = p * p * (3 - 2 * p);
+    }
     if (shot.light === 'shutter' || shot.light === 'leak') out.light = clamp(b / (shot.light === 'leak' ? clear : move), 0, 1); // prettier-ignore
     const slip = (x) => (x > 0 && x < 1 ? Math.sin(Math.PI * x ** 0.75) ** 2 : 0); // (sooner out of focus than back in it)
     const x = (b - clear) / soft;
     if (shot.focus === 'slip') out.soft = slip(x);
+    if (shot.focus === 'each' && k < 1) out.soft = Math.sin(Math.PI * go) ** 2;
     if (shot.focus === 'pull')
       out.soft =
         ease(b / (move * 0.8)) * (1 - ease((b - move - sharpen * 0.5) / (sharpen * 0.5 + soft * 0.8)));
@@ -217,14 +279,20 @@ const GenLens = {
       const first = ease(b / (move * 0.8)) * (1 - ease((b - move) / sharpen));
       out.soft = Math.max(first, 0.8 * slip(x / 0.55), 0.35 * slip((x - 0.55) / 0.45));
     }
-    if (gen.camView === 'on' && shot.focus !== 'none') out.split = ease((b - move * 0.9) / 0.15) * (1 - ease((b - end + 0.2) / 0.2)); // prettier-ignore
     return out;
   },
 
   /* How far a strip that comes `late` (0: first, 1: last) has [broken up, come together again]: the same side first both
      times, so it goes over the picture like a wipe. */
-  cover(b, late, { move, sharpen }, { from }) {
+  cover(b, late, { move, sharpen }, { from, move: how }) {
     const wipes = from !== 'all';
+    if (how === 'triple') {
+      // (once in each of its three)
+      if (b >= move) return [0, 0];
+      const p = ((b / move) * 3) % 1;
+      const later = wipes ? late * 0.25 : 0;
+      return [this.smooth((p - later) / 0.2), 1 - clamp((p - 0.45 - later) / 0.3, 0, 1)];
+    }
     const rise = move * (wipes ? 0.25 : 0.35);
     const begin = wipes ? late * move * 0.45 : 0;
     const back = move * 0.75 + (wipes ? late * sharpen * 0.65 : 0);
@@ -233,7 +301,7 @@ const GenLens = {
   },
 
   /* the strips, rings or tiles a break-up goes over a picture in → [{ late, path(ctx) }, …] */
-  strips(from, w, h, seed) {
+  strips(from, w, h, seed, [cx, cy]) {
     if (from === 'all') return [{ late: 0, path: (ctx) => ctx.rect(0, 0, w, h) }];
     const list = [];
     if (from === 'tiles') {
@@ -249,13 +317,13 @@ const GenLens = {
     for (let i = 0; i < N; i++) {
       const late = i / (N - 1);
       if (from === 'out' || from === 'in') {
-        const r = Math.hypot(w, h) / 2 / N;
+        const r = this.furthest(w, h, [cx, cy]) / N;
         const k = from === 'out' ? i : N - 1 - i;
         list.push({
           late,
           path: (ctx) => {
-            ctx.arc(w / 2, h / 2, r * (k + 1), 0, 2 * Math.PI);
-            if (k) ctx.arc(w / 2, h / 2, r * k, 0, 2 * Math.PI, true);
+            ctx.arc(cx * w, cy * h, r * (k + 1), 0, 2 * Math.PI);
+            if (k) ctx.arc(cx * w, cy * h, r * k, 0, 2 * Math.PI, true);
           },
         });
         continue;
@@ -268,6 +336,9 @@ const GenLens = {
     return list;
   },
 
+  /* from the spot to the furthest corner of a picture */
+  furthest: (w, h, [cx, cy]) => Math.hypot(Math.max(cx, 1 - cx) * w, Math.max(cy, 1 - cy) * h),
+
   /* how wide the blur is, in output pixels */
   reach: (box, soft, gen) => Math.min(box.w, box.h) * 0.028 * soft * gen.camBlur,
 
@@ -279,7 +350,7 @@ const GenLens = {
     const { gen, its, state } = one;
     const { lens } = one.m;
     const sharp = (to = ctx, at = box, more = {}) => draw(to, at, { ...its, ...more }, gen);
-    if (!['grain', 'rush', 'iris', 'light', 'soft', 'split'].some((key) => lens[key] > 0)) return sharp();
+    if (!['grain', 'rush', 'iris', 'light', 'soft', 'scan'].some((key) => lens[key] > 0)) return sharp();
     const seed = one.seed + one.m.n * 97;
     ctx.save();
     ctx.beginPath();
@@ -288,9 +359,9 @@ const GenLens = {
     if (lens.soft < 1 / 3) sharp();
     if (lens.soft > 0) this.blur(pen, box, gen, lens.soft, sharp);
     if (lens.grain > 0) this.broken(pen, box, gen, lens, seed, state.uTime, sharp);
-    if (lens.split > 0) this.rangefinder(pen, box, lens, sharp);
+    if (lens.scan > 0) GenScan.paint(pen, box, one, sharp);
     if (lens.light > 0) this[lens.shot.light](pen, box, lens);
-    if (lens.iris > 0) this.iris(pen, box, lens.iris);
+    if (lens.iris > 0) this.iris(pen, box, lens);
     ctx.restore();
   },
 
@@ -377,7 +448,7 @@ const GenLens = {
     const mask = this.sheet('lot', w, h);
     const [x, y] = [hash(337), hash(338)].map((v) => Math.floor(v * this.TILE));
     let all = true;
-    for (const { late, path } of this.strips(shot.from, w, h, seed)) {
+    for (const { late, path } of this.strips(shot.from, w, h, seed, lens.centre)) {
       const [up, down] = this.cover(b, late, times, shot);
       const level = Math.ceil(Math.min(1, Math.min(up, down) * 1.6) * this.LEVELS);
       if (level < this.LEVELS) all = false;
@@ -534,15 +605,16 @@ const GenLens = {
   },
 
   /* how much is seen of the marks on the land: they go with the picture when it breaks up, blurs or is covered */
-  marks({ grain, soft, light, shot }) {
+  marks({ grain, soft, light, iris, scan, shot }) {
     if (shot.light === 'shutter' && light > 0 && light < 1) return 0;
-    return 1 - clamp(Math.max(grain * 2, soft * 1.5), 0, 1);
+    if (scan > 0 && GenScan.reveals(shot)) return 0;
+    return 1 - clamp(Math.max(grain * 2, soft * 1.5, iris * 3), 0, 1);
   },
 
   /* places out of focus: discs the shape of the iris, over the land's marks, which go while it lasts */
-  discs(pen, box, gen, { soft, grain }, points) {
+  discs(pen, box, gen, { soft, grain, iris }, points) {
     const r = this.reach(box, soft, gen) * 1.5;
-    const alpha = soft * (1 - grain);
+    const alpha = soft * (1 - grain) * (1 - clamp(iris * 3, 0, 1));
     if (r < 1 || alpha <= 0) return;
     for (const { x, y } of points) {
       pen.shape(this.opening(x, y, r, 0.2), 0.34 * alpha, pen.accent);
@@ -550,43 +622,21 @@ const GenLens = {
     }
   },
 
-  /* The circle in the middle of a film camera's screen: its two halves show the picture apart, together once in focus. */
-  rangefinder(pen, box, { soft, grain, split }, sharp) {
-    const { ctx, t } = pen;
-    const short = Math.min(box.w, box.h);
-    const [x, y, r] = [box.x + box.w / 2, box.y + box.h / 2, short * 0.15];
-    if (soft > 0 && grain < 0.05)
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(x, y, r, side < 0 ? Math.PI : 0, side < 0 ? 2 * Math.PI : Math.PI);
-        ctx.clip();
-        ctx.translate(side * short * 0.045 * soft, 0);
-        sharp();
-        ctx.restore();
-      }
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
-    ctx.moveTo(x - r, y);
-    ctx.lineTo(x + r, y);
-    pen.dim(split * 0.8, () => pen.stroke(Math.max(0.06, 1 / t), pen.accent));
-  },
-
   /* ── the light ── */
 
-  /* the iris's blades over the picture, `closed` 0–1 */
-  iris(pen, box, closed) {
+  /* the iris's blades over the picture, open to shut round the spot */
+  iris(pen, box, { iris: closed, centre }) {
     const { ctx, t } = pen;
-    const [x, y] = [box.x + box.w / 2, box.y + box.h / 2];
-    const corner = Math.hypot(box.w, box.h) / 2;
-    const r = GenShow.mix(corner * 1.25, Math.min(box.w, box.h) * 0.5, closed);
+    const [x, y] = [box.x + box.w * centre[0], box.y + box.h * centre[1]];
+    const corner = this.furthest(box.w, box.h, centre);
+    const r = Math.max(0.01, corner * 1.15 * (1 - closed));
     const points = this.opening(x, y, r, 0.35 + closed * 0.9);
     ctx.beginPath();
     ctx.rect(box.x, box.y, box.w, box.h);
     points.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
     ctx.closePath();
     ctx.fillStyle = pen.paper;
-    pen.dim(0.9, () => ctx.fill('evenodd'));
+    ctx.fill('evenodd');
     // each blade's edge goes on past the opening
     ctx.beginPath();
     points.forEach(([px, py], i) => {
@@ -649,7 +699,7 @@ const GenLens = {
   /* what the camera is set to → [text, …] */
   settings({ lens, magnified, at }, when) {
     const { grain, rush, iris, soft } = lens;
-    const stop = this.STOPS[clamp(Math.round(4 + 2 * iris - 4 * soft), 0, this.STOPS.length - 1)];
+    const stop = this.STOPS[clamp(Math.round(4 + 4 * iris - 4 * soft), 0, this.STOPS.length - 1)];
     const shutter = rush > 0.5 ? 15 : rush > 0.1 ? 60 : 250;
     const film = [400, 800, 1600, 3200][Math.min(3, Math.round(grain * 3))];
     const held = at >= when.lock && at < when.leave && grain < 0.05 && soft < 0.05;

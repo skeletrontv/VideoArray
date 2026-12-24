@@ -43,8 +43,8 @@ const { chromium } = require('playwright');
     // its way: no jumps or jerks (in views), the target in sight from the lock on and in the middle once there
     for (const land of ['mountains', 'islands', 'montreal']) {
       const gen = make({ land, camMix: 'same', camShake: 0, camSpeed: 0.2 });
-      const when = GenSeek.when(gen);
       await settle(gen);
+      const when = shotAt(gen, 0).m.when;
       const worst = { step: 0, jerk: 0, outside: 0, lost: 0, off: 0 };
       const places = new Set();
       let before = null;
@@ -56,8 +56,8 @@ const { chromium } = require('playwright');
         const [dx, dy] = [wrap(m.spot.x - x) / span, wrap(m.spot.y - y) / span];
         if (m.at >= when.lock && m.at < when.leave && (Math.abs(dx) > 0.87 || Math.abs(dy) > 0.49))
           worst.lost++;
-        if (!on.real && m.at >= when.there && m.at < when.leave)
-          worst.off = Math.max(worst.off, Math.hypot(dx, dy));
+        // (and in the middle from the moment the view goes in, till it is out again)
+        if (m.at >= when.zoom) worst.off = Math.max(worst.off, Math.hypot(dx, dy));
         if (on.real) {
           const reach = [Math.min(0.5, (span * 16) / 18), span / 2];
           if (Math.min(x - reach[0], 1 - x - reach[0], y - reach[1], 1 - y - reach[1]) < -1e-6)
@@ -152,10 +152,10 @@ const { chromium } = require('playwright');
       for (const pace of [1, 4])
         for (const camSpeed of [0, 1]) {
           const one = make({ pace, camMix: 'same', camMove, camSpeed, camShake: 1 });
-          const { zoom, there, read, leave, home } = GenSeek.when(one);
+          const { zoom, there, read, leave, home } = shotAt(one, 0).m.when;
           const at = (step) => shotAt(one, (step * pace) / 2).m;
           const e = 1e-4;
-          const near = (a, b) => Math.abs(at(a).cam.span / at(b).cam.span - 1) < 0.02 && Math.hypot(at(a).cam.x - at(b).cam.x, at(a).cam.y - at(b).cam.y) / at(a).cam.span < 0.02; // prettier-ignore
+          const near = (a, b) => Math.abs(at(a).cam.span / at(b).cam.span - 1) < 0.02 && Math.hypot(GenMaps.wrap(at(a).cam.x - at(b).cam.x), GenMaps.wrap(at(a).cam.y - at(b).cam.y)) / at(a).cam.span < 0.02; // prettier-ignore
           ok &&=
             there < read && read < leave && home < 7.95 &&
             near(zoom - e, zoom + e) && near(there - e, there + e) && near(leave - e, leave + e) &&
@@ -165,15 +165,25 @@ const { chromium } = require('playwright');
         }
       out.moves[camMove] = ok;
     }
-    const names = (gen_) => Array.from({ length: 16 }, (_, i) => JSON.stringify(GenLens.pick(gen_, 5, i)));
+    const names = (gen_) =>
+      Array.from({ length: Object.keys(CAM_SHOTS).length }, (_, i) =>
+        JSON.stringify(GenLens.pick(gen_, 5, i))
+      );
+    out.shots = names(gen).length;
     out.ready = new Set(names(gen)).size;
+    // an aperture shuts all the way, and a triple zoom stops three times
+    const shut = make({ camMix: 'same', camLight: 'iris' });
+    const timed = shotAt(shut, 0).m.when;
+    const during = (one, k) => shotAt(one, ((timed.zoom + (timed.there - timed.zoom) * k) * one.pace) / 2).m;
+    out.shut = during(shut, 0.6).lens.iris;
+    out.stops = [0.31, 0.64, 0.97].map((k) => GenLens.way('triple', k)[0].toFixed(3)).join(' ');
+    out.held = [0.26, 0.6, 0.93].map((k) => GenLens.way('triple', k)[0].toFixed(3)).join(' ');
     out.any = new Set(names(make({ camMix: 'any' }))).size;
     out.same = new Set(names(make({ camMix: 'same' }))).size;
     const without = make({ camMix: 'any', camGrain: 0, camBlur: 0 });
     out.off = Array.from({ length: 200 }, (_, i) => shotAt(without, i / 5).m.lens).every((one) => !one.grain && !one.soft); // prettier-ignore
 
     await settle(gen);
-    const cut = GenSeek.when(gen);
     const pictures = new Set();
     let count = 0;
     for (const [key, list, when, more] of [
@@ -181,13 +191,19 @@ const { chromium } = require('playwright');
       ['camFrom', CAM_FROM, 0.3, {}],
       ['camFocus', CAM_FOCUS, 2.6, { camBreak: 'none', camView: 'off' }],
       ['camLight', CAM_LIGHT, 0.3, { camBreak: 'none' }],
+      ['camScan', CAM_SCANS, 0.6, { camBreak: 'none', camMove: 'cut' }],
     ])
       for (const value of Object.keys(list)) {
         const one = make({ camMix: 'same', camFocus: 'none', camLight: 'none', ...more, [key]: value });
-        const t = (cut.zoom * one.pace + cut.into.move * when) / 2;
-        Generators.drawn = '';
-        Generators.paint(ctx, { x: 0, y: 0, w: 960, h: 540 }, one, Project.data, t, { t, cell: null });
-        pictures.add(`${key} ${hashOf(ctx)}`);
+        const cut = shotAt(one, 0).m.when;
+        // (at two moments: a focus that slips only shows after, one at every move only during it)
+        const seen = [when, 0.35].map((part) => {
+          const t = (cut.zoom * one.pace + cut.into.move * part) / 2;
+          Generators.drawn = '';
+          Generators.paint(ctx, { x: 0, y: 0, w: 960, h: 540 }, one, Project.data, t, { t, cell: null });
+          return hashOf(ctx);
+        });
+        pictures.add(`${key} ${seen}`);
         count++;
       }
     out.parts = [pictures.size, count];
@@ -232,7 +248,7 @@ const { chromium } = require('playwright');
     check(step < 0.08 && jerk < 0.006, `${land}: the view moves without a jump or a jerk (${step.toFixed(3)}, ${jerk.toFixed(4)})`); // prettier-ignore
     check(
       !outside && !lost && off < 1e-6,
-      `${land}: the target is in sight from the lock on, then in the middle`
+      `${land}: the target is in sight from the lock on, and in the middle all through a zoom`
     );
     check(places === 6, `${land}: another target each time (${places} of 6)`);
   }
@@ -247,7 +263,9 @@ const { chromium } = require('playwright');
   check(got.again && got.differ === 6, 'a moment looks the same whichever way the playhead comes to it');
   for (const [move, ok] of Object.entries(got.moves))
     check(ok, `move '${move}': there and back in time, with no jump at either end, sharp in between`);
-  check(got.ready === 16 && got.any > 12 && got.same === 1, `each zoom another: ${got.ready} ready-made in a row, ${got.any} of 16 of any parts, ${got.same} with Same`); // prettier-ignore
+  check(got.ready === got.shots && got.any > got.shots - 4 && got.same === 1, `each zoom another: ${got.ready} ready-made in a row, ${got.any} of ${got.shots} of any parts, ${got.same} with Same`); // prettier-ignore
+  check(got.shut > 0.999, 'an aperture shuts all the way');
+  check(got.stops === got.held && got.stops === '0.333 0.667 1.000', `a triple zoom stops at ${got.stops}`);
   check(got.parts[0] === got.parts[1], `every part makes a picture of its own (${got.parts.join(' of ')})`);
   check(got.off, 'without break-up and blur it stays whole and in focus');
   check(Math.max(...got.apart.slice(1)) < got.apart[0] + 1, `the preview’s smaller picture is as near in a zoom as a sharp one (${got.apart.map((v) => v.toFixed(1)).join(', ')})`); // prettier-ignore

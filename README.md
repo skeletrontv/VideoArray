@@ -557,13 +557,14 @@ there a change shows in the cells at once.
 - **Zoom in on targets** (Maps, _Movement_; the ready-made **Zoom-in map**): a wide map seen from high up, twice as wide as
   the other invented ones. Small callouts come up on it, brackets go from one to the next and lock on to one, and the view
   zooms in on it, where the ground is called out: tops, the lowest and the steepest place, heights. Then back out, to the
-  next. The zooms are quick (_Zoom transitions_): the view goes
-  there, the picture breaks up on the way and gathers again, and the focus lands. Each is made of parts that combine:
-  _Moves_ (zoom, snap, overshoot, punches, whip pan, cut), _Breaks up_ (film grain, big pixels, TV static, smear), _From_
-  (everywhere at once, from a side, the middle, the edges, in tiles), _Focus_ (slips after, pulls into focus, hunts) and
-  _Light_ (an iris, a shutter, a light leak). _Each zoom_: the same one, another of the 16 ready-made ones, or any parts.
-  _Speed_, _Break-up_, _Blur_, _Shake_: how much. _Viewfinder_: a circle whose halves meet as the focus lands, and the focal
-  length, f-stop, shutter and ISO.
+  next. The zooms are quick (_Zoom transitions_): the
+  target comes to the middle, the view goes in on it, the picture breaks up on the way and gathers again. Each is made of
+  parts that combine: _Moves_ (zoom, snap, overshoot, punches, whip pan, cut, a triple zoom with short stops), _Breaks up_
+  (film grain, big pixels, TV static, smear), _From_ (everywhere at once, from a side, the middle, the edges, in tiles),
+  _Focus_ (slips after, pulls into focus, hunts, at every move), _Light_ (an aperture that shuts and opens again on the spot,
+  a shutter, a light leak) and _Scan_ (a line or frame, a radar sweep, interlaced strips, a scanner's band, a crosshair).
+  _Each zoom_: the same one, another of the 28 ready-made ones, or any parts. _Speed_, _Break-up_, _Blur_, _Shake_: how much.
+  _Settings_: the focal length, f-stop, shutter and ISO along the top.
   _Zoom beats_: how long one place takes (8 to 64 beats; 120 a minute without a track or BPM). _Closer_: 3 to 12 times.
   _Zoom_: how far off it starts. It keeps an even tempo, never in time with single beats. Contours, height bands and relief;
   Slices and Fly-over show contours.
@@ -726,7 +727,8 @@ js/gentraffic.js      GenTraffic: the wireframe's roads and train lines, its car
 js/genwire.js         GEN_STARTS, GEN_GROUNDS, GenWire: the wireframe city as a source of its own
 js/genscroll.js       GEN_WAYS, GenScroll: the endless scroll and what it tracks
 js/genseek.js         SEEK_DEFAULTS, GenSeek: the zoom-in map: its camera, target finder and callouts
-js/genlens.js         CAM_MOVES … CAM_SHOTS, GenLens: its transitions: moves, break-ups, focus, light, viewfinder
+js/genscan.js         CAM_SCANS, GenScan: the scans of its transitions
+js/genlens.js         CAM_MOVES … CAM_SHOTS, GenLens: its transitions: moves, break-ups, focus, light
 js/genfield.js        GenField: Targeting on an endless scroll: towns, roads, bases, boats, aircraft
 js/gencraft.js        GenCraft: their symbols and wireframe models
 js/gentargets.js      GenTargets: the windows at the corners
