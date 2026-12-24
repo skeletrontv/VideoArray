@@ -93,12 +93,6 @@ body {
   grid-template-columns: var(--side) 1fr var(--side);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
-body.no-right {
-  grid-template-columns: var(--side) 1fr 0;
-}
-body.no-right #right {
-  display: none;
-}
 #views {
   grid-column: 1 / -1;
   display: flex;

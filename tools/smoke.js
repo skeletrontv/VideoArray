@@ -328,7 +328,6 @@ async function fillOnePerCell(page) {
     on.evaluate(() => {
       for (const node of document.querySelectorAll('#left > section, #right > section, #right > .group'))
         node.hidden = false;
-      document.body.classList.remove('no-right');
     });
   await showAll();
   // proxies made in the app are tested on their own page (below); here the full-size clips play
@@ -1443,6 +1442,7 @@ async function fillOnePerCell(page) {
     for (const key of ['library', 'wall', 'scenes', 'sequencer', 'sources', 'render']) {
       document.querySelector(`#view-tabs button[data-view=${key}]`).click();
       out[key] = { shown: shown(), on: Project.data.timeline.on, lanes: !$('#sequencer').hidden };
+      out[key].right = $('#right').offsetWidth === $('#left').offsetWidth;
       if (key === 'library')
         out.browser = getComputedStyle($('#browser')).display === 'grid' && !$('#preview-area').offsetWidth;
     }
@@ -1452,7 +1452,8 @@ async function fillOnePerCell(page) {
   check(
     views.library.shown === 'library,images,project,formatting,loop,generate' &&
       views.browser &&
-      views.wall.shown === 'wall' &&
+      views.wall.shown === 'wall,g-global' &&
+      views.wall.right &&
       views.scenes.shown.startsWith('library,scenes,presets') &&
       !views.scenes.on &&
       views.sequencer.on &&

@@ -258,7 +258,7 @@ and write video, which other browsers don't fully support yet.
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
 14. **Views, scenes and the sequencer.** The bar along the top switches between eight views (or the keys 1 to 8, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder), **Wall** (the wall photo and its
-    screens, set up once per venue), **Scenes** (the scene builder: the clips on the left, the scenes, and the
+    screens, set up once per venue, and the Global settings), **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right), **Sequencer** (scenes arranged over time) **Render** (the
     export) and **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings) and **Cameras** (live camera inputs, and the Cell settings). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every

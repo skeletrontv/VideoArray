@@ -23,7 +23,7 @@ Object.assign(UI, {
       left: ['library', 'images', 'project'],
       right: ['formatting', 'loop', 'generate'],
     },
-    wall: { label: 'Wall', left: ['wall'], right: [] },
+    wall: { label: 'Wall', left: ['wall'], right: ['g-global'] },
     scenes: { label: 'Scenes', left: ['library', 'scenes', 'presets'], right: ['g-global', 'g-cell'] },
     sequencer: {
       label: 'Sequencer',
@@ -71,7 +71,6 @@ Object.assign(UI, {
       '#left > section[data-key], #right > section[data-key], #right > .group[data-key]'
     ))
       node.hidden = !shown.has(node.dataset.key);
-    document.body.classList.toggle('no-right', !view.right.length);
     $('#sequencer').hidden = !view.sequencer;
     // one timeline in the Sequencer: the transport's ruler moves into the lanes, over the layers
     const ruler = $('#ruler');
