@@ -11,7 +11,7 @@
  * layers, so no deck or ClipReader opens for it. What it draws is a function of the recipe, `time` and
  * Sound.values / Sound.lastBeat (the analysis, never the live analyser, except for live input in the preview,
  * as everywhere else). Hits and the auto pattern changes are picked by hashing the recipe's seed with the beat's
- * number; with no track and no BPM a steady 120 BPM grid stands in for the beats.
+ * number; with no track and no BPM a steady 120 BPM grid stands in for the beats, and nothing pulses (silent).
  *
  * How it draws: one shared WebGL OffscreenCanvas. Pass 1 runs once per character (cols × rows, from the cell's
  * size in output pixels and recipe.rows, so the preview and the render get the same grid): the pattern, layer B,
@@ -95,7 +95,7 @@ const GEN_VS = 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }'
 const GEN_FIELD_FS = `
 precision highp float;
 uniform vec2 uGrid;
-uniform float uAspect, uTime, uBass, uMid, uHigh, uPulse, uSeed, uPattern, uPattern2, uBlend, uMix, uAmount, uGlitch, uN;
+uniform float uAspect, uTime, uBass, uMid, uHigh, uPulse, uBeat, uSeed, uPattern, uPattern2, uBlend, uMix, uAmount, uGlitch, uN;
 uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uHighs, uPatches, uBase;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
@@ -376,7 +376,7 @@ void main(){
   float bright = v > .01 ? .15 + .85 * v : 0.;
   // highlights: only small patches (a new set each beat) and / or only just after a beat may go bright
   float patch = step(1. - uPatches, hash(floor(c / vec2(5. + floor(hash(vec2(uSeed, 4.)) * 12.), 3.)) + uSeed * 1.7));
-  float gate = uHighs < .5 ? patch * uPulse : uHighs < 1.5 ? uPulse : uHighs < 2.5 ? patch : 1.;
+  float gate = uHighs < .5 ? patch * uBeat : uHighs < 1.5 ? uBeat : uHighs < 2.5 ? patch : 1.;
   gate = max(gate, uWhite);
   float hl = smoothstep(.6, .95, v) * gate;
   bright = min(bright, uBase) + max(bright - uBase, 0.) * hl;
@@ -692,6 +692,13 @@ const Generators = {
     return { index, time: index / 2 };
   },
 
+  /* Nothing to listen to: no track, no BPM, no live input, no test beat. The beats still count the changes then (beatAt), but no
+     picture may pulse with them: what moves goes by evenly, and of the Sound triggers only GEN_UNHEARD go on. Glitch, Hits and
+     Highlights go on too (they are what the patterns are made of), but not on maps. */
+  silent(project, look = {}) {
+    return !look.test && !Sound.liveOn() && !Sound.tempoOn(project);
+  },
+
   /* The same as a number that runs smoothly: 3.5 is halfway from the fourth beat to the fifth. */
   flowAt(project, time, beat) {
     const since = time - beat.time;
@@ -797,6 +804,8 @@ const Generators = {
     const values = heard || { bass: 0, mid: 0, high: 0 };
     const since = now - beat.time;
     const pulse = beat.index >= 0 ? Math.exp(-since / 0.13) : 0;
+    const silent = this.silent(project, look);
+    const still = silent && gen.style === 'maps';
     const seed = vary.seed % 997;
     const turn = Math.floor((Math.max(0, beat.index) + vary.phase) / gen.every); // auto changes
     const ascii = gen.style === 'ascii';
@@ -809,14 +818,16 @@ const Generators = {
       uBass: values.bass || 0,
       uMid: values.mid || 0,
       uHigh: values.high || 0,
-      uPulse: pulse,
+      silent,
+      uPulse: silent ? 0 : pulse,
+      uBeat: pulse, // (the ASCII highlights)
       uSeed: (Math.max(0, beat.index) + vary.beats + seed * 13) % 9973,
       uPattern: a,
       uPattern2: b,
       uBlend: Object.keys(GEN_BLENDS).indexOf(gen.blend),
       uMix: b >= 0 ? gen.mix : 0,
       uAmount: gen.amount,
-      uGlitch: gen.glitch * pulse,
+      uGlitch: still ? 0 : gen.glitch * pulse,
       uInvert: 0,
       uThresh: 0,
       uBlack: 0,
@@ -834,6 +845,8 @@ const Generators = {
       uBy: Object.keys(GEN_COLOUR_BY).indexOf(gen.colourBy),
       uDrift: (Math.max(0, time) * gen.drift * 0.5) % 2,
     };
+    // (uSeed, but running on smoothly while there's nothing to listen to: what changes at random does it one by one)
+    u.uTurns = u.uSeed + (silent ? clamp(since * 2, 0, 0.999) : 0);
     if (ascii && (set === 'auto') !== (layer === 'auto')) u.next = this.picks(gen, vary.seed, turn + 1); // (its shader is made ahead)
     if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens'].includes(gen.style))
       u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
@@ -877,7 +890,10 @@ const Generators = {
         // what the sound sets off: [which hit it was, seconds since] each
         u.hits = {};
         for (const key of Object.keys(GEN_TRIGGERS)) {
-          const hit = gen[key] === 'off' ? null : Sound.lastHit(project, now, gen[key], beat);
+          const hit =
+            gen[key] === 'off' || (silent && !GEN_UNHEARD.includes(key))
+              ? null
+              : Sound.lastHit(project, now, gen[key], beat);
           if (hit) u.hits[key] = [hit.index + vary.beats, now - hit.time];
         }
         if (gen.calls !== 'off' && gen.onCall !== 'off') {
@@ -898,7 +914,7 @@ const Generators = {
       }
     }
     // a contrast hit, picked from the beat's number and the seed
-    if (beat.index >= 0 && gen.hits !== 'off') {
+    if (beat.index >= 0 && gen.hits !== 'off' && !still) {
       const random = seededRandom(vary.seed * 31 + (beat.index + vary.beats) * 104729);
       const roll = random();
       const kind = GEN_HITS[Math.floor(random() * GEN_HITS.length)];
@@ -912,12 +928,12 @@ const Generators = {
       if (hit && since < length) {
         const fade = 1 - since / length;
         if (kind === 'invert') u.uInvert = 1;
-        if (kind === 'threshold') (u.uThresh = 1), (u.uCorrupt = 0.1);
-        if (kind === 'blackout') (u.uBlack = 1), (u.uThresh = 1);
+        if (kind === 'threshold') ((u.uThresh = 1), (u.uCorrupt = 0.1));
+        if (kind === 'blackout') ((u.uBlack = 1), (u.uThresh = 1));
         if (kind === 'whiteout') u.uWhite = fade;
         if (kind === 'corrupt') u.uCorrupt = 0.35 + 0.4 * fade;
         if (kind === 'freeze')
-          (u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6);
+          ((u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6));
       }
     }
     return u;
@@ -1161,7 +1177,10 @@ const Generators = {
   paintNow(ctx, rect, gen, project, now, look) {
     const linked = GenLink.follow(gen, project, now, look);
     if (linked) gen = linked.gen;
-    if (gen.style === 'maps') gen = MapMotion.shot(gen, project, now, look);
+    if (gen.style === 'maps') {
+      gen = MapMotion.shot(gen, project, now, look);
+      if (this.silent(project, look)) gen = { ...gen, even: true };
+    }
     const state = (linked && linked.state) || this.state(gen, project, now, look);
     if (gen.style === 'maps') gen = this.touring(gen, state);
     if (gen.style === 'screens') {

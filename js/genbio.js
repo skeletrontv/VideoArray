@@ -186,7 +186,7 @@ const GenBio = {
       const hit = Sound.lastHit(project, now, source, beat);
       return hit && { index: hit.index + vary.beats, since: Math.max(0, now - hit.time) };
     };
-    const strong = gen.punch * 1.6;
+    const strong = u.silent ? 0 : gen.punch * 1.6; // (nothing to listen to: it only grows, evenly)
     // a band: the hit, then how loud it goes on; beats: the beat
     const level = (source) => {
       const hit = hitOf(source);
@@ -195,7 +195,10 @@ const GenBio = {
     };
     let beats;
     if (gen.grow === 'off') beats = 2 * time * gen.speed + vary.beats;
-    else if (gen.grow === 'beat') {
+    else if (u.silent) {
+      const pace = { bass: 0.5, mid: 0.5, high: 2 }[gen.grow] || 1; // (hits a beat: Sound.lastHit)
+      beats = Generators.flowAt(project, now, beat) * pace + vary.beats;
+    } else if (gen.grow === 'beat') {
       const flow = Generators.flowAt(project, now, beat) + vary.beats;
       const part = flow - Math.floor(flow);
       beats = Math.floor(flow) + 0.35 * part + 0.65 * (1 - (1 - part) ** 3);
