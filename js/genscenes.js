@@ -41,7 +41,8 @@ const GenScenes = {
     const index = Math.max(0, beat.index);
     const shots = gen.style === 'maps' && gen.sequence !== 'off';
     const steps = gen.style === 'maps' ? this.steps(gen, state) : null;
-    if (steps) out.push(...steps.list);
+    if (steps)
+      out.push(...steps.list.map((one) => (one === gen.toured ? one : this.timed(one, state.tempo))));
 
     // Auto: another one picked, every gen.every beats
     const { phase, seed } = Generators.variation(gen, look.cell);
@@ -68,6 +69,12 @@ const GenScenes = {
       out.push({ n, ago: state.flow - n * gen.every, every: gen.every });
     }
     return out;
+  },
+
+  /* a change `ago` beats at a tempo of its own (Generators.evenFlow; unset: the project's beats), in seconds then */
+  timed(one, tempo) {
+    if (!tempo || one.ago === undefined) return one;
+    return { n: one.n, since: one.ago / tempo, every: one.every / tempo };
   },
 
   /* …a map's own, by what plays on it; `hidden`: its kind of map isn't in the picture now */
@@ -146,7 +153,8 @@ const GenScenes = {
     const flow = Generators.flowAt(project, now, Generators.beatAt(project, now));
     let latest = null;
     for (const { n, ago, since, every } of this.changes(gen, state, project, now, look)) {
-      const time = since === undefined ? this.timeAt(project, flow - ago) : now - since;
+      const time =
+        since === undefined ? this.timeAt(project, flow - ago) : Math.round((now - since) * 1e5) / 1e5;
       if (!(time > 1e-6) || time > now + 1e-6 || (latest && latest.time >= time)) continue;
       const next = since === undefined ? this.timeAt(project, flow - ago + every) : time + every;
       latest = { n, time, gap: next - time };
