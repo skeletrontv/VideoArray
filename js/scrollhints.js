@@ -160,8 +160,8 @@ const ScrollHints = {
     const canvas = this.canvas;
     const drawn = this.bands;
     if (this.dirty) {
-      // full screen shows the preview alone: no panes to hint at
-      this.bands = document.fullscreenElement ? [] : this.measure();
+      // full screen shows the preview alone: no panes to hint at; between two views they're on the move
+      this.bands = document.fullscreenElement || ViewMotion.moving ? [] : this.measure();
       this.dirty = false;
       if (!this.bands.length && !drawn.length) return; // nothing then, nothing now
       const place = (list) => list.map((b) => `${b.edge},${b.x},${b.y},${b.w},${b.h}`).join('|');

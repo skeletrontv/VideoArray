@@ -5,7 +5,7 @@
  *
  * Defines: LookStore
  * Adds to UI: buildLiveView, moveLiveSection, enterLiveView, refreshLiveView, startLive, copyLive, dropLiveEdit,
- *             sendLive, liveUses, drawLive, drawLiveCard, liveTick, liveJudge, liveSays,
+ *             sendLive, liveUses, fitLive, drawLive, drawLiveCard, liveTick, liveJudge, liveSays,
  *             liveKept, showKept, keepCard, cardMark
  *
  * Drafts: what is made or changed here is a recipe with `draft` set, in Project.data.generators like the others, so undo
@@ -527,13 +527,13 @@ Object.assign(UI, {
     }
   },
 
-  drawLive() {
+  /* What the Live view's picture is of (the output, or the wall's screens), fitted into its place.
+     → { W, H, scale, screens, box }, or null while there's no room */
+  fitLive() {
     const { canvas } = this.liveViewUi;
-    const stage = this.liveStage;
     const project = Project.data;
     const area = canvas.parentNode;
-    const screens = stage.view === 'wall' ? this.liveScreens() : [];
-    // what it's a picture of: the output, or the wall's screens
+    const screens = this.liveStage.view === 'wall' ? this.liveScreens() : [];
     let [W, H] = [project.width, project.height];
     let box = null;
     if (screens.length) {
@@ -546,13 +546,22 @@ Object.assign(UI, {
       [W, H] = aspect > 16 / 9 ? [1920, 1920 / aspect] : [1080 * aspect, 1080];
     }
     const fit = Math.min((area.clientWidth - 2) / W, (area.clientHeight - 2) / H);
-    if (!(fit > 0)) return;
-    const ratio = window.devicePixelRatio || 1;
-    const scale = Math.min(1, fit * ratio) * Preview.size();
-    const [cw, ch] = [Math.max(1, Math.round(W * scale)), Math.max(1, Math.round(H * scale))];
-    if (canvas.width !== cw || canvas.height !== ch) [canvas.width, canvas.height] = [cw, ch];
+    if (!(fit > 0)) return null;
     canvas.style.width = `${Math.floor(W * fit)}px`;
     canvas.style.height = `${Math.floor(H * fit)}px`;
+    const scale = Math.min(1, fit * (window.devicePixelRatio || 1)) * Preview.size();
+    return { W, H, scale, screens, box };
+  },
+
+  drawLive() {
+    const { canvas } = this.liveViewUi;
+    const stage = this.liveStage;
+    const project = Project.data;
+    const fitted = this.fitLive();
+    if (!fitted) return;
+    const { W, H, scale, screens, box } = fitted;
+    const [cw, ch] = [Math.max(1, Math.round(W * scale)), Math.max(1, Math.round(H * scale))];
+    if (canvas.width !== cw || canvas.height !== ch) [canvas.width, canvas.height] = [cw, ch];
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;

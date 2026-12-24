@@ -1313,7 +1313,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -3190,4 +3191,137 @@ body[data-view='sources'] #ruler {
 #diagnostics .row-controls {
   padding-right: 0;
   margin-right: 0;
+}
+
+/* ── the transition between two views (viewmotion.js) ── */
+/* front to back: the tabs, the bottom bar, the transport, what sinks, what covers a panel, the page */
+.view-moving #views {
+  position: relative;
+  z-index: 6;
+}
+.view-moving #sequencer {
+  position: relative;
+  z-index: 5;
+}
+.view-moving #transport {
+  position: relative;
+  z-index: 4;
+}
+.view-moving .panel {
+  overflow-x: hidden; /* (Slide's sections start outside theirs) */
+}
+.view-moving #live-view {
+  overflow: hidden; /* (the gallery comes up from behind the transport) */
+}
+.view-moving #live-stage {
+  overflow: visible; /* (the picture starts bigger than its place there) */
+}
+.view-moving :is(.live-bar, .live-gallery) {
+  position: relative;
+  background: var(--bg);
+}
+.view-moving :is(#preview-stack, #live-canvas) {
+  transform-origin: 0 0;
+}
+/* a bar that has left the view, on its way down */
+.view-moving :is(#sequencer, #live-view).leaving {
+  position: fixed;
+  z-index: 3;
+  pointer-events: none;
+}
+.view-moving #sequencer.leaving {
+  display: block !important;
+}
+.view-moving #sequencer.leaving .seq-slot {
+  min-height: 34px; /* (the ruler has gone back up) */
+}
+.view-moving #live-view.leaving {
+  display: flex;
+}
+.view-moving #live-view.leaving #live-stage {
+  visibility: hidden;
+}
+/* the picture is in front of the bars that sink, and the bars of the view in front of it */
+.view-moving #preview-stack {
+  z-index: 3;
+}
+.view-ruler,
+.view-floor,
+.view-cover {
+  position: fixed;
+  pointer-events: none;
+}
+.view-ruler {
+  z-index: 3;
+  background: var(--panel);
+}
+.view-ruler canvas {
+  position: absolute;
+  background: var(--ink);
+}
+/* the panels and the middle, down to the window's edge */
+.view-floor {
+  z-index: -1;
+  background: linear-gradient(
+    to right,
+    var(--panel) calc(var(--side) - 1px),
+    var(--line) 0 var(--side),
+    var(--ink) 0 calc(100% - var(--side)),
+    var(--line) 0 calc(100% - var(--side) + 1px),
+    var(--panel) 0
+  );
+}
+.view-cover {
+  z-index: 2;
+  overflow: hidden;
+  contain: strict;
+}
+.view-curtain,
+.view-slat,
+.view-noise {
+  position: absolute;
+  background-color: var(--panel);
+}
+.view-curtain {
+  border-top: 2px solid var(--fg);
+  background-image: linear-gradient(color-mix(in srgb, var(--fg) 28%, transparent), transparent 56px);
+}
+.view-slat {
+  transform-origin: 0 0;
+  background-color: var(--raised);
+  border-bottom: 1px solid var(--line-strong);
+}
+.view-noise {
+  background-color: transparent;
+  background-size: 300px 300px;
+  image-rendering: pixelated;
+}
+/* the trial's choice */
+#view-trial {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 100 auto; /* (gives way before the tabs do) */
+  min-width: 176px;
+  margin-left: auto;
+  padding: 0 12px;
+  color: var(--faint);
+}
+#view-trial :is(select, button) {
+  height: 26px;
+  min-width: 0;
+  background: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+#view-trial button {
+  flex: none;
+}
+#view-trial button.on {
+  color: var(--ink);
+  background: var(--fg);
+}
+@media (max-width: 1560px) {
+  #view-trial > span {
+    display: none;
+  }
 }
