@@ -796,7 +796,7 @@ async function fillOnePerCell(page) {
     .locator('.cell-box')
     .nth(4)
     .click({ modifiers: ['Shift'] });
-  await page.click('text=Merge into a span');
+  await page.click('#cell button:text-is("Merge")');
   const spanCheck = await page.evaluate(() => {
     const p = Project.data;
     p.gap = 12;
@@ -823,7 +823,7 @@ async function fillOnePerCell(page) {
   );
   probe = await render(1, 'span.mp4');
   check(probe === '1920,1080,30', `render with a span is 1920×1080, 30 frames (${probe})`);
-  await page.click('text=Split span');
+  await page.click('#cell button:text-is("Split")');
   await page.evaluate(() => {
     Project.data.gap = 0;
     Project.data.spanBezel = false;

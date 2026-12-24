@@ -31,7 +31,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   right edges line up); controls fill, number fields share equally, button rows fill the width; three text sizes
   (10px small caps / units / hints, 11.5px text, 14px titles); everything clickable `--control` tall; spacing in
   4px steps. A row with fields is one shared grid (`UI.splitRow`: field | joiner | field | end slot, a lone
-  field half wide), and a number field's unit (s, px, beats…) goes inside it, faded (`UI.withSuffixes`: pass
+  field across all three), and a number field's unit (s, px, beats…) goes inside it, faded (`UI.withSuffixes`: pass
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
@@ -490,6 +490,8 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `Exporter.view.canvas` (the render's output canvas, set after each finished frame; between awaits it always
   holds a whole frame) at most `RENDER_VIEW_RATE` times a second. Don't draw into the preview from anything else
   while suspended, and don't let `resize` call `draw` then (that wakes the players).
+- The play bar (`.transport-row`) is always one line, down to a window of 1000 (container queries: words go first, then what
+  keys do too); `#fps` keeps its width whatever it says. `tools/viewmotion-test.js` checks: anything added there needs its place.
 - Full screen is `#preview-area` (`UI.toggleFullscreen`); the overlay hides and `Preview.resize` drops the margin.
 
 ## Export outputs

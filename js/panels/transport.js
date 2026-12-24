@@ -106,7 +106,8 @@ Object.assign(UI, {
     const fps = Math.round(project.fps) || 30;
     if (Clock.playing !== this.shownPlaying) {
       this.shownPlaying = Clock.playing;
-      this.play.textContent = Clock.playing ? '❚❚ Pause' : '▶ Play';
+      const [sign, word] = Clock.playing ? ['❚❚', ' Pause'] : ['▶', ' Play'];
+      this.play.replaceChildren(sign, el('span.word', {}, word)); // (the word goes where it's narrow)
       this.play.classList.toggle('on', Clock.playing);
       document.body.classList.toggle('playing', Clock.playing);
     }
@@ -381,22 +382,26 @@ Object.assign(UI, {
   refreshFps() {
     const label = this.fpsLabel;
     if (Exporter.running) {
-      label.textContent = this.renderSpeed ? `${this.renderSpeed.toFixed(1)} fps` : '– fps';
+      label.replaceChildren(el('b', {}, this.renderSpeed ? `${this.renderSpeed.toFixed(1)} fps` : '– fps'));
       label.classList.remove('warn');
       label.title = 'Render speed: frames rendered a second';
       return;
     }
     const stats = Preview.stats;
     if (!stats || !stats.live) {
-      label.textContent = '– fps';
+      label.replaceChildren(el('b', {}, '– fps'));
       label.classList.remove('warn');
       label.title = 'Frame rate: shown while playing';
       return;
     }
     const dropped = Math.round(stats.dropped * 100);
     const step = Preview.power; // Quality Auto's (Preview.adapt)
-    const low = step ? ` · auto −${step}` : Preview.low() ? ' · low' : '';
-    label.textContent = `${Math.round(stats.fps)} fps${low}${dropped ? ` · ${dropped}% dropped` : ''}`;
+    const notes = [
+      step ? `auto −${step}` : Preview.low() ? 'low' : '',
+      dropped ? `${dropped}% dropped` : '',
+    ].filter(Boolean);
+    // the rate, and small under it what there is to say about it: it takes the same room whatever that is
+    label.replaceChildren(el('b', {}, `${Math.round(stats.fps)} fps `), el('small', {}, notes.join(' · ')));
     label.classList.toggle('warn', stats.fps < stats.target * 0.9 || stats.dropped > 0.05);
     label.title = this.fpsTooltip(stats);
   },

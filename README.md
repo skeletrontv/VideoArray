@@ -211,9 +211,9 @@ and write video, which other browsers don't fully support yet.
     and it cycles through the logos in order or at random. A cell can also show an image instead of video
     (drag an image or image folder onto it): sized on a background colour or filling the cell, cycling through
     a folder, with an optional slow _Pan & zoom_ (each image drifts its own way).
-11. **Spans:** select a block of cells (shift-click) and _Merge into a span_: one clip plays across the whole
+11. **Spans:** select a block of cells (shift-click) and _Merge_: one clip plays across the whole
     block, like a video wall. _Gaps cut through spans_ (Composition) keeps the gaps between cells as bars over
-    the span, as the bezels between real monitors would. _Split span_ undoes it.
+    the span, as the bezels between real monitors would. _Split_ undoes it.
 12. **Audio:** a soundtrack and what the picture does with it. _Sound_ starts at **Off**; **File**, **Input**
     or **BPM** (beats alone, no sound) shows only what that needs, and the reactions appear once there's
     something to react to.

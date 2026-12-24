@@ -243,6 +243,87 @@ const check = (ok, what) => {
     `Wall opens on the composition, Edit wall on the editor (${JSON.stringify(middle)})`
   );
 
+  /* ── the cell panel: Merge and Split, and a lone field as wide as the drop-downs ── */
+  const cell = await page.evaluate(() => {
+    T.motion(false);
+    UI.setView('scenes');
+    UI.setGrid(3, 3);
+    const button = (text) =>
+      [...document.querySelectorAll('#cell button')].find((one) => one.textContent === text);
+    const [merge, split] = [button('Merge'), button('Split')];
+    const state = () => `${merge.disabled ? '-' : 'merge'} ${split.disabled ? '-' : 'split'}`;
+    const out = [];
+    Preview.select(0, false);
+    out.push(state());
+    Preview.select(1, true);
+    out.push(state());
+    merge.click();
+    out.push(state());
+    split.click();
+    out.push(state(), Project.data.spans.length);
+    const faded = +getComputedStyle(split).opacity < 0.5;
+    const fits = [merge, split].every((one) => one.scrollWidth <= one.clientWidth);
+    const row = (label) =>
+      [...document.querySelectorAll('#cell .row')].find((one) => $('.row-label', one).textContent === label);
+    const width = (label, what) => Math.round($(what, row(label)).getBoundingClientRect().width);
+    T.motion(true);
+    return {
+      out: out.join(),
+      fits: fits && faded,
+      start: width('Start at', '.field'),
+      fit: width('Fit', 'select'),
+    };
+  });
+  check(
+    cell.out === '- -,merge -,- split,- -,0' && cell.fits,
+    `Merge from two cells on, Split for a span, both as wide as their words need (${cell.out})`
+  );
+  check(cell.start === cell.fit, `Start at is as wide as the drop-downs (${cell.start}, ${cell.fit})`);
+
+  /* ── the play bar: one line, whatever it says and however narrow ── */
+  const narrow = [];
+  for (const width of [1920, 1765, 1500, 1440, 1366, 1280, 1200, 1100, 1000]) {
+    await page.setViewportSize({ width, height: 800 });
+    narrow.push(
+      ...(await page.evaluate(async (width) => {
+        T.motion(false);
+        const wrong = [];
+        for (const key of Object.keys(UI.VIEWS)) {
+          UI.setView(key);
+          for (const rendering of [false, true]) {
+            document.body.classList.toggle('exporting', rendering);
+            $('#fps').replaceChildren(el('b', {}, '120.5 fps '), el('small', {}, 'auto −4 · 100% dropped'));
+            $('#transport-status').textContent = 'a long line about what the render is at just now, '.repeat(
+              4
+            );
+            await T.wait(20);
+            const row = $('.transport-row');
+            const { left, right, height } = row.getBoundingClientRect();
+            const nodes = [...row.children].filter((one) => one.offsetWidth);
+            const boxes = nodes.map((one) => one.getBoundingClientRect());
+            const apart = boxes.every((box, i) => !i || box.left >= boxes[i - 1].right - 0.5);
+            const inside = boxes.every((box) => box.left >= left - 0.5 && box.right <= right + 0.5);
+            const fits = nodes.every(
+              (one) => one.id === 'transport-status' || one.scrollWidth <= one.clientWidth + 1
+            );
+            if (!apart || !inside || !fits || height > 36)
+              wrong.push(`${width} ${key}${rendering ? ' rendering' : ''}`);
+          }
+          document.body.classList.remove('exporting');
+        }
+        $('#transport-status').textContent = '';
+        UI.refreshFps();
+        T.motion(true);
+        return wrong;
+      }, width))
+    );
+  }
+  await page.setViewportSize({ width: 1600, height: 900 });
+  check(
+    !narrow.length,
+    `the play bar stays on one line in every view, down to a window of 1000 (${narrow.join(', ') || 'all'})`
+  );
+
   /* ── by itself ── */
   await page.keyboard.press('6');
   await page.waitForTimeout(600);

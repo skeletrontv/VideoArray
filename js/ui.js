@@ -389,6 +389,10 @@ const UI = {
      between; the [i] or an icon button the end slot; a longer note runs on from where it is to the end slot. */
   splitRow(box, items) {
     box.classList.add('split');
+    // a field with nothing beside it (but [i] in the end slot) fills the row, as a select does
+    const slot = ".info, button.icon, input[type='color']";
+    const beside = items.filter((item) => !(item instanceof Element && item.matches(slot)));
+    box.classList.toggle('lone', beside.length === 1 && this.isField(beside[0]));
     let column = 1;
     items.forEach((item, index) => {
       if (!(item instanceof Element)) return;
