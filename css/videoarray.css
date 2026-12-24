@@ -122,6 +122,43 @@ body {
   padding: 0 20px;
   cursor: pointer;
 }
+/* the left panel's own tabs, in Scenes */
+#side-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line-strong);
+}
+#side-tabs[hidden] {
+  display: none;
+}
+#side-tabs button {
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+#side-tabs button + button {
+  border-left: 1px solid var(--line);
+}
+#side-tabs button:hover {
+  color: var(--text);
+}
+#side-tabs button.on {
+  color: var(--fg);
+  background: var(--raised);
+  border-bottom-color: var(--fg);
+  text-shadow: var(--glow);
+}
 /* a new group of tabs */
 #view-tabs button.gap {
   margin-left: 16px;
@@ -1440,10 +1477,55 @@ body:not(.playing) .cell-label {
 }
 .transport-row {
   display: flex;
-  flex-wrap: wrap; /* a narrow window wraps the readouts instead of pushing them off screen */
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  height: 33px;
+  container: transport / inline-size;
+}
+/* always one line (tools/viewmotion-test.js): nothing in it grows with what it says but the status, which is cut short,
+   and where it's narrow the words go first, then what the keys do as well */
+.transport-row > :not(#transport-status) {
+  flex: none;
+}
+.transport-row > button {
+  white-space: nowrap;
+}
+@container transport (max-width: 880px) {
+  .transport-row > button .word {
+    display: none;
+  }
+  .transport-row > button#play {
+    min-width: 38px;
+    text-align: center;
+  }
+  #playback span:not(.now) {
+    display: none;
+  }
+  /* a render: its progress needs the room */
+  body.exporting .transport-row > :is(#monitor-view, #wall-view, #beat, #quality) {
+    display: none;
+  }
+}
+@container transport (max-width: 730px) {
+  #rec .word {
+    display: none;
+  }
+  .transport-row > #readout {
+    margin-left: 0;
+  }
+}
+@container transport (max-width: 585px) {
+  .transport-row > :is(#to-start, #rec, #keys) {
+    display: none;
+  }
+  .transport-row #time {
+    font-size: 16px;
+  }
+}
+@container transport (max-width: 465px) {
+  .transport-row > :is(#monitor-view, #beat) {
+    display: none;
+  }
 }
 #play {
   min-width: 92px;
@@ -1477,21 +1559,24 @@ body.exporting #playback {
   border-color: var(--fg);
   color: var(--ink);
 }
+/* the running time over the whole length */
 #readout {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
   margin-left: 10px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 #time {
-  font-size: 22px;
-  letter-spacing: 0.06em;
+  font-size: 20px;
+  line-height: 21px;
+  letter-spacing: 0.04em;
   color: var(--fg);
   text-shadow: var(--glow);
 }
 #length {
+  font-size: 10px;
+  line-height: 12px;
   color: var(--muted);
 }
 #transport-status {
@@ -1506,23 +1591,82 @@ body.exporting #playback {
 #transport-status.error {
   color: var(--danger);
 }
-/* the frame rate (the preview's, or the render's while rendering) and the REC box beside it */
-#fps {
-  min-width: 9ch;
-  text-align: right;
-  font-size: 18px;
+/* the Quality and FPS boxes: a small name over a value, a drop-down unseen on top, the details above on hover */
+.gauge {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 33px;
+  border: 1px solid var(--line-strong);
   color: var(--text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+#fps {
+  width: 46px;
+}
+.gauge small {
+  font-size: 9px;
+  line-height: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.gauge b {
+  font-size: 13px;
+  font-weight: normal;
+  line-height: 16px;
+}
+/* a corner that says there's a list */
+.gauge::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  border: 2px solid;
+  border-color: transparent var(--muted) var(--muted) transparent;
+}
+.gauge select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
   cursor: pointer;
 }
-#fps:hover {
+.gauge:hover,
+.gauge:focus-within {
+  border-color: var(--fg);
   color: var(--fg);
-  text-shadow: var(--glow);
 }
-#fps.warn,
+.gauge.warn {
+  border-color: var(--danger);
+}
+.gauge.warn b,
 .diag-value.warn {
   color: var(--danger);
+}
+.gauge-tip {
+  display: none;
+  position: absolute;
+  right: -1px;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 17px;
+  pointer-events: none;
+}
+.gauge:hover .gauge-tip {
+  display: flex;
+  flex-direction: column;
 }
 #rec {
   display: inline-flex;
@@ -2960,9 +3104,15 @@ body.col-resizing * {
   flex: 1 1 auto;
 }
 
+/* what can't be pressed now looks it */
+.panel button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 /* 4, for fields: a row with fields is one grid shared by every section (UI.splitRow), so fields, joiners and
    [i] line up from row to row:   field | joiner (to, ±, ×) | field | end slot
-   A lone field takes the first column: half the controls, the same width as every other field. */
+   A lone field (.lone) takes all three, as wide as a drop-down. */
 .row-controls.split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 2ch minmax(0, 1fr) var(--control);
@@ -2983,6 +3133,13 @@ body.col-resizing * {
 }
 .row-controls.split > .info {
   width: var(--control);
+}
+.row-controls.split.lone > :first-child {
+  grid-column: 1 / 4 !important; /* (over the place it was given) */
+}
+/* two on a row, with their units: the arrows Chrome shows under the pointer would lie over the digits (the keys step) */
+.row-controls.split:not(.lone) > .field > input[type='number'] {
+  appearance: textfield;
 }
 /* a field with its unit inside, after the value and faded: [ 4      s ] */
 .field {

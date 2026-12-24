@@ -91,15 +91,15 @@ const Preview = {
 
   /* Settings for this computer (not the project): kept in this browser. */
   SETTINGS_KEY: 'videoarray.preview',
-  SETTINGS_VERSION: 3, // 2: Processor became the default Decode; 3: Auto the default Quality
+  SETTINGS_VERSION: 4, // 2: Processor became the default Decode; 3: Auto the default Quality; 4: Quality in per cent
   settings: null,
   SETTING_DEFAULTS: {
     decode: 'cpu', // 'cpu': proxies decoded on the processor | 'gpu': <video> elements (the graphics card's decoder)
     fpsCap: 30, //   most frames a second the preview draws (0: the composition's frame rate)
-    size: 1, //      1: the canvas at screen resolution | 0.5: half (the picture is scaled up)
-    // 'auto': High, made lighter step by step while this computer can't keep up (see adapt)
-    // 'high': as the render draws | 'low': for live shows on slow computers (see Compositor.quality): at most
-    // half size, quicker scaling, glitches worked out on fewer pixels, the frame-rate cap kept with Mosh on
+    // 'auto': 100%, made lighter step by step while this computer can't keep up (see adapt), or how big the preview
+    // is drawn, in per cent of its size on screen: '100' and '75' draw everything as the render does; '50' and '25'
+    // are for live shows on slow computers (Compositor.quality 'low'): quicker scaling, glitches worked out on fewer
+    // pixels, the frame-rate cap kept with Mosh on
     quality: 'auto',
     // 'standard' | 'combined': on trial, the filters, trails, VHS, scanlines, grain and vignette in one pass on the
     // graphics card (combined.js); the render always draws them the standard way
@@ -109,19 +109,23 @@ const Preview = {
     view: 'signal',
   },
 
+  QUALITIES: ['auto', '100', '75', '50', '25'],
+  CAPS: [60, 50, 30, 25, 24, 20, 15, 12], // the frame-rate caps to choose from (and 0: none)
+
   /* This computer's Preview settings (localStorage), with the defaults for anything not saved. */
   loadSettings() {
     const saved = Saved.read(this.SETTINGS_KEY, {});
     const d = this.SETTING_DEFAULTS;
-    // the same for 'high' before version 3: it was the default
-    const quality = saved.quality === 'low' || (saved.quality === 'high' && saved.version >= 3);
+    // before version 4 it was 'high' (before 3 only as the default) or 'low', with Size (1 or 0.5) beside it
+    let { quality } = saved;
+    if (quality === 'high' && saved.version >= 3) quality = saved.size === 0.5 ? '50' : '100';
+    if (quality === 'low') quality = '50';
     // settings saved before version 2 carry the old default ('gpu') whenever something else was changed
     const chosen = saved.decode === 'cpu' || (saved.decode === 'gpu' && saved.version >= 2);
     this.settings = {
       decode: chosen ? saved.decode : d.decode,
-      fpsCap: [0, 12, 15, 20, 24, 25, 30, 50, 60].includes(saved.fpsCap) ? saved.fpsCap : d.fpsCap,
-      size: saved.size === 0.5 ? 0.5 : d.size,
-      quality: quality ? saved.quality : d.quality,
+      fpsCap: [0, ...this.CAPS].includes(saved.fpsCap) ? saved.fpsCap : d.fpsCap,
+      quality: this.QUALITIES.includes(quality) ? quality : d.quality,
       effects: saved.effects === 'combined' ? 'combined' : d.effects,
       view: ['monitors', 'wall'].includes(saved.view) ? saved.view : d.view,
     };
@@ -131,8 +135,10 @@ const Preview = {
   setSetting(name, value) {
     this.settings[name] = value;
     Saved.write(this.SETTINGS_KEY, { ...this.settings, version: this.SETTINGS_VERSION });
-    if (name === 'quality') this.power = 0;
-    if (name === 'size' || name === 'quality') this.resize();
+    if (name === 'quality') {
+      this.power = 0;
+      this.resize();
+    }
     this.bide();
     this.dirty = true;
     this.lastFrameNo = -1;
@@ -141,7 +147,7 @@ const Preview = {
 
   /* Frames a second the preview draws while playing: the composition's, or the cap if that's lower. Not with Mosh
      on: it builds each frame from the last ones (trails, freezes, rewinds), so it needs every frame to look as the
-     render will; at Quality Low the cap counts anyway (trails fade a little faster than in the render). */
+     render will; at 50% and under the cap counts anyway (trails fade a little faster than in the render). */
   rate() {
     if (this.comparing) return 1000; // every animation frame (see compareEffects)
     const project = this.shown || Project.data;
@@ -151,22 +157,21 @@ const Preview = {
     return Math.min(project.fps, capped ? cap : Infinity, most);
   },
 
-  /* Quality Low (for live shows on slow computers), chosen or reached by Auto */
+  /* the lighter way of drawing: Quality 50% and under, chosen or reached by Auto */
   low() {
-    return this.settings.quality === 'low' || this.power >= 2;
+    return this.size() <= 0.5;
   },
 
-  /* the Size setting, at most half at Quality Low */
+  /* how big the preview is drawn, of its size on screen */
   size() {
-    const { size } = this.settings;
-    if (this.low()) return Math.min(size, 0.5);
-    return this.power === 1 ? Math.max(Math.min(size, 0.5), size * 0.75) : size;
+    const { quality } = this.settings;
+    return quality === 'auto' ? [1, 0.75, 0.5][Math.min(this.power, 2)] : Number(quality) / 100;
   },
 
   /* ── Quality Auto ── */
 
   power: 0, // how many of these steps it has taken; each keeps the ones before
-  POWER_STEPS: ['', '¾ size', 'Low', 'Low, 20 fps', 'Low, 20 fps, no textures or Mosh'],
+  POWER_STEPS: ['', '75%', '50%', '50%, 20 fps', '50%, 20 fps, no textures or Mosh'],
   SLOW_FPS: 20,
   LATE: 0.8, //          fewer than this share of the frames it should draw is falling behind
   LATE_FOR: 2, //        seconds of that before a step
@@ -207,7 +212,7 @@ const Preview = {
     }
   },
 
-  /* The graphics card gave up (Generators.lose): Auto goes straight to Low. */
+  /* The graphics card gave up (Generators.lose): Auto goes straight to 50%. */
   strained() {
     if (this.settings.quality === 'auto' && this.power < 2) this.setPower(2);
     this.easy = 0;

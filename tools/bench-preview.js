@@ -76,11 +76,11 @@ function makeClips() {
       window.__t.draws++;
     };
   });
-  for (const quality of ['high', 'low']) {
+  for (const quality of ['100', '50']) {
     const result = await page.evaluate(
       async ({ quality, seconds }) => {
         if (Preview.SETTING_DEFAULTS.quality) Preview.setSetting('quality', quality);
-        else if (quality === 'low') return null;
+        else if (quality === '50') return null;
         Clock.seek(0);
         Clock.play();
         await new Promise((resolve) => setTimeout(resolve, 1500)); // decks open and settle

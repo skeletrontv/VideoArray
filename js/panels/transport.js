@@ -1,6 +1,6 @@
 /* panels/transport.js: the transport under the preview: back to the start, play, full screen, the monitor view, the
- * time, the beat readout (BPM over the count; click to tap the tempo), the frame-rate readout with its REC box, and
- * the ruler: a measuring-tape timeline over the render length. Click or drag the ruler to move the playhead; a
+ * time, the beat readout (BPM over the count; click to tap the tempo), the Quality and FPS boxes, the REC box, and the
+ * ruler: a measuring-tape timeline over the render length. Click or drag the ruler to move the playhead; a
  * marked range (I and O) is shaded between brackets. It looks the same in every view that has it.
  *
  * The Clip / Show switch (`Project.data.playback`): a Clip is as long as the render and starts again; a Show has no
@@ -8,7 +8,7 @@
  *
  * Adds to UI: buildTransport, setPlayback, refreshPlayback, rulerPass, rulerLength, onRuler, fromRuler, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
  *             bindRuler, timeAtRuler, frameTime, drawRuler, drawRange, rulerScale, rulerColours,
- *             markRange, clearRange, refreshFps, fpsTooltip, showRendering, toggleFullscreen, bindFullscreen,
+ *             markRange, clearRange, buildGauges, refreshGauges, autoStep, refreshFps, showRendering, toggleFullscreen, bindFullscreen,
  *             refreshBeat
  *
  * While a render runs (body.exporting) the transport follows the render instead of the preview: the playhead and
@@ -57,8 +57,7 @@ Object.assign(UI, {
     this.timeLabel = $('#time');
     this.lengthLabel = $('#length');
     this.status = $('#transport-status');
-    this.fpsLabel = $('#fps');
-    this.fpsLabel.onclick = () => this.showPreviewSettings();
+    this.buildGauges();
     this.ruler = $('#ruler');
     this.rulerCanvas = $('#ruler-canvas');
     this.playhead = $('#playhead');
@@ -77,7 +76,7 @@ Object.assign(UI, {
         this.drawRuler();
     });
     Bus.on('theme', () => this.drawRuler());
-    Bus.on('stats', () => this.refreshFps());
+    Bus.on('stats', () => this.refreshGauges());
     Bus.on('export', (detail) => this.showRendering(detail));
     // the loop below sleeps while nothing moves; these can change what it shows
     for (const name of ['clock', 'project', 'sound', 'export']) Bus.on(name, () => this.moveTransport());
@@ -133,7 +132,8 @@ Object.assign(UI, {
     const fps = Math.round(project.fps) || 30;
     if (Clock.playing !== this.shownPlaying) {
       this.shownPlaying = Clock.playing;
-      this.play.textContent = Clock.playing ? '❚❚ Pause' : '▶ Play';
+      const [sign, word] = Clock.playing ? ['❚❚', ' Pause'] : ['▶', ' Play'];
+      this.play.replaceChildren(sign, el('span.word', {}, word)); // (the word goes where it's narrow)
       this.play.classList.toggle('on', Clock.playing);
       document.body.classList.toggle('playing', Clock.playing);
     }
@@ -455,53 +455,78 @@ Object.assign(UI, {
     );
   },
 
-  /* ── the frame-rate readout ── */
+  /* ── the Quality and FPS boxes ── */
 
-  /* "30 fps", or "24 fps · 4% dropped" in red when the preview can't keep up (Preview.measure, once a second).
-     While rendering: how many frames a second the render gets through. */
-  refreshFps() {
-    const label = this.fpsLabel;
-    if (Exporter.running) {
-      label.textContent = this.renderSpeed ? `${this.renderSpeed.toFixed(1)} fps` : '– fps';
-      label.classList.remove('warn');
-      label.title = 'Render speed: frames rendered a second';
-      return;
-    }
-    const stats = Preview.stats;
-    if (!stats || !stats.live) {
-      label.textContent = '– fps';
-      label.classList.remove('warn');
-      label.title = 'Frame rate: shown while playing';
-      return;
-    }
-    const dropped = Math.round(stats.dropped * 100);
-    const step = Preview.power; // Quality Auto's (Preview.adapt)
-    const low = step ? ` · auto −${step}` : Preview.low() ? ' · low' : '';
-    label.textContent = `${Math.round(stats.fps)} fps${low}${dropped ? ` · ${dropped}% dropped` : ''}`;
-    label.classList.toggle('warn', stats.fps < stats.target * 0.9 || stats.dropped > 0.05);
-    label.title = this.fpsTooltip(stats);
+  /* Two small boxes that say how the preview is set and how it's doing. A click opens the choices (a drop-down lies
+     over each box, unseen); pointing at one shows the rest: dropped frames, and the step Quality Auto is on. */
+  buildGauges() {
+    const gauge = (box, select, label) => {
+      const tip = el('span.gauge-tip');
+      select.setAttribute('aria-label', label);
+      select.addEventListener('change', () => select.blur()); // (or the number keys would pick from it)
+      box.append(select, tip);
+      return { box, value: $('b', box), select, tip };
+    };
+    this.gauges = {
+      quality: gauge($('#quality'), this.qualitySelect(), 'Preview quality'),
+      fps: gauge($('#fps'), this.capSelect(), 'Most frames a second'),
+    };
   },
 
-  /* The readout's hover text: what it measured, and what to try when it falls short. */
-  fpsTooltip(stats) {
-    const limit = stats.capped ? 'the Preview frame-rate cap' : "the composition's frame rate";
-    let decoding = '';
-    if (stats.cpu && stats.cpu === stats.open) decoding = ', all decoded on the processor';
-    else if (stats.cpu) decoding = `, ${stats.cpu} decoded on the processor`;
-    return [
-      `Preview: ${stats.fps.toFixed(1)} of ${stats.target} frames a second drawn (${limit} is the most it draws).`,
-      `Clips: ${stats.clipFps.toFixed(1)} frames a second each, on average, from ${stats.playing} playing ` +
-        `videos (${stats.open} open${decoding}).`,
-      ...(Preview.power
-        ? [
-            `Quality Auto is easing the load, step ${Preview.power} of 4: ${Preview.POWER_STEPS[Preview.power]}.`,
-          ]
-        : []),
-      `Dropped: ${(stats.dropped * 100).toFixed(1)}% of their frames came too late to show.`,
-      '',
-      'If the preview falls short or frames drop: set Quality to Low (Q), make proxies, try the other Decode in ' +
-        'the Preview settings (click here), use fewer cells or fewer blends at once, or turn off textures in the Look.',
-    ].join('\n');
+  /* What they're set to (Preview.settings) and what the last second was like. */
+  refreshGauges() {
+    if (!this.gauges) return;
+    const { quality, fps } = this.gauges;
+    const { settings } = Preview;
+    const auto = settings.quality === 'auto';
+    quality.select.value = settings.quality;
+    fps.select.value = String(settings.fpsCap);
+    quality.select.disabled = fps.select.disabled = Exporter.running; // (the preview shows the render then)
+    quality.value.textContent = auto ? 'Auto' : `${settings.quality}%`;
+    const means = {
+      auto: 'Auto: 100% while this computer keeps up',
+      100: '100%: as the render draws',
+      75: '75%: smaller, everything drawn',
+      50: '50%: smaller, drawn the lighter way',
+      25: '25%: smallest, drawn the lighter way',
+    };
+    const says = (tip, lines) =>
+      tip.replaceChildren(...lines.filter(Boolean).map((line) => el('span', {}, line)));
+    says(quality.tip, [means[settings.quality], this.autoStep(), 'The preview only. Q: 50% and back']);
+    this.refreshFps();
+  },
+
+  /* "Auto −3: 50%, 20 fps", or nothing when Quality Auto isn't easing the load */
+  autoStep() {
+    return Preview.power ? `Auto −${Preview.power}: ${Preview.POWER_STEPS[Preview.power]}` : '';
+  },
+
+  /* The FPS box: frames drawn a second, in red when the preview can't keep up (Preview.measure, once a second).
+     While rendering: how many frames a second the render gets through. */
+  refreshFps() {
+    const { box, value, tip } = this.gauges.fps;
+    const stats = !Exporter.running && Preview.stats && Preview.stats.live ? Preview.stats : null;
+    const lines = [];
+    let shown = '–';
+    let warn = false;
+    if (Exporter.running) {
+      const speed = this.renderSpeed;
+      if (speed) shown = speed.toFixed(speed < 99.95 ? 1 : 0);
+      lines.push('Frames rendered a second');
+    } else if (stats) {
+      shown = String(Math.round(stats.fps));
+      warn = stats.fps < stats.target * 0.9 || stats.dropped > 0.05;
+      lines.push(
+        `${stats.fps.toFixed(1)} of ${stats.target} frames a second drawn`,
+        `${(stats.dropped * 100).toFixed(1)}% of the clips' frames dropped`,
+        this.autoStep(),
+        warn && !this.autoStep() && 'Too much for this computer: try a lower Quality'
+      );
+    } else lines.push('Frames a second, shown while playing');
+    if (!Exporter.running) lines.push('Click: the most it draws');
+    value.textContent = shown;
+    box.classList.toggle('warn', warn);
+    tip.replaceChildren(...lines.filter(Boolean).map((line) => el('span', {}, line)));
   },
 
   /* ── while rendering ── */
@@ -528,7 +553,7 @@ Object.assign(UI, {
       this.statusTimer = setTimeout(() => (this.status.textContent = this.status.title = ''), 10000);
       this.renderSpeed = 0;
     }
-    this.refreshFps();
+    this.refreshGauges();
     this.moveTransport(true);
   },
 

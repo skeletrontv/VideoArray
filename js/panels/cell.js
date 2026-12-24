@@ -87,8 +87,8 @@ Object.assign(UI, {
       hue: adjust('hue', -180, 180, 1, (value) => `${value}°`),
       info: el('div.note'), // what the cell plays, or what's missing
       title: $('#cell-title'), // the group's head: "Cell 4", "Span 1 (2×2)", "3 cells"
-      merge: this.button('Merge into a span', () => this.mergeSelection(), '.small'),
-      split: this.button('Split span', () => this.splitSelection(), '.small'),
+      merge: this.button('Merge', () => this.mergeSelection(), '.small'),
+      split: this.button('Split', () => this.splitSelection(), '.small'),
     });
     controls.copy = this.button('Copy', () => this.copyCell(), '.small');
     controls.copy.title = "Copy the cell's source and every setting (Ctrl+C)";
@@ -106,7 +106,7 @@ Object.assign(UI, {
         controls.merge,
         controls.split,
         this.info(
-          'Merge the selected cells (shift-click to select several) into one span that plays one source across the block, like a video wall. The top-left cell keeps its settings.'
+          'Merge makes the selected cells (shift-click to select several) one span that plays one source across the block, like a video wall. The top-left cell keeps its settings. Split makes a selected span single cells again.'
         )
       ),
       this.row('Source', controls.source),
@@ -233,11 +233,11 @@ Object.assign(UI, {
     const spans = Layout.validSpans(project);
     const spanAt = (index) => spans.find((s) => s.row * project.cols + s.col === index);
     controls.title.textContent = this.cellTitle(indices, spanAt);
-    controls.split.hidden = !indices.some((index) => spanAt(index));
-    // one cell: Merge waits, faded, for shift-clicked cells (a span shows Split instead)
+    // Merge is for two cells or more, Split for a span (several cells already); faded otherwise
     controls.merge.disabled = cells.length < 2;
-    controls.merge.hidden = cells.length < 2 && !controls.split.hidden;
-    controls.merge.title = cells.length < 2 ? 'Shift-click more cells to merge them' : '';
+    controls.merge.title = cells.length < 2 ? 'Shift-click more cells to merge them' : 'Make them one span';
+    controls.split.disabled = !indices.some((index) => spanAt(index));
+    controls.split.title = controls.split.disabled ? 'Select a span to split it' : 'Back to single cells';
     const copied = this.cellClipboard;
     controls.paste.disabled = !copied;
     controls.paste.title = copied
