@@ -1455,7 +1455,7 @@ async function fillOnePerCell(page) {
     return out;
   });
   check(
-    views.library.shown === 'library,images,project,formatting,loop,generate' &&
+    views.library.shown === 'library,images,formatting,loop,generate' &&
       views.browser &&
       views.wall.shown === 'wall,g-global,g-cell' &&
       views.wall.right &&

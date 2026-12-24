@@ -93,22 +93,137 @@ body {
   grid-template-columns: var(--side) 1fr var(--side);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
+/* the top bar: the project's buttons as wide as the left panel, the tabs, the name as wide as the right panel */
 #views {
   grid-column: 1 / -1;
-  display: flex;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
   background: var(--panel);
   border-bottom: 1px solid var(--line-strong);
 }
 #views .brand {
-  width: var(--side);
   box-sizing: border-box;
   border-bottom: 0;
-  border-right: 1px solid var(--line);
+  border-left: 1px solid var(--line);
   padding: 8px 16px;
+}
+#project {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 12px;
+  border-right: 1px solid var(--line);
+}
+#project-row,
+#project-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#project button {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+#project-row button {
+  flex: 1 1 0;
+}
+#project-row .info {
+  flex: none;
+  width: 26px;
+  padding: 0;
+}
+#project button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#file::after {
+  content: ' ▾';
+}
+#file.on {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--ink);
+}
+#project-line {
+  height: 18px;
+}
+#project-line button {
+  height: 18px;
+  padding: 0 6px;
+  font-size: 10px;
+}
+#project-status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--muted);
+}
+/* File's menu, and a line too long for its place: under the bar, over the panel */
+#project-actions {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  right: -1px;
+  z-index: 40;
+  padding: 4px 0;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+}
+#project-actions[hidden] {
+  display: none;
+}
+#project-actions button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+#project-actions button:is(:hover, :focus-visible) {
+  background: var(--fg);
+  color: var(--ink);
+  outline: 0;
+}
+#project-actions small {
+  font-size: 10px;
+  opacity: 0.6;
+}
+#project-note {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  right: -1px;
+  z-index: 30;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+#project-note[hidden] {
+  display: none;
+}
+#project-status.error,
+#project-note.error {
+  color: var(--danger);
 }
 #view-tabs {
   display: flex;
+  min-width: 0;
+  container: tabs / inline-size;
 }
 #view-tabs button {
   font: inherit;
@@ -159,10 +274,20 @@ body {
   border-bottom-color: var(--fg);
   text-shadow: var(--glow);
 }
-/* a new group of tabs */
-#view-tabs button.gap {
-  margin-left: 16px;
-  border-left: 1px solid var(--line);
+/* between two groups of tabs: a dithered fade (UI.paintTabGaps) */
+.tab-gap {
+  position: relative;
+  flex: none;
+  width: 16px;
+  border-right: 1px solid var(--line);
+}
+.tab-gap canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.85;
+  image-rendering: pixelated;
 }
 #view-tabs button:hover {
   color: var(--text);
@@ -175,6 +300,31 @@ body {
 }
 #view-tabs .view-num {
   color: var(--faint);
+}
+/* narrower: closer together, then the numbers over the names, then smaller letters (tools/viewmotion-test.js) */
+@container tabs (max-width: 900px) {
+  #view-tabs button {
+    padding: 0 12px;
+    letter-spacing: 0.1em;
+  }
+}
+@container tabs (max-width: 720px) {
+  #view-tabs button {
+    padding: 0 8px;
+  }
+  #view-tabs .view-num {
+    display: block;
+  }
+}
+@container tabs (max-width: 560px) {
+  #view-tabs button {
+    padding: 0 4px;
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .tab-gap {
+    width: 8px;
+  }
 }
 body.exporting #views {
   opacity: 0.5;
@@ -920,9 +1070,15 @@ input[type='checkbox']:checked {
   box-shadow: inset 0 0 0 2px var(--ink);
   border-color: var(--fg);
 }
+/* buttons show the focus only while Tab moves it (body.tabbing, shortcuts.js): a clicked button keeps it, and at the
+   next shortcut Chrome would outline it as if it were picked */
+button:focus,
+#ruler:focus {
+  outline: 0;
+}
 select:focus,
 input:focus,
-button:focus-visible {
+body.tabbing button:focus-visible {
   outline: 1px solid var(--fg);
   outline-offset: 0;
   border-color: var(--fg);
@@ -1700,7 +1856,7 @@ body.exporting #playback {
   cursor: pointer;
   touch-action: none;
 }
-#ruler:focus-visible {
+body.tabbing #ruler:focus-visible {
   outline: 1px solid var(--fg);
 }
 #ruler-canvas {
@@ -3026,7 +3182,7 @@ body.col-resizing * {
   cursor: pointer;
 }
 .br-x:hover,
-.br-x:focus-visible {
+body.tabbing .br-x:focus-visible {
   border-color: #ff5a4d;
   outline: none;
 }

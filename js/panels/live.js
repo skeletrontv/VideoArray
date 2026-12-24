@@ -5,7 +5,7 @@
  *
  * Defines: TRIGGER_INFO, BIO_INFO
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, deleteLive, openLive,
- * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, readSpots, dropSpots, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges
+ * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, readSpots, dropSpots, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges, refreshAtLoop
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's). In the Live view edits go to a
