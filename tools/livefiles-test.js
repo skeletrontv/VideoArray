@@ -156,6 +156,58 @@ function check(ok, message) {
   await all.filter({ hasText: 'two' }).dragTo(page.locator('.br-bin').first());
   const inBin = () => page.evaluate(() => Project.data.bins[0].clipIds.join());
   check((await inBin()) === 'one,two', 'several go into a folder at once');
+
+  // the folders on the far right, the open one's files left of them; the app's own folders under yours
+  const panes = await page.evaluate(() =>
+    ['.br-player', '.br-all', '.br-in-bin', '.br-tree'].map((name) => $(name).getBoundingClientRect().left)
+  );
+  check(
+    panes.every((left, i) => !i || left > panes[i - 1]),
+    'left to right: Details, All files, the open folder, the folders'
+  );
+  await page.evaluate(() => {
+    const clip = {
+      id: 'Loops/round.mp4',
+      name: 'round.mp4',
+      folderId: 'Loops',
+      status: 'ready',
+      duration: 2,
+    };
+    Media.clips.set(clip.id, { ...clip, width: 320, height: 180, codec: 'avc', thumb: 'data:,' });
+    Media.folders.set('Loops', { id: 'Loops', name: 'Loops', clipIds: [clip.id] });
+    UI.refreshBrowser();
+  });
+  const names = () => page.locator('.br-bin .name').allTextContents();
+  check((await names()).join() === 'New folder,Loops,Live sources', "the app's folders are under yours");
+  const inside = page.locator('.br-in-bin tbody tr');
+  await page.locator('.br-bin', { hasText: 'Loops' }).click();
+  check((await inside.allTextContents()).join().includes('round.mp4'), 'Loops opens');
+  const app = page.locator('.br-bin', { hasText: 'Live sources' });
+  await app.click();
+  check((await inside.count()) === 3, 'Live sources opens');
+  const before = await page.evaluate(() => JSON.stringify(Project.data));
+  await all.filter({ hasText: 'one' }).dragTo(app);
+  await all.filter({ hasText: 'one' }).dragTo(page.locator('.br-in-bin'));
+  await inside.nth(0).dragTo(inside.nth(2));
+  check((await page.evaluate(() => JSON.stringify(Project.data))) === before, 'nothing can be dropped in it');
+  const fromApp = await page.evaluate(() => {
+    const cells = JSON.stringify(Project.data.cells);
+    Preview.select(0);
+    UI.useBinInCells();
+    const source = Project.data.cells[0].source;
+    Project.undo();
+    return source.kind === 'folder' && Media.sourceExists(source) && JSON.stringify(Project.data.cells) === cells;
+  });
+  check(fromApp, 'Use in selected cells plays it');
+  await inside.filter({ hasText: 'three' }).dragTo(page.locator('.br-bin').first());
+  check((await inBin()) === 'one,two,three', 'its files can be dragged into yours');
+  await page.locator('.br-bin').first().click();
+  await inside.filter({ hasText: 'three' }).locator('.br-x').click();
+  check((await inBin()) === 'one,two', 'and ✕ there only takes one out');
+  await all.filter({ hasText: 'three' }).dragTo(page.locator('.br-in-bin'));
+  check((await inBin()) === 'one,two,three', "dropped on the open folder's files, it goes in too");
+  await page.evaluate(() => UI.takeOutOfBin(['three']));
+  await page.evaluate(() => (Media.clips.delete('Loops/round.mp4'), Media.folders.delete('Loops')));
   await page.locator('.br-filters button', { hasText: 'Unused' }).click();
   check((await all.count()) === 0, 'Unused leaves out those in cells');
   await page.locator('.br-filters button', { hasText: 'Live' }).click();

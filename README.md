@@ -72,9 +72,9 @@ and write video, which other browsers don't fully support yet.
    (on a row under the pointer) removes a clip or a whole folder from the library, and the same in Logos &
    images. The files on your computer stay as they are. Cells and settings that used it show "not loaded" until
    you add it again (you're asked first when something uses it).
-   **Your folders** (the Library view): the bottom of the window is a file browser, with the composition playing on above it. Third from the left, _Your folders_:
+   **Your folders** (the Library view): the bottom of the window is a file browser, with the composition playing on above it. On the far right, _Your folders_:
    _+ New folder_, _+ New sub folder_ (a folder in the open one), rename, a colour, the red ✕ deletes one (what was inside moves up a level;
-   the files stay). Beside it, the open folder's files in their order (drag to reorder, _Take out_, _Use in
+   the files stay). Under them are the app's own folders (_Loops_, _Live sources_, _Generated_…, marked app): they open and play like yours, but fill themselves, so nothing can be dropped into them. Left of the folders, the open folder's files in their order (drag to reorder, _Take out_, _Use in
    selected cells_). First on the left, _Details_: a player and the picked file's details (☆, tags, In/out, Loops, Remove); then _All files_, sortable by name, length, size, resolution or folders (drag the line at a column name's right to resize that column, the ones after it move along; double click to reset), ↑ ↓ to move through a list (Shift picks a run), Delete to take the picked files out of the open folder (its list) or out of the project (All files), _Smart rename_ for shorter names of the picked files in the app (Tidy, Words, Shortest or back to the File name; the files on disk keep theirs), with a find box and
    filters (in no folder, unused). The red ✕ at the end of a row deletes a folder (its files stay), takes a
    file out of the open folder, or (in All files) removes the file from the project. Drag files (shift/ctrl-click for several) onto a folder, or use _Add →_; drag a file or a folder onto a cell of the composition to play it there. Delete empties the selected cells instead if you clicked the composition last. A file can be in any number of folders; a folder is a source for cells, matrix groups and

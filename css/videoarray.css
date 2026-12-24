@@ -1462,7 +1462,7 @@ button.quiet {
 .folder .name {
   font-weight: 700;
 }
-.folder .tag {
+:is(.folder, .br-bin) .tag {
   flex: none;
   padding: 0 3px;
   border: 1px solid var(--line-strong);
@@ -1502,8 +1502,7 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background:
-    repeating-linear-gradient(
+  background: repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -2832,8 +2831,8 @@ body.exporting #loop-editor {
   display: none;
   grid-column: 1 / -1;
   min-height: 0;
-  /* Details | All files | your folders | the open folder's files */
-  grid-template-columns: minmax(240px, 1.05fr) minmax(0, 2.1fr) minmax(200px, 0.9fr) minmax(0, 1.5fr);
+  /* Details | All files | the open folder's files | the folders */
+  grid-template-columns: minmax(240px, 1.05fr) minmax(0, 2.1fr) minmax(0, 1.5fr) minmax(200px, 0.9fr);
   gap: 8px;
   padding: 8px;
   border-top: 1px solid var(--line-strong);
@@ -3783,7 +3782,7 @@ body[data-view='sources'].live-composition #preview-area {
   position: absolute;
 }
 
-/* ── the launch window (panels/launch.js): a classic Windows dialog in the theme's colour, over a half-black app ── */
+/* ── the launch window (panels/launch.js): a classic Windows dialog in the theme's colour, over an app under 75% black ── */
 #launch {
   --lit: color-mix(in srgb, var(--fg) 62%, var(--ink)); /* the two sides of a raised edge */
   --shade: #000;
@@ -3794,7 +3793,7 @@ body[data-view='sources'].live-composition #preview-area {
   display: grid;
   place-items: center;
   padding: 12px;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.75);
   font-size: 13px;
 }
 #launch[hidden] {
