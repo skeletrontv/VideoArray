@@ -1313,7 +1313,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -3051,10 +3052,11 @@ body[data-view='sources'] #preview-area {
   padding: 8px 12px;
 }
 .live-bar .toggles {
-  flex: 3 1 0;
+  flex: 1 1 auto;
 }
-.live-bar .toggles + .toggles {
-  flex: 2 1 0;
+.live-bar .toggles button {
+  flex: 1 1 auto;
+  padding: 3px 6px;
 }
 .live-bar .toggles button,
 .live-groups .toggles button {
@@ -3094,8 +3096,9 @@ button.live-card {
 button.live-card[hidden] {
   display: none;
 }
-.live-card canvas {
-  display: block;
+.live-card :is(canvas, img) {
+  display: block; /* (its full size before the picture is there) */
+  object-fit: cover;
   width: 100%;
   aspect-ratio: 16 / 9;
   background: #000;
@@ -3190,4 +3193,210 @@ body[data-view='sources'] #ruler {
 #diagnostics .row-controls {
   padding-right: 0;
   margin-right: 0;
+}
+
+/* ── the transition between two views (viewmotion.js) ── */
+/* front to back: the tabs, the bottom bar, the transport, what sinks, what covers a panel, the page */
+.view-moving #views {
+  position: relative;
+  z-index: 6;
+}
+.view-moving #sequencer {
+  position: relative;
+  z-index: 5;
+}
+.view-moving #transport {
+  position: relative;
+  z-index: 4;
+}
+.view-moving #live-view {
+  overflow: hidden; /* (the gallery comes up from behind the transport) */
+}
+.view-moving #live-stage {
+  overflow: visible; /* (the picture starts bigger than its place there) */
+}
+.view-moving :is(.live-bar, .live-gallery) {
+  position: relative;
+  background: var(--bg);
+}
+.view-moving :is(#preview-stack, #live-canvas) {
+  transform-origin: 0 0;
+}
+/* a bar that has left the view, on its way down */
+.view-moving :is(#sequencer, #live-view).leaving {
+  position: fixed;
+  z-index: 3;
+  pointer-events: none;
+}
+.view-moving #sequencer.leaving {
+  display: block !important;
+}
+.view-moving #sequencer.leaving .seq-slot {
+  min-height: 34px; /* (the ruler has gone back up) */
+}
+.view-moving #live-view.leaving {
+  display: flex;
+}
+.view-moving #live-view.leaving #live-stage {
+  visibility: hidden;
+}
+/* the picture is in front of the bars that sink, and the bars of the view in front of it */
+.view-moving #preview-stack {
+  z-index: 3;
+}
+.view-ruler,
+.view-floor,
+.view-cover {
+  position: fixed;
+  pointer-events: none;
+}
+.view-ruler {
+  z-index: 3;
+  background: var(--panel);
+}
+.view-ruler canvas {
+  position: absolute;
+  background: var(--ink);
+}
+/* the panels and the middle, down to the window's edge */
+.view-floor {
+  z-index: -1;
+  background: linear-gradient(
+    to right,
+    var(--panel) calc(var(--side) - 1px),
+    var(--line) 0 var(--side),
+    var(--ink) 0 calc(100% - var(--side)),
+    var(--line) 0 calc(100% - var(--side) + 1px),
+    var(--panel) 0
+  );
+}
+.view-cover {
+  z-index: 2;
+  overflow: hidden;
+  contain: strict;
+}
+.view-noise {
+  position: absolute;
+  background-size: 300px 300px;
+  image-rendering: pixelated;
+}
+
+/* ── the Live view's slim bar (panels/liveview.js): the ruler's place and height, options | the gallery, sideways ── */
+#live-strip {
+  display: none;
+  height: 62px; /* (#ruler's) */
+  gap: 12px;
+  background: var(--panel);
+}
+body[data-view='sources'].live-slim #live-strip {
+  display: flex;
+}
+.live-slim :is(.live-bar, .live-gallery) {
+  display: none;
+}
+/* (with the canvas's 1px outline, the picture's place in Scenes) */
+.live-slim #live-stage {
+  margin: 7px;
+}
+.live-options {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  justify-content: space-between;
+  width: 392px;
+}
+.live-options > div {
+  display: flex;
+  gap: 8px;
+}
+.live-options .toggles {
+  flex: 1 0 auto;
+}
+.live-options select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.live-options :is(button, select) {
+  height: var(--control);
+}
+.live-options .toggles button {
+  flex: 1 1 auto;
+  padding: 0 6px;
+  text-align: center;
+}
+.live-options button.icon {
+  flex: none;
+  width: var(--control);
+  padding: 0;
+}
+:is(.live-options, .live-bar) button:disabled {
+  opacity: 0.35;
+}
+#live-strip .live-cards {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  user-select: none;
+}
+#live-strip .live-card {
+  position: relative;
+  flex: none;
+  height: 62px;
+  aspect-ratio: 16 / 9;
+}
+#live-strip .live-card :is(canvas, img) {
+  height: 100%;
+  aspect-ratio: auto;
+}
+#live-strip .live-card span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0 4px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 10px;
+}
+button.live-card.on {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+/* the composition in the middle */
+body[data-view='sources'].live-composition #preview-area {
+  display: grid;
+}
+.live-composition #live-stage {
+  display: none;
+}
+.live-composition #live-view {
+  flex: none;
+}
+.live-composition .live-gallery {
+  height: clamp(172px, calc((100vh - 126px) * 0.32), 330px); /* (as beside the live preview) */
+}
+.view-moving #transport {
+  overflow: hidden; /* (the strip comes up from under its edge) */
+}
+.view-moving[data-view='sequencer'] #transport {
+  overflow: visible; /* (and hangs on below while the lanes come up) */
+}
+.view-moving #live-strip {
+  position: relative;
+  z-index: 1; /* (over the ruler as it was) */
+}
+.view-moving #live-strip.leaving {
+  display: flex;
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+.view-old-ruler {
+  position: absolute;
+  overflow: hidden;
+  background: var(--ink);
+}
+.view-old-ruler canvas {
+  position: absolute;
 }

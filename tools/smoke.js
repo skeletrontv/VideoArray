@@ -1547,6 +1547,7 @@ async function fillOnePerCell(page) {
     clip.name = 'YTSave.to_YouTube_Media_gnI4jrDU4UA_Free-Vj-Loop-29_001_1080p_with_a_very_long_name.mp4';
     const view = UI.view;
     const outside = [];
+    ViewMotion.on = false; // (what lies where once a view stands still)
     for (const key of ['library', 'wall', 'scenes', 'sequencer', 'render', 'sources']) {
       UI.setView(key);
       if (key === 'library') {
@@ -1586,6 +1587,7 @@ async function fillOnePerCell(page) {
     }
     clip.name = plain;
     UI.setView(view);
+    ViewMotion.on = true;
     return outside;
   });
   await page.setViewportSize({ width: 1500, height: 900 });

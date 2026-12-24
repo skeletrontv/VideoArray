@@ -35,7 +35,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/field-test.js` (Targeting on an endless scroll: windows, WAR, no clips), `tools/seek-test.js` (the zoom-in map, no clips), `tools/city-test.js` (maps of typed places, without the network), `tools/livescenes-test.js` (live sources' scene changes through Transitions, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/livefiles-test.js` (live sources as files in the Library), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/field-test.js` (Targeting on an endless scroll: windows, WAR, no clips), `tools/seek-test.js` (the zoom-in map, no clips), `tools/city-test.js` (maps of typed places, without the network), `tools/livescenes-test.js` (live sources' scene changes through Transitions, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/livefiles-test.js` (live sources as files in the Library), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), `tools/viewmotion-test.js` (the transition between views and the Live view's bars, no clips), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -282,6 +282,11 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   makes that copy only in the Live view; `sendLive` puts it back under the same id. The panel section is moved between
   `#right` and the Global group (`moveLiveSection`); what the view replaces has the class `not-in-live`.
   `tools/liveview-test.js` checks it all.
+- The Live view's bottom bar comes two ways while mason decides (`liveStage.bar`, 'slim' | 'tall', the row Bar under the list; `placeLive`
+  moves the same controls between them): slim is `#live-strip`, in the ruler's place under the transport and exactly its height, so the
+  picture has the same place as in Scenes; the gallery scrolls sideways there. `liveStage.middle` ('composition' | 'live') is what the
+  middle shows: ask `UI.liveShown()`, never `view === 'sources'`, whether the live preview is on screen. Picking or changing a source
+  shows the live preview (`showMiddle`), since the composition can't show a draft.
 - Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 5): `project.inputs` (a device each:
   size, `split`) and `project.cameras` (what cells play, source `{ kind: 'camera', id }`: a `part` of an input, 'whole'
   or a quarter 0–3, with `trim` and `mirror`). The schedule plays a stand-in clip (`Cameras.clipFor`: `live` like a live
@@ -367,6 +372,11 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
   and `npm test` fails if one is missing. It reads the layout (`measure`) only on scroll, resize and its
   `SCAN_MS` scan, never per animation frame, clears only its bands, and draws nothing in full screen.
+- Switching views (`js/viewmotion.js` → `ViewMotion`): `UI.setView` → `ViewMotion.switch(change)`, where `changeView` lays the new view out at once and
+  the rest is compositor animations (transform / opacity only) from the old places to the new. Never animate a size: a
+  panel or preview that changes size each frame resizes canvases while a show plays. A bottom bar that leaves stays on
+  screen as `.leaving` (its `hidden` is already true). `tools/viewmotion-test.js` checks that all 56 switches end up
+  exactly as without one, and that keys and clicks count on the way.
 - Keys 1–8 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
@@ -582,8 +592,11 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   never asks for frames itself. The graphics card's time (`EXT_disjoint_timer_query`) is taken only while the panel is
   open. The export names nothing of the user's: put no names, titles, places or error texts in it
   (`tools/diagnostics-test.js` checks). What can go wrong on a graphics card should `note` itself.
-- The Live gallery's pictures are kept (`LookStore`) by the app's version and the look's recipe, so a change to a shader
-  shows there only after the version is bumped.
+- The Live gallery's pictures are ready-made (`looks/<key>.webp`, 224 × 126, made by `npm run looks`; `js/lookpictures.js` says what
+  recipe each is of). **After adding or changing a look, or a shader, run it** (`node tools/look-pictures.js <key>…` for some). A
+  look whose recipe changed is drawn in the browser instead (`tendCards`: one now and then, never while playing, kept in
+  `LookStore` by the app's version); a changed shader can't be told. Never go back to drawing the gallery as Live opens:
+  each look can need a shader of its own, which held the page up for seconds. `tools/diagnostics-test.js` checks that none is missing.
 - Bulge (`bulge.js`; `look.bulge`, `look.bulgeAmount`, `cell.bulge`): the last thing `Compositor.finishOver` draws, on the
   finished picture, preview and render alike: one upload, one quad a bulged cell. It reads the canvas it writes to, so
   it must run once per finish and only over cells drawn afresh (a clip holds). `GenScreens.flat` keeps a Screens source from

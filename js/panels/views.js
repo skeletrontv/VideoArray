@@ -4,7 +4,7 @@
  * Render. Each view shows only the sections it needs in the side panels
  * (VIEWS: data-keys of the sections and groups); the preview and the transport stay in the middle of every view.
  *
- * Adds to UI: VIEWS, buildViews, setView
+ * Adds to UI: VIEWS, buildViews, setView, changeView
  *
  * The Library view has no preview: the file browser (panels/browser.js) takes the middle; the right panel holds
  * Formatting (panels/formatting.js), the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards
@@ -65,9 +65,15 @@ Object.assign(UI, {
     this.setView(this.VIEWS[Chrome.state.view] ? Chrome.state.view : 'scenes', { quiet: true });
   },
 
-  /* Show `key`'s sections. `quiet`: at start-up, without touching the project. */
+  /* Show `key`'s sections, with a quick transition (viewmotion.js). `quiet`: at start-up, without touching the
+     project. */
   setView(key, { quiet = false } = {}) {
     if (!this.VIEWS[key] || Exporter.running) return;
+    if (quiet || key === this.view) this.changeView(key, quiet);
+    else ViewMotion.switch(() => this.changeView(key, quiet));
+  },
+
+  changeView(key, quiet) {
     const view = this.VIEWS[key];
     const before = this.view;
     this.view = key;

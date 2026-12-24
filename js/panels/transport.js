@@ -456,7 +456,7 @@ Object.assign(UI, {
   toggleFullscreen() {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else
-      $(this.view === 'sources' ? '#live-stage' : '#preview-area')
+      $(this.liveShown() ? '#live-stage' : '#preview-area')
         .requestFullscreen()
         .catch(() => {});
   },

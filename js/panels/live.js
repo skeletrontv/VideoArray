@@ -65,6 +65,7 @@ Object.assign(UI, {
   /* The one an edit goes to: in the Live view never one the scenes play, but a draft copy of it (made here). */
   liveEditable() {
     const gen = this.liveGen();
+    if (gen && this.view === 'sources') this.showMiddle('live'); // (the composition doesn't show a draft)
     if (!gen || this.view !== 'sources' || gen.draft) return gen;
     const copy = { ...JSON.parse(JSON.stringify(gen)), id: uid('g'), draft: gen.id };
     this.liveId = gen.id;
