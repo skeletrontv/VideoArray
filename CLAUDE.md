@@ -355,8 +355,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
 - Removing from the libraries (`Library.remove` / `removeFolder`, `Images.remove`) never edits the project:
   cells and settings keep the name and show "not loaded", as after reopening the app. It marks the clip objects
   `removed` (queues and `ProxyMaker` drop them) and revokes their blob URLs a little later.
-- Your folders (`Project.data.bins`, `js/panels/browser.js`, the Library view's file browser in place of the
-  preview): lists of clip ids that nest (`parent`) and are a source kind `'bin'` (`Media.playlistFor`, shuffled
+- Your folders (`Project.data.bins`, `js/panels/browser.js`, the Library view's file browser): lists of clip ids that nest (`parent`) and are a source kind `'bin'` (`Media.playlistFor`, shuffled
   like `'folder'`). Folders include what's inside them: a `'folder'` source plays `Media.folderClipIds` (its own
   clips, then its sub folders' depth first; `Library.addClip` also lists the folders above, with no clips of
   their own) and a `'bin'` plays `Media.binClipIds` (own files, then child bins in `binList` order, each file once).
@@ -365,8 +364,11 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   panel's list (`refreshLibrary`) is one tree of names (no find, sort, counts or times): your folders
   (`binRows`), then only the disk folders no `bin.path` names (Generated, Loops, Loose files…), so each folder
   is listed once. Only the browser's Remove takes a file out of bins; `Library.remove` itself still never edits
-  the project. Edits end in `Project.changed('bins')`. The Library view pauses the clock and hides the preview
-  (`Preview.resize` skips while it is hidden; the loop editor shows it again).
+  the project. Edits end in `Project.changed('bins')`. The composition stays in the middle of every view and plays on
+  through a switch (the user's aim: only the controls round it change). The browser is a bar along the bottom like `#sequencer`
+  (full width; `ViewMotion.look`'s `bar`), and gives its place to the loop editor (`body.loop-editing`). Delete there is for
+  the files or the cells, whichever was clicked last (`UI.browser.keys`). Wall opens on the composition; only Edit wall (and
+  a new photo or Detect) opens the wall's editor over it.
 - No scroll bars (CSS hides them): `ScrollHints` (`js/scrollhints.js`) draws animated noise bands on one canvas over
   the window at the edges of panes that can scroll further. Its `SCROLLERS` lists every selector that sets
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
@@ -517,8 +519,7 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   scenes, the ruler) asks `UI.whenChanged(name, values, same)` first. No clones of the project in a `refresh…`.
 - An error in a frame must never stop the show: `Preview.loop` catches it, restores the canvases (`stumbled`),
   reports it at most every 5 s and plays on.
-- Nothing is drawn or decoded while the preview is `covered()` (the Library view, `body.wall-editing`,
-  `body.loop-editing`): whatever uncovers it sets `dirty`. Wall view plays only `Wall.fedCells`. After
+- Nothing is drawn or decoded while the preview is `covered()` (the Live view's own preview, `body.wall-editing`, `body.loop-editing`): whatever uncovers it sets `dirty`. Wall view plays only `Wall.fedCells`. After
   `REST_AFTER` without the cells moving, every clip closes and the canvas keeps the pictures (`CellPlayer.rest`).
 - Drawn again only where it changed: a live countdown over still cells finishes from `Preview.source` (the cells as
   last drawn), clipped to `Countdown.rects`, when `Countdown.key` differs from what was drawn; while playing, a cell

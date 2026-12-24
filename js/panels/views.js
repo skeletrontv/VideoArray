@@ -6,10 +6,11 @@
  *
  * Adds to UI: VIEWS, buildViews, setView, changeView
  *
- * The Library view has no preview: the file browser (panels/browser.js) takes the middle; the right panel holds
- * Formatting (panels/formatting.js), the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards
- * and later makers); its editor shows over the preview area (body.loop-editing), and leaving the view closes it.
- * Entering the view pauses playback, so the hidden cells don't decode.
+ * The composition is in the middle of every view, and playback goes on through a switch. The Library view has the file
+ * browser (panels/browser.js) along the bottom, as the Sequencer has its lanes; the right panel holds Formatting
+ * (panels/formatting.js), the loop finder (panels/loops.js) and Generate (panels/generate.js: test cards and later
+ * makers). The loop finder's editor takes the middle and the browser's place (body.loop-editing), and leaving the view
+ * closes it. The Wall view opens on the composition too: Edit wall opens the photo's editor over it.
  *
  * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the working setup (the open
  * scene until saved), so the preview there shows it, not the sequence: entering Scenes turns the sequence off, entering the Sequencer turns
@@ -99,7 +100,6 @@ Object.assign(UI, {
       this.closeLoopEditor();
       LoopFinder.rest();
     } else if (key === 'library') LoopFinder.wake();
-    if (key === 'wall' && Wall.photo(Project.data.wall)) this.openWallEditor();
     if (!quiet && before !== key) {
       // the Scenes view edits the open scene, so it shows that; the Sequencer plays the sequence
       const timeline = Project.data.timeline;
@@ -110,10 +110,8 @@ Object.assign(UI, {
         Project.changed('scenes');
       }
     }
-    if (key === 'library') {
-      if (Clock.playing) Clock.pause();
-      this.refreshBrowser();
-    }
+    this.playPicked(key === 'library');
+    if (key === 'library') this.refreshBrowser();
     Preview.dirty = true;
     window.dispatchEvent(new Event('resize')); // the middle column's width changed
     if (view.sequencer) this.refreshSequencer();

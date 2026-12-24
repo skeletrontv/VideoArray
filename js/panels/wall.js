@@ -12,7 +12,7 @@
 'use strict';
 
 UI.SECTION_INFO.wall =
-  "Map your monitor wall from a photo, so each cell lands on the screen it feeds.\n\nPhoto… loads a picture of the monitor stack, with every screen lit (white or any bright picture). The app squares the photo up and boxes every screen it finds, numbered in reading order; Detect does it again. Then refine by hand: Edit wall opens the editor over the preview. Corners: drag the four corners onto the outer corners of the wall; the photo is straightened to them (Square up finds them from the screens). Screens: drag on the photo to draw a box over each screen's visible picture (the glass, not the bezel); drag a box to move it, its corners to resize it.\n\nEach screen has a label and the cell whose signal feeds that monitor. Number numbers the screens in reading order and gives screen N cell N. Turn: how far the monitor is turned clockwise.\n\nShape: the wall's width ÷ height, guessed from the corners. If the wall is 240 cm × 135 cm, type 1.78.\n\nWall view (▦ Wall under the preview, or W) shows each cell on its screen in the photo. The render is unchanged: it stays the grid signal, one cell per monitor.\n\nSave wall keeps the wall (with a thumbnail) in this browser, to load into any project. The photo stays in this browser too, not in the project file.";
+  "Map your monitor wall from a photo, so each cell lands on the screen it feeds.\n\nPhoto… loads a picture of the monitor stack, with every screen lit (white or any bright picture). The app squares the photo up and boxes every screen it finds, numbered in reading order; Detect does it again. Then refine by hand: Edit wall opens the editor over the composition; Done, or Edit wall again, closes it. Corners: drag the four corners onto the outer corners of the wall; the photo is straightened to them (Square up finds them from the screens). Screens: drag on the photo to draw a box over each screen's visible picture (the glass, not the bezel); drag a box to move it, its corners to resize it.\n\nEach screen has a label and the cell whose signal feeds that monitor. Number numbers the screens in reading order and gives screen N cell N. Turn: how far the monitor is turned clockwise.\n\nShape: the wall's width ÷ height, guessed from the corners. If the wall is 240 cm × 135 cm, type 1.78.\n\nWall view (▦ Wall under the preview, or W) shows each cell on its screen in the photo. The render is unchanged: it stays the grid signal, one cell per monitor.\n\nSave wall keeps the wall (with a thumbnail) in this browser, to load into any project. The photo stays in this browser too, not in the project file.";
 
 Object.assign(UI, {
   buildWall() {
@@ -59,7 +59,9 @@ Object.assign(UI, {
         file,
         this.button('Photo…', () => file.click()),
         (controls.detect = this.button('Detect', () => this.detectWall(), '.primary')),
-        this.button('Edit wall', () => this.openWallEditor()),
+        (controls.edit = this.button('Edit wall', () =>
+          this.wallEdit.box.hidden ? this.openWallEditor() : this.closeWallEditor()
+        )),
         controls.number,
         controls.clear
       ),
@@ -327,6 +329,7 @@ Object.assign(UI, {
     if (Exporter.running) return;
     this.wallEdit.box.hidden = false;
     document.body.classList.add('wall-editing');
+    this.wallUi.edit.classList.add('on');
     this.setWallMode(mode);
   },
 
@@ -334,6 +337,7 @@ Object.assign(UI, {
     this.wallEdit.box.hidden = true;
     this.wallEdit.drag = null;
     document.body.classList.remove('wall-editing');
+    this.wallUi.edit.classList.remove('on');
     Preview.dirty = true; // it was covered
   },
 

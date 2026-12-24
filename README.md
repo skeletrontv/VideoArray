@@ -72,14 +72,12 @@ and write video, which other browsers don't fully support yet.
    (on a row under the pointer) removes a clip or a whole folder from the library, and the same in Logos &
    images. The files on your computer stay as they are. Cells and settings that used it show "not loaded" until
    you add it again (you're asked first when something uses it).
-   **Your folders** (the Library view): the middle of the window is a file browser. Top right, _Your folders_:
+   **Your folders** (the Library view): the bottom of the window is a file browser, with the composition playing on above it. Third from the left, _Your folders_:
    _+ New folder_, _+ New sub folder_ (a folder in the open one), rename, a colour, the red ✕ deletes one (what was inside moves up a level;
-   the files stay). Under it, the open folder's files in their order (drag to reorder, _Take out_, _Use in
-   selected cells_). Top left, _Details_: a player and the picked file's details (☆, tags, In/out, Loops, Remove); under
-   it _All files_, sortable by name, length, size, resolution or folders (drag the line at a column name's right to resize that column, the ones after it move along; double click to reset), ↑ ↓ to move through a list (Shift picks a run), Delete to take the picked files out of the open folder (its list) or out of the project (All files), _Smart rename_ for shorter names of the picked files in the app (Tidy, Words, Shortest or back to the File name; the files on disk keep theirs), with a find box and
+   the files stay). Beside it, the open folder's files in their order (drag to reorder, _Take out_, _Use in
+   selected cells_). First on the left, _Details_: a player and the picked file's details (☆, tags, In/out, Loops, Remove); then _All files_, sortable by name, length, size, resolution or folders (drag the line at a column name's right to resize that column, the ones after it move along; double click to reset), ↑ ↓ to move through a list (Shift picks a run), Delete to take the picked files out of the open folder (its list) or out of the project (All files), _Smart rename_ for shorter names of the picked files in the app (Tidy, Words, Shortest or back to the File name; the files on disk keep theirs), with a find box and
    filters (in no folder, unused). The red ✕ at the end of a row deletes a folder (its files stay), takes a
-   file out of the open folder, or (in All files) removes the file from the project. Drag files (shift/ctrl-click for several) onto a folder, or
-   use _Add →_. A file can be in any number of folders; a folder is a source for cells, matrix groups and
+   file out of the open folder, or (in All files) removes the file from the project. Drag files (shift/ctrl-click for several) onto a folder, or use _Add →_; drag a file or a folder onto a cell of the composition to play it there. Delete empties the selected cells instead if you clicked the composition last. A file can be in any number of folders; a folder is a source for cells, matrix groups and
    takeovers like a folder from disk, and plays the folders inside it too (after its own files) (_Your folders_ in the pickers, or drag it onto a cell). _Remove_ in the
    browser takes the file out of the library and out of every folder.
    **Loop finder** (Library view, right panel): click a clip, then _⟲ Find loops_. It reads every frame of the
@@ -258,10 +256,9 @@ and write video, which other browsers don't fully support yet.
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
 14. **Views, scenes and the sequencer.** The bar along the top switches between eight views (or the keys 1 to 8, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder); **Scenes** (the scene builder: the clips on the left, the scenes, and the
-    Global and Cell settings on the right), **Wall** (the wall photo and its screens, set up once per venue, and the
-    Global settings), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings) and
+    Global and Cell settings on the right), **Wall** (the wall photo and its screens, set up once per venue with _Edit wall_, and the Global settings), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings) and
     **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings); **Sequencer**
-    (scenes arranged over time) and **Render** (the export). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
+    (scenes arranged over time) and **Render** (the export). The composition stays in the middle of all of them and plays on; only the panels round it change, with a flick of static (none where the system asks for less motion). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
@@ -447,7 +444,7 @@ A cell can play a **live source** instead of clips: a picture made fresh every f
 
 **The Live view (key 4)** is where they're made:
 
-1. Pick one in the gallery under the preview, or press **+ New**.
+1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag; _Bar: Tall_ shows it in rows), or press **+ New**. The middle goes from the composition to the live preview; the _Composition / Live preview_ switch goes back.
 2. Set it up on the right and watch the big preview: **One** picture, **In cells** (your grid, each cell its own way) or
    **On the wall** (across your screens). It runs with the transport paused; **Test beat** plays it to a made-up beat,
    **Track** to your music. **Full** fills the screen.

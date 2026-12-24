@@ -136,6 +136,7 @@ Object.assign(UI, {
       match: (event) =>
         (event.key === 'Delete' || event.key === 'Backspace') &&
         UI.view === 'library' &&
+        UI.browser.keys && // (else the cells)
         !UI.loopEditorOpen(),
       run: () => UI.browserDelete(),
     },
