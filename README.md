@@ -584,8 +584,11 @@ there a change shows in the cells at once.
 - _Cells_: how cells playing the same live source differ. **Same**: all alike. **Offset**: each cell at its own
   moment, with its own hits and its auto changes on a different beat. **Own** (the default): each also picks its
   own patterns and noise. Every cell still hits on the beat.
-- _Folder_ puts it in one of your folders next to clips (or drag it from All files onto a folder in the Library
-  view). Swaps and playlists then pick it like a clip, so one folder can mix clips and live sources; as a clip it
+- **In the Library** each one you sent from the Live view is a file, in a folder called _Live sources_ (beside Generated
+  and Loops), with a picture. Drag one, or the whole folder, onto cells; ☆ it; click it to change it in the Live view; ✕
+  deletes it (Ctrl+Z brings it back). In the Library view, _Live_ lists only them in All files, _Details_ plays the picked
+  one and has its name, and they drag into your folders, several at a time.
+- _Folder_ puts it in one of your folders next to clips (or drag it there in the Library view). Swaps and playlists then pick it like a clip, so one folder can mix clips and live sources; as a clip it
   lasts 30 s in a playlist, and transitions, blends and matrix groups work on it as on any clip.
 
 They react to the track's analysis (bass, mid, high and the beats), or to a typed BPM; with neither they follow a
@@ -715,6 +718,7 @@ js/faceclips.js       FaceClips: clips of the faces tracking finds, saved in the
 js/gestures.js        hand signs read from hand and body points (from Face Sync)
 js/testtracks.js      TEST_TRACKS, TestTracks: five tracks to test the sound with, made in the app
 js/sound.js           Sound: the track and live input, analysis (bands, beats, BPM), reactions, audio export
+js/livethumbs.js      LiveThumbs: the little pictures of live sources in the Library's list
 js/media.js           Library: adding files and folders, reading each clip (length, size, codec), removing them
 js/clipwriter.js      ClipWriter: drawn pictures → an MP4 (test cards, loops, formatted and face clips)
 js/generate.js        CARDS, GeneratedStore, Generator: test cards made in the app
