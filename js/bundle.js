@@ -488,7 +488,7 @@ const Bundle = {
      where its folder is here (or it was a loose file) */
   missing(project = Project.data) {
     // every folder that's here, and the ones above it
-    const here = new Set([Media.LOOSE, Images.LOOSE]);
+    const here = new Set([Media.LOOSE, Images.LOOSE, Generators.FOLDER]);
     const upTo = (id) => id.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'));
     for (const id of [...Media.folders.keys(), ...Images.folders.keys()])
       for (const folder of upTo(id)) here.add(folder);

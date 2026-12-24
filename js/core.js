@@ -566,8 +566,9 @@ const Media = {
     return this.clips.get(id) || null;
   },
 
+  /* a folder from disk, or the one of all live sources (Generators.folder) */
   folder(id) {
-    return this.folders.get(id) || null;
+    return this.folders.get(id) || (id === Generators.FOLDER ? Generators.folder() : null);
   },
 
   /* ── the name a clip shows in the app: its own (Smart rename, Project.data.labels) or the file's. The file name
@@ -733,7 +734,7 @@ const Media = {
     }
     if (!this.folder(source.id)) return [];
     return this.folderClipIds(source.id)
-      .map((id) => this.clips.get(id))
+      .map((id) => this.clips.get(id) || this.standIn(id))
       .filter((clip) => clip && clip.status === 'ready')
       .map((clip) => this.trimmed(clip));
   },
@@ -806,12 +807,13 @@ const Media = {
     return !!clip && this.wallIds(project).has(clip.id);
   },
 
-  /* every ready favourite clip, in library order */
+  /* every ready favourite clip, in library order, then the favourite live sources */
   favourites() {
     const marks = Project.data.clipMarks;
     return [...this.clips.values()]
       .filter((clip) => clip.status === 'ready' && marks[clip.id] && marks[clip.id].fav)
       .sort((a, b) => a.id.localeCompare(b.id))
+      .concat(Generators.allClips().filter((clip) => marks[clip.id] && marks[clip.id].fav))
       .map((clip) => this.trimmed(clip));
   },
 
@@ -864,7 +866,7 @@ const Media = {
     if (source.kind === 'bin') return !!this.bin(source.id);
     if (source.kind === 'gen') return !!Generators.find(Project.data, source.id);
     if (source.kind === 'camera') return !!Cameras.find(Project.data, source.id);
-    return source.kind === 'clip' ? this.clips.has(source.id) : this.folders.has(source.id);
+    return source.kind === 'clip' ? this.clips.has(source.id) : !!this.folder(source.id);
   },
 
   /* swaps.transitionFolder as a source: "bin:id" is one of your own folders, anything else a disk folder's id */
@@ -878,7 +880,11 @@ const Media = {
     return Project.data.bins.find((bin) => bin.id === id) || null;
   },
 
+  /* every folder from disk by name, then the live sources' (when there are any) */
   folderList() {
-    return [...this.folders.values()].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+    const live = Generators.folder();
+    return [...this.folders.values()]
+      .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }))
+      .concat(live.clipIds.length ? [live] : []);
   },
 };
