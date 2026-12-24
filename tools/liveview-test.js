@@ -133,6 +133,18 @@ function check(ok, message) {
     { timeout: 60000 }
   );
   check(true, 'every picture of the open gallery group arrives');
+  await page.evaluate(() => {
+    window.cardDraws = 0;
+    const draw = UI.drawLiveCard;
+    UI.drawLiveCard = function (...args) {
+      window.cardDraws++;
+      return draw.apply(this, args);
+    };
+  });
+  await page.hover('.live-card:not([hidden])');
+  await page.waitForTimeout(600);
+  const hovered = await page.evaluate(() => window.cardDraws);
+  check(hovered === 0, `a gallery picture stays still under the pointer (${hovered} draws)`);
   const one = await lit();
   await page.waitForTimeout(700);
   const two = await lit();

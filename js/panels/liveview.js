@@ -15,7 +15,7 @@
  * The preview draws with Generators.paint, as the cells do. It runs by itself while the transport is paused, on a clock
  * of its own (UI.liveStage.time); playing, it follows the transport and the track. Test beat is Generators.testSound.
  * The grid's own preview is covered meanwhile and draws nothing (Preview.covered). A gallery picture is drawn once,
- * when its group is first shown, and moves while the pointer is on it.
+ * when its group is first shown, and never moves (playing under the pointer was too heavy).
  */
 'use strict';
 
@@ -33,7 +33,6 @@ Object.assign(UI, {
     last: 0,
     group: 'interface',
     cards: new Map(), // look → { canvas, gen, group, drawn }
-    hover: null,
     looping: false,
     since: 0, //  the second being counted (liveJudge): when it began, frames drawn and animation frames in it
     frames: 0,
@@ -125,13 +124,6 @@ Object.assign(UI, {
           dataset: { look: key },
           title: `Start from ${label}`,
           onclick: () => this.startLive(key),
-          onpointerenter: () => {
-            stage.hover = key;
-            this.wakeLive();
-          },
-          onpointerleave: () => {
-            if (stage.hover === key) stage.hover = null;
-          },
         },
         canvas,
         el('span', {}, label)
@@ -179,7 +171,6 @@ Object.assign(UI, {
 
   /* the view was opened or left */
   enterLiveView() {
-    this.liveStage.hover = null;
     this.refreshLive();
   },
 
@@ -510,7 +501,7 @@ Object.assign(UI, {
         stage.dirty = false; // (first: a draw may ask for another)
         this.drawLive();
         stage.frames++;
-        this.drawLiveCards(now);
+        this.drawLiveCards();
       } finally {
         Compositor.quality = quality;
         Cameras.live = live;
@@ -520,7 +511,7 @@ Object.assign(UI, {
     this.liveJudge(now, moving);
     // (without the graphics card nothing moves: 'livegl' wakes this when there's one to ask for)
     const making = now - Generators.waited < 1000;
-    if (Generators.gl && (moving || stage.hover || stage.waiting || stage.dirty || making)) {
+    if (Generators.gl && (moving || stage.waiting || stage.dirty || making)) {
       stage.looping = true;
       requestAnimationFrame((next) => this.liveTick(next));
     }
@@ -586,12 +577,10 @@ Object.assign(UI, {
     else paint({ x: 0, y: 0, w: W, h: H }, null);
   },
 
-  /* The gallery: one picture a frame until each has one, then only the one under the pointer. */
-  drawLiveCards(now) {
+  /* The gallery: one picture a frame until each has one, then nothing. */
+  drawLiveCards() {
     const stage = this.liveStage;
     const shown = [...stage.cards].filter(([, card]) => card.group === stage.group);
-    const hovered = stage.hover && stage.cards.get(stage.hover);
-    if (hovered) hovered.drawn = this.drawLiveCard(hovered, now / 1000) || hovered.drawn;
     const missing = shown.filter(([, card]) => !card.drawn);
     stage.waiting = missing.length > 0;
     // (round and round: one whose shader is still being made doesn't hold up the others)
