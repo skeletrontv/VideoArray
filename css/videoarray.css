@@ -1528,10 +1528,7 @@ body:not(.playing) .cell-label {
   }
 }
 @container transport (max-width: 415px) {
-  .transport-row > #readout {
-    margin-right: -10px;
-  }
-  .transport-row > #wall-view {
+  .transport-row > :is(#fullscreen, #wall-view) {
     display: none;
   }
 }
@@ -1542,11 +1539,12 @@ body:not(.playing) .cell-label {
 /* Clip | Show: one button, the word that holds lit */
 #playback {
   display: flex;
+  align-items: stretch;
+  min-height: 25px; /* (its words fill it, so it has no padding to be as tall as the others) */
   padding: 0;
   overflow: hidden;
 }
 #playback span {
-  align-self: stretch;
   display: flex;
   align-items: center;
   padding: 0 9px;

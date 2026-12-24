@@ -904,15 +904,25 @@ Object.assign(UI, {
     if (this.whenChanged('live-loop', [fits, auto])) {
       controls.atLoop.replaceChildren(
         ...Object.entries(GEN_AT_LOOP).map(([value, label]) =>
-          el('option', { value, disabled: value === 'fit' && !fits }, value === 'auto' ? `Auto (${auto})` : label)
+          el(
+            'option',
+            { value, disabled: value === 'fit' && !fits },
+            value === 'auto' ? `Auto (${auto})` : label
+          )
         )
       );
       if (!controls.loopEffect.options.length) {
         const blends = Object.entries(BLEND_MODES).map(([value, [label]]) => [value, label, 'Blends']);
         const tv = Object.entries(TRANSITIONS).map(([value, [label, group]]) => [value, label, group]);
-        for (const [label, options] of Object.entries(Object.groupBy([...tv, ...blends], ([, , group]) => group)))
+        for (const [label, options] of Object.entries(
+          Object.groupBy([...tv, ...blends], ([, , group]) => group)
+        ))
           controls.loopEffect.append(
-            el('optgroup', { label }, options.map(([value, text]) => el('option', { value }, text)))
+            el(
+              'optgroup',
+              { label },
+              options.map(([value, text]) => el('option', { value }, text))
+            )
           );
       }
     }
