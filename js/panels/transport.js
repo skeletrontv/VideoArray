@@ -1,11 +1,10 @@
 /* panels/transport.js: the transport under the preview: back to the start, play, full screen, the monitor view, the
  * time, the beat readout (BPM over the count; click to tap the tempo), the frame-rate readout with its REC box, and
- * the ruler: a measuring-tape timeline over the render length. Click or drag the ruler to move the playhead; with
- * the timeline on, a strip along its top shows which scene plays when; a marked range (I and O) is shaded between
- * brackets.
+ * the ruler: a measuring-tape timeline over the render length. Click or drag the ruler to move the playhead; a
+ * marked range (I and O) is shaded between brackets. It looks the same in every view that has it.
  *
  * Adds to UI: buildTransport, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
- *             bindRuler, timeAtRuler, frameTime, drawRuler, drawRange, drawSceneStrip, rulerScale, rulerColours,
+ *             bindRuler, timeAtRuler, frameTime, drawRuler, drawRange, rulerScale, rulerColours,
  *             markRange, clearRange, refreshFps, fpsTooltip, showRendering, toggleFullscreen, bindFullscreen,
  *             refreshBeat
  *
@@ -39,7 +38,6 @@ const RULER_SCALES = [
 Object.assign(UI, {
   RULER_LABEL_ROOM: 70, // px between labelled ticks
   RULER_TICK_ROOM: 6, //   px between the smallest ticks
-  SCENE_STRIP: 14, //      px: the scene strip along the top, with the timeline on
 
   /* ── the transport bar (its buttons and readouts are in index.html) ── */
 
@@ -213,8 +211,8 @@ Object.assign(UI, {
   },
 
   /* Draw the ticks: long labelled ones, mid ones halfway, short ones between, hanging from the top edge like a
-     measuring tape; with the timeline on, the scene strip above them (not in the Sequencer, whose lanes show it). Redrawn when the ruler's size, the render
-     length, the frame rate, the timeline or the theme change. */
+     measuring tape, whether or not the sequence plays (which scene plays when is the Sequencer's to show). Redrawn
+     when the ruler's size, the render length, the frame rate, the range or the theme change. */
   drawRuler() {
     const canvas = this.rulerCanvas;
     const width = this.ruler.clientWidth;
@@ -232,12 +230,9 @@ Object.assign(UI, {
     const length = project.exportDuration;
     const win = this.rulerWindow();
     const colours = this.rulerColours();
-    const top =
-      Scenes.on(project) && this.view !== 'sequencer' ? this.drawSceneStrip(ctx, project, width, colours) : 0;
-    const tape = height - top;
-    this.drawRange(ctx, project, width, top, tape, colours, win); // under the ticks
+    this.drawRange(ctx, project, width, height, colours, win); // under the ticks
     ctx.fillStyle = colours.edge;
-    ctx.fillRect(0, top, width, 1);
+    ctx.fillRect(0, 0, width, 1);
 
     const perSecond = width / Math.max(win.length, 0.001);
     const { major, minor, splits } = this.rulerScale(perSecond, project.fps);
@@ -253,7 +248,7 @@ Object.assign(UI, {
       this.rulerTicks.push({ time: k * minor, level: isMajor ? 2 : isMid ? 1 : 0 });
       const size = isMajor ? 0.62 : isMid ? 0.4 : 0.22;
       ctx.fillStyle = isMajor ? colours.major : isMid ? colours.mid : colours.minor;
-      ctx.fillRect(x - 0.5, top, 1, Math.round(tape * size));
+      ctx.fillRect(x - 0.5, 0, 1, Math.round(height * size));
       if (isMajor) {
         ctx.fillStyle = colours.label;
         ctx.fillText(fmtTime(k * minor, major < 1 ? 1 : 0), x + 4, height - 6);
@@ -262,15 +257,15 @@ Object.assign(UI, {
     // the end of the render: a double line
     if (win.start + win.length >= length - 1e-6) {
       ctx.fillStyle = colours.major;
-      ctx.fillRect(width - 1, top, 1, tape);
-      ctx.fillRect(width - 4, top, 1, tape);
+      ctx.fillRect(width - 1, 0, 1, height);
+      ctx.fillRect(width - 4, 0, 1, height);
     }
     this.moveTransport(true); // the playhead's place depends on the width
     if (this.drawSequenceGrid) this.drawSequenceGrid();
   },
 
   /* The marked range, when it's on: shaded, between brackets ([ at its first frame, ] after its last). */
-  drawRange(ctx, project, width, top, tape, colours, win) {
+  drawRange(ctx, project, width, height, colours, win) {
     if (!project.range.on) return;
     const span = Exporter.frameRange(project);
     if (span.first === 0 && span.last === span.total) return;
@@ -278,51 +273,16 @@ Object.assign(UI, {
     const x0 = x(span.first);
     const x1 = x(span.last);
     ctx.fillStyle = colours.range;
-    ctx.fillRect(x0, top, x1 - x0, tape);
+    ctx.fillRect(x0, 0, x1 - x0, height);
     ctx.fillStyle = colours.bracket;
     for (const [x, inward] of [
       [x0, 1],
       [x1 - 1, -1],
     ]) {
-      ctx.fillRect(x, top, 1, tape);
-      ctx.fillRect(inward > 0 ? x : x - 5, top, 6, 2);
-      ctx.fillRect(inward > 0 ? x : x - 5, top + tape - 2, 6, 2);
+      ctx.fillRect(x, 0, 1, height);
+      ctx.fillRect(inward > 0 ? x : x - 5, 0, 6, 2);
+      ctx.fillRect(inward > 0 ? x : x - 5, height - 2, 6, 2);
     }
-  },
-
-  /* The scene strip along the top: each base scene of the sequence where it plays, named, as the sequence
-     repeats over the render length → its height */
-  drawSceneStrip(ctx, project, width, colours) {
-    const strip = this.SCENE_STRIP;
-    const length = project.exportDuration;
-    const total = Scenes.total(project);
-    const bars = Scenes.baseBars(project);
-    ctx.font = '9.5px ui-monospace, Consolas, monospace';
-    ctx.textBaseline = 'middle';
-    let n = 0;
-    for (let pass = 0; pass * total < length && pass < 10000; pass++) {
-      for (const bar of bars) {
-        const start = pass * total + bar.start;
-        if (start >= length) break;
-        const x = (start / length) * width;
-        const end = (Math.min(length, start + bar.length) / length) * width;
-        ctx.fillStyle = n++ % 2 ? colours.sceneB : colours.sceneA;
-        ctx.fillRect(x, 0, end - x, strip);
-        ctx.fillStyle = colours.major;
-        ctx.fillRect(Math.round(x), 0, 1, strip);
-        const scene = Scenes.find(project, bar.scene);
-        if (end - x > 24) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(x, 0, end - x - 2, strip);
-          ctx.clip();
-          ctx.fillStyle = colours.label;
-          ctx.fillText(scene ? scene.name : '', x + 4, strip / 2 + 1);
-          ctx.restore();
-        }
-      }
-    }
-    return strip;
   },
 
   /* the scale for `perSecond` pixels a second → { major, minor, splits } (minor ticks per major) */
@@ -356,8 +316,6 @@ Object.assign(UI, {
       major: mix(0.88),
       label: mix(0.72),
       edge: mix(0.4),
-      sceneA: mix(0.08),
-      sceneB: mix(0.16),
       range: mix(0.2),
       bracket: mix(1),
     };

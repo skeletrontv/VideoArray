@@ -92,7 +92,7 @@ Object.assign(UI, {
     const ruler = $('#ruler');
     const home = view.sequencer && this.seq ? this.seq.rulerSlot : $('#transport');
     if (ruler.parentNode !== home) home.append(ruler);
-    this.drawRuler(); // with or without the scene strip
+    this.drawRuler(); // (for its new place)
     for (const tab of this.viewTabs) tab.classList.toggle('on', tab.dataset.view === key);
 
     if (before === 'wall' && key !== 'wall') this.closeWallEditor();
