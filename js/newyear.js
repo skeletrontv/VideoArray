@@ -38,7 +38,7 @@ const NewYear = {
       strobe: 8, //       seconds the year strobes in static
       strobeRate: 3, //   flashes a second
       fireworks: 60, //   seconds
-      sparks: 'mixed', // their colours: 'mixed', 'one' (the countdown's colour) or a GEN_PALETTES name
+      sparks: 'mixed', // their colours: 'mixed', 'one' (the countdown's colours) or a GEN_PALETTES name
       partyAll: true, //  every screen joins in, not just 1–4
     };
   },
@@ -96,7 +96,7 @@ const NewYear = {
   },
 
   /* Draw this moment's part of it. → true: that's the whole picture; false: Countdown.draw puts the year on top. */
-  draw(ctx, project, layout, s, phase, texts) {
+  draw(ctx, project, layout, s, phase, texts, skin) {
     const c = project.countdown;
     const m = ctx.getTransform();
     const scale = Math.abs(m.a) || 1;
@@ -107,7 +107,7 @@ const NewYear = {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     if (phase.name === 'out')
-      for (const screen of screens) this.drawOut(ctx, project, screen, s, phase, m, scale);
+      for (const screen of screens) this.drawOut(ctx, project, screen, s, phase, m, scale, skin);
     else {
       if (phase.name === 'fade') ctx.globalAlpha = 1 - phase.t / phase.length;
       ctx.fillStyle = '#000';
@@ -116,7 +116,8 @@ const NewYear = {
       if (phase.name === 'fireworks') this.drawSkies(ctx, c, screens, phase, scale);
       if (phase.name === 'strobe' && this.lit(c, phase.t))
         for (const { rect, digit } of screens)
-          if (digit >= 0) this.drawStatic(ctx, c, rect, digit, phase.t, texts[digit], scale);
+          if (digit >= 0)
+            this.drawStatic(ctx, c, rect, digit, phase.t, texts[digit], scale, skin.paints[digit]);
     }
     ctx.restore();
     return phase.name === 'out' || phase.name === 'strobe';
@@ -124,11 +125,12 @@ const NewYear = {
 
   /* ── to black: one glitch transition after another, together going from the picture (00 on it) to black ── */
 
-  drawOut(ctx, project, { rect, digit, n }, s, phase, m, scale) {
+  drawOut(ctx, project, { rect, digit, n }, s, phase, m, scale, skin) {
     const c = project.countdown;
     const seed = c.seed >>> 0;
     const from = Countdown.copy(ctx, rect, m, 3);
-    if (digit >= 0) Countdown.screen(from.getContext('2d'), rect, scale, c, '00', true);
+    const own = { ...c, paint: skin.paints[digit], solid: skin.solid };
+    if (digit >= 0) Countdown.screen(from.getContext('2d'), rect, scale, own, '00', true);
     const black = Compositor.scratch(4, rect, scale);
     const b = black.getContext('2d');
     b.setTransform(1, 0, 0, 1, 0, 0);
@@ -156,7 +158,7 @@ const NewYear = {
     return this.snow;
   },
 
-  drawStatic(ctx, c, rect, digit, t, text, scale) {
+  drawStatic(ctx, c, rect, digit, t, text, scale, paint) {
     const slot = Math.floor(t / this.STATIC);
     const at = (salt, k = slot) => Countdown.hash(c.seed >>> 0, digit, k, salt);
     const canvas = Compositor.scratch(3, rect, scale);
@@ -169,7 +171,7 @@ const NewYear = {
     d.filter = 'none';
     const [w, h] = [rect.w * scale, rect.h * scale];
     const box = { x: 0, y: 0, w, h };
-    Countdown.digits(d, c.fourThree ? Countdown.fourThree(box) : box, text, c.colour, false, 1);
+    Countdown.digits(d, c.fourThree ? Countdown.fourThree(box) : box, text, paint, false, 1);
     // the static, somewhere else in it each time, only where the digits are
     const high = 90; // specks down a screen
     const wide = Math.min(250, Math.round((high * rect.w) / rect.h));
@@ -268,7 +270,7 @@ const NewYear = {
   },
 
   colours(c) {
-    if (c.sparks === 'one') return [c.colour];
+    if (c.sparks === 'one') return c.colours === 'one' ? [c.colour] : Countdown.stops(c);
     const palette = GEN_PALETTES[c.sparks];
     return palette && palette.length > 1 ? palette.slice(1) : this.COLOURS;
   },

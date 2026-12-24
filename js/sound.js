@@ -1,7 +1,7 @@
 /* sound.js: the soundtrack: loading or recording it, analysing it, playing it with the preview, and what the
  * picture does with it.
  *
- * Defines: Sound, REACT_TARGETS, AUDIO_INPUTS
+ * Defines: Sound, REACT_TARGETS, REACT_ELSEWHERE, AUDIO_INPUTS
  *
  * A track comes from an audio file, or is recorded from a microphone, a sound device (a loopback input such as
  * "Stereo Mix"), or the sound of a tab or the whole screen (Chrome's share dialog: tick "Share audio").
@@ -42,7 +42,11 @@ const REACT_TARGETS = {
   pixelate: 'Pixelate',
   static: 'Static',
   invert: 'Invert',
+  countColour: 'Countdown colour',
+  countClear: 'Countdown see-through',
 };
+/* those drawn elsewhere: pushed into the Look (reactProject), or in the countdown's digits (Countdown.skin) */
+const REACT_ELSEWHERE = ['glitch', 'grain', 'countColour', 'countClear'];
 /* reactions drawn by a transition painter (transitions.js) over the cell's own picture: name → painter */
 const REACT_PAINTERS = {
   sort: 'pixelsort',
@@ -721,7 +725,7 @@ const Sound = {
     const amounts = {};
     let any = false;
     for (const name of Object.keys(REACT_TARGETS)) {
-      if (name === 'glitch' || name === 'grain') continue; // pushed into the Look (reactProject)
+      if (REACT_ELSEWHERE.includes(name)) continue;
       amounts[name] = Math.min(1, this.amount(project, values, name));
       any ||= amounts[name] > 0.01;
     }

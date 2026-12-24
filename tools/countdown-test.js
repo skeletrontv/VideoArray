@@ -5,7 +5,8 @@
  * A check every whole ten minutes left, ten seconds long, readable and with one flash a second, whether the digits show just
  * then or not; as before everywhere else, and everywhere with it off. A paused preview wakes for it and clears it away. From
  * before a check to after midnight in a Show and in a Clip, on a clock of the test's own; a render has it too. The panel
- * keeps every setting, most of them under More.
+ * keeps every setting, most of them under More. The digits' colours and see-through, by themselves and following the sound:
+ * readable when it matters, and by default as they were.
  */
 'use strict';
 const path = require('path');
@@ -134,6 +135,73 @@ const check = (name, ok, more = '') => {
   });
   check('digits that are always on flash too', String(always) === 'true,true,false,true', always);
 
+  /* ── colours, see-through, the sound ── */
+  const colours = await page.evaluate(() => {
+    const P = Project.data;
+    const skin = (left, own = {}, react = {}, value = 0) => {
+      const project = {
+        ...P,
+        countdown: { ...P.countdown, ...own },
+        audio: { ...P.audio, react: { ...P.audio.react } },
+      };
+      for (const [name, amount] of Object.entries(react))
+        project.audio.react[name] = { amount, input: 'bass' };
+      const { reacting, values } = Sound;
+      if (Object.keys(react).length) {
+        Sound.reacting = () => true;
+        Sound.values = () => ({ bass: value, beat: 0, mid: 0, high: 0, level: 0 });
+      }
+      try {
+        return Countdown.skin(project, at(left, project.countdown), 1);
+      } finally {
+        Object.assign(Sound, { reacting, values });
+      }
+    };
+    const flat = ({ paints }) => paints.map((list) => list.join('>'));
+    const bright = (hex) => { const [r, g, b] = Countdown.rgb(hex); return (r * 0.3 + g * 0.59 + b * 0.11) / 255; }; // prettier-ignore
+    const palettes = Object.keys(GEN_PALETTES).filter((name) => GEN_PALETTES[name].length > 1);
+    const clear = { countClear: 1 };
+    const quiet = (left, own) => skin(left, own, clear, 0).solid;
+    return {
+      usual: skin(4e6),
+      two: flat(skin(4e6, { colours: 'two', colour: '#ffffff', colour2: '#ff0000' })),
+      blend: skin(4e6, { colours: 'fire', across: 'blend' }).paints.map((list) => list.length),
+      time: [4e6, 300000, 1].map(
+        (left) => skin(left, { colours: 'two', colour2: '#ff8080', across: 'midnight' }).paints[2][0]
+      ),
+      darkest: Math.min(...palettes.flatMap((name) => Countdown.stops({ colours: name }).map(bright))),
+      hit: [0, 0.5, 1].map(
+        (value) => skin(4e6, { colour2: '#ff8080' }, { countColour: 1 }, value).paints[0][0]
+      ),
+      set: skin(4e6, { clear: 0.5 }).solid,
+      early: [0, 1].map((value) => skin(4e6, {}, clear, value).solid),
+      late: [599000, 300000, 5000, -20000].map((left) => quiet(left)),
+      check: quiet(1200000 - 2000),
+      checkClear: skin(1200000 - 2000, { clear: 0.9 }).solid,
+      silent: skin(4e6, {}, {}).solid,
+    };
+  });
+  check('one colour, solid, unless asked for', colours.usual.solid === 1 && colours.usual.paints.every((list) => String(list) === '#ffffff'), colours.usual); // prettier-ignore
+  check('two colours go across the screens, or down the digits', colours.two[0] === '#ffffff' && colours.two[3] === '#ff1212' && new Set(colours.two).size === 4 && String(colours.blend) === '4,4,4,4', colours); // prettier-ignore
+  check('or from the first to the last by midnight', colours.time[0] === '#ffffff' && colours.time[1] === '#ffc0c0' && colours.time[2] === '#ff8080', colours.time); // prettier-ignore
+  check('no palette is too dark to read', colours.darkest > 0.34, colours.darkest);
+  check('the sound turns the colour', String(colours.hit) === '#ffffff,#ffc0c0,#ff8080', colours.hit);
+  check('see-through as set, and faded where the sound is quiet', colours.set === 0.5 && colours.early[0] === 0.15 && colours.early[1] === 1, colours); // prettier-ignore
+  check('but readable in checks, the last ten minutes and after', [...colours.late, colours.check, colours.checkClear].every((solid) => solid >= 0.7), colours); // prettier-ignore
+
+  const drawn = await page.evaluate(() => {
+    const c = { ...Project.data.countdown, appear: false };
+    const most = (own) => look(picture(4e6, { ...c, ...own }), 0).most;
+    const { data } = picture(4e6, { ...c, colours: 'two', colour2: '#ff0000', across: 'blend' }).getImageData(0, 0, 120, 67); // prettier-ignore
+    const green = (from, to) => {
+      let most = 0;
+      for (let y = from; y < to; y++) for (let x = 0; x < 120; x++) if (data[(y * 120 + x) * 4] > 240) most = Math.max(most, data[(y * 120 + x) * 4 + 1]); // prettier-ignore
+      return most;
+    };
+    return { solid: most({}), half: most({ clear: 0.5 }), top: green(8, 20), bottom: green(50, 60) };
+  });
+  check('drawn so', drawn.solid === 255 && drawn.half > 100 && drawn.half < 215 && drawn.top > drawn.bottom + 60, drawn); // prettier-ignore
+
   /* ── a paused preview ── */
   const paused = await page.evaluate(async () => {
     const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -248,11 +316,24 @@ const check = (name, ok, more = '') => {
   await more.locator('.fold-head').click();
   const open = await more.locator('.fold-body').isVisible();
   const missing = await page.evaluate(() => {
-    const ui = UI.countdownUi;
+    const { followMeta, ...ui } = UI.countdownUi;
     const box = document.querySelector('#overlays .fold[data-key="countdown"]');
     return Object.entries(ui).filter(([, node]) => node instanceof Node && !box.contains(node)).map(([key]) => key);
   }); // prettier-ignore
   check('More is folded until opened, and nothing is gone', !folded && open && !missing.length, { folded, open, missing }); // prettier-ignore
+  const music = page.locator('#overlays .fold[data-key="countdown-music"]');
+  await music.locator('.fold-head').first().click();
+  await music.locator('select').first().selectOption('bass');
+  const follows = await page.evaluate(() => {
+    const { countColour, countClear } = Project.data.audio.react;
+    const ui = UI.countdownUi;
+    const seen = { on: { ...countColour }, off: countClear.amount, second: !ui.colour2.hidden, note: !ui.followNote.hidden, input: UI.audioUi.react.countColour.input.value }; // prettier-ignore
+    const drawer = Project.normalise(JSON.parse(JSON.stringify(Project.data))).audio.react.countColour;
+    return { ...seen, kept: drawer.amount };
+  });
+  check('the panel sets the same reaction as Audio, and says when there is nothing to follow', follows.on.amount === 1 && follows.on.input === 'bass' && follows.input === 'bass' && follows.off === 0 && follows.second && follows.note && follows.kept === 1, follows); // prettier-ignore
+  await music.locator('select').first().selectOption('off');
+  check('Off ends it', (await page.evaluate(() => Project.data.audio.react.countColour.amount)) === 0);
   await fold.getByText('Time check every 10 min').click();
   const ticked = await page.evaluate(() => Project.data.countdown.checks);
   await page.evaluate(() => ((Project.data.countdown.checks = false), Project.changed('countdown')));

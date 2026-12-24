@@ -17,7 +17,7 @@ UI.SECTION_INFO.overlays =
   "Drawn over the screens, on top of the cells and their effects, in the preview and the render. Click an overlay's name to fold its settings away; its head says whether it's on.";
 
 UI.SECTION_INFO.countdown =
-  "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight the new year takes over (Midnight, below).\n\nTime checks show the time left now and then on the way there. The rest of its settings are under More.\n\nIt follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
+  "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight the new year takes over (Midnight, below).\n\nTime checks show the time left now and then on the way there. The digits' colours and how see-through they are can follow the music. The rest of its settings are under More.\n\nIt follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
 
 Object.assign(UI, {
   /* the live clock jumps to `seconds` before midnight (less than 0: after it), in this browser only */
@@ -104,12 +104,78 @@ Object.assign(UI, {
         type: 'color',
         oninput: (event) => set((c) => (c.colour = event.target.value)),
       }),
+      colours: this.select(
+        Object.entries({ ...GEN_PALETTES, one: ['One'], two: ['Two'] }).map(([key, [label]]) => [key, label]),
+        (value) => set((c) => (c.colours = value))
+      ),
+      colour2: el('input', {
+        type: 'color',
+        title: 'The second colour',
+        oninput: (event) => set((c) => (c.colour2 = event.target.value)),
+      }),
+      across: this.toggles(
+        [
+          ['screens', 'Each'],
+          ['blend', 'Blend'],
+          ['midnight', 'Time'],
+        ],
+        (value) => set((c) => (c.across = value))
+      ),
+      clear: this.amount((value) => set((c) => (c.clear = Math.min(0.9, value)))),
       lead: this.number({ min: 0, max: 3600, step: 1 }, (value) =>
         set((c) => (c.lead = clamp(value || 0, 0, 3600)))
       ),
       meta: el('span.fold-meta'), // on the head: "on" or "off"
       status: el('div.note.countdown-status'),
     });
+    // the digits' reactions, kept with the Audio section's (project.audio.react): which input each follows, and how much
+    const follow = (name, label, tip) => {
+      const change = (edit) => {
+        edit(Project.data.audio.react[name]);
+        Project.changed('audio');
+      };
+      const input = this.select([['off', 'Off'], ...Object.entries(AUDIO_INPUTS)], (value) =>
+        change((reaction) => {
+          if (value === 'off') return (reaction.amount = 0);
+          reaction.input = value;
+          if (!(reaction.amount > 0)) reaction.amount = 1;
+        })
+      );
+      input.classList.add('react-input');
+      const amount = this.amount((value) => change((reaction) => (reaction.amount = value)));
+      controls.follows[name] = { input, amount };
+      return this.row(label, input, amount, amount.readout, this.info(tip));
+    };
+    controls.follows = {};
+    const music = el(
+      'div.fold',
+      { dataset: { key: 'countdown-music' } },
+      el(
+        'div.fold-head',
+        {},
+        el('span', {}, 'Follow the music'),
+        (controls.followMeta = el('span.fold-meta'))
+      ),
+      el(
+        'div.fold-body',
+        {},
+        follow(
+          'countColour',
+          'Colour',
+          'The sound moves the digits along their colours. With one colour they turn to the second one (its box appears beside the first).'
+        ),
+        follow(
+          'countClear',
+          'See-through',
+          'The digits are solid on the sound and fade where it is quiet. In time checks, the last ten minutes and the new year they stay solid enough to read.'
+        ),
+        (controls.followNote = el(
+          'div.note',
+          {},
+          'Nothing to follow yet: pick a track, an input or a BPM in Audio.'
+        ))
+      )
+    );
     // what is set once and left: folded until it's asked for
     const more = el(
       'div.fold',
@@ -188,7 +254,13 @@ Object.assign(UI, {
         controls.at,
         this.info('Any time of day, to try it out: the countdown comes to this time every day.')
       ),
-      this.row('Colour', controls.colour),
+      this.row('Colour', controls.colours, controls.colour, controls.colour2),
+      (controls.acrossRow = this.toggleRow(
+        'Spread',
+        controls.across,
+        'Each: each screen its own colour. Blend: from the top of the digits to the bottom. Time: all alike, going from the first colour to the last as midnight nears (over Glitch from, under More).'
+      )),
+      this.row('See-through', controls.clear, controls.clear.readout),
       el(
         'div.buttons',
         {},
@@ -198,6 +270,7 @@ Object.assign(UI, {
         this.button('Live clock', () => this.liveCountdown())
       ),
       controls.status,
+      music,
       more
     );
     $('#overlays').append(
@@ -208,6 +281,7 @@ Object.assign(UI, {
         body
       )
     );
+    Bus.on('sound', () => this.refreshCountdown()); // (is there something to follow?)
     // the status line follows the clock while the section shows
     setInterval(() => {
       if (this.countdownUi.on.offsetParent && !document.hidden) this.showCountdownStatus();
@@ -245,6 +319,22 @@ Object.assign(UI, {
     ui.glitches.show(c.glitches);
     ui.backdrop.show(c.backdrop);
     ui.colour.value = c.colour;
+    ui.colour2.value = c.colour2;
+    ui.colours.value = GEN_PALETTES[c.colours] ? c.colours : 'one';
+    ui.across.show(c.across);
+    ui.clear.show(c.clear);
+    const react = Project.data.audio.react;
+    const following = Object.keys(ui.follows).filter((name) => react[name].amount > 0);
+    for (const [name, { input, amount }] of Object.entries(ui.follows)) {
+      input.value = react[name].amount > 0 ? react[name].input : 'off';
+      amount.show(react[name].amount);
+      amount.disabled = !(react[name].amount > 0);
+    }
+    ui.colour.hidden = !['one', 'two'].includes(ui.colours.value);
+    ui.colour2.hidden = !(c.colours === 'two' || (c.colours === 'one' && react.countColour.amount > 0));
+    ui.acrossRow.hidden = c.colours === 'one';
+    ui.followMeta.textContent = following.length ? 'on' : 'off';
+    ui.followNote.hidden = !following.length || Sound.reacting(Project.data);
     ui.lead.value = c.lead;
     this.showCountdownStatus();
   },

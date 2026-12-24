@@ -92,7 +92,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   of 200 ms stretches across the build-up (`Countdown.visible`); `fourThree` fits them to the middle 4:3. `Countdown.offset` (the Demo) belongs to the browser.
   `checks`: `Countdown.check` is the ten seconds at each whole ten minutes left (digits lit 750 ms of each second, no glitches but
   at its ends); it stands before `visible` and the build-up's glitches. A paused preview sleeps till `Countdown.quiet` says:
-  whatever else comes to show by the clock must count there, and in `key`.
+  whatever else comes to show by the clock must count there, and in `key`. The digits' colours and how solid they are: `Countdown.skin`
+  (a function of the project, the clock and the composition time); following the sound they are the reactions `countColour` and
+  `countClear` (`REACT_ELSEWHERE`: no other effect draws those), which may never take the digits below `SOLID` in a check, from `LATE` on
+  or after midnight.
 - Midnight (`newyear.js` → `NewYear`, panel `js/panels/newyear.js`; settings in `project.countdown`, `party`): from the
   countdown's `since`, `NewYear.phase` → 'out' (glitches to black), 'strobe' (the year in static), 'fireworks', 'fade'.
   `Countdown.draw` hands it the frame, then draws the year over the last two. All hashed from the ms and

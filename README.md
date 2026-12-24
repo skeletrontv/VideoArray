@@ -434,6 +434,11 @@ and the clips fade back in under the year, which stays for as long as _Shown for
 - _Time check every 10 min_ (off by default): at 10, 20, 30… minutes before midnight the time left flashes on screens 1–4
   for ten seconds, once a second and clear of glitches, also while the digits are otherwise hidden. Then the screens go
   back to glitching in and out. _Demo: check_ jumps to just before one.
+- _Colour_: one, two or a palette, _Spread_ over the screens (_Each_), down the digits (_Blend_) or changing as midnight
+  nears (_Time_). _See-through_ lets the picture show through the digits.
+- _Follow the music_: the colour, the see-through or both follow the beat, bass, mids, highs or level of the sound in
+  _Audio_ (the same reactions are in its + Add). The digits stay solid enough to read in time checks, the last ten
+  minutes and the new year.
 - What is set once and left (when the glitches start and how many, the year shown, a render's start…) is under _More_.
 - To rehearse the rest, press _Demo: 5 s_ (or _Fireworks_ to skip to them). The demo moves this computer's countdown clock only.
   **Press _Live clock_ afterwards**: until then the real midnight is missed. Reopening the app does it too.
