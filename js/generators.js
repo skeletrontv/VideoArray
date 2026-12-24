@@ -493,6 +493,8 @@ const Generators = {
       onData: 'off',
       onPing: 'off',
       onCity: 'off',
+      ...FIELD_DEFAULTS, // endless scroll: what's on the land, corner windows, WAR (genfield.js)
+      sides: GenField.sides(), // the colours at war: { colour, planes, boats, bases } each
       calls: 'off', //      callouts on the map: a GEN_CALLS name
       callCount: 5, //      2–9: how many at a time
       callShow: 'name+height+place', // what they say: GEN_CALL_WORDS names
@@ -561,6 +563,7 @@ const Generators = {
         out.title = String(out.title || '').slice(0, 24);
         MapMotion.normalise(out);
         GenBio.normalise(out, pick);
+        GenField.normalise(out, pick);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
         out.palette = pick(out.palette, GEN_PALETTES, 'one');
         out.colourBy = pick(out.colourBy, GEN_COLOUR_BY, 'shape');
@@ -718,12 +721,14 @@ const Generators = {
     return { flow: Math.max(-60, flow), tempo: 1 / grid.period, exact: flow >= 0 };
   },
 
-  /* The latest `count` hits (Sound.lastHit), the newest first → [{ index, since: seconds, flow: flowAt there }]. */
-  recent(project, now, source, beat, count) {
+  /* The latest `count` hits (Sound.lastHit), the newest first → [{ index, since: seconds, flow: flowAt there }];
+     none more than `back` seconds ago. */
+  recent(project, now, source, beat, count, back = Infinity) {
     const kept = Sound.liveHits(project, source);
     if (kept)
       return kept
         .filter((hit) => !GenScenes.past || hit.clock < GenScenes.past.time)
+        .filter((hit) => now - hit.clock <= back)
         .slice(-count)
         .reverse()
         .map((hit) => ({ index: hit.index, since: Math.max(0, now - hit.clock), flow: hit.flow }));
@@ -732,7 +737,7 @@ const Generators = {
     let before = beat;
     while (list.length < count) {
       const hit = Sound.lastHit(project, time, source, before);
-      if (!hit) break;
+      if (!hit || now - hit.time > back) break;
       const there = this.beatAt(project, hit.time);
       list.push({ index: hit.index, since: now - hit.time, flow: this.flowAt(project, hit.time, there) });
       time = hit.time - 0.001;
@@ -859,6 +864,12 @@ const Generators = {
         u.flow = from + even.flow;
         // (its own time isn't the beats' then: GenScenes, GenRadar)
         if (!even.exact) Object.assign(u, { tempo: even.tempo, beats });
+        // for what's on the land (GenField): its clock's rate, and the latest hits that fire missiles
+        const shots = (count, back) =>
+          gen.fire === 'off'
+            ? []
+            : this.recent(project, now, gen.fire, beat, count, back).map(({ index, since: ago }) => ({ index: index + vary.beats, since: ago })); // prettier-ignore
+        if (GenField.on(gen)) u.hud = () => ({ rate: even.tempo, shots });
       }
       if (gen.change !== 'cut' && set === 'auto') {
         // the kind of map before this one, and how many beats ago it changed

@@ -1195,6 +1195,23 @@ button.quiet {
   display: none !important;
 }
 
+/* the colours at war: a swatch, three counts and a ✕ each */
+.side-row {
+  display: grid;
+  grid-template-columns: var(--control) 1fr 1fr 1fr var(--control);
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.side-row > input {
+  width: 100%;
+  min-width: 0;
+}
+.side-head {
+  font-size: 10px;
+  opacity: 0.6;
+}
+
 .blend-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

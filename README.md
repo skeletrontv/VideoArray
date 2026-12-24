@@ -547,6 +547,13 @@ there a change shows in the cells at once.
   what stands out on it is locked on to as it comes into view, followed, and let go at the other side. It goes by at an even
   pace: only what Sound triggers set off follows the beat. With _Map_ on
   Fly-over it is a flight over hills. A real place ends, so its map goes to and fro.
+- **Targeting** (Endless scroll, _Shows_; the ready-made **Endless map**): the map fills the picture, with aircraft, boats,
+  towns, roads and military bases on it (_On the map_: how many of each on the whole land).
+  _Corner windows_ glitch or fade in at the corners, each with a line to what it picked out, a turning wireframe of it and
+  its numbers. _Frequency_: low, mostly one at a time, sometimes two; high, all four. _Stays_: from and to how many
+  seconds. _Aims at_: everything, summits and towns, or vehicles and bases.
+  _War_: 2–8 colours, each with its own aircraft, boats and bases, that fire missiles at each other on the beats or a
+  band's hits; what is hit drops out, and comes back after a few beats (or isn't put out).
 - **Callouts** On / Off (City rises, Endless scroll, Journey): the labels on buildings, trains, tracked places and the
   globe.
 - **Linked to** (Maps): a map and a wireframe, or two maps, on the same land and the same spot. A linked wireframe starts
@@ -702,6 +709,11 @@ js/genradar.js        GEN_RADARS, GenRadar: the maps' radar ping
 js/gentraffic.js      GenTraffic: the wireframe's roads and train lines, its cars and trains, streets for a new town
 js/genwire.js         GEN_STARTS, GEN_GROUNDS, GenWire: the wireframe city as a source of its own
 js/genscroll.js       GEN_WAYS, GenScroll: the endless scroll and what it tracks
+js/genfield.js        GenField: Targeting on an endless scroll: towns, roads, bases, boats, aircraft
+js/gencraft.js        GenCraft: their symbols and wireframe models
+js/gentargets.js      GenTargets: the windows at the corners
+js/genwar.js          GenWar: colours firing missiles at each other
+js/panels/field.js    the panel rows for those
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
 js/genscenes.js       GEN_SCENES, GenScenes: their scene changes played with the project's Transitions
 js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions
