@@ -219,7 +219,7 @@ vec3 shape(vec2 q, float t){
     `
 vec3 shape(vec2 q, float t){
   q = abs(q);
-  float all = 9., faint = 0., k = 0., near = 9., fill = 0., own = 0.;
+  float all = 9., faint = 0., k = 0., near = 9., fill = 0., own = 0., reach = glowing();
   for (int i = 0; i < 48; i++) {
     if (float(i) >= uCount) break;
     float id = floor(float(i) / 2.), echo = mod(float(i), 2.), d = box(q, uItems[i]);
@@ -228,7 +228,7 @@ vec3 shape(vec2 q, float t){
       all = min(all, d);
       if (d < 0. && hash(vec2(id, uSeed)) > .86) { fill = uPulse * .3 + .08; own = hash(vec2(id, uOwn)); }
     }
-    faint = max(faint, stroke(abs(d)) * (echo < .5 ? .2 + .25 * uMid : .16));
+    if (abs(d) < reach) faint = max(faint, stroke(abs(d)) * (echo < .5 ? .2 + .25 * uMid : .16));
   }
   float s = max(stroke(abs(all)) * (.75 + .25 * uBass), faint);
   if (fill > s) k = own;
@@ -268,20 +268,23 @@ vec3 shape(vec2 q, float t){
     'ITEMS',
     `
 vec3 shape(vec2 q, float t){
-  float s = 0., k = 0.;
+  float s = 0., k = 0., reach = glowing() + .04; // (a knot's corner is .037 from its line)
   for (int i = 0; i < 48; i++) {
     if (float(i) >= uCount) break;
     vec4 l = uItems[i];
     vec2 d = l.zw - l.xy;
-    float len = max(length(d), 1e-3), u = clamp(dot(q - l.xy, d) / (len * len), 0., 1.), h = hash(vec2(float(i), uOwn));
-    float far = length(q - l.xy - d * u), fade = clamp(1.35 - len / .42, .12, 1.);
-    float one = stroke(far) * fade * (.55 + .45 * uMid);
-    float run = fract(t * .5 + h), bead = length(q - l.xy - d * run); // something travelling along it
-    one = max(one, 1. - smoothstep(.0035 + .004 * uHigh, .0035 + .004 * uHigh + uPx * 1.5, bead));
-    float knot = .006 + .012 * uBass * uAmount + .008 * uPulse * step(.6, hash(vec2(float(i), uSeed)));
-    vec2 e = abs(q - l.xy);
-    one = max(one, 1. - smoothstep(0., uPx * 1.5, abs(max(e.x, e.y) - knot) - thick()));
-    if (one > s) { s = one; k = mix(h, len / .42, .5); }
+    float len = max(length(d), 1e-3), u = clamp(dot(q - l.xy, d) / (len * len), 0., 1.);
+    float far = length(q - l.xy - d * u);
+    if (far < reach) {
+      float h = hash(vec2(float(i), uOwn)), fade = clamp(1.35 - len / .42, .12, 1.);
+      float one = stroke(far) * fade * (.55 + .45 * uMid);
+      float run = fract(t * .5 + h), bead = length(q - l.xy - d * run); // something travelling along it
+      one = max(one, 1. - smoothstep(.0035 + .004 * uHigh, .0035 + .004 * uHigh + uPx * 1.5, bead));
+      float knot = .006 + .012 * uBass * uAmount + .008 * uPulse * step(.6, hash(vec2(float(i), uSeed)));
+      vec2 e = abs(q - l.xy);
+      one = max(one, 1. - smoothstep(0., uPx * 1.5, abs(max(e.x, e.y) - knot) - thick()));
+      if (one > s) { s = one; k = mix(h, len / .42, .5); }
+    }
   }
   return vec3(1., clamp(k, 0., 1.), s);
 }`,
@@ -352,10 +355,12 @@ vec3 shape(vec2 q, float t){
     float f = (float(i) + fract(t * .25)) / count;
     if (f > 1.) break;
     float at = .56 * f * f + .01;
-    vec2 p = q * turn((1. - f) * (1. + 4. * uAmount) * sin(t * .21 + uOwn) + t * .1 + .3 * uPulse * f);
-    float d = abs(mix(side(p, n), side(p, next), w) - at * (1. + .12 * uBass * sin(f * 9. - t * 3.)));
-    float one = step(at * .9, r) * step(r, at * 2.1) * stroke(d) * smoothstep(0., .15, f) * (1. - smoothstep(.85, 1., f));
-    if (one > s) { s = one; k = f; }
+    if (r >= at * .9 && r <= at * 2.1) { // (none of it is anywhere else)
+      vec2 p = q * turn((1. - f) * (1. + 4. * uAmount) * sin(t * .21 + uOwn) + t * .1 + .3 * uPulse * f);
+      float d = abs(mix(side(p, n), side(p, next), w) - at * (1. + .12 * uBass * sin(f * 9. - t * 3.)));
+      float one = stroke(d) * smoothstep(0., .15, f) * (1. - smoothstep(.85, 1., f));
+      if (one > s) { s = one; k = f; }
+    }
   }
   return vec3(1., k, s);
 }`,

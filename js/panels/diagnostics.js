@@ -1,0 +1,153 @@
+/* panels/diagnostics.js: the Diagnostics section (left panel, under Preview, and in the Live view): the graphics card
+ * Chrome draws with, how fast the preview goes, what has gone wrong, and Export for all of it as one file.
+ *
+ * Adds to UI: buildDiagnostics, refreshDiagnostics, diagnosticsShown, exportDiagnostics
+ *
+ * The figures are Diagnostics' (diagnostics.js). They are shown again about once a second while the preview moves, and
+ * the graphics card's own time is only measured while the section is open.
+ */
+'use strict';
+
+UI.SECTION_INFO.diagnostics =
+  "How this computer copes, for finding out why something is slow or stays black.\n\nCard: what Chrome draws live sources and effects with. In red when it's software: Chrome has no graphics card then, and everything is worked out on the processor.\n\nSpeed: frames a second over the last few seconds, and the slowest frame.\n\nFrame: the time one takes, in the app's own code and on the graphics card (measured while this is open, where Chrome allows it). At 60 fps there are 16.7 ms for both.\n\nQuality: how far Quality Auto has eased off.\n\nShaders: how many live sources' programs are ready, and the one that took longest to prepare.\n\nTrouble: how often the graphics card was lost, a look was left out or the page crashed, kept from one visit to the next.\n\nExport saves all of it, with more detail (each look's speed, each shader's time, this browser's version and settings), as one file to send along with a problem. It has none of your file, folder, project or source names in it. Copy puts the same on the clipboard.";
+
+Object.assign(UI, {
+  buildDiagnostics() {
+    const value = () => el('span.diag-value', {}, '–');
+    const shown = (this.diagUi = {
+      card: value(),
+      speed: value(),
+      frame: value(),
+      quality: value(),
+      shaders: value(),
+      trouble: value(),
+      said: el('div.note'),
+    });
+    const copy = this.button('Copy', () => this.exportDiagnostics(true));
+    const clear = this.button('Clear', () => {
+      Diagnostics.clear();
+      shown.said.textContent = '';
+    });
+    clear.title = 'Forget the speeds and what went wrong so far';
+    $('#diagnostics').append(
+      this.row('Card', shown.card),
+      this.row('Speed', shown.speed),
+      this.row('Frame', shown.frame),
+      this.row('Quality', shown.quality),
+      this.row('Shaders', shown.shaders),
+      this.row('Trouble', shown.trouble),
+      el(
+        'div.buttons',
+        {},
+        this.button('Export', () => this.exportDiagnostics()),
+        copy,
+        clear
+      ),
+      shown.said
+    );
+    for (const name of ['diagnostics', 'stats', 'livegl', 'preview-settings'])
+      Bus.on(
+        name,
+        () => Diagnostics.watching && this.nextFrame('diagnostics', () => this.refreshDiagnostics())
+      );
+    // (opened, or another view's: there may be nothing moving to show it again)
+    new ResizeObserver(() => this.refreshDiagnostics()).observe($('#diagnostics'));
+  },
+
+  diagnosticsShown() {
+    return $('#diagnostics').offsetHeight > 0;
+  },
+
+  refreshDiagnostics() {
+    Diagnostics.watching = this.diagnosticsShown();
+    if (!Diagnostics.watching) return;
+    const shown = this.diagUi;
+    const say = (node, text, wrong = false, title = '') => {
+      if (node.textContent !== text) node.textContent = text;
+      node.classList.toggle('warn', wrong);
+      node.title = title || text;
+    };
+    const card = Diagnostics.graphics();
+    if (card)
+      say(
+        shown.card,
+        card.software ? `Software (no card)` : [card.card, card.way].filter(Boolean).join(' · '),
+        card.software,
+        card.renderer
+      );
+    else if (Generators.failed) say(shown.card, 'Chrome gives this page none', true);
+    else
+      say(shown.card, Generators.lostAt > 0 ? 'Lost, asking again' : 'Not used yet', Generators.lostAt > 0);
+
+    const speed = Diagnostics.speed(this.view === 'sources' ? 'live' : 'grid');
+    const late = !!speed && speed.gap.most > 60;
+    say(
+      shown.speed,
+      speed ? `${speed.fps.toFixed(0)} fps · worst ${Math.round(speed.gap.worst)} ms` : 'Shown while playing',
+      late
+    );
+    const cards = speed && (speed.card ? ` · card ${speed.card.average.toFixed(1)}` : '');
+    say(shown.frame, speed ? `app ${speed.script.average.toFixed(1)}${cards} ms` : '–');
+    const { power } = Preview;
+    const { quality } = Preview.settings;
+    say(
+      shown.quality,
+      quality !== 'auto' ? `Set to ${quality}` : power ? `Auto: ${Preview.POWER_STEPS[power]}` : 'Auto: full',
+      power > 0
+    );
+
+    const shaders = Diagnostics.shaders();
+    const ready = shaders.filter((one) => one.state === 'ready');
+    const making = shaders.filter((one) => one.state === 'being made').length;
+    const slowest = ready.find((one) => one.ms !== null);
+    say(
+      shown.shaders,
+      [
+        `${ready.length} ready`,
+        making && `${making} coming`,
+        slowest && `slowest ${(slowest.ms / 1000).toFixed(1)} s`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      false,
+      ready
+        .slice(0, 12)
+        .map((one) => `${one.name}: ${one.ms} ms`)
+        .join('\n')
+    );
+
+    const count = (kind) => Diagnostics.events.filter((one) => one.kind === kind).length;
+    const troubles = [
+      [count('graphics card lost'), 'card lost'],
+      [Diagnostics.skipped().length, 'left out'],
+      [count('shader refused'), 'refused'],
+      [count('page crashed or was killed'), 'crashed'],
+      [count('error'), 'errors'],
+    ].filter(([times]) => times);
+    const last = Diagnostics.events.at(-1);
+    say(
+      shown.trouble,
+      troubles.map(([times, what]) => `${times}× ${what}`).join(', ') || 'None',
+      troubles.length > 0,
+      last ? `Last: ${last.kind}, ${new Date(last.at).toLocaleString()}` : ''
+    );
+  },
+
+  /* all of it as a file, or on the clipboard */
+  async exportDiagnostics(copy = false) {
+    const { said } = this.diagUi;
+    try {
+      const text = JSON.stringify(await Diagnostics.report(), null, 1);
+      const when = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+      if (copy) await navigator.clipboard.writeText(text);
+      else
+        this.downloadFile(
+          new Blob([text], { type: 'application/json' }),
+          `videoarray-diagnostics-${when}.json`
+        );
+      said.textContent = copy ? 'Copied.' : 'Saved to your downloads.';
+    } catch (error) {
+      said.textContent = errorText(error);
+    }
+  },
+});

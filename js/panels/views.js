@@ -31,10 +31,10 @@ Object.assign(UI, {
       right: ['bar', 'sequence-settings'],
       sequencer: true,
     },
-    render: { label: 'Render', left: ['project', 'preview'], right: ['g-output'] },
-    overlays: { label: 'Overlays', left: ['overlays', 'preview'], right: ['g-global'] },
-    cameras: { label: 'Cameras', left: ['cameras', 'preview'], right: ['g-cell'] },
-    sources: { label: 'Live', left: ['sources', 'send'], right: ['live'] },
+    render: { label: 'Render', left: ['project', 'preview', 'diagnostics'], right: ['g-output'] },
+    overlays: { label: 'Overlays', left: ['overlays', 'preview', 'diagnostics'], right: ['g-global'] },
+    cameras: { label: 'Cameras', left: ['cameras', 'preview', 'diagnostics'], right: ['g-cell'] },
+    sources: { label: 'Live', left: ['sources', 'send', 'diagnostics'], right: ['live'] },
   },
 
   buildViews() {

@@ -335,10 +335,22 @@ void main(){
   vec2 pc = c + vec2(floor(shift * uGrid.x), 0.);
   float tt = uFreeze > 0. ? uFreeze : uTime; // freeze: the pattern holds still for a moment
   gDir = 0.;
+#ifdef UNDER // layer B by itself, for a shader with OVER: its value in three bytes, the way its lines run in the fourth
+  float under = clamp(pattern(pc, tt * 1.13 + 7.7, uPattern2), 0., 3.99) * 64.;
+  vec3 bytes = floor(vec3(under, fract(under) * 256., fract(under * 256.) * 256.));
+  gl_FragColor = vec4(bytes, gDir) / 255.;
+}
+#else
   float v = pattern(pc, tt, uPattern), dir = gDir;
   if (uMix > 0. && uPattern2 >= 0.) { // layer B
     gDir = 0.;
+#ifdef OVER
+    vec4 under = floor(texture2D(uUnder, gl_FragCoord.xy / uUnderDim) * 255. + .5);
+    float b2 = dot(under.rgb, vec3(1., 1. / 256., 1. / 65536.)) / 64., mixed;
+    gDir = under.a;
+#else
     float b2 = pattern(pc, tt * 1.13 + 7.7, uPattern2), mixed;
+#endif
     if (uBlend < .5) mixed = max(v, b2);
     else if (uBlend < 1.5) mixed = min(1., v + b2);
     else if (uBlend < 2.5) mixed = abs(v - b2);
@@ -367,7 +379,8 @@ void main(){
   float hl = smoothstep(.6, .95, v) * gate;
   bright = min(bright, uBase) + max(bright - uBase, 0.) * hl;
   gl_FragColor = vec4(idx / 255., bright, v, hl);
-}`;
+}
+#endif`;
 
 // Pass 2: per pixel, the cell's glyph.
 const GEN_GLYPH_FS = `
@@ -887,12 +900,14 @@ const Generators = {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); // bottom-up, like gl_FragCoord
       this.fieldTex = this.texture(gl, gl.NEAREST);
       this.fieldSize = [0, 0];
+      this.underTex = this.underFbo = this.underSize = null;
       this.fbo = gl.createFramebuffer();
       this.atlases = new Map();
       if (gl.isContextLost()) throw new Error('WebGL was lost at once');
       canvas.addEventListener('webglcontextlost', () => this.lose(gl));
       this.gl = gl;
       this.tries = 0;
+      if (this.lostAt > 0) Diagnostics.note('graphics card back');
       // the first draws can come out blank while the graphics process starts up: a paused preview looks again
       if (typeof Preview !== 'undefined')
         for (const ms of [300, 1500]) setTimeout(() => (Preview.dirty = true), ms);
@@ -900,6 +915,7 @@ const Generators = {
       this.failed = ++this.tries >= (this.lostAt > 0 ? this.MOST_TRIES : 2); // (never had one: it won't come)
       this.again(this.RETRY[Math.min(this.tries, this.RETRY.length) - 1]);
       if (this.failed || this.tries === 1) console.warn('Live sources need WebGL:', error);
+      if (this.failed) Diagnostics.note('no graphics card for live sources');
     }
     return this.gl;
   },
@@ -1141,9 +1157,10 @@ const Generators = {
 
   /* the shader `gen` needs now can't be used here */
   broken(gen, project, time) {
+    if (!GenShapes.anyFailed()) return false;
     if (gen.style === 'ascii') {
       const { uPattern, uPattern2 } = this.state(gen, project, time);
-      return GenShapes.failed(this.fieldFor(gen, [uPattern, uPattern2])) || GenShapes.failed('asciiPixels');
+      return ['asciiPixels', ...this.fieldsFor(gen, [uPattern, uPattern2])].some((n) => GenShapes.failed(n));
     }
     if (gen.style === 'screens') return false; // (drawn without the monitor then)
     return GenShapes.failed(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
@@ -1151,33 +1168,43 @@ const Generators = {
 
   waited: -Infinity, // when a picture was last left out because its shader wasn't made yet
 
-  /* The ASCII patterns' shader for these two layers (their numbers). Only the patterns it draws are in it: all 25 take
-     Direct3D's compiler 10 s, one or two a fraction of one. With both layers on auto there would be hundreds of
-     pairs, so those share the whole one. */
-  fieldFor(gen, [a, b]) {
-    if (gen.pattern === 'auto' && gen.pattern2 === 'auto') return 'asciiField';
-    return `asciiField:${a},${gen.mix > 0 ? b : -1}`;
+  /* The ASCII patterns' shaders for these two layers (their numbers). Only the patterns it draws are in one: all 25
+     take Direct3D's compiler 10 s, one or two a fraction of one. With both layers on auto there would be hundreds of
+     pairs, so there each layer has its own, B drawn first into a texture (asciiUnder) that A's reads (asciiOver). */
+  fieldsFor(gen, [a, b]) {
+    if (!(gen.mix > 0)) b = -1;
+    if (b >= 0 && gen.pattern === 'auto' && gen.pattern2 === 'auto')
+      return [`asciiOver:${a}`, `asciiUnder:${b}`];
+    return [`asciiField:${a},${b}`];
   },
   fieldSource(name) {
-    const only = name.split(':')[1];
-    if (!only) return GEN_FIELD_FS;
-    const [a, b] = only.split(',');
+    const [kind, only] = name.split(':');
+    const [a, b] = kind === 'asciiField' ? only.split(',') : [only, only];
+    const ways = {
+      asciiField: '',
+      asciiUnder: '#define UNDER\n',
+      asciiOver: '#define OVER\nuniform sampler2D uUnder;\nuniform vec2 uUnderDim;\n',
+    };
     const fixed = `const float uPattern = ${a}., uPattern2 = ${b}.;`;
     return GEN_FIELD_FS.replace('uPattern, uPattern2, ', '').replace(
       '\nuniform vec2',
-      `\n${fixed}\nuniform vec2`
+      `\n${ways[kind]}${fixed}\nuniform vec2`
     );
   },
 
-  /* Are the programs for characters there: the pixels' (glyph), and with an ASCII `gen` its patterns' (field)? */
+  /* Are the programs for characters there: the pixels' (glyph), and with an ASCII `gen` its patterns' (field, and
+     under: layer B's own, or null)? */
   characters(gl, gen, state, wait) {
     const ascii = gen.style === 'ascii';
     this.glyph = GenShapes.program(gl, 'asciiPixels', wait);
     if (ascii) {
-      this.field = GenShapes.program(gl, this.fieldFor(gen, [state.uPattern, state.uPattern2]), wait);
-      if (this.field && state.next && !wait) GenShapes.begin(gl, this.fieldFor(gen, state.next));
+      const names = this.fieldsFor(gen, [state.uPattern, state.uPattern2]);
+      const made = names.map((name) => GenShapes.program(gl, name, wait));
+      if (!made.every(Boolean)) return false;
+      [this.field, this.under = null] = made;
+      if (state.next && !wait) for (const name of this.fieldsFor(gen, state.next)) GenShapes.begin(gl, name);
     }
-    return !!this.glyph && (!ascii || !!this.field);
+    return !!this.glyph;
   },
 
   paintPicture(ctx, rect, gen, state) {
@@ -1298,6 +1325,18 @@ const Generators = {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   },
 
+  /* the texture layer B is drawn into (made when a recipe first has one of its own), at least cols × rows */
+  fitUnder(gl, cols, rows) {
+    if (this.underSize && this.underSize[0] >= cols && this.underSize[1] >= rows) return;
+    this.underTex ||= this.texture(gl, gl.NEAREST);
+    this.underFbo ||= gl.createFramebuffer();
+    this.underSize = [0, 1].map((i) => Math.max((this.underSize || [0, 0])[i], [cols, rows][i]));
+    gl.bindTexture(gl.TEXTURE_2D, this.underTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ...this.underSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.underFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.underTex, 0);
+  },
+
   /* Two passes: a value for each of cols × rows characters (an ASCII pattern, or `shape`), then their pixels. */
   drawCharacters(gl, shape, gen, state, cols, rows, w, h, pixels) {
     if (this.fieldSize[0] < cols || this.fieldSize[1] < rows) {
@@ -1315,12 +1354,26 @@ const Generators = {
     // pass 1: the characters
     if (shape) this.drawShape(gl, shape, gen, state, this.fbo, cols, rows, w, h, atlas.n);
     else {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-      gl.viewport(0, 0, cols, rows);
-      gl.useProgram(this.field.p);
-      gl.uniform2f(this.field.u.uGrid, cols, rows);
-      this.set(gl, this.field.u, { ...state, uAspect: ch / cw, uN: atlas.n });
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const values = { ...state, uAspect: ch / cw, uN: atlas.n };
+      const draw = ({ p, u }, target) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.viewport(0, 0, cols, rows);
+        gl.useProgram(p);
+        gl.uniform2f(u.uGrid, cols, rows);
+        this.set(gl, u, values);
+        if (u.uUnder) {
+          gl.uniform1i(u.uUnder, 0);
+          gl.uniform2f(u.uUnderDim, ...this.underSize);
+        }
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+      if (this.under) {
+        this.fitUnder(gl, cols, rows);
+        draw(this.under, this.underFbo);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.underTex);
+      }
+      draw(this.field, this.fbo);
     }
 
     // pass 2: the pixels

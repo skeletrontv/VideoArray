@@ -3,8 +3,10 @@
  * The right panel has every setting (panels/live.js); the left one lists the project's sources and sends this one to
  * Scenes.
  *
+ * Defines: LookStore
  * Adds to UI: buildLiveView, moveLiveSection, enterLiveView, refreshLiveView, startLive, copyLive, dropLiveEdit,
- *             sendLive, liveUses, drawLive, drawLiveCard, liveTick, liveJudge, liveSays
+ *             sendLive, liveUses, drawLive, drawLiveCard, liveTick, liveJudge, liveSays,
+ *             liveKept, showKept, keepCard, cardMark
  *
  * Drafts: what is made or changed here is a recipe with `draft` set, in Project.data.generators like the others, so undo
  * and saving cover it, but nothing outside this view lists or plays it (Generators.sent). `draft: true` is a new one;
@@ -15,9 +17,13 @@
  * The preview draws with Generators.paint, as the cells do. It runs by itself while the transport is paused, on a clock
  * of its own (UI.liveStage.time); playing, it follows the transport and the track. Test beat is Generators.testSound.
  * The grid's own preview is covered meanwhile and draws nothing (Preview.covered). A gallery picture is drawn once,
- * when its group is first shown, and never moves (playing under the pointer was too heavy).
+ * when its group is first shown, kept in this browser until the app changes, and never moves (playing under the
+ * pointer was too heavy).
  */
 'use strict';
+
+/* the gallery's pictures: { key: the look, mark (UI.cardMark), picture: a PNG } */
+const LookStore = new BrowserStore('videoarray-looks', 'pictures');
 
 UI.SECTION_INFO.sources =
   'The live sources of this project. Pick one in the gallery under the preview, or press + New, and change it on the right.\n\n• Draft: only here. Nothing plays it until you send it to Scenes.\n• Edited: you changed one that is in Scenes. The scenes still play it as you sent it, until you update it.\n• In Scenes: cells can play it.';
@@ -152,7 +158,8 @@ Object.assign(UI, {
     new ResizeObserver(() => this.wakeLive()).observe($('#live-stage'));
     for (const name of ['clock', 'sound', 'project', 'wall']) Bus.on(name, () => this.wakeLive());
     Bus.on('livefont', () => {
-      for (const card of stage.cards.values()) if (card.group === 'interface') card.drawn = false;
+      for (const card of stage.cards.values())
+        if (card.group === 'interface' && !card.kept) card.drawn = false;
       this.wakeLive();
     });
     Bus.on('livegl', () => this.wakeLive()); // (what the gallery has drawn stays)
@@ -471,6 +478,7 @@ Object.assign(UI, {
     }
     stage.since = now;
     stage.frames = stage.loops = 0;
+    Bus.emit('diagnostics');
   },
 
   /* ask for a frame (the loop goes on by itself while something moves) */
@@ -499,7 +507,10 @@ Object.assign(UI, {
       try {
         Generators.newFrame();
         stage.dirty = false; // (first: a draw may ask for another)
-        this.drawLive();
+        const gen = this.liveGen();
+        const began = performance.now();
+        Diagnostics.timed('live', gen, () => this.drawLive());
+        if (moving) Diagnostics.frame('live', gen, now, performance.now() - began);
         stage.frames++;
         this.drawLiveCards();
       } finally {
@@ -511,7 +522,8 @@ Object.assign(UI, {
     this.liveJudge(now, moving);
     // (without the graphics card nothing moves: 'livegl' wakes this when there's one to ask for)
     const making = now - Generators.waited < 1000;
-    if (Generators.gl && (moving || stage.waiting || stage.dirty || making)) {
+    const early = stage.dirty && !due; // (asked for between two frames: still to be drawn)
+    if (early || (Generators.gl && (moving || stage.waiting || stage.dirty || making))) {
       stage.looping = true;
       requestAnimationFrame((next) => this.liveTick(next));
     }
@@ -581,14 +593,64 @@ Object.assign(UI, {
   drawLiveCards() {
     const stage = this.liveStage;
     const shown = [...stage.cards].filter(([, card]) => card.group === stage.group);
-    const missing = shown.filter(([, card]) => !card.drawn);
+    let missing = shown.filter(([, card]) => !card.drawn);
     stage.waiting = missing.length > 0;
+    if (missing.length && !this.liveKept()) return;
+    for (const [, card] of missing) if (card.kept) this.showKept(card);
+    missing = missing.filter(([, card]) => !card.kept);
     // (round and round: one whose shader is still being made doesn't hold up the others)
     stage.turn = (stage.turn || 0) + 1;
     if (missing.length) {
-      const card = missing[stage.turn % missing.length][1];
+      const [key, card] = missing[stage.turn % missing.length];
       card.drawn = this.drawLiveCard(card, card.group === 'biology' ? 6.4 : 3.1);
+      if (card.drawn) this.keepCard(key, card);
     }
+  },
+
+  /* The pictures this browser kept from last time (LookStore), so the gallery shows without making every look's shader:
+     → true once they are read. One is good for as long as the app's version and its recipe are the same. */
+  liveKept() {
+    const stage = this.liveStage;
+    if (!stage.reading) {
+      stage.reading = LookStore.all()
+        .catch(() => [])
+        .then((records) => {
+          for (const { key, mark, picture } of records) {
+            const card = stage.cards.get(key);
+            if (card && mark === this.cardMark(card)) card.kept = picture;
+          }
+          stage.read = true;
+          this.wakeLive();
+        });
+    }
+    return !!stage.read;
+  },
+  cardMark({ gen }) {
+    return `${Diagnostics.version()} ${JSON.stringify(gen)}`;
+  },
+  async showKept(card) {
+    if (card.showing) return;
+    card.showing = true;
+    try {
+      const picture = await createImageBitmap(card.kept);
+      const ctx = card.canvas.getContext('2d', { alpha: false });
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(picture, 0, 0);
+      picture.close();
+      card.drawn = true;
+    } catch {
+      card.kept = null; // (unreadable: drawn again)
+    }
+    card.showing = false;
+    this.wakeLive();
+  },
+  keepCard(key, card) {
+    if ([GenScreens.font, GenMaps.font].includes('failed')) return; // (in a stand-in typeface)
+    const mark = this.cardMark(card);
+    card.canvas.toBlob((picture) => {
+      if (picture) LookStore.put({ key, mark, picture }).catch(() => {}); // (storage full: drawn again next time)
+    });
   },
 
   /* → drawn (false: its shader, land or typeface isn't there yet) */

@@ -1459,7 +1459,7 @@ async function fillOnePerCell(page) {
       views.sequencer.lanes &&
       views.sequencer.shown.includes('sequence') &&
       views.render.shown.endsWith('g-output') &&
-      views.sources.shown === 'sources,send,live' &&
+      views.sources.shown === 'sources,send,diagnostics,live' &&
       views.saved === 'render',
     `each view shows its own sections, and the Sequencer plays the sequence (${views.scenes.shown} / ${views.sequencer.shown})`
   );
