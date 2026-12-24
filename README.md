@@ -327,8 +327,7 @@ browser.
 
 **Transport** (under the preview): the timecode (hours:minutes:seconds:frames) and the render length, and a
 ruler with a tick for every few frames and a labelled one each second (or every few seconds for long renders).
-Click or drag on the ruler to move the playhead to that frame; hover it to read the time. With the timeline on,
-a strip above the ticks shows which scene plays when. **⛶ Full** shows the preview alone on the whole screen
+Click or drag on the ruler to move the playhead to that frame; hover it to read the time. **⛶ Full** shows the preview alone on the whole screen
 (also `F`; `Esc` or `F` leaves; the pointer hides when it rests).
 
 **Keys** (`?` or the **?** button by REC lists them all):

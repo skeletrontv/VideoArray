@@ -711,6 +711,41 @@ function check(ok, message) {
     `an older project gets the reactions added since, keeping its own (${JSON.stringify(oldAudio)})`
   );
 
+  /* The ruler looks as it does in Scenes in every view that has it, coming from the Sequencer (which leaves the
+     sequence playing) or from any other. */
+  const rulers = await page.evaluate(async () => {
+    const p = Project.data;
+    UI.setView('sequencer');
+    if (!Scenes.bars(p).length) UI.addSceneBar(p.scenes[0].id, 0, 0);
+    p.range = { ...p.range, on: false };
+    Project.changed('scenes');
+    // (a moment for the ruler to be drawn at its new size)
+    const picture = async (from, to) => {
+      UI.setView(from);
+      UI.setView(to);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const { width, height } = $('#ruler').getBoundingClientRect();
+      return `${width}×${height} ${UI.rulerCanvas.toDataURL()}`;
+    };
+    const scenes = await picture('library', 'scenes');
+    const same = [];
+    const wrong = [];
+    const views = Object.keys(UI.VIEWS).filter((key) => {
+      UI.setView(key);
+      return key !== 'sequencer' && $('#ruler').getBoundingClientRect().height > 0;
+    });
+    for (const from of Object.keys(UI.VIEWS))
+      for (const to of views)
+        if (from !== to) ((await picture(from, to)) === scenes ? same : wrong).push(`${from} → ${to}`);
+    UI.setView('sequencer');
+    UI.setView('wall');
+    return { same: same.length, wrong, views, playing: Scenes.on(Project.data) };
+  });
+  check(
+    rulers.views.length >= 5 && rulers.playing && !rulers.wrong.length,
+    `the ruler is the same in ${rulers.views.join(', ')} (${rulers.same} ways there; wrong: ${rulers.wrong.join(', ') || 'none'})`
+  );
+
   check(!errors.length, `no page errors (${errors.join(' | ')})`);
   await browser.close();
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
