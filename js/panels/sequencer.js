@@ -1,7 +1,7 @@
 /* panels/sequencer.js: the Sequencer view: the scenes to place (left), the layered timeline under the preview,
  * the selected bar and the sequence's settings (right), with its seed.
  *
- * Adds to UI: buildSequencer, sequenceLength, seqTimeAt, seqPct, setZoom, zoomBy, drawSequenceGrid, layerName,
+ * Adds to UI: buildSequencer, sequenceLength, seqPass, seqTimeAt, seqPct, setZoom, zoomBy, drawSequenceGrid, layerName,
  *             wallScene, addLayer, removeLayer, renameLayer, snapTime, addBar, addSceneBar, addRandomBar, fitSequence,
  *             selectedBar, refreshSequencer,
  *             laneRow, barNode, barPointer, refreshBar, randomRows, refreshSequenceSettings, refreshSequenceNow,
@@ -150,7 +150,7 @@ Object.assign(UI, {
       if (!this.seq.zoom) return;
       event.preventDefault();
       const win = this.rulerWindow();
-      const length = Project.data.exportDuration;
+      const length = this.rulerLength();
       const box = scroll.getBoundingClientRect();
       if (event.target !== thumb)
         this.setZoom({
@@ -237,7 +237,13 @@ Object.assign(UI, {
 
   /* the seconds the lanes show: the render length, like the ruler over them */
   sequenceLength() {
-    return Math.max(0.1, Project.data.exportDuration || 0);
+    return Math.max(0.1, this.rulerLength() || 0);
+  },
+
+  /* the pass of the sequence a Show is in (its lanes show that one first); 0 in a Clip, where they show them all */
+  seqPass() {
+    const pass = this.rulerPass();
+    return pass ? Math.floor(Clock.time / pass) : 0;
   },
 
   /* the time under the pointer at screen x (on the lanes), on a whole frame, or null off them */
@@ -246,7 +252,7 @@ Object.assign(UI, {
     if (rect.width <= 0) return null;
     const share = clamp((clientX - rect.left) / rect.width, 0, 1);
     const win = this.rulerWindow();
-    return this.frameTime(Math.round((win.start + share * win.length) * Project.data.fps));
+    return this.rulerFrame(win.start + share * win.length);
   },
 
   /* where `time` sits across the lanes, in % of their width (the ruler's window) */
@@ -258,7 +264,7 @@ Object.assign(UI, {
 
   /* Show `zoom` = { start, length } seconds of the render, or all of it (null). */
   setZoom(zoom) {
-    const length = Project.data.exportDuration;
+    const length = this.rulerLength();
     if (zoom) {
       zoom.length = clamp(zoom.length, this.SEQ_MIN_ZOOM, length);
       if (zoom.length >= length - 1e-6) zoom = null;
@@ -278,12 +284,10 @@ Object.assign(UI, {
   /* Zoom out (factor > 1) or in, keeping `at` (default: the playhead, or the middle) where it is. */
   zoomBy(factor, at) {
     const win = this.rulerWindow();
+    const now = this.onRuler(Clock.time);
     if (at === undefined)
-      at =
-        Clock.time >= win.start && Clock.time <= win.start + win.length
-          ? Clock.time
-          : win.start + win.length / 2;
-    const length = clamp(win.length * factor, this.SEQ_MIN_ZOOM, Project.data.exportDuration);
+      at = now >= win.start && now <= win.start + win.length ? now : win.start + win.length / 2;
+    const length = clamp(win.length * factor, this.SEQ_MIN_ZOOM, this.rulerLength());
     this.setZoom({ start: at - (at - win.start) * (length / win.length), length });
   },
 
@@ -378,7 +382,7 @@ Object.assign(UI, {
   },
 
   /* a scene on `layer` at `start` (the playhead): as long as the gap it lands in allows, 10 s at most */
-  addSceneBar(sceneId, layer = this.seq.layer, start = Clock.time) {
+  addSceneBar(sceneId, layer = this.seq.layer, start = this.onRuler(Clock.time)) {
     const others = Project.data.timeline.bars.filter(
       (bar) => bar.layer === layer && bar.start > start + 0.05
     );
@@ -402,7 +406,7 @@ Object.assign(UI, {
       source: folder ? { kind: 'folder', id: folder.id } : null,
       salt: newSeed() % 1000,
     });
-    this.addBar({ kind: 'random', layer, start: Clock.time, length: 60, rule });
+    this.addBar({ kind: 'random', layer, start: this.onRuler(Clock.time), length: 60, rule });
   },
 
   /* the render length: one pass of the sequence */
@@ -517,7 +521,7 @@ Object.assign(UI, {
       if (event.target !== lane || event.button !== 0) return;
       this.seq.layer = layer;
       this.seq.selected = null;
-      Clock.seek(this.seqTimeAt(event.clientX));
+      Clock.seek(this.fromRuler(this.seqTimeAt(event.clientX)));
       this.seq.scrub = true; // dragging on the empty lane moves the playhead, like the ruler
       this.refreshSequencer();
     });
@@ -537,7 +541,12 @@ Object.assign(UI, {
         else if (shows(start, bar.length)) lane.append(this.barNode(bar, win, start));
         if (bar.kind !== 'random' || !bar.rule.source || bar.length <= 0 || !shows(start, bar.length))
           continue;
-        for (const event of Scenes.events(project, bar, Scenes.pass(project, p, Clock.lap), cells))
+        for (const event of Scenes.events(
+          project,
+          bar,
+          Scenes.pass(project, p + this.seqPass(), Clock.lap),
+          cells
+        ))
           lane.append(
             el('div.seq-roll', {
               style: `left: ${this.seqPct(p * total + event.start, win)}%; width: ${((event.end - event.start) / win.length) * 100}%; height: ${4 + (event.cells.length / cells) * 12}px`,
@@ -616,7 +625,7 @@ Object.assign(UI, {
   barPointer(type, event) {
     if (this.seq && this.seq.scrub) {
       if (type === 'up') this.seq.scrub = false;
-      else Clock.seek(this.seqTimeAt(event.clientX));
+      else Clock.seek(this.fromRuler(this.seqTimeAt(event.clientX)));
       return;
     }
     const drag = this.seq && this.seq.drag;
@@ -678,7 +687,10 @@ Object.assign(UI, {
     const copied = this.seq.clipboard;
     if (!copied) return false;
     this.addBar(
-      Object.assign(this.cloneBar(copied), { layer: this.seq.layer, start: this.snapTime(Clock.time) })
+      Object.assign(this.cloneBar(copied), {
+        layer: this.seq.layer,
+        start: this.snapTime(this.onRuler(Clock.time)),
+      })
     );
   },
 
@@ -715,7 +727,7 @@ Object.assign(UI, {
   ) {
     const fps = Project.data.fps;
     if (this.seq.snap.checked) {
-      const edges = [0, Clock.time, ...(this.rulerTicks || []).map((tick) => tick.time)];
+      const edges = [0, this.onRuler(Clock.time), ...(this.rulerTicks || []).map((tick) => tick.time)];
       for (const other of Project.data.timeline.bars)
         if (other !== except) edges.push(other.start, other.start + other.length);
       let best = null;
@@ -907,7 +919,9 @@ Object.assign(UI, {
   refreshSequenceNow() {
     if (!this.seq || this.view !== 'sequencer') return;
     let win = this.rulerWindow();
-    const t = Clock.time;
+    const t = this.onRuler(Clock.time);
+    // a Show's passes each roll their random takeovers: show the ones of this pass
+    if (this.whenChanged('seq-pass', [this.seqPass()])) this.refreshSequencer();
     if (
       this.seq.zoom &&
       Clock.playing &&

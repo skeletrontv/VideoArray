@@ -1313,8 +1313,7 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background:
-    repeating-linear-gradient(
+  background: repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -1449,6 +1448,26 @@ body:not(.playing) .cell-label {
 #play {
   min-width: 92px;
   text-align: left;
+}
+/* Clip | Show: one button, the word that holds lit */
+#playback {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+#playback span {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  color: var(--muted);
+}
+#playback .now {
+  background: var(--fg);
+  color: var(--ink);
+}
+body.exporting #playback {
+  display: none;
 }
 #play.on,
 #fullscreen.on,

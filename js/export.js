@@ -425,16 +425,20 @@ const Exporter = {
   /* Called from Save still (S): the frame under the playhead, drawn as the render draws it (full size, the
      full-size clips where they're used, the Look and the Frame), saved as a PNG. */
   saveStill() {
+    if (this.running) return;
     const project = Project.data;
-    const { total } = this.whole(project);
-    const frame = clamp(Math.floor(Clock.time * project.fps + 1e-6), 0, total - 1);
+    let { total } = this.whole(project);
+    let frame = Math.floor(Clock.time * project.fps + 1e-6);
+    this.asShown = showing(project); // a Show at this moment, not the Clip a render makes
+    if (this.asShown) total = Math.max(total, frame + 1);
+    frame = clamp(frame, 0, total - 1);
     const span = { first: frame, last: frame + 1, total };
     return this.renderTo(
       project,
       span,
       () => StillOutput.choose(this.outputProject(project, span)),
       (result) => `Saved ${result.wrote}`
-    );
+    ).finally(() => (this.asShown = false));
   },
 
   /* Ask for the output (`choose` opens the save dialog, so it must run straight after the click), then render

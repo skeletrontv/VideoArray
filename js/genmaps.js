@@ -188,7 +188,7 @@ vec3 shape(vec2 q, float t){
   if (wetness(l) > 0.) {
     // marks on the water in rows that follow the shore
     vec2 at = floor(gl_FragCoord.xy);
-    float row = fract((uReal > .5 ? l.w * 2. - 1. : l.w) * 9. - uTime * .06);
+    float row = fract((uReal > .5 ? l.w * 2. - 1. : l.w) * 9. - uTime * LAP(.06));
     v = uField > 0. ? step(row, .16) * step(.35, hash(at + floor((uAt * SIDE)))) / (uN - 1.) : .1 * step(row, .1);
   } else v = uField > 0. ? (min(band + floor(s * 4.), n - 1.) + 2.) / (uN - 1.) : min(1., (band + 2.) / 11. + s * .4);
   if (uReal > .5) {
@@ -848,7 +848,7 @@ const GenMaps = {
         step: rounded.reduce((a, b) =>
           Math.abs(Math.log(b / finer)) < Math.abs(Math.log(a / finer)) ? b : a
         ),
-        turn: slices ? ((t * 0.09 - cam.spin) % (2 * Math.PI)) + 2 * Math.PI : 0,
+        turn: slices ? ((GenLoop.turned(0.09, t, state.uLoop) - cam.spin) % (2 * Math.PI)) + 2 * Math.PI : 0,
         fit: clamp(w / h / 1.4, 0.68, 1),
         rise: (0.12 + 0.4 * gen.amount) * (0.85 + 0.5 * state.uLift),
         levels: Math.max(4, Math.round(((8 + 20 * gen.density) * (state.small ? 0.7 : 1)) / fewer)),

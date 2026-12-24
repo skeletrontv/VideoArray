@@ -12,7 +12,8 @@
         <pre class="logo" aria-hidden="true">
 ┌─┬─┬─┐
 ├─┼─┼─┤
-└─┴─┴─┘</pre>
+└─┴─┴─┘</pre
+        >
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
           <div class="brand-version" title="Version: the date of the latest change">v2026.12.24.22</div>
@@ -104,6 +105,9 @@
         <div class="transport-row">
           <button id="to-start" type="button" title="Back to the start (Home)">|◀</button>
           <button id="play" type="button" title="Play / pause (Space)">Play</button>
+          <button id="playback" type="button">
+            <span data-playback="clip">Clip</span><span data-playback="show">Show</span>
+          </button>
           <button id="stop-render" type="button" title="Stop the render" hidden>■ Stop</button>
           <button id="fullscreen" type="button" title="Full screen (F). Esc to leave">⛶ Full</button>
           <button
@@ -236,7 +240,8 @@
 |                                |
 |   DROP FOLDERS OR VIDEOS HERE  |
 |                                |
-+--------------------------------+</pre>
++--------------------------------+</pre
+      >
     </div>
     <div id="tip" role="tooltip" hidden></div>
 
@@ -291,6 +296,7 @@
     <script src="js/genwar.js"></script>
     <script src="js/genlink.js"></script>
     <script src="js/genscenes.js"></script>
+    <script src="js/genloop.js"></script>
     <script src="js/gencalls.js"></script>
     <script src="js/genart.js"></script>
     <script src="js/genscreens.js"></script>

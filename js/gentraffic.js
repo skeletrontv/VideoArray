@@ -189,7 +189,10 @@ const GenTraffic = {
             const own = (Math.sin((i + 1) * 78.233 + route.own * 437.5 + way) * 0.5 + 0.5) * 0.8;
             if (own > s.rolling) continue;
             const speed = this.PACE * (kind ? 0.6 : 1) * (0.85 + 0.3 * route.own);
-            const d = mod(((i + own) / count) * route.long + s.flow * speed, route.long);
+            const d = mod(
+              ((i + own) / count) * route.long + s.flow * GenLoop.pace(speed, route.long),
+              route.long
+            );
             const at = way > 0 ? d : route.long - d;
             const tail = clamp(at - way * 0.028, 0, route.long);
             const [a, b] = [at, tail].map((v) => eye(...this.along(route, v, way * this.LANE)));
@@ -223,10 +226,8 @@ const GenTraffic = {
       for (const way of [1, -1]) {
         if (rolling < (way > 0 ? 0.1 : 0.5)) continue;
         // (it comes in at one end, and is gone past the other before the next)
-        const d = mod(
-          route.own * 3 + (way > 0 ? 0 : 0.6) + flow * this.PACE * 1.5,
-          route.long + length + 0.25
-        );
+        const lap = route.long + length + 0.25;
+        const d = mod(route.own * 3 + (way > 0 ? 0 : 0.6) + flow * GenLoop.pace(this.PACE * 1.5, lap), lap);
         const carriages = [];
         for (let i = 0; i < count; i++) {
           const [to, from] = [d - i * (each + gap), d - i * (each + gap) - each].map((v) =>

@@ -217,18 +217,24 @@ const GenScenes = {
     if (!old) return Generators.paintNow(ctx, rect, plain, project, now, look);
     const box = { x: 0, y: 0, w: rect.w, h: rect.h };
     const { effect, amount, n } = change;
-    const mix = this.scratch('mix', w, h, scale, gen.back, ctx);
+    const fresh = this.scratch('fresh', w, h, scale, gen.back, ctx);
+    Generators.paintNow(fresh, box, plain, project, now, look);
+    const salt = this.salt(gen, look);
+    const id = `${gen.id}:${n}:${salt}`;
+    this.mixed(ctx, rect, { name: 'mix', w, h, scale, back: gen.back, effect, amount, old, fresh: fresh.canvas, salt, id, time: now, project }); // prettier-ignore
+  },
+
+  /* Draw one picture going over into another (`old`, `fresh`: canvases of w × h) into rect. `name`: the scratch canvas
+     to mix in; `salt`, `id`: what makes its noise its own. */
+  mixed(ctx, rect, { name, w, h, scale, back, effect, amount, old, fresh, salt, id, time, project }) {
+    const box = { x: 0, y: 0, w: rect.w, h: rect.h };
+    const mix = this.scratch(name, w, h, scale, back, ctx);
     if (TRANSITIONS[effect]) {
-      const fresh = this.scratch('fresh', w, h, scale, gen.back, ctx);
-      Generators.paintNow(fresh, box, plain, project, now, look);
-      const frame = Math.floor(now * project.fps + 1e-6);
-      const random = Effects.random(project, this.salt(gen, look) & 0xffff, frame, 23);
-      const id = `${gen.id}:${n}:${this.salt(gen, look)}`;
-      Transitions.draw(mix, effect, old, fresh.canvas, scale, box, amount, random, id, project);
+      const frame = Math.floor(time * project.fps + 1e-6);
+      const random = Effects.random(project, salt & 0xffff, frame, 23);
+      Transitions.draw(mix, effect, old, fresh, scale, box, amount, random, id, project);
     } else {
       // a blend mode, as Compositor.drawLayer has it: mixed in, then on to the new picture alone
-      const fresh = this.scratch('fresh', w, h, scale, gen.back, ctx);
-      Generators.paintNow(fresh, box, plain, project, now, look);
       const operation = BLEND_MODES[effect][1];
       const lay = (picture, alpha, how) => {
         mix.globalAlpha = alpha;
@@ -237,10 +243,10 @@ const GenScenes = {
       };
       mix.setTransform(1, 0, 0, 1, 0, 0);
       lay(old, 1, 'source-over');
-      if (operation === 'source-over') lay(fresh.canvas, amount, operation);
+      if (operation === 'source-over') lay(fresh, amount, operation);
       else {
-        lay(fresh.canvas, Math.min(1, amount * 2), operation);
-        if (amount > 0.5) lay(fresh.canvas, amount * 2 - 1, 'source-over');
+        lay(fresh, Math.min(1, amount * 2), operation);
+        if (amount > 0.5) lay(fresh, amount * 2 - 1, 'source-over');
       }
     }
     ctx.drawImage(mix.canvas, 0, 0, rect.w * scale, rect.h * scale, rect.x, rect.y, rect.w, rect.h);

@@ -150,10 +150,10 @@ vec3 shape(vec2 q, float t){
   float n = mix(18., 80., uDensity);
   mat2 r = turn(.45);
   vec2 g = q * r * n, c = floor(g) + .5, f = g - c, p = c / n * turn(-.45);
-  vec2 a = .42 * vec2(sin(t * .31 + uOwn), cos(t * .23)), b = .4 * vec2(cos(t * .19 + 2.), sin(t * .37 + uOwn));
+  vec2 a = .42 * vec2(sin(t * CYC(.31) + uOwn), cos(t * CYC(.23))), b = .4 * vec2(cos(t * CYC(.19) + 2.), sin(t * CYC(.37) + uOwn));
   float d = length(p - a), e = length(p - b);
-  float v = .5 + .5 * sin(d * 16. - t * 1.6) * cos(e * (9. + 6. * uAmount) + t);
-  v = mix(v, noise(p * 3. + t * .2 + uOwn), .35) * (.55 + .6 * uBass);
+  float v = .5 + .5 * sin(d * 16. - t * CYC(1.6)) * cos(e * (9. + 6. * uAmount) + t * CYC(1.));
+  v = mix(v, noise(p * 3. + WAY(.2, .2) + uOwn), .35) * (.55 + .6 * uBass);
   v += uPulse * .7 * exp(-pow((length(p) - .9 * (1. - uPulse)) * 5., 2.));
   float radius = .68 * sqrt(clamp(v, 0., 1.)), px = uPx * n;
   return vec3(1., clamp(v * .8 + .3 * (p.y + .2), 0., 1.), 1. - smoothstep(radius - px, radius + px, length(f)));
@@ -246,7 +246,7 @@ vec3 shape(vec2 q, float t){
   for (int j = 0; j < 2; j++) {
     float ring = i + float(j) + 1.;
     float h = hash(vec2(ring, uOwn)), h2 = hash(vec2(ring, uOwn + 4.)), kick = hash(vec2(ring, uSeed));
-    float spin = a + (h - .5) * t * .25 * (.3 + uAmount * 1.4) + h2 + .04 * uPulse * step(.6, kick);
+    float spin = a + t * LAP((h - .5) * .25 * (.3 + uAmount * 1.4)) + h2 + .04 * uPulse * step(.6, kick);
     float turn_ = fract(spin), d = abs(r - ring * step_), px = uPx / max(r, .02) / (2. * PI);
     float marks = 6. * floor(1. + 11. * h2), on, thick_ = 0.;
     if (h < .3) on = smoothstep(px, -px, turn_ - (.2 + .7 * h2)) * smoothstep(-px, px, turn_);             // an arc
@@ -257,7 +257,7 @@ vec3 shape(vec2 q, float t){
     float one = stroke(max(0., d - thick_)) * on * (.5 + .5 * (h < .4 ? uBass : h < .7 ? uMid : uHigh) + .5 * uPulse * step(.6, kick));
     if (one > s && ring <= n) { s = one; k = h2; }
   }
-  float hand = fract(a - t * .07), sweep = exp(-hand * 14.) * .3 * step(r, .47) * (.4 + uAmount);
+  float hand = fract(a - t * LAP(.07)), sweep = exp(-hand * 14.) * .3 * step(r, .47) * (.4 + uAmount);
   float cross_ = stroke(min(abs(q.x), abs(q.y))) * .22 * step(r, .49);
   return vec3(1., k, clamp(max(max(s, sweep), cross_), 0., 1.));
 }`,
@@ -278,7 +278,7 @@ vec3 shape(vec2 q, float t){
     if (far < reach) {
       float h = hash(vec2(float(i), uOwn)), fade = clamp(1.35 - len / .42, .12, 1.);
       float one = stroke(far) * fade * (.55 + .45 * uMid);
-      float run = fract(t * .5 + h), bead = length(q - l.xy - d * run); // something travelling along it
+      float run = fract(t * LAP(.5) + h), bead = length(q - l.xy - d * run); // something travelling along it
       one = max(one, 1. - smoothstep(.0035 + .004 * uHigh, .0035 + .004 * uHigh + uPx * 1.5, bead));
       float knot = .006 + .012 * uBass * uAmount + .008 * uPulse * step(.6, hash(vec2(float(i), uSeed)));
       vec2 e = abs(q - l.xy);
@@ -349,15 +349,15 @@ float side(vec2 q, float n){ // how far out, measured in polygons of n sides
 }
 vec3 shape(vec2 q, float t){
   float count = floor(mix(8., 40., uDensity)), s = 0., k = 0.;
-  float form = t * .12 + hash(vec2(uOwn, 1.)) * 5., n = 3. + floor(mod(form, 5.)), next = 3. + floor(mod(form + 1., 5.));
+  float form = t * (LAP(.024) * 5.) + hash(vec2(uOwn, 1.)) * 5., n = 3. + floor(mod(form, 5.)), next = 3. + floor(mod(form + 1., 5.));
   float w = smoothstep(.8, 1., fract(form)), r = length(q);
   for (int i = 0; i < 40; i++) {
-    float f = (float(i) + fract(t * .25)) / count;
+    float f = (float(i) + fract(t * LAP(.25))) / count;
     if (f > 1.) break;
     float at = .56 * f * f + .01;
     if (r >= at * .9 && r <= at * 2.1) { // (none of it is anywhere else)
-      vec2 p = q * turn((1. - f) * (1. + 4. * uAmount) * sin(t * .21 + uOwn) + t * .1 + .3 * uPulse * f);
-      float d = abs(mix(side(p, n), side(p, next), w) - at * (1. + .12 * uBass * sin(f * 9. - t * 3.)));
+      vec2 p = q * turn((1. - f) * (1. + 4. * uAmount) * sin(t * CYC(.21) + uOwn) + t * CYC(.1) + .3 * uPulse * f);
+      float d = abs(mix(side(p, n), side(p, next), w) - at * (1. + .12 * uBass * sin(f * 9. - t * CYC(3.))));
       float one = stroke(d) * smoothstep(0., .15, f) * (1. - smoothstep(.85, 1., f));
       if (one > s) { s = one; k = f; }
     }
@@ -372,12 +372,12 @@ vec3 shape(vec2 q, float t){
 vec3 shape(vec2 q, float t){
   float n = floor(mix(12., 46., uDensity));
   vec2 g = q * n, c = floor(g) + .5, f = g - c, p = c / n;
-  float turn_ = noise(p * 2.2 + vec2(t * .14, uOwn)) * 2. + noise(p * 5. - t * .1) * uAmount;
-  vec2 eye = .35 * vec2(sin(t * .33 + uOwn), cos(t * .27)), away = p - eye;
+  float turn_ = noise(p * 2.2 + vec2(0., uOwn) + WAY(.14, 0.)) * 2. + noise(p * 5. + WAY(-.1, -.1)) * uAmount;
+  vec2 eye = .35 * vec2(sin(t * CYC(.33) + uOwn), cos(t * CYC(.27))), away = p - eye;
   float pull = exp(-dot(away, away) * (14. - 8. * uBass));
   float a = mix(turn_ * 2. * PI, atan(away.y, away.x) + .5 * PI, pull);
   f *= turn(-a);
-  float force = clamp(.25 + .6 * noise(p * 3. - t * .3) + .6 * pull * uBass + .3 * uPulse * step(.75, hash(c + uSeed)), 0., 1.);
+  float force = clamp(.25 + .6 * noise(p * 3. + WAY(-.3, -.3)) + .6 * pull * uBass + .3 * uPulse * step(.75, hash(c + uSeed)), 0., 1.);
   float len = .44 * force + .04, x = clamp(f.x, -len, len), d = length(f - vec2(x, 0.)) / n;
   float tip = length(f - vec2(len, 0.)) / n - .09 / n * (1. + uHigh);
   float s = max(stroke(d) * (.4 + .6 * smoothstep(-len, len, f.x)), 1. - smoothstep(0., uPx * 1.3, tip));
@@ -482,8 +482,10 @@ const GenArt = {
         const h = (m) => GenArt.hash(own, i + 300, m);
         const sway = 0.05 + 0.16 * gen.amount;
         points.push([
-          (h(1) * 2 - 1) * hw * 0.92 + sway * Math.sin(t * (0.2 + 0.4 * h(2)) + 6 * h(3)),
-          (h(4) * 2 - 1) * hh * 0.9 + sway * Math.cos(t * (0.2 + 0.4 * h(5)) + 6 * h(6)),
+          (h(1) * 2 - 1) * hw * 0.92 +
+            sway * Math.sin(t * GenLoop.turns(0.2 + 0.4 * h(2), state.uLoop) + 6 * h(3)),
+          (h(4) * 2 - 1) * hh * 0.9 +
+            sway * Math.cos(t * GenLoop.turns(0.2 + 0.4 * h(5), state.uLoop) + 6 * h(6)),
         ]);
       }
       const lines = [];
@@ -502,7 +504,7 @@ const GenArt = {
   bind(gl, u, name, gen, state, w, h) {
     if (!u.uItems) return;
     const short = Math.min(w, h);
-    const items = this.ITEMS[name](gen, state, [w / short / 2, h / short / 2]).slice(0, 48);
+    const items = this.ITEMS[name.split('~')[0]](gen, state, [w / short / 2, h / short / 2]).slice(0, 48);
     const flat = new Float32Array(48 * 4);
     items.forEach((item, i) => flat.set(item, i * 4));
     gl.uniform4fv(u.uItems, flat);

@@ -53,12 +53,18 @@ const Schedule = {
   LOOKAHEAD: 4, // seconds: how early upcoming clips are announced
   cache: new Map(), // playlists: key → { clips, ends, total }
   swapCache: new Map(), // swap timelines: key → { segments, ... }
+  /* A Show can have run for hours when a cell first needs its swaps, or a setting changes: those timelines start from a
+     whole ERA before then rather than from 0. Cells with the same settings start from the same one (All cells at once). */
+  ERA: 600, // seconds
+  KEEP: 400, // segments of a Show's timeline kept behind the time it's at
+  eras: new Map(), // the settings' part of a timeline's key → where its timelines start
   mediaVersion: 0, //  bumped when clips are added or probed, which invalidates both caches
 
   mediaChanged() {
     this.mediaVersion++;
     this.cache.clear();
     this.swapCache.clear();
+    this.eras.clear();
   },
 
   swapsOn(cell, project = Project.data) {
@@ -145,7 +151,7 @@ const Schedule = {
   loopBlend(cell, project) {
     const loop = project.loop;
     const duration = project.exportDuration;
-    if (!loop || !loop.on || !(duration > 0)) return null;
+    if (!looping(project) || !(duration > 0)) return null;
     if (this.swapsOn(cell, project)) {
       const line = this.timeline(cell, 0, project);
       const last = line && line.segments[line.segments.length - 1];
@@ -163,6 +169,7 @@ const Schedule = {
   repeatsWithin(cell, duration, fps, skip = null) {
     const clips = this.pass(cell, 0, skip).clips;
     if (!clips.length) return false;
+    if (clips.some((clip) => clip.live && !clip.camera)) return false; // (a live source goes by the time)
     if (clips.length > 1 && cell.order === 'shuffle' && ['folder', 'bin'].includes(cell.source.kind))
       return false;
     const period = this.cycleLength(cell, skip);
@@ -281,17 +288,27 @@ const Schedule = {
      moment can be looked up, and the same seeds always give the same timeline). */
   timeline(cell, time, project) {
     const settings = project.swaps;
-    const loop = project.loop && project.loop.on ? project.exportDuration : 0;
+    const loop = looping(project) ? project.exportDuration : 0;
     const sync = settings.sync && settings.sync !== 'off' ? settings.sync : null;
     const beats = settings.when === 'beats' || !!sync;
     const wall = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // leave wall clips to the lead
-    const key = `${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${JSON.stringify(
+    const show = showing(project);
+    const rules = `${show ? 'show|' : ''}${JSON.stringify(
       settings,
       (name, value) => (name === 'pixelsort' ? undefined : value) // how it draws, not when cells swap
     )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
       settings.inPoint === 'lively' ? `m${Moments.version}` : ''
     }`;
+    const key = `${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${rules}`;
     let line = this.swapCache.get(key);
+    let base = 0;
+    if (show) {
+      if (this.eras.size > 200) this.eras.clear();
+      base = this.eras.get(rules);
+      if (base === undefined || time < base)
+        this.eras.set(rules, (base = Math.floor(time / this.ERA) * this.ERA));
+      if (line && time < line.from) line = null; // (back to before what's kept)
+    }
     if (!line) {
       let pool = this.swapPool(cell, settings);
       if (wall) pool = pool.filter((clip) => !wall.has(clip.id));
@@ -299,16 +316,16 @@ const Schedule = {
       line = {
         pool,
         settings,
-        random: seededRandom((cell.seed ^ settings.seed) >>> 0),
-        effectRandom: seededRandom((cell.seed ^ settings.seed ^ 0x2545f491) >>> 0), // swaps.clipEffects' picks
+        from: base,
+        count: 0,
+        random: seededRandom((cell.seed ^ settings.seed ^ base) >>> 0),
+        effectRandom: seededRandom((cell.seed ^ settings.seed ^ base ^ 0x2545f491) >>> 0), // swaps.clipEffects' picks
         // "all cells at once": the swap times come from the shared seed, so every cell cuts together
-        timing: seededRandom(settings.together ? settings.seed : (cell.seed ^ settings.seed) >>> 0),
+        timing: seededRandom(((settings.together ? 0 : cell.seed) ^ settings.seed ^ base) >>> 0),
         segments: [],
         // the beats (or hits) swaps count or land on: Sound.syncTimes
-        beats:
-          beats && Sound.tempoOn(project)
-            ? Sound.syncTimes(project, sync || 'beat', settings.syncSteps)
-            : null,
+        beats: null,
+        horizon: null, // how far they're listed (Sound.horizon)
         snap: !!sync && settings.when !== 'beats', // other timings: each swap moves to the nearest of them
         transitionPool: Media.playlistFor(Media.transitionSource(settings.transitionFolder)).filter(
           (clip) => !wall || !wall.has(clip.id)
@@ -317,16 +334,26 @@ const Schedule = {
         loopAt: loop || null,
         loopEnd: loop ? loop + Math.min(Math.max(0, settings.transition), loop / 2) : null,
       };
-      // a cell given a single clip starts on it; otherwise the first clip is random too
-      const startClip = cell.source.kind === 'clip' ? Media.playlistFor(cell.source)[0] : null;
-      this.addSegment(line, 0, startClip);
       if (this.swapCache.size > 500) this.swapCache.clear();
       this.swapCache.set(key, line);
+    }
+    if (beats && Sound.tempoOn(project) && line.horizon !== Sound.horizon(project)) {
+      line.horizon = Sound.horizon(project);
+      line.beats = Sound.syncTimes(project, sync || 'beat', settings.syncSteps);
+    }
+    if (!line.segments.length) {
+      // a cell given a single clip starts on it; otherwise the first clip is random too
+      const startClip = cell.source.kind === 'clip' ? Media.playlistFor(cell.source)[0] : null;
+      this.addSegment(line, base, startClip);
     }
     while (line.segments[line.segments.length - 1].start <= time + this.LOOKAHEAD) {
       const last = line.segments[line.segments.length - 1];
       if (last.final) break;
       this.addSegment(line, last.end - last.fade, null, last.clip, last.fade);
+      if (show && line.segments.length > this.KEEP * 2) {
+        line.segments.splice(0, this.KEEP);
+        line.from = line.segments[1].start; // (the first one kept is there for the transition out of it)
+      }
     }
     return line;
   },
@@ -417,7 +444,7 @@ const Schedule = {
       clipOut = pick();
     }
     line.segments.push({
-      index: line.segments.length,
+      index: line.count++,
       clip,
       inPoint,
       speed,
@@ -503,7 +530,7 @@ const Schedule = {
      (with its transition clip on top for the blend 'clip'). */
   swapAt(cell, time, project) {
     // (in loop mode the timeline is built around the render's own start and end, so no offset)
-    const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
+    const offset = looping(project) ? 0 : cell.offset || 0;
     const position = Math.max(0, time + offset);
     const line = this.timeline(cell, position, project);
     if (!line) return null;
@@ -591,15 +618,11 @@ const Schedule = {
   lastSwap(cell, time, project = Project.data) {
     if (!cell.source || Logos.isImageSource(cell.source) || Generators.isSource(cell.source)) return null;
     if (!this.swapsOn(cell, project)) return null;
-    const offset = project.loop && project.loop.on ? 0 : cell.offset || 0;
+    const offset = looping(project) ? 0 : cell.offset || 0;
     const position = Math.max(0, time + offset);
     const line = this.timeline(cell, position, project);
     if (!line) return null;
-    let found = null;
-    for (const segment of line.segments) {
-      if (segment.start > position) break;
-      if (segment.index > 0) found = segment;
-    }
+    const found = line.segments.findLast((segment) => segment.start <= position && segment.index > 0);
     return found ? { index: found.index, time: found.start - offset } : null;
   },
 
