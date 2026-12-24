@@ -422,7 +422,7 @@ const GenShow = {
     const its = {
       ...state,
       small: size === 'full' ? 0 : 1,
-      cam: { x: mod(cam.x, lap), y: mod(cam.y, lap), span: cam.span, spin: cam.spin, ...low },
+      cam: { x: mod(cam.x, lap), y: mod(cam.y, lap), span: cam.span, spin: cam.spin, pick: cam.pick, ...low },
       closer: m.magnified,
       smooth: GenSeek.on(gen),
       high: Math.min(box.w, box.h),

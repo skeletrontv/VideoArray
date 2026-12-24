@@ -429,9 +429,14 @@ const Generators = {
       line: 'ridges', //    Lines: a GEN_LINEWORK name, or 'auto'
       form: 'blobs', //     3D: a GEN_FORMS name, or 'auto'
       map: 'contour', //    Maps: a GEN_MAPS name, or 'auto'
-      land: 'mountains', // Maps: what country, a GEN_LANDS or PLACES name, or 'anywhere' (at, km)
+      land: 'mountains', // Maps: what country, a GEN_LANDS or PLACES name, 'anywhere' (at, km) or 'city'
       at: '', //            "latitude, longitude"
       km: 30, //            how wide that is
+      city: '', //          'city': the place typed in, found at `at`, `km`
+      cityName: '', //      …and its name
+      town: null, //        …its middle and country: { lat, lon, code }
+      spots: [], //         …and the places of a KML file: { name, lat, lon }
+      spotsFrom: '', //     …and that file's name
       streets: true, //     a real place's streets
       zoom: 0.45, //        0–1: Maps: how close
       lettering: 'full', // Maps: a GEN_LETTERING name
@@ -542,6 +547,15 @@ const Generators = {
         if (!Places.is(out.land) && !GenTour.is(out.land)) out.land = pick(out.land, GEN_LANDS, 'mountains');
         out.at = String(out.at || '').slice(0, 40);
         out.km = clamp(Math.round(out.km) || 30, 4, 200);
+        out.city = String(out.city || '').slice(0, 80);
+        out.cityName = String(out.cityName || '').slice(0, 80);
+        out.spots = (Array.isArray(out.spots) ? out.spots : [])
+          .slice(0, Cities.MOST)
+          .map(Cities.spot)
+          .filter(Boolean);
+        const town = Cities.spot(out.town);
+        out.town = town && { ...town, name: undefined, code: String(out.town.code || '').slice(0, 2) };
+        out.spotsFrom = String(out.spotsFrom || '').slice(0, 80);
         out.streets = out.streets !== false;
         out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
         out.play = pick(out.play, GEN_PLAYS, 'drift');
