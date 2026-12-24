@@ -1,6 +1,6 @@
 /* newyear.js: what happens when the countdown (countdown.js) reaches midnight. The screens glitch to black, the
  * year strobes in TV static, then fireworks go up behind the year; after them the clips fade back in under it, and
- * the year stays for the rest of the countdown's "Year for".
+ * the year stays for the rest of the countdown's `hold` (Shown for).
  *
  * Defines: NewYear
  *

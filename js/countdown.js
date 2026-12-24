@@ -4,6 +4,8 @@
  * of the last ten seconds; at midnight the new year's sequence plays (newyear.js: to black, a strobe, fireworks;
  * without it a glitch carries 00 over to the year, 2 · 0 · 2 · 7), and the year stays up for a while with a glitch now and then, then the countdown to the next midnight comes back. With `appear` the
  * digits come in with the build-up: hidden before it, then shown more and more often until always at midnight.
+ * With `checks` the time left also shows for ten seconds at every whole ten minutes before midnight, flashing once a
+ * second and without glitches, whether the digits are showing just then or not (see check).
  * `fourThree` keeps them inside the middle 4:3 of each screen, for 4:3 monitors that crop the 16:9 cell.
  *
  * Defines: Countdown
@@ -30,6 +32,10 @@ const Countdown = {
   FINAL: 10000, // the last ten seconds glitch every screen on each second
   STRETCH: 200, // ms the digits stay shown or hidden at a time while they appear (see visible)
   TICK: 280, //    ms a glitch on the second lasts
+  EVERY: 600000, // ms between checks (counted back from midnight)
+  CHECK: 10000, // ms a check lasts
+  LIT: 750, //     ms of each second of a check its digits are lit: one flash a second (3 is the safety limit)
+  READABLE: 0.6, // the least a check darkens the screens behind its digits
   TURN: 1200, //   ms of the glitch from 00 to the year at midnight
   GLITCHES: [
     'glitch',
@@ -55,6 +61,7 @@ const Countdown = {
       glitches: 0.4, //  0–1: how often the screens glitch
       glitch: 'mix', //  a TRANSITIONS name, or 'mix': a different one each time (GLITCHES)
       appear: true, //   the digits show more and more often across the build-up, always from midnight
+      checks: false, //  the time left for ten seconds, every ten minutes (check)
       fourThree: false, // keep the digits inside the middle 4:3 of each screen (for 4:3 monitors)
       backdrop: 0.6, //  0–1: darkens each screen behind its digits
       colour: '#ffffff',
@@ -168,6 +175,15 @@ const Countdown = {
         };
       }
     }
+    const check = this.check(c, s);
+    if (check) {
+      // readable: a glitch as it comes and one as it goes, none between
+      const { t, n } = check;
+      const into = t < this.TICK ? t : t - (this.CHECK - this.TICK);
+      if (into < 0) return null;
+      const name = this.glitchName(c, this.hash(seed, i, n, t < this.TICK ? 10 : 11));
+      return { name, amount: into / this.TICK, key: `c${n}` };
+    }
     const slot = Math.floor(s.ms / this.SLOT);
     for (let back = 0; back < 8; back++) {
       const k = slot - back;
@@ -188,6 +204,24 @@ const Countdown = {
       };
     }
     return null;
+  },
+
+  /* The check going on → { n: which (n × ten minutes left when it began), t: ms into it, lit: are its digits, in
+     their flashing? } or null. The last one is ten minutes before midnight, so none meets the last ten seconds. */
+  check(c, s) {
+    if (!c.checks || s.since >= 0) return null;
+    const n = Math.ceil(s.left / this.EVERY);
+    const t = n * this.EVERY - s.left;
+    return n > 0 && t < this.CHECK && s.left > this.EVERY - this.CHECK
+      ? { n, t, lit: t % 1000 < this.LIT }
+      : null;
+  },
+
+  /* ms until the next check starts (0: one is on; Infinity: none before midnight) */
+  nextCheck(c, s) {
+    if (!c.checks || s.since >= 0) return Infinity;
+    if (this.check(c, s)) return 0;
+    return s.left >= this.EVERY ? s.left % this.EVERY : Infinity;
   },
 
   /* The cells showing screens 1–4: the wall's screens labelled 1–4 that a cell feeds, else cells 1–4. */
@@ -219,12 +253,14 @@ const Countdown = {
     return s;
   },
 
-  /* ms until a live countdown can show anything: with `appear` nothing does before the build-up (0: now) */
+  /* ms until a live countdown can show anything: with `appear` nothing does before the build-up but the checks (0: now,
+     or what it drew last has yet to go) */
   quiet(project) {
     const c = project.countdown;
     if (!c.appear) return 0;
     const s = this.liveState(project);
-    return s.since >= 0 ? 0 : Math.max(0, s.left - Math.max(0.05, c.buildup) * 60000);
+    if (s.since >= 0 || (this.drawnKey || '').replaceAll('|', '')) return 0;
+    return Math.min(Math.max(0, s.left - Math.max(0.05, c.buildup) * 60000), this.nextCheck(c, s));
   },
 
   /* what the four screens show at `s`, as text: the same key means the same picture */
@@ -233,8 +269,12 @@ const Countdown = {
     if (party) return NewYear.key(c, party, s.ms);
     if (s.since >= 0 && s.since < this.TURN) return `turn${s.ms}`;
     const texts = this.texts(c, s);
+    const check = this.check(c, s); // (its backdrop stays while its digits are off)
+    if (check && !check.lit && !this.glitchAt(c, s, 0)) return `check${check.n}`;
     return texts
-      .map((text, i) => (this.glitchAt(c, s, i) ? `glitch${s.ms}` : this.visible(c, s, i) ? text : ''))
+      .map((text, i) =>
+        this.glitchAt(c, s, i) ? `glitch${s.ms}` : check || this.visible(c, s, i) ? text : ''
+      )
       .join('|');
   },
   drawnKey: null, // the key of what draw() drew last
@@ -265,7 +305,9 @@ const Countdown = {
       return `${texts.join('')} · ${{ out: 'to black', fade: 'clips back' }[party.name] || party.name}`;
     if (s.since >= 0)
       return `${texts.join('')} · back to the clock in ${fmtTime((Math.max(c.hold * 60000, NewYear.length(c)) - s.since) / 1000, 0)}`;
-    return `${texts.join(':')} to midnight`;
+    const next = this.nextCheck(c, s);
+    const check = next === 0 ? ' · check' : next < Infinity ? ` · check in ${fmtTime(next / 1000, 0)}` : '';
+    return `${texts.join(':')} ${check ? 'left' : 'to midnight'}${check}`;
   },
 
   /* Draw the four screens over the finished picture (Compositor.finish). ctx draws in output pixels. */
@@ -282,7 +324,12 @@ const Countdown = {
     if (party && NewYear.draw(ctx, project, layout, s, party, texts)) return;
     // the fireworks are the year's backdrop, until the clips fade back in
     const shade = !party ? 1 : party.name === 'fade' ? party.t / party.length : 0;
-    const look = party ? { ...c, backdrop: c.backdrop * shade } : c;
+    const check = this.check(c, s);
+    const look = party
+      ? { ...c, backdrop: c.backdrop * shade }
+      : check
+        ? { ...c, backdrop: Math.max(c.backdrop, this.READABLE) }
+        : c;
     const m = ctx.getTransform();
     const scale = Math.abs(m.a) || 1; // shadowBlur is in device pixels; scratch canvases hold rect × scale
     this.cells(project).forEach((index, i) => {
@@ -300,7 +347,8 @@ const Countdown = {
         Transitions.draw(ctx, name, from, to, scale, rect, s.since / this.TURN, random, `countdown${i}`);
         return;
       }
-      if (this.visible(c, s, i)) this.screen(ctx, rect, scale, look, texts[i], false);
+      if (check) this.screen(ctx, rect, scale, look, check.lit ? texts[i] : '', false);
+      else if (this.visible(c, s, i)) this.screen(ctx, rect, scale, look, texts[i], false);
       const glitch = this.glitchAt(c, s, i);
       if (!glitch) return;
       const picture = this.copy(ctx, rect, m, 3);

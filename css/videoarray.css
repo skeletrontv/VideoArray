@@ -755,7 +755,7 @@ input.seed {
   --side: 300px; /* both side panels */
 }
 :is(.panel, #sequencer)
-  :is(button, select, input[type='number'], input[type='text'], input[type='color']):not(
+  :is(button, select, input[type='number'], input[type='text'], input[type='time'], input[type='color']):not(
     .info,
     .pos,
     .use-switch,
@@ -2141,6 +2141,7 @@ body.dropping #drop-hint {
   text-align: right;
   white-space: pre;
 }
+input[type='time'],
 input[type='text'] {
   min-width: 0;
   width: 100%;
@@ -3244,6 +3245,7 @@ body.tabbing .br-x:focus-visible {
 }
 .row-controls > select,
 .row-controls > input[type='text'],
+.row-controls > input[type='time'],
 .row-controls > .toggles {
   flex: 1 1 0;
   width: auto;

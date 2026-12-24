@@ -9,7 +9,7 @@
 'use strict';
 
 UI.SECTION_INFO.newyear =
-  'When the countdown reaches midnight: the screens glitch to black, the year strobes in TV static on screens 1–4, then fireworks go up behind it. After them the clips fade back in and the year stays for as long as the countdown says (Year for).\n\nIt needs the Countdown on. Demo jumps the live clock (this computer only): press Live clock when you have finished, or the real midnight is missed. In a render, midnight comes as many seconds in as Render says under Countdown, so the video must be long enough to hold it all.';
+  'When the countdown reaches midnight: the screens glitch to black, the year strobes in TV static on screens 1–4, then fireworks go up behind it. After them the clips fade back in and the year stays for as long as the countdown says (More: Shown for).\n\nIt needs the Countdown on. Demo jumps the live clock (this computer only): press Live clock when you have finished, or the real midnight is missed. In a render, midnight comes as many seconds in as Video start says (Countdown: More), so the video must be long enough to hold it all.';
 
 Object.assign(UI, {
   buildNewYear() {
