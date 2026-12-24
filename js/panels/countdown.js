@@ -1,4 +1,4 @@
-/* panels/countdown.js: the Countdown in the Overlays section (the Overlays view): the New Year time code on screens
+/* panels/countdown.js: the Countdown in the Overlays section (a tab of Scenes' left panel): the New Year time code on screens
  * 1–4, its clock, glitches and look, and the Demo buttons that jump the clock to just before midnight.
  *
  * Adds to UI: demoCountdown, demoCheck, liveCountdown, showCountdownStatus, buildCountdown, refreshCountdown
@@ -210,7 +210,7 @@ Object.assign(UI, {
     );
     // the status line follows the clock while the section shows
     setInterval(() => {
-      if (this.view === 'overlays' && !document.hidden) this.showCountdownStatus();
+      if (this.countdownUi.on.offsetParent && !document.hidden) this.showCountdownStatus();
     }, 250);
   },
 

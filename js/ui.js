@@ -10,7 +10,7 @@
  *                  project.js, preview.js, diagnostics.js
  *   Library view:  browser.js in the middle; on the right generate.js (test cards), formatting.js, drive.js
  *                  (Google Drive), loops.js (the loop finder)
- *   other views:   sequencer.js, cameras.js, countdown.js, newyear.js (Overlays)
+ *   other views:   sequencer.js, cameras.js, countdown.js, newyear.js (Scenes, Overlays)
  *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
  *   Global group:  composition.js (with Fill), swaps.js (Transitions), logos.js, audio.js, mosh.js,
  *                  look.js (with Frame), live.js
@@ -481,6 +481,54 @@ const UI = {
 
   /* The reset button: a square ⟳ that puts settings back to how they started, with the reset stripes and
      flash; `title` says what it resets. */
+  /* A group of settings inside a section, open until its head is clicked (Chrome remembers it by `key`). `more`: what
+     goes at the right of the head. node.count(n) says on the head how many are changed: "2*". */
+  fold(key, name, more, ...rows) {
+    const changed = el('span.fold-changed');
+    const node = el(
+      'div.fold.starts-open.settings-fold',
+      { dataset: { key } },
+      el('div.fold-head', {}, el('span', {}, name), changed, ...more),
+      el('div.fold-body', {}, rows)
+    );
+    node.count = (n) => {
+      changed.textContent = n ? `${n}*` : '';
+      changed.title = n ? `${n} changed` : '';
+    };
+    return node;
+  },
+
+  /* A drop-down whose current choice can be picked again: Chrome says nothing when the option picked is the one that
+     was. So as the list opens, a hidden copy of the current one stands in for it (the same value, the same words in the
+     box), and picking the real one is a change. */
+  pickAgain(select) {
+    let copy = null;
+    const settle = () => {
+      if (!copy) return;
+      const { value } = select;
+      copy.remove();
+      copy = null;
+      select.value = value;
+    };
+    const open = () => {
+      settle();
+      const now = select.selectedOptions[0];
+      if (!now) return;
+      copy = el('option', { value: now.value, hidden: true }, now.textContent);
+      now.before(copy);
+      select.selectedIndex = copy.index;
+    };
+    select.addEventListener('pointerdown', open);
+    select.addEventListener('keydown', (event) => {
+      const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+      if ([' ', 'Enter', 'F4'].includes(event.key) || (arrow && event.altKey)) open();
+      else if (arrow && !select.matches(':open')) settle(); // (closed: they go through the list)
+    });
+    select.addEventListener('change', settle, true);
+    select.addEventListener('blur', settle);
+    return select;
+  },
+
   resetButton(onClick, title = 'Reset') {
     const button = this.button('⟳', onClick, '.icon.reset');
     button.title = title;
@@ -722,13 +770,13 @@ const UI = {
   },
 
   /* The <option>s for Fill.folders, in Fill and the transitions' Clip folder: nested ones indented (no-break
-     spaces: an <option> drops ordinary ones at its start), empty ones off. `value(one)`: what picking it gives. */
+     spaces: an <option> drops ordinary ones at its start), ones with nothing to play off, saying why. `value(one)`: what picking it gives. */
   folderOptions(folders, value) {
     return folders.map((one) =>
       el(
         'option',
         { value: value(one), disabled: !one.ids.length },
-        `${'\u00a0\u00a0'.repeat(one.depth)}${one.label} (${one.ids.length})`
+        `${'\u00a0\u00a0'.repeat(one.depth)}${one.label} (${one.ids.length || (one.away ? 'not loaded' : 'empty')})`
       )
     );
   },

@@ -132,7 +132,8 @@ and write video, which other browsers don't fully support yet.
      several; a drop or a change in the Cell panel applies to every selected cell.
 4. **Per cell** (the _Cell_ group): source (a folder plays every clip, in order or shuffled; a clip loops),
    start offset, fit (fill/crop, fit with bars, stretch), 16:9 → 4:3 mode, transitions (swaps on or off), colour filter, whether
-   the Look's textures, Mosh and the Frame show on it, and _Adjust_: brightness, contrast, saturation, hue.
+   the Look's textures, Mosh and the Frame show on it, and _Color correction_: brightness, contrast, saturation, hue. The settings that stand in for
+   the composition's are under _Overrides_; both fold, and say how many are changed (`2*`).
 5. **Random swaps and blends** (_Transitions_ panel, for the whole grid; each cell can also be set to on or
    off on its own, in its _Transitions_ row). Each cell keeps switching to a new clip and blends it in:
    - _Swap_: when the clip ends, at random times (_Every_ N seconds ± a random amount), or whichever comes first.
@@ -261,9 +262,8 @@ and write video, which other browsers don't fully support yet.
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
     history at frame 0 carry on from the end.
-15. **Views, scenes and the sequencer.** The bar along the top switches between seven views (or the keys 1 to 7, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder); **Scenes** (the scene builder: the clips on the left, the scenes, and the
-    Global and Cell settings on the right; its left panel has a second tab, _Wall_, for the wall photo and its screens, set up once per venue), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings) and
-    **Overlays** (what's drawn over the screens: the New Year countdown, and the Global settings); **Sequencer**
+15. **Views, scenes and the sequencer.** The bar along the top switches between six views (or the keys 1 to 6, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder); **Scenes** (the scene builder: the clips on the left, the scenes, and the
+    Global and Cell settings on the right; its left panel has two more tabs: _Wall_, for the wall photo and its screens, set up once per venue, and _Overlays_, what's drawn over the screens: the New Year countdown and Midnight), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings); **Sequencer**
     (scenes arranged over time) and **Render** (the export). The composition stays in the middle of all of them and plays on; only the panels round it change, with a flick of static (none where the system asks for less motion). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
@@ -325,15 +325,16 @@ and write video, which other browsers don't fully support yet.
     Wall, and the wall lights up now and then. For 16:9→4:3 mode, lay the wall out with _4:3_ monitors.
 
 Help for each panel is behind its **[i]** button: hover to read it, click to keep it open. Click a section's
-title to fold it away; the theme (_white_, _green_, _red_, top left) and folded sections are remembered in this
+title to fold it away; the theme (_white_, _green_, _red_, top right) and folded sections are remembered in this
 browser.
 
 **Transport** (under the preview): the timecode (hours:minutes:seconds:frames) and the render length, and a
 ruler with a tick for every few frames and a labelled one each second (or every few seconds for long renders).
-Click or drag on the ruler to move the playhead to that frame; hover it to read the time. **⛶ Full** shows the preview alone on the whole screen
+Click or drag on the ruler to move the playhead to that frame; hover it to read the time. **|◀** goes back to the start, **▶|** to 5 seconds before
+the end, to see how it loops. **⛶ Full** shows the preview alone on the whole screen
 (also `F`; `Esc` or `F` leaves; the pointer hides when it rests).
 
-**Keys** (`?` or the **?** button by REC lists them all):
+**Keys** (`?` or the **?** button at the top right lists them all):
 
 | Keys                                             | Does                                                       |
 | ------------------------------------------------ | ---------------------------------------------------------- |
@@ -341,8 +342,7 @@ Click or drag on the ruler to move the playhead to that frame; hover it to read 
 | `←` `→` (`Shift`: a second) · `Home` `End`       | one frame back / on · the first / last frame               |
 | `I` `O` · `Alt+X`                                | the render range starts / ends here · forget the range     |
 | `S`                                              | save a still of this frame                                 |
-| `1`–`4`                                          | Library, Scenes, Wall, Live                                |
-| `5`–`8`                                          | Cameras, Overlays, Sequencer, Render                       |
+| `1`–`6`                                          | Library, Scenes, Live, Cameras, Sequencer, Render          |
 | `Alt+1`–`9` (`Alt+Shift` adds) · `Ctrl+A`        | select that cell · every cell                              |
 | `Ctrl+C` `Ctrl+V` · `Delete`                     | copy / paste a cell · empty the selected cells             |
 | Sequencer: `Ctrl+C` `Ctrl+V` · `Ctrl+D` · `B`    | copy / paste a bar · duplicate it · cut it at the playhead |
@@ -427,7 +427,7 @@ in turn), or pick it in a cell's source picker.
 
 ### New Year's countdown
 
-The **Overlays** view (key 5) has it. **Countdown** counts down to midnight on screens 1–4, and **Midnight** is what
+The **Overlays** tab (left panel in _Scenes_) has it. **Countdown** counts down to midnight on screens 1–4, and **Midnight** is what
 happens then: the screens glitch to black (2 s), the year strobes in TV static (8 s), fireworks go up behind it (60 s),
 and the clips fade back in under the year, which stays for as long as _Shown for_ says.
 

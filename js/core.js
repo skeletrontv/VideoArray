@@ -178,7 +178,7 @@ const Project = {
       logos: Project.logoDefaults(),
       audio: Project.audioDefaults(),
       mosh: Project.moshDefaults(),
-      countdown: Countdown.defaults(), // the New Year countdown on screens 1–4 (countdown.js, the Overlays view)
+      countdown: Countdown.defaults(), // the New Year countdown on screens 1–4 (countdown.js, Scenes, Overlays)
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
       openScene: null, //    the scene the Scenes view edits (every edit is copied into it), or null
       timeline: Project.timelineDefaults(),
