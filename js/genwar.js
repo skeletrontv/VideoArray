@@ -20,13 +20,13 @@ const GenWar = {
     const { salvos } = f.plan;
     if (salvos.has(index)) return salvos.get(index);
     if (salvos.size > 2000) salvos.clear();
-    const { gen, short, edge, map, seed } = f;
+    const { gen, short, map, seed } = f;
     const hash = (n, salt) => GenField.hash(seed * 4096 + n, index, salt);
     const wanted = 0.5 + 3.5 * gen.missiles;
     const count = Math.floor(wanted) + (hash(0, 300) < wanted % 1 ? 1 : 0);
     const out = [];
     const inner = ({ x, y }) =>
-      Math.min(x - map.x, map.x + map.w - x, y - map.y, map.y + map.h - y) > edge + short * 0.02;
+      Math.min(x - map.x, map.x + map.w - x, y - map.y, map.y + map.h - y) > short * 0.02;
     const seen =
       gen.missiles > 0 ? GenField.seen(f, T).filter((one) => one.unit.side >= 0 && inner(one)) : [];
     for (let n = 0; n < count && seen.length > 1; n++) {
@@ -141,14 +141,5 @@ const GenWar = {
     pen.dim(1 - g, () => pen.stroke(0.071, colour));
     if (g < 0.88 && size === 'full')
       GenField.label(pen, one.miss ? 'MISS' : 'HIT', x + t * 0.8, y - t * 1.15, 0.7, colour);
-  },
-
-  /* how strong each colour is now (0–1): what it has in the picture, less what is out, against the strongest */
-  strengths(f) {
-    const { sides } = f.gen;
-    const count = sides.map(() => 0);
-    for (const { unit, id } of f.shown) if (unit.side >= 0 && !f.down.has(id)) count[unit.side]++;
-    const most = Math.max(4, ...count);
-    return count.map((n) => n / most);
   },
 };

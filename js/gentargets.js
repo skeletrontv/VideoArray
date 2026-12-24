@@ -6,9 +6,9 @@
  * When they come: `timing` plays up to four rows of windows one after the other from the start of the clock, all from
  * hashes. How often (gen.windows) is how much of the time each row has one up: low, one row and now and then a second;
  * high, all four. How long each stays is between gen.stayFrom and gen.stayTo.
- * What they show: `aim` picks, once per window, something that stays in the picture and clear of the corners. Not what a
- * window that came just before shows: it asks for those' picks in turn, DEEP times at most, so the answer is the same
- * wherever the playhead starts.
+ * What they show: `aim` picks, once per window, something that stays in the picture and clear of the corners, and that no
+ * window up at the same time shows. Those that share a moment pick in the order of `turn`, not of time: that way it takes
+ * a few windows before and after to know one, never all since the start, and it's the same wherever the playhead starts.
  */
 'use strict';
 
@@ -16,7 +16,7 @@ const GenTargets = {
   LINE: 0.45, //   seconds until the line is there…
   SETTLE: 0.65, // …and until the window has settled
   LEAVE: 0.4,
-  DEEP: 3,
+  TURNS: 6, //     bits: windows pick in an order that comes round every 64
 
   /* how many are up on average, and so how much of the time each of the rows has one */
   rows(windows) {
@@ -25,8 +25,8 @@ const GenTargets = {
   },
 
   timings: new Map(),
-  /* the windows up to `T` and a little beyond → [{ n, row, corner, from, to }], by when they come */
-  timing(f) {
+  /* the windows until then, at least → [{ n, row, corner, from, to }], by when they come */
+  timing(f, until = f.T + 1) {
     const { windows, stayFrom, stayTo } = f.gen;
     const name = [f.seed, windows, stayFrom, stayTo].join();
     let plan = this.timings.get(name);
@@ -39,7 +39,7 @@ const GenTargets = {
     const { rows, list } = plan;
     while (rows.length) {
       const row = rows.reduce((a, b) => (b.next < a.next ? b : a));
-      if (row.next > f.T + 1) break;
+      if (row.next > until) break;
       const n = list.length;
       const hash = (salt) => GenField.hash(f.seed, n, salt);
       const from = row.next;
@@ -59,36 +59,46 @@ const GenTargets = {
   /* the four corners' boxes: top left, top right, bottom right, bottom left */
   boxes(f) {
     if (f.boxes) return f.boxes;
-    const { map, edge, size } = f;
+    const { map, size } = f;
     const { t } = f.pen;
     const [w, h] = [Math.min(t * 14.3, map.w * 0.3), Math.min(t * 9, map.h * 0.31)];
-    const in_ = edge + t * (size === 'full' ? (edge ? 0.8 : 1.4) : 0.4);
+    const in_ = t * (size === 'full' ? 1.4 : 0.4);
     const [left, right] = [map.x + in_, map.x + map.w - in_ - w];
     const [high, low] = [map.y + in_, map.y + map.h - in_ - h];
     f.boxes = [[left, high], [right, high], [right, low], [left, low]].map(([x, y]) => ({ x, y, w, h })); // prettier-ignore
     return f.boxes;
   },
 
-  /* What window `one` of `list` shows → { target, to: until when } or null: nothing there to show. */
-  aim(f, list, one, deep = this.DEEP) {
+  /* n's place in the order: its lowest bits back to front, so neighbours are far apart */
+  turn(n) {
+    let out = 0;
+    for (let k = 0; k < this.TURNS; k++) out = out * 2 + ((n >> k) & 1);
+    return out;
+  },
+
+  /* What window `one` shows → { target, to: until when } or null: nothing there to show. */
+  aim(f, one) {
     const { aims } = f.plan;
-    const name = one.n * 8 + deep;
-    if (aims.has(name)) return aims.get(name);
+    if (aims.has(one.n)) return aims.get(one.n);
     if (aims.size > 5000) aims.clear();
-    const { map, gen, short, edge } = f;
+    const { map, gen, short } = f;
     const { t } = f.pen;
     const boxes = this.boxes(f);
+    // what those up at the same time, whose turn is before this one's, have picked
+    const list = this.timing(f, one.to + 1);
+    const reach = 2 ** this.TURNS;
     const before = [];
-    if (deep > 0)
-      for (let i = one.n - 1; i >= Math.max(0, one.n - 12); i--)
-        if (list[i].to + 1 > one.from) {
-          const got = this.aim(f, list, list[i], deep - 1);
-          if (got) before.push(got.target);
-        }
+    for (let i = Math.max(0, one.n - reach + 1); i < Math.min(list.length, one.n + reach); i++) {
+      const other = list[i];
+      if (other.to + 1 <= one.from || other.from >= one.to + 1) continue;
+      if (this.turn(i) >= this.turn(one.n)) continue;
+      const got = this.aim(f, other);
+      if (got) before.push(got.target);
+    }
     const pad = t * 1.1;
     const clear = ({ x, y, inside }) =>
       inside &&
-      Math.min(x - map.x, map.x + map.w - x, y - map.y, map.y + map.h - y) > edge + t * 1.6 &&
+      Math.min(x - map.x, map.x + map.w - x, y - map.y, map.y + map.h - y) > t * 1.6 &&
       boxes.every((b) => x < b.x - pad || x > b.x + b.w + pad || y < b.y - pad || y > b.y + b.h + pad);
     const kinds = { all: ['site', 'town', 'base', 'boat', 'air'], sites: ['site', 'town'], units: ['base', 'boat', 'air'] }[gen.targets]; // prettier-ignore
     const box = boxes[one.corner];
@@ -122,7 +132,7 @@ const GenTargets = {
         before.filter((other) => other.unit.side >= 0 && other.unit.side === unit.side).length * 0.3;
       if (!best || cost < best.cost) best = { cost, target: { unit, i: target.i, j: target.j, id }, to };
     }
-    aims.set(name, best);
+    aims.set(one.n, best);
     return best;
   },
 
@@ -131,10 +141,10 @@ const GenTargets = {
     if (!f.gen.windows) return [];
     const list = this.timing(f);
     const out = [];
-    for (let i = list.length - 1; i >= 0 && i > list.length - 16; i--) {
+    for (let i = list.length - 1; i >= 0 && i > list.length - 2 ** this.TURNS; i--) {
       const one = list[i];
       if (one.from > f.T || one.to + this.LEAVE < f.T) continue;
-      const got = this.aim(f, list, one);
+      const got = this.aim(f, one);
       if (!got || got.to + this.LEAVE < f.T) continue;
       out.push({ ...one, to: got.to, target: got.target, box: this.boxes(f)[one.corner] });
     }

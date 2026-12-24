@@ -493,7 +493,7 @@ const Generators = {
       onData: 'off',
       onPing: 'off',
       onCity: 'off',
-      ...FIELD_DEFAULTS, // endless scroll: what's on the land, corner windows, WAR, the frame (genfield.js)
+      ...FIELD_DEFAULTS, // endless scroll: what's on the land, corner windows, WAR (genfield.js)
       sides: GenField.sides(), // the colours at war: { colour, planes, boats, bases } each
       calls: 'off', //      callouts on the map: a GEN_CALLS name
       callCount: 5, //      2–9: how many at a time
@@ -856,7 +856,7 @@ const Generators = {
           gen.fire === 'off'
             ? []
             : this.recent(project, now, gen.fire, beat, count, back).map(({ index, since: ago }) => ({ index: index + vary.beats, since: ago })); // prettier-ignore
-        if (GenField.on(gen)) u.hud = () => ({ rate: even.tempo, now, fps: project.fps || 30, shots });
+        if (GenField.on(gen)) u.hud = () => ({ rate: even.tempo, shots });
       }
       if (gen.change !== 'cut' && set === 'auto') {
         // the kind of map before this one, and how many beats ago it changed

@@ -1,6 +1,6 @@
 /* genfield.js: an endless scroll with things on it (gen.hud 'targets'): towns and the roads between them, military
  * installations, boats and aircraft, in one colour, or in WAR in several that fire at each other (GenWar). Corner
- * windows pick some of them out (GenTargets), and a frame of small machinery can go round it all (GenGreebles).
+ * windows pick some of them out (GenTargets).
  *
  * Defines: GEN_HUDS, GEN_AIMS, GEN_ARRIVALS, GEN_WRECKS, FIELD_DEFAULTS, GenField
  *
@@ -28,9 +28,6 @@ const FIELD_DEFAULTS = {
   stayTo: 7,
   targets: 'all', //  what they pick: a GEN_AIMS name
   arrive: 'both', //  how they come: a GEN_ARRIVALS name
-  greebles: false, // the frame round it
-  greebleSize: 0.3, // 0–1: how thick
-  greebleSeed: 1,
   war: false,
   fire: 'bass', //    what sets missiles off: a GEN_SOURCES name
   missiles: 0.6, //   0–1: how many
@@ -60,12 +57,10 @@ const GenField = {
     out.roads = out.roads !== false;
     out.targets = pick(out.targets, GEN_AIMS, 'all');
     out.arrive = pick(out.arrive, GEN_ARRIVALS, 'both');
-    out.greebles = out.greebles === true;
-    out.greebleSeed = whole(out.greebleSeed, 0xffffffff, 1);
     out.war = out.war === true;
     out.fire = pick(out.fire, GEN_SOURCES, 'bass');
     out.wreck = Number(pick(String(out.wreck), GEN_WRECKS, '8'));
-    for (const key of ['windows', 'greebleSize', 'missiles']) out[key] = clamp(Number(out[key]) || 0, 0, 1);
+    for (const key of ['windows', 'missiles']) out[key] = clamp(Number(out[key]) || 0, 0, 1);
     out.stayFrom = clamp(Number(out.stayFrom) || 3, 1, 60);
     out.stayTo = clamp(Number(out.stayTo) || 7, out.stayFrom, 60);
     // (made anew: never the same list in two recipes)
@@ -318,10 +313,10 @@ const GenField = {
   /* What drawing one picture needs: `f`. Times are `clock` seconds. */
   frame(pen, view, map, s, size) {
     const { gen, land, state, its, views, seed } = s;
-    const { rate, now, fps, shots } = state.hud();
+    const { rate, shots } = state.hud();
     const looks = new Map();
     const flat = view.map !== 'slices' && view.map !== 'flight';
-    const f = { pen, gen, land, state, map, size, seed, flat, rate, now, fps, shots, T: s.flow / rate };
+    const f = { pen, gen, land, state, map, size, seed, flat, rate, shots, T: s.flow / rate };
     f.short = Math.min(map.w, map.h);
     /* the camera at a time: this moment's with what the sound does to it, the others without */
     f.look = (T) => {
@@ -342,8 +337,8 @@ const GenField = {
     // (everything that decides where things are, for what is worked out ahead)
     f.key = JSON.stringify([
       seed, rate, map.w, map.h, view.map, view.span, gen.scroll, gen.scrollSpeed, gen.zoom, gen.planes, gen.boats,
-      gen.bases, gen.towns, gen.war, gen.sides, gen.targets, gen.windows, gen.stayFrom, gen.stayTo, gen.greebles,
-      gen.greebleSize, gen.fire, gen.missiles, gen.wreck,
+      gen.bases, gen.towns, gen.war, gen.sides, gen.targets, gen.windows, gen.stayFrom, gen.stayTo,
+      gen.fire, gen.missiles, gen.wreck,
     ]); // prettier-ignore
     const { plans } = this.of(land);
     if (!plans.has(f.key)) {
@@ -351,7 +346,6 @@ const GenField = {
       plans.set(f.key, { aims: new Map(), salvos: new Map() });
     }
     f.plan = plans.get(f.key);
-    f.edge = GenGreebles.thick(gen, f.short);
     return f;
   },
 
@@ -426,7 +420,6 @@ const GenField = {
     f.down = war.down;
     const r = t * (size === 'little' ? 0.85 : 0.66);
     const seen = this.seen(f, T, t * 3).sort((a, b) => this.ORDER[a.unit.kind] - this.ORDER[b.unit.kind]);
-    f.shown = seen;
     const names = size === 'full';
     for (const one of seen) {
       const { unit, x, y } = one;
@@ -455,7 +448,6 @@ const GenField = {
     if (gen.war) GenWar.paint(f, war.flying);
     between();
     GenTargets.paint(f, windows);
-    if (gen.greebles) GenGreebles.paint(f, windows);
   },
 
   label(pen, text, x, y, k, colour) {

@@ -467,7 +467,6 @@ const GEN_LOOKS = {
       scrollSpeed: 0.2,
       zoom: 0.35,
       hud: 'targets',
-      greebles: true,
       glow: 0.2,
     },
   ],

@@ -552,11 +552,8 @@ there a change shows in the cells at once.
   _Corner windows_ glitch or fade in at the corners, each with a line to what it picked out, a turning wireframe of it and
   its numbers. _Frequency_: low, mostly one at a time, sometimes two; high, all four. _Stays_: from and to how many
   seconds. _Aims at_: everything, summits and towns, or vehicles and bases.
-  _Greeble frame_: a frame of small readouts round it all, with the waveform, three level bars, a time code and
-  coordinates built in. _Thickness_, and a die for a new one.
   _War_: 2–8 colours, each with its own aircraft, boats and bases, that fire missiles at each other on the beats or a
-  band's hits; what is hit drops out, and comes back after a few beats (or isn't put out). The three bars then show how
-  strong each colour is.
+  band's hits; what is hit drops out, and comes back after a few beats (or isn't put out).
 - **Callouts** On / Off (City rises, Endless scroll, Journey): the labels on buildings, trains, tracked places and the
   globe.
 - **Linked to** (Maps): a map and a wireframe, or two maps, on the same land and the same spot. A linked wireframe starts
@@ -714,7 +711,6 @@ js/genfield.js        GenField: Targeting on an endless scroll: towns, roads, ba
 js/gencraft.js        GenCraft: their symbols and wireframe models
 js/gentargets.js      GenTargets: the windows at the corners
 js/genwar.js          GenWar: colours firing missiles at each other
-js/gengreebles.js     GenGreebles: the frame of small machinery
 js/panels/field.js    the panel rows for those
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
 js/genscenes.js       GEN_SCENES, GenScenes: their scene changes played with the project's Transitions

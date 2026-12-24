@@ -1,5 +1,5 @@
 /* panels/field.js: the rows of an endless scroll's Targeting look in the Live sources section (panels/live.js): what's on the
- * map, the corner windows, the greeble frame and WAR.
+ * map, the corner windows and WAR.
  *
  * Adds to UI: fieldControls, fieldRows, buildSides, refreshField
  */
@@ -42,12 +42,6 @@ Object.assign(UI, {
       ),
       targets: this.select(Object.entries(GEN_AIMS), (value) => set((gen) => (gen.targets = value))),
       arrive: this.select(Object.entries(GEN_ARRIVALS), (value) => set((gen) => (gen.arrive = value))),
-      greebles: onOff('greebles'),
-      greebleSize: this.amount((value) => set((gen) => (gen.greebleSize = value))),
-      greebleRoll: this.reroll(
-        () => set((gen) => (gen.greebleSeed = newSeed()), { apart: true }),
-        'Re-roll the frame'
-      ),
       war: onOff('war'),
       sideList: el('div.side-list'),
       addSide: this.button(
@@ -91,7 +85,7 @@ Object.assign(UI, {
       this.toggleRow(
         'Shows',
         controls.hud,
-        'Displays: the map with displays beside it and callouts on it. Targeting: the map fills the picture, with vehicles, towns and bases on it, windows in the corners that pick them out, and a frame if you like.'
+        'Displays: the map with displays beside it and callouts on it. Targeting: the map fills the picture, with vehicles, towns and bases on it and windows in the corners that pick them out.'
       ),
       (controls.fieldBox = el(
         'div',
@@ -137,21 +131,6 @@ Object.assign(UI, {
           ),
           this.row('Aims at', controls.targets),
           this.row('Comes with', controls.arrive)
-        ),
-        fold(
-          'greebles',
-          'Greeble frame',
-          this.toggleRow(
-            'Frame',
-            controls.greebles,
-            'A frame of small readouts and tech textures round the picture, with the waveform, three level bars, a time code and coordinates built in.'
-          ),
-          (controls.greebleRow = this.row(
-            'Thickness',
-            controls.greebleSize,
-            controls.greebleSize.readout,
-            controls.greebleRoll
-          ))
         ),
         fold(
           'war',
@@ -236,10 +215,9 @@ Object.assign(UI, {
       'wreck',
     ])
       controls[key].value = gen[key];
-    for (const key of ['roads', 'greebles', 'war']) controls[key].show(gen[key] ? 'on' : 'off');
-    for (const key of ['windows', 'greebleSize', 'missiles']) controls[key].show(gen[key]);
+    for (const key of ['roads', 'war']) controls[key].show(gen[key] ? 'on' : 'off');
+    for (const key of ['windows', 'missiles']) controls[key].show(gen[key]);
     controls.monoRows.hidden = gen.war;
-    controls.greebleRow.hidden = !gen.greebles;
     controls.warRows.hidden = !gen.war;
     if (this.whenChanged('live-sides', [gen.sides.length])) this.buildSides(gen.sides.length);
     gen.sides.forEach((side, i) => {

@@ -1,5 +1,5 @@
-/* field-test.js: the endless scroll's Targeting look (genfield, gentargets, genwar, gengreebles, panels/field.js): what's on the
- * map, corner windows, WAR and the greeble frame. No clips.
+/* field-test.js: the endless scroll's Targeting look (genfield, gentargets, genwar, panels/field.js): what's on the
+ * map, corner windows and WAR. No clips.
  *
  * Run: node tools/field-test.js
  */
@@ -49,7 +49,6 @@ const { chromium } = require('playwright');
     };
     const forget = () => {
       GenTargets.timings.clear();
-      GenGreebles.plans.clear();
       delete GenMaps.land(make()).field;
     };
     const out = { repeat: [], same: [], old: [] };
@@ -70,7 +69,7 @@ const { chromium } = require('playwright');
     // every setting shows
     const plain = make({ windows: 0.9 });
     const first = draw(plain, 24);
-    const settings = { planes: 30, boats: 0, bases: 0, towns: 2, roads: false, windows: 0, targets: 'sites', greebles: false, greebleSize: 0.8, greebleSeed: 2, war: true }; // prettier-ignore
+    const settings = { planes: 30, boats: 0, bases: 0, towns: 2, roads: false, windows: 0, targets: 'sites', war: true }; // prettier-ignore
     for (const [key, value] of Object.entries(settings))
       if (draw(make({ windows: 0.9, [key]: value }), 24) === first) out.same.push(key);
     // …and none of them in what older recipes draw
@@ -104,8 +103,8 @@ const { chromium } = require('playwright');
     let lost = 0;
     let twice = 0;
     let shown = 0;
-    for (let t = 20; t < 60; t += 1.7) {
-      draw(make({ windows: 1 }), t);
+    for (let t = 20; t < 70; t += 1.1) {
+      draw(make(t < 40 ? { windows: 1 } : { windows: 1, stayFrom: 1, stayTo: 12, seed: 8 }), t);
       const up = GenTargets.up(frame);
       const boxes = GenTargets.boxes(frame);
       for (const one of up) {
@@ -149,19 +148,6 @@ const { chromium } = require('playwright');
     out.roads = world.roads.length;
     const points = world.roads.flatMap((road) => road.points);
     out.wetRoad = points.filter(wet).length / points.length;
-
-    // the frame: every piece inside the band, and none of them on another
-    out.frames = [];
-    for (const [w, h] of [[1920, 1080], [480, 270], [270, 480], [160, 90]]) // prettier-ignore
-      for (const size of [0, 0.3, 1])
-        for (const seed of [1, 2, 3]) {
-          const edge = GenGreebles.thick({ greebles: true, greebleSize: size }, Math.min(w, h));
-          const plan = GenGreebles.plan(w, h, edge, seed);
-          const all = [plan.wave, plan.codes, plan.bars, ...plan.parts];
-          const inBand = ({ x, y, w: a, h: b }) => x >= 0 && y >= 0 && x + a <= w + 0.01 && y + b <= h + 0.01 && (x + a <= edge + 0.01 || x >= w - edge - 0.01 || y + b <= edge + 0.01 || y >= h - edge - 0.01); // prettier-ignore
-          const meet = (p, q) => p.x + 0.01 < q.x + q.w && q.x + 0.01 < p.x + p.w && p.y + 0.01 < q.y + q.h && q.y + 0.01 < p.y + p.h; // prettier-ignore
-          if (!all.every(inBand) || all.some((p, i) => all.slice(i + 1).some((q) => meet(p, q)))) out.frames.push([w, h, size, seed].join()); // prettier-ignore
-        }
 
     // small and upright cells, real places, other maps
     for (const [name, gen, w, h] of [
@@ -222,10 +208,6 @@ const { chromium } = require('playwright');
     got.roads > 8 && got.wetRoad < 0.03,
     `roads join them, on land (${got.roads}, ${got.wetRoad.toFixed(3)})`
   );
-  check(
-    !got.frames.length,
-    `the frame's pieces fit in it without overlapping (${got.frames.join(' ') || 'all'})`
-  );
   check(got.real > 20, `a real place has them too (${got.real})`);
   check(got.sides, 'the colours belong to one recipe, and are mended');
   console.log(`  a frame at 960 × 540: displays ${got.ms[0]} ms, targeting ${got.ms[1]}, war ${got.ms[2]}`);
@@ -244,17 +226,15 @@ const { chromium } = require('playwright');
   await page.keyboard.press('Tab');
   await fold('windows').locator('input[type=number]').first().fill('9');
   await page.keyboard.press('Tab');
-  const seed = (await gen()).greebleSeed;
-  await fold('greebles').locator('.die').click();
   const set = await gen();
   check(set.war && set.sides.length === 4 && set.sides[1].boats === 12 && set.sides[0].boats === 4, 'the panel: war, a colour more, its counts'); // prettier-ignore
   check(set.stayFrom === 9 && set.stayTo === 9, 'the shortest stay moves the longest along');
-  check(set.greebleSeed !== seed && set.seed === (await gen()).seed, 'the die rolls the frame alone');
+  await page.waitForTimeout(900); // (edits closer together are one step)
+  await fold('windows').locator('input[type=number]').last().fill('20');
+  await page.keyboard.press('Tab');
   await page.evaluate(() => Project.undo());
-  check(
-    (await gen()).greebleSeed === seed && (await gen()).sides.length === 4,
-    'undo takes back the roll alone'
-  );
+  const back = await gen();
+  check(back.stayTo === 9 && back.sides.length === 4, 'undo takes back one change and keeps the colours');
   await fold('war').locator('.take-out').nth(0).click();
   check(
     (await gen()).sides.length === 3 && (await fold('war').locator('.side-row').count()) === 4,
