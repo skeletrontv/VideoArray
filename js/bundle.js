@@ -299,6 +299,9 @@ const Bundle = {
     const places = new Set(
       Project.data.generators.filter((gen) => gen.land === 'anywhere').map((gen) => Places.key(gen))
     );
+    // …and the maps of cities
+    for (const gen of Project.data.generators)
+      if (gen.land === 'city') for (const key of await CityMap.keys(gen)) places.add(key);
     for (const key of places) {
       const record = key && (await PlaceStore.get(key).catch(() => null));
       if (record)
