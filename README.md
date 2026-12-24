@@ -675,6 +675,7 @@ js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
+js/diagnostics.js     Diagnostics: speeds, shader times and what went wrong, for the Diagnostics section and its export
 js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel and vector shapes
 js/genbio.js          GEN_BIO, GEN_SCOPES, GenBio: their biology: colonies, dishes, branches, the sound, the readouts
 js/genbioshaders.js   (its shaders, one per specimen, and the microscopes)

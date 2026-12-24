@@ -35,7 +35,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -132,7 +132,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   helpers, loops only search and leave with `break` (shading after them), pictures are read with `LOOK` (`liveview-test.js`
   checks the loops). A new shader is worth running through the real compiler: ANGLE's Windows DLLs and `d3dcompiler_47.dll`
   from an Electron zip, under Wine; over a few seconds is too long. The ASCII patterns are built one or two at a time for
-  that (`Generators.fieldFor`). `GenShapes.AT_ONCE` are made at a time; one the card was lost to is `skipped`
+  that (`Generators.fieldsFor`; both layers on Auto: a shader each, B drawn first into a texture A's reads). `GenShapes.AT_ONCE` are made at a time; one the card was lost to is `skipped`
   (localStorage, by a hash of its code). `Generators.setup` may return null for a while after a loss (`lose`, `RETRY`):
   don't take that as drawn. The Live view runs Quality Auto itself (`liveJudge`).
   Styles (`gen.style`): 'ascii' (above), or 'lines' / 'forms' (`js/genshapes.js`: `GenShapes.CODE`, one `vec3
@@ -521,6 +521,12 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   `Effects.vhsPlan` / `Effects.random`; a change to one of those effects goes in both places, and
   `tools/combined-test.js` compares them. `Preview.compareEffects` (Compare speed) times both on the user's
   machine; here WebGL runs on the processor, so timings here say nothing about it.
+- Diagnostics (`diagnostics.js`, panel `js/panels/diagnostics.js`): the pieces report to it (`frame`, `timed`, `note`); it
+  never asks for frames itself. The graphics card's time (`EXT_disjoint_timer_query`) is taken only while the panel is
+  open. The export names nothing of the user's: put no names, titles, places or error texts in it
+  (`tools/diagnostics-test.js` checks). What can go wrong on a graphics card should `note` itself.
+- The Live gallery's pictures are kept (`LookStore`) by the app's version and the look's recipe, so a change to a shader
+  shows there only after the version is bumped.
 - Bulge (`bulge.js`; `look.bulge`, `look.bulgeAmount`, `cell.bulge`): the last thing `Compositor.finishOver` draws, on the
   finished picture, preview and render alike: one upload, one quad a bulged cell. It reads the canvas it writes to, so
   it must run once per finish and only over cells drawn afresh (a clip holds). `GenScreens.flat` keeps a Screens source from

@@ -1485,7 +1485,8 @@ body:not(.playing) .cell-label {
   color: var(--fg);
   text-shadow: var(--glow);
 }
-#fps.warn {
+#fps.warn,
+.diag-value.warn {
   color: var(--danger);
 }
 #rec {
@@ -3012,6 +3013,13 @@ body[data-view='sources'] #preview-area {
   position: absolute;
   top: calc(50% + 48px);
 }
+.diag-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .live-speed {
   align-self: center;
   margin-left: auto;
@@ -3161,4 +3169,9 @@ body[data-view='sources'] .not-in-live {
 /* the preview gets the ruler's room: a live source runs on by itself */
 body[data-view='sources'] #ruler {
   display: none;
+}
+/* the Diagnostics figures: nothing to click, so they use the end slot too */
+#diagnostics .row-controls {
+  padding-right: 0;
+  margin-right: 0;
 }

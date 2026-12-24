@@ -234,6 +234,7 @@ const Preview = {
   },
 
   setPower(step) {
+    if (step !== this.power) Diagnostics.note('quality auto', { step, look: Diagnostics.shown || '' });
     this.power = step;
     this.resize();
     this.bide();
@@ -448,7 +449,9 @@ const Preview = {
       if (changed) this.changedAt = now;
       this.lastDraw = now;
       this.dirty = this.fresh = false;
-      this.draw({ still, feed, reuse: Clock.playing && !changed });
+      const began = performance.now();
+      Diagnostics.timed('grid', null, () => this.draw({ still, feed, reuse: Clock.playing && !changed }));
+      Diagnostics.frame('grid', null, now, performance.now() - began);
       this.drawn = (this.drawn || 0) + 1;
     }
     const covered = this.covered();
