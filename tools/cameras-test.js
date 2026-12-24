@@ -94,6 +94,30 @@ const open = async (args, before) => {
   return { browser, load, errors };
 };
 
+/* In the page: cameras as Chrome gives them to a page opened from a folder. The list stays blank whatever is allowed,
+   and an opened camera has an id that lasts (the fake permission used here shows the list, and changes the ids with
+   every page: the names stand in for them). */
+const asFromFolder = () => {
+  const { mediaDevices } = navigator;
+  const list = mediaDevices.enumerateDevices.bind(mediaDevices);
+  const get = mediaDevices.getUserMedia.bind(mediaDevices);
+  window.asked = [];
+  window.picks = 'fake_device_0'; // the one the user picks in Chrome's question
+  mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput', deviceId: '', label: '' }];
+  mediaDevices.getUserMedia = async (wanted) => {
+    const { deviceId } = wanted.video;
+    asked.push(deviceId ? 'id' : 'any');
+    const label = deviceId ? deviceId.exact : picks;
+    const real = (await list()).find((device) => device.kind === 'videoinput' && device.label === label);
+    const exact = real ? real.deviceId : 'none'; // (Chrome's own error)
+    const stream = await get({ ...wanted, video: { ...wanted.video, deviceId: { exact } } });
+    const [track] = stream.getVideoTracks();
+    const settings = track.getSettings.bind(track);
+    track.getSettings = () => ({ ...settings(), deviceId: label });
+    return stream;
+  };
+};
+
 (async () => {
   /* ── a 2×2 feed ── */
   const feed = makeFeed();
@@ -415,6 +439,66 @@ const open = async (args, before) => {
   check(devices.once === '1,1', 'started twice, it is open once');
   check(!two.errors.length, `no page errors ${two.errors.join('; ')}`);
   await two.browser.close();
+
+  /* ── opened from a folder ── */
+  const folder = await open(['--use-fake-device-for-media-stream=device-count=2'], asFromFolder);
+  page = await folder.load();
+  const blank = await page.evaluate(async () => {
+    UI.setView('cameras');
+    const out = {};
+    const { device, status } = UI.camerasUi;
+    const options = () => [...device.options].map((option) => option.textContent).join();
+    UI.addCameraInput();
+    const [a] = Project.data.inputs;
+    const feed = (input) => Cameras.feeds.get(input.id) || {};
+    out.live = await until(() => feed(a).state === 'live');
+    out.first = [asked.join(), options(), device.selectedOptions[0].textContent].join(' | ');
+    // another size without asking again
+    a.size = 1080;
+    await Cameras.resize(a.id);
+    out.size = [asked.length, status.textContent].join(' | ');
+    // the other one, picked in Chrome's question
+    picks = 'fake_device_1';
+    device.value = 'ask';
+    device.dispatchEvent(new Event('change'));
+    await until(() => feed(a).state === 'live' && feed(a).track.label === 'fake_device_1');
+    out.other = [asked.join(), options()].join(' | ');
+    // a second input asks too, rather than taking the one that's known
+    picks = 'fake_device_0';
+    UI.addCameraInput();
+    const b = Project.data.inputs[1];
+    await until(() => feed(b).state === 'live');
+    out.second = [asked.join(), feed(b).track.label, options()].join(' | ');
+    Cameras.removeInput(b);
+    // its id is known no more, or it's unplugged
+    const kept = { ...Cameras.kept[a.id] };
+    Cameras.keep(a.id, { deviceId: 'gone' });
+    await Cameras.start(a.id);
+    out.gone = [feed(a).state, status.textContent].join(' | ');
+    Cameras.keep(a.id, kept);
+    await Cameras.start(a.id);
+    Project.save();
+    return out;
+  });
+  check(
+    blank.live && blank.first === 'any | fake_device_0,Ask Chrome… | fake_device_0',
+    `opened from a folder, the camera allowed starts (${blank.first})`
+  );
+  check(/^1 \| Live · 1920×1080/.test(blank.size), `its size changes without asking again (${blank.size})`);
+  check(/^any,any \| .*fake_device_1/.test(blank.other), `Ask Chrome picks another (${blank.other})`);
+  check(/^any,any,any \| fake_device_0/.test(blank.second), `a second input asks (${blank.second})`);
+  check(/^lost \| fake_device_1 wasn't found/.test(blank.gone), `one not found says so (${blank.gone})`);
+  await page.close();
+  page = await folder.load();
+  const reopened = await page.evaluate(async () => {
+    const [{ id }] = Project.data.inputs;
+    await until(() => (Cameras.feeds.get(id) || {}).state === 'live');
+    const feed = Cameras.feeds.get(id);
+    return [feed.state, asked.join(), feed.track && feed.track.label].join();
+  });
+  check(reopened === 'live,id,fake_device_1', `opened again, the same camera starts (${reopened})`);
+  check(!folder.errors.length, `no page errors ${folder.errors.join('; ')}`);
+  await folder.browser.close();
 
   console.log(failed ? `\n${failed} failed` : '\nall cameras checks passed');
   process.exit(failed ? 1 : 0);

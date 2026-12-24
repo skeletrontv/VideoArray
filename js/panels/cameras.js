@@ -72,7 +72,9 @@ Object.assign(UI, {
       empty: el('p.hint', {}, 'No cameras yet: + adds one.'),
       name: text((value) => setInput((input) => (input.name = value || 'Input'))),
       device: this.select([], (deviceId) => {
-        if (deviceId) Cameras.use(this.cameraInput().id, deviceId);
+        const { id } = this.cameraInput();
+        if (deviceId === 'ask') Cameras.ask(id);
+        else if (deviceId) Cameras.use(id, deviceId);
       }),
       on: this.toggles(
         [
@@ -89,8 +91,7 @@ Object.assign(UI, {
         Object.entries(CAMERA_SIZES).map(([lines, [w, h]]) => [lines, `${w} × ${h}`]),
         (value) => {
           setInput((input) => (input.size = Number(value)));
-          const { id } = this.cameraInput();
-          if (Cameras.isOn(id)) Cameras.start(id); // opened again at that size
+          Cameras.resize(this.cameraInput().id);
         }
       ),
       split: this.toggles(
@@ -165,7 +166,7 @@ Object.assign(UI, {
         'Device',
         controls.device,
         this.info(
-          'The webcam or capture card. Chrome asks once whether this page may use your cameras. An input finds its device again by itself, also after unplugging; with two of the same name, pick which is which.'
+          'The webcam or capture card. Chrome asks whether this page may use your cameras. An input finds its device again by itself, also after unplugging; with two of the same name, pick which is which.\n\nOpened from a folder, Chrome asks each time a camera is switched on, and only lists the cameras in that question: pick the one you want there, then Allow. Ask Chrome brings the question back, to pick another.'
         )
       ),
       this.toggleRow('Feed', controls.on),
@@ -405,6 +406,7 @@ Object.assign(UI, {
     ui.device.append(
       ...listed.map((one, i) => el('option', { value: one.deviceId }, one.label || `Camera ${i + 1}`))
     );
+    if (Cameras.hidden) ui.device.append(el('option', { value: 'ask' }, 'Ask Chrome…'));
     ui.device.value = device ? device.deviceId : '';
 
     // the tiles stay while the cameras are the same (their canvases keep the last picture)
