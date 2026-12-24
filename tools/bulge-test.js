@@ -22,7 +22,7 @@ function check(ok, message) {
   page.on('console', (message) => {
     if (message.type() === 'error' || /^Bulge/.test(message.text())) errors.push(message.text());
   });
-  await page.goto('file://' + path.join(__dirname, '..', 'index.html'));
+  await page.goto('file://' + path.join(__dirname, '..', 'index.html') + '#continue');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.lookUi && Project.data);

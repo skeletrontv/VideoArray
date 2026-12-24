@@ -162,6 +162,8 @@ const Project = {
   defaults() {
     return {
       version: 1,
+      id: uid('p'), // this project's own, among those kept in Recent (recents.js)
+      name: '', //     as typed in the launch window; '' for older ones and those opened from a file without one
       width: 1920,
       height: 1080,
       fps: 30,
@@ -374,6 +376,8 @@ const Project = {
      by older versions keep opening. */
   normalise(data) {
     const project = Object.assign(this.defaults(), data);
+    if (!project.id || typeof project.id !== 'string') project.id = uid('p');
+    project.name = typeof project.name === 'string' ? project.name.slice(0, 60) : '';
     project.swaps = Object.assign(this.swapDefaults(), data && data.swaps);
     project.swaps.pixelsort = Object.assign(
       PIXEL_SORT.defaults(),

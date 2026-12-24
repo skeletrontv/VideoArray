@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
   const page = await browser.newPage({ viewport: { width: 1500, height: 1400 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(pathToFileURL(path.join(__dirname, '..', 'index.html')).href);
+  await page.goto(pathToFileURL(path.join(__dirname, '..', 'index.html')).href + '#continue');
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveViewUi && Project.data);
 
   const got = await page.evaluate(async () => {

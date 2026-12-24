@@ -34,7 +34,7 @@ function check(ok, message) {
     if (message.type() === 'error' || /Live sources need WebGL/.test(message.text()))
       errors.push(message.text());
   });
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveUi && Project.data);

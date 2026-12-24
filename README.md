@@ -653,8 +653,16 @@ on for the whole composition, or per cell.
 
 ### Saving
 
+The app opens with a window over it: **Continue** (or `Enter`) goes on with the last project, **Create** starts a new
+one (without a name it's _VideoArrayProject_), _Open a save…_ takes a `.zip` or `.json`, and **Recent** lists the
+projects before (a double-click opens one). Its ✕ starts a new project too. Nothing is lost by any of them: the
+project that was there goes to Recent, whole, in this browser (the latest 50; clearing the browser's data clears
+them). A recent project opens as you left it even if its `.zip` has moved or Chrome isn't allowed to read it; only
+its clips are missing then, and the line under _File_ says so. **File › Recent…** brings the window back. For a show
+that must come up by itself, open `index.html#continue`: no window.
+
 The composition is kept in the browser between visits. The **File** menu
-(_New_, _Open_, _Save_, _Save with clips_), _Undo_ and _Redo_ are at the left of the top bar in every view. To move the composition to another browser or
+(_New_, _Open_, _Recent…_, _Save_, _Save with clips_), _Undo_ and _Redo_ are at the left of the top bar in every view. To move the composition to another browser or
 computer, or keep a copy:
 
 - **Save with clips** writes one `.zip` with everything: the project, every clip and picture in the library (the
@@ -666,7 +674,7 @@ computer, or keep a copy:
   added (`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them; after opening one, the line
   under _File_ names the folders still to add. Cells whose clips aren't loaded show hatched.
 
-Opening either replaces the composition (Undo brings it back) and adds to the clips already loaded. Preview
+Opening either replaces the composition (which goes to Recent) and adds to the clips already loaded. Preview
 settings and the theme belong to each computer and aren't saved.
 
 Folders added with _Add folder_ or dropped on the page are **remembered** in this browser: next time they're read
@@ -720,6 +728,7 @@ index.html            markup + the ordered <script> tags (plain scripts, one sha
 css/videoarray.css    all styles
 js/store.js           Saved (settings) and BrowserStore (files and records) this browser keeps between visits
 js/core.js            helpers, seeded random, Bus (events), Project (the composition, undo), Media (loaded clips)
+js/recents.js         RecentStore, Recents: the projects before this one, kept in the browser (the launch window's list)
 js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two while blending), and how far in;
                       the seeded random swap timelines; BLEND_MODES
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)

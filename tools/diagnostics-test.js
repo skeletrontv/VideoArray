@@ -12,7 +12,7 @@
 const path = require('path');
 const { chromium } = require('playwright');
 
-const url = `file://${path.resolve(__dirname, '..', 'index.html')}`;
+const url = `file://${path.resolve(__dirname, '..', 'index.html')}#continue`;
 let failed = 0;
 const check = (ok, text) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`);

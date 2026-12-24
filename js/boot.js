@@ -17,12 +17,14 @@
     () => Project.load(),
     () => Preview.init(),
     () => UI.init(),
+    () => Recents.init(),
+    () => UI.openLaunch(true), // the launch window, over the project from last time
     () => Tracking.init(),
     () => FaceClips.init(),
     () => Cameras.init(), // the camera inputs that were on last time
     () => ProxyMaker.init(),
     () => Moments.init(),
-    () => Library.restoreFolders(), // the folders and saved zips added last time, where Chrome still allows reading them
+    () => (Library.restored = Library.restoreFolders()), // the folders and saved zips added last time, where Chrome still allows reading them
     () => Generator.restore(), // the test cards made last time
   ];
   for (const step of steps) {

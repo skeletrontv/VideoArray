@@ -25,7 +25,7 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
   page.on('pageerror', (error) => errors.push(error.message));
   const asked = [];
   await page.route(/^https?:/, (route) => (asked.push(route.request().url()), route.abort()));
-  await page.goto(`file://${path.resolve(__dirname, '../index.html')}`);
+  await page.goto(`file://${path.resolve(__dirname, '../index.html')}#continue`);
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveViewUi && Project.data);
 
   // names

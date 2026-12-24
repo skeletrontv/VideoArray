@@ -59,7 +59,7 @@ function makeFiles() {
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   await page.evaluate(() => {
     window.fileFrom = (name, base64) =>
       new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name);

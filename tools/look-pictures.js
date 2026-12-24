@@ -15,7 +15,7 @@ const out = path.join(root, 'looks');
   const only = process.argv.slice(2);
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   const all = await page.evaluate(() => Object.keys(GEN_LOOKS));
   fs.mkdirSync(out, { recursive: true });
   const missing = [];

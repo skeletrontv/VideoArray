@@ -826,6 +826,7 @@ const UI = {
         if (!Exporter.running) await this.openProjectFile(file, handle);
         if (!entries.length) return;
       }
+      this.closeLaunch(); // clips dropped on it go into the project behind it
       Library.add(entries, { asFolders: true });
       for (const handle of handles) Library.remember(handle, 'clips'); // next time they reconnect
     });
