@@ -156,7 +156,7 @@ const check = (ok, what) => {
     ViewMotion.rate = 8;
   });
   await page.keyboard.press('3');
-  await page.keyboard.press('6');
+  await page.keyboard.press('5');
   const moving = await page.evaluate(() => [UI.view, ViewMotion.moving].join());
   check(moving === 'sequencer,true', `two keys in a row: the second counts at once (${moving})`);
   await page.waitForTimeout(300);
@@ -217,7 +217,7 @@ const check = (ok, what) => {
     );
     edit.click();
     out.editor = !UI.wallEdit.box.hidden && Preview.covered() && edit.classList.contains('on');
-    UI.setView('overlays');
+    UI.setView('cameras');
     UI.setView('wall');
     out.again = UI.wallEdit.box.hidden && !edit.classList.contains('on');
     // the other tab closes the editor too, and is remembered, as Wall is
@@ -225,7 +225,7 @@ const check = (ok, what) => {
     $('#side-tabs [data-tab=scenes]').click();
     out.scenes =
       !Preview.covered() && $('section[data-key=wall]').hidden && !$('section[data-key=scenes]').hidden;
-    UI.setView('overlays');
+    UI.setView('cameras');
     out.bare = $('#side-tabs').hidden;
     UI.setView('scenes');
     out.kept = UI.sideTab() === 'scenes';
@@ -279,6 +279,74 @@ const check = (ok, what) => {
     `Merge from two cells on, Split for a span, both as wide as their words need (${cell.out})`
   );
   check(cell.start === cell.fit, `Start at is as wide as the drop-downs (${cell.start}, ${cell.fit})`);
+
+  /* ── the Cell group's folds count what's changed; the bars' buttons are one height; ▶| ── */
+  const folds = await page.evaluate(() => {
+    T.motion(false);
+    UI.setView('scenes');
+    Preview.select(0, false);
+    const heads = () => [...document.querySelectorAll('#cell .fold-changed')].map((one) => one.textContent);
+    const out = [heads().join('/')];
+    Object.assign(Project.data.cells[0], { filter: 'red', mosh: 'off', hue: 20 });
+    Project.changed();
+    out.push(heads().join('/'));
+    $('#cell .fold-head .reset').click();
+    out.push(heads().join('/'));
+    $('#cell .fold-head').click();
+    out.push($('#cell .fold-body').offsetHeight, UI.cellUi.brightness.offsetHeight > 0);
+    $('#cell .fold-head').click();
+    Object.assign(Project.data.cells[0], { filter: 'auto', mosh: 'auto' });
+    Project.changed();
+    const bars = document.querySelectorAll(
+      '.transport-row > :is(button, .gauge, #rec), #project-row button, #keys'
+    );
+    const tall = new Set([...bars].map((one) => one.offsetHeight).filter(Boolean));
+    const kept = Project.data.exportDuration;
+    const near = [12, 4].map((seconds) => {
+      Project.data.exportDuration = seconds;
+      $('#to-end').click();
+      return Clock.time;
+    });
+    Project.data.exportDuration = kept;
+    Clock.seek(0);
+    T.motion(true);
+    return { folds: out.join(' '), tall: [...tall].join(), near: near.join() };
+  });
+  check(
+    folds.folds === '/ 2*/1* 2*/ 0 true',
+    `Overrides and Color correction fold, and count what's changed (${folds.folds})`
+  );
+  /* ── a drop-down's current choice can be picked again (Fill's Folder: it fills again) ── */
+  const again = await page.evaluate(() => {
+    let changes = 0;
+    const options = ['a', 'b', 'c'].map((value) => el('option', { value }, value));
+    const select = UI.pickAgain(el('select', { id: 'again', onchange: () => changes++ }, options));
+    select.style.cssText = 'position:fixed;left:400px;top:200px;z-index:99';
+    document.body.append(select);
+    select.value = 'b';
+    window.again = () => [
+      select.value,
+      select.selectedOptions[0].textContent,
+      select.options.length,
+      changes,
+    ];
+    return window.again().join();
+  });
+  const list = [again];
+  const shown = async () => list.push(await page.evaluate(() => window.again().join()));
+  await page.click('#again'); // opens
+  await page.keyboard.press('Enter'); // (nothing under the cursor yet: closes)
+  await page.click('#again');
+  await page.keyboard.press('ArrowDown'); // the one that was
+  await page.keyboard.press('Enter');
+  await shown();
+  await page.evaluate(() => $('#again').remove());
+  check(
+    list.join(' | ') === 'b,b,3,0 | b,b,3,1',
+    `picking a drop-down's current choice again counts as a pick (${list.join(' | ')})`
+  );
+  check(folds.tall === '33', `the buttons of the top bar and the play bar are one height (${folds.tall})`);
+  check(folds.near === '7,0', `▶| goes to 5 s before the end, or the start of a short one (${folds.near})`);
 
   /* ── the play bar: one line, whatever it says and however narrow ── */
   const narrow = [];
@@ -335,12 +403,17 @@ const check = (ok, what) => {
         const side = (name) => $(name).getBoundingClientRect();
         const buttons = [...document.querySelectorAll('#views button')];
         const tabs = [...document.querySelectorAll('#view-tabs button')];
+        const gaps = [...document.querySelectorAll('.tab-gap')].map((one) => one.getBoundingClientRect());
         const last = tabs[tabs.length - 1].getBoundingClientRect();
         const ok =
           side('#project').width === side('#left').width &&
           side('#views .brand').left === side('#right').left &&
           side('#views').height < 73 &&
-          last.right <= side('#view-tabs').right &&
+          tabs.every((one) => Math.abs(one.getBoundingClientRect().width - last.width) < 0.1) &&
+          gaps.length === 4 &&
+          gaps[0].left === side('#project').right &&
+          Math.abs(gaps[3].right - side('#views .brand').left) < 0.1 &&
+          Math.abs(gaps[3].left - last.right) < 0.1 &&
           buttons.every((one) => one.scrollWidth <= one.clientWidth + 1);
         return ok ? [] : [width];
       }, width))
@@ -354,16 +427,7 @@ const check = (ok, what) => {
     );
     const long = !$('#project-note').hidden;
     UI.projectStatus('Opened');
-    const fades = UI.tabGaps.map((canvas) => {
-      const { data } = canvas.getContext('2d').getImageData(0, 0, 8, 35);
-      const lit = (from, to) => {
-        let n = 0;
-        for (let i = from * 8; i < to * 8; i++) n += data[i * 4 + 3] > 0;
-        return n;
-      };
-      return lit(0, 10) < lit(12, 22) && lit(12, 22) < lit(25, 35);
-    });
-    const out = [long, $('#project-note').hidden, fades.length, ...fades].join();
+    const out = [long, $('#project-note').hidden].join();
     UI.projectStatus('');
     return out;
   });
@@ -414,13 +478,10 @@ const check = (ok, what) => {
     !top.length,
     `the top bar lines up with the panels, down to a window of 1000 (${top.join() || 'all'})`
   );
-  check(
-    bar === 'true,true,2,true,true',
-    `a long message drops down, the gaps between the tabs fade (${bar})`
-  );
+  check(bar === 'true,true', `a long message drops down, a short one doesn't (${bar})`);
 
   /* ── by itself ── */
-  await page.keyboard.press('6');
+  await page.keyboard.press('5');
   await page.waitForTimeout(600);
   check((await page.evaluate(() => T.left())) === 0, 'it ends by itself, and leaves nothing');
   await page.emulateMedia({ reducedMotion: 'reduce' });
