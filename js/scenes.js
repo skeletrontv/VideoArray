@@ -343,7 +343,7 @@ const Scenes = {
     const total = this.total(project);
     const cycle = Math.floor(time / total + 1e-9);
     const t = time - cycle * total;
-    const loop = project.loop && project.loop.on;
+    const loop = looping(project);
     // the edges of every scene bar, on any layer (random takeovers cut in and out)
     const edges = new Set([0, total]);
     for (const bar of this.bars(project)) {
@@ -366,7 +366,7 @@ const Scenes = {
       if (look(edge === 0 ? total - 1e-6 : edge - 1e-6) === look(edge === total ? 0 : edge)) continue;
       const at = cycle * total + edge;
       // the very start and end of the render only get a transition when it loops
-      if (!loop && (at < 1e-6 || at > project.exportDuration - 1e-6)) continue;
+      if (!loop && (at < 1e-6 || (!showing(project) && at > project.exportDuration - 1e-6))) continue;
       return {
         name: timeline.transition,
         amount: 0.5 + (t - edge) / timeline.length,

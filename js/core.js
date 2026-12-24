@@ -1,6 +1,6 @@
 /* core.js: shared helpers, the project (what the composition is) and the media library (the clips loaded).
  *
- * Defines: $, el, clamp, mod, plural, errorText, BIN_COLOURS, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
+ * Defines: $, el, clamp, mod, showing, looping, plural, errorText, BIN_COLOURS, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
  *          VIDEO_EXTENSIONS, Project, newCell, Media
  *
  * Nothing here draws or plays video: the schedule (schedule.js) and the compositor (composite.js) read these
@@ -32,6 +32,12 @@ function el(tagAndClasses, attributes = {}, ...children) {
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 /* the remainder, never negative */
 const mod = (value, by) => ((value % by) + by) % by;
+
+/* Is it a Show now: no length, the time just counts up (project.playback)? A render is always of a Clip; only Save still
+   in a Show draws what's on screen (Exporter.asShown). */
+const showing = (project) => project.playback === 'show' && (!Exporter.running || Exporter.asShown);
+/* does its end flow into its start (Seamless loop)? */
+const looping = (project) => !!(project.loop && project.loop.on) && !showing(project);
 
 /* plural(3, 'clip') → "3 clips"; plural(1, 'clip') → "1 clip" */
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -171,7 +177,7 @@ const Project = {
       logos: Project.logoDefaults(),
       audio: Project.audioDefaults(),
       mosh: Project.moshDefaults(),
-      countdown: Countdown.defaults(), // the New Year countdown on screens 1–4 (countdown.js, the Overlays view)
+      countdown: Countdown.defaults(), // the New Year countdown on screens 1–4 (countdown.js, Scenes, Overlays)
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
       openScene: null, //    the scene the Scenes view edits (every edit is copied into it), or null
       timeline: Project.timelineDefaults(),
@@ -191,6 +197,7 @@ const Project = {
       spanBezel: false, //   the gaps cut through spans, like monitor bezels
       wall: Wall.defaults(), // the monitors' screens on a photo of the wall (see Wall, wall.js)
       loop: { on: false, blend: 1 }, // seamless loop: see Schedule.loopBlend
+      playback: 'clip', //  'clip': exportDuration long, played over and over | 'show': no length (showing)
       exportDuration: 30,
       range: { on: false, start: 0, end: 0 }, // render only part, in seconds (I / O): see Exporter.frameRange
       format: 'mp4', //      'mp4' (encoded in the browser) | 'png' (lossless frames + ffmpeg scripts)
@@ -427,7 +434,14 @@ const Project = {
           : [],
         ...(bin.wall ? { wall: true } : {}), // its files are wall clips (Media.wallIds)
       }));
-    project.generators = Generators.normalise(project.generators);
+    // (a project that looped before live sources had a choice goes on crossfading them)
+    const older = data && data.loop && data.loop.on ? { atLoop: 'transition', loopEffect: 'crossfade' } : {};
+    project.generators = Generators.normalise(
+      (Array.isArray(project.generators) ? project.generators : []).map((gen) =>
+        gen && gen.atLoop === undefined ? { ...gen, ...older } : gen
+      )
+    );
+    project.playback = project.playback === 'show' ? 'show' : 'clip';
     Cameras.normalise(project);
     const ids = new Set(project.bins.map((bin) => bin.id));
     for (const bin of project.bins) if (!ids.has(bin.parent) || bin.parent === bin.id) bin.parent = '';

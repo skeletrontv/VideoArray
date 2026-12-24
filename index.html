@@ -119,6 +119,9 @@
           >
             ▶|
           </button>
+          <button id="playback" type="button">
+            <span data-playback="clip">Clip</span><span data-playback="show">Show</span>
+          </button>
           <button id="stop-render" type="button" title="Stop the render" hidden>
             ■<span class="word"> Stop</span>
           </button>
@@ -211,10 +214,6 @@
           <section data-key="look">
             <h2>Look</h2>
             <div id="look"></div>
-          </section>
-          <section data-key="frame">
-            <h2>Frame</h2>
-            <div id="frame"></div>
           </section>
           <section data-key="logos">
             <h2>Logos</h2>
@@ -310,6 +309,7 @@
     <script src="js/genwar.js"></script>
     <script src="js/genlink.js"></script>
     <script src="js/genscenes.js"></script>
+    <script src="js/genloop.js"></script>
     <script src="js/gencalls.js"></script>
     <script src="js/genart.js"></script>
     <script src="js/genscreens.js"></script>

@@ -156,7 +156,7 @@ const check = (ok, what) => {
     ViewMotion.rate = 8;
   });
   await page.keyboard.press('3');
-  await page.keyboard.press('6');
+  await page.keyboard.press('5');
   const moving = await page.evaluate(() => [UI.view, ViewMotion.moving].join());
   check(moving === 'sequencer,true', `two keys in a row: the second counts at once (${moving})`);
   await page.waitForTimeout(300);
@@ -217,7 +217,7 @@ const check = (ok, what) => {
     );
     edit.click();
     out.editor = !UI.wallEdit.box.hidden && Preview.covered() && edit.classList.contains('on');
-    UI.setView('overlays');
+    UI.setView('cameras');
     UI.setView('wall');
     out.again = UI.wallEdit.box.hidden && !edit.classList.contains('on');
     // the other tab closes the editor too, and is remembered, as Wall is
@@ -225,7 +225,7 @@ const check = (ok, what) => {
     $('#side-tabs [data-tab=scenes]').click();
     out.scenes =
       !Preview.covered() && $('section[data-key=wall]').hidden && !$('section[data-key=scenes]').hidden;
-    UI.setView('overlays');
+    UI.setView('cameras');
     out.bare = $('#side-tabs').hidden;
     UI.setView('scenes');
     out.kept = UI.sideTab() === 'scenes';
@@ -315,6 +315,35 @@ const check = (ok, what) => {
   check(
     folds.folds === '/ 2*/1* 2*/ 0 true',
     `Overrides and Color correction fold, and count what's changed (${folds.folds})`
+  );
+  /* ── a drop-down's current choice can be picked again (Fill's Folder: it fills again) ── */
+  const again = await page.evaluate(() => {
+    let changes = 0;
+    const options = ['a', 'b', 'c'].map((value) => el('option', { value }, value));
+    const select = UI.pickAgain(el('select', { id: 'again', onchange: () => changes++ }, options));
+    select.style.cssText = 'position:fixed;left:400px;top:200px;z-index:99';
+    document.body.append(select);
+    select.value = 'b';
+    window.again = () => [
+      select.value,
+      select.selectedOptions[0].textContent,
+      select.options.length,
+      changes,
+    ];
+    return window.again().join();
+  });
+  const list = [again];
+  const shown = async () => list.push(await page.evaluate(() => window.again().join()));
+  await page.click('#again'); // opens
+  await page.keyboard.press('Enter'); // (nothing under the cursor yet: closes)
+  await page.click('#again');
+  await page.keyboard.press('ArrowDown'); // the one that was
+  await page.keyboard.press('Enter');
+  await shown();
+  await page.evaluate(() => $('#again').remove());
+  check(
+    list.join(' | ') === 'b,b,3,0 | b,b,3,1',
+    `picking a drop-down's current choice again counts as a pick (${list.join(' | ')})`
   );
   check(folds.tall === '33', `the buttons of the top bar and the play bar are one height (${folds.tall})`);
   check(folds.near === '7,0', `▶| goes to 5 s before the end, or the start of a short one (${folds.near})`);
@@ -452,7 +481,7 @@ const check = (ok, what) => {
   check(bar === 'true,true', `a long message drops down, a short one doesn't (${bar})`);
 
   /* ── by itself ── */
-  await page.keyboard.press('6');
+  await page.keyboard.press('5');
   await page.waitForTimeout(600);
   check((await page.evaluate(() => T.left())) === 0, 'it ends by itself, and leaves nothing');
   await page.emulateMedia({ reducedMotion: 'reduce' });

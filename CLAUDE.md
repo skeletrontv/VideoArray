@@ -21,7 +21,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `number`, `range`, `amount`, `check`, `button`, `info`, `folderOption`; `toggles` in a `toggleRow`: a few one-word choices side by side, equal widths, filling the row like a select), `refresh…` shows the project's values
   in them and is called from `UI.refreshSettings` / the Bus wiring in `UI.init`. Shared helpers: `plural`,
   `errorText`, `newSeed` (core.js), `UI.sourceValue` / `UI.sourceFromValue` (a cell source ↔ a select value).
-  Settings with a "nothing changed" value in a fold: `UI.CELL_FOLDS` lists them, and the head counts what's changed (`2*`).
+  `UI.fold(key, name, more, ...rows)` is a group of settings inside a section, whose head counts what's changed (`2*`,
+  `node.count(n)`); `UI.pickAgain(select)` for a drop-down where picking the current choice must do something.
   `UI.asciiBar(fraction, width)` is the text progress bar (render, proxies); `UI.marquee()` a line that scrolls
   when too long (`node.show(text)`). A `.fold[data-key]` inside a section (the proxy settings) is folded until
   opened; `Chrome` remembers opened folds in `state.open` (sections it remembers folded, in `state.collapsed`).
@@ -36,7 +37,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/field-test.js` (Targeting on an endless scroll: windows, WAR, no clips), `tools/seek-test.js` (the zoom-in map, no clips), `tools/city-test.js` (maps of typed places, without the network), `tools/livescenes-test.js` (live sources' scene changes through Transitions, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/livefiles-test.js` (live sources as files in the Library), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), `tools/viewmotion-test.js` (the transition between views and the Live view's bars, no clips), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/field-test.js` (Targeting on an endless scroll: windows, WAR, no clips), `tools/seek-test.js` (the zoom-in map, no clips), `tools/city-test.js` (maps of typed places, without the network), `tools/livescenes-test.js` (live sources' scene changes through Transitions, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/livefiles-test.js` (live sources as files in the Library), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), `tools/viewmotion-test.js` (the transition between views and the Live view's bars, no clips), `tools/clipshow-test.js` (Clip and Show, a ten-hour show, live sources at the loop point, no clips), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -82,7 +83,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   (`stepOn`, `mask`). `swaps.sync` ('beat' | 'bass' | 'mid' | 'high') makes `Schedule.snapLength` move each swap
   onto `Sound.syncTimes` without drawing random numbers (unset = as before). The glitch reactions
   (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
-- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Overlays view, key 5; each overlay is a `.fold.starts-open` in `#overlays`): `project.countdown` draws
+- Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Overlays tab in Scenes; each overlay is a `.fold.starts-open` in `#overlays`): `project.countdown` draws
   the time left to midnight, HH:MM:SS:hundredths, on screens 1–4 (`Countdown.cells`: wall screens labelled 1–4, else cells 1–4) in
   `Compositor.finish`, last. The one effect that may read the computer's clock: only while `Countdown.live` (set by
   `Preview.draw` for its frame) and Clock 'live'; renders and Clock 'timeline' count from `lead` s before midnight.
@@ -268,6 +269,20 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   (`js/livethumbs.js`) makes a row's picture: one at a time, never while playing or rendering, kept in `LookStore`.
   Deleting goes through `UI.takeOutLive`. `UI.playLive` runs the picked one in Details, only while it's on screen.
   `tools/livefiles-test.js` checks it.
+- Clip and Show (`project.playback`, 'clip' | 'show'; the switch `#playback`): ask `showing(project)` whether there is a length
+  at all and `looping(project)` for Seamless loop, never `playback` or `loop.on` (a render is always of the Clip;
+  `Exporter.asShown` only while a still of a Show is made). In a Show `Clock.time` only climbs, so nothing may grow with
+  it or be listed up to it once: `Sound.beats` reaches to `Sound.horizon` (by the hour; a track's `lapped`), swap timelines
+  start at an era (`Schedule.eras`, the same for cells with the same settings) and keep only the latest segments
+  (`segment.index` isn't its place in the list). On the ruler and the lanes a time is `UI.onRuler(time)`, back with
+  `UI.fromRuler`; their length is `UI.rulerLength()`, not `exportDuration`.
+- At the loop (`js/genloop.js` → `GenLoop`; `gen.atLoop` 'auto' | 'fit' | 'transition' | 'cut', `loopEffect`):
+  `Generators.drawCell` hands over to `GenLoop.draw` (Clip) or `onward` (else: the pattern's own time goes back to 0 every two
+  hours, since shaders count in 32 bits). Fit: shaders are made again with `#define LOOP` (names ending in `~loop`,
+  `GEN_LAP`), where a speed goes through `CYC` (for sin), `LAP` (for fract), `WAY` / `LAPS` / `LAID` (over noise); without LOOP
+  these must stay exactly what is written in them. Maps make whole cycles: whatever is picked by a cycle's number goes
+  through `GenLoop.wrap`, a speed along something that comes round through `pace`. A new shape that comes round goes in
+  `GenLoop.SHAPES`; without that it has a transition. Compare the last frame with the first (`clipshow-test.js`).
 - Scene changes with the project's Transitions (`js/genscenes.js` → `GenScenes`; `gen.scenes`: 'own' draws as before,
   'cut', 'project'): `changes` works out from the recipe and the time when it last went on to something else (`ago` in
   beats; a new kind of change, movement or screen goes there), `paint` (from `Generators.paint`; `paintNow` is the recipe
@@ -379,9 +394,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
 - Switching views (`js/viewmotion.js` → `ViewMotion`): `UI.setView` → `ViewMotion.switch(change)`, where `changeView` lays the new view out at once and
   the rest is compositor animations (transform / opacity only) from the old places to the new. Never animate a size: a
   panel or preview that changes size each frame resizes canvases while a show plays. A bottom bar that leaves stays on
-  screen as `.leaving` (its `hidden` is already true). `tools/viewmotion-test.js` checks that all 42 switches end up
+  screen as `.leaving` (its `hidden` is already true). `tools/viewmotion-test.js` checks that all 30 switches end up
   exactly as without one, and that keys and clicks count on the way.
-- Keys 1–7 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
+- Keys 1–6 switch views (the numbers on the tabs); Alt+1–9 picks cells. Space only plays: a keyup listener stops a
   focused button or checkbox from pressing itself.
 - Sequencer bars: Alt + drag / Ctrl+C, V / Ctrl+D copy a bar (`cloneBar`: a new id), either end trims, B cuts
   (`bladeBar`). A cut must play on unchanged: a random bar's `rollIn` (seconds it started rolling before its

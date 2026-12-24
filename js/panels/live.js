@@ -1,11 +1,11 @@
-/* panels/live.js: the Live sources section (Global group, in the Scenes and Overlays views; the whole right panel of
+/* panels/live.js: the Live sources section (Global group, in the Scenes view; the whole right panel of
  * the Live view, panels/liveview.js). A live source is a generator: a recipe of ASCII glitch patterns, pixels,
  * vectors, lines, 3D shapes, screens or maps, played by any cell as its source and reacting to the track. This section
  * makes, names and tunes them; the cell's source picker plays them.
  *
  * Defines: TRIGGER_INFO, BIO_INFO
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, deleteLive, openLive,
- * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, readSpots, dropSpots, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges
+ * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, readSpots, dropSpots, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges, refreshAtLoop
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's). In the Live view edits go to a
@@ -243,6 +243,9 @@ Object.assign(UI, {
       change: this.select(Object.entries(GEN_CHANGES), (value) => set((gen) => (gen.change = value))),
       scenes: this.select([], (value) => set((gen) => (gen.scenes = value))),
       scenesNote: el('p.hint'),
+      atLoop: this.select([], (value) => set((gen) => (gen.atLoop = value))),
+      atLoopNote: el('p.hint'),
+      loopEffect: this.select([], (value) => set((gen) => (gen.loopEffect = value))),
       toTransitions: this.button('Open Transitions', () => this.openTransitions(), '.small'),
       link: this.select([], (value) => set((gen) => this.setLink(gen, value))),
       partner: this.button('Add a linked wireframe', () => this.addPartner(), '.small'),
@@ -735,6 +738,15 @@ Object.assign(UI, {
         (controls.scenesButtons = el('div.buttons', {}, controls.toTransitions))
       )),
       this.row(
+        'At the loop',
+        controls.atLoop,
+        this.info(
+          "What it does where the Clip ends and starts again, with Seamless loop on in Render.\n\nFit: its movement is timed to end where it began, so there is nothing to see. For what turns, waves, flows or goes round in cycles.\n\nTransition: an effect goes from the end over into the start, for as long as Loop blend says in Render. For what never comes back, like an endless scroll.\n\nCut: it just starts again.\n\nAuto: Fit where that's possible without rushing it, else Transition. A Show has no end, so nothing of this happens there."
+        )
+      ),
+      (controls.loopEffectRow = this.row('Loop effect', controls.loopEffect)),
+      controls.atLoopNote,
+      this.row(
         'Amount',
         controls.amount,
         controls.amount.readout,
@@ -881,6 +893,44 @@ Object.assign(UI, {
     controls.scenesNote.textContent = says;
     controls.scenesNote.hidden = !says;
     controls.scenesButtons.hidden = gen.scenes !== 'project';
+  },
+
+  /* At the loop: what Auto comes to, and only the ways this one has */
+  refreshAtLoop(gen) {
+    const controls = this.liveUi;
+    const project = Project.data;
+    const fits = GenLoop.fits(gen, project);
+    const auto = GEN_AT_LOOP[GenLoop.way({ ...gen, atLoop: 'auto' }, project)];
+    if (this.whenChanged('live-loop', [fits, auto])) {
+      controls.atLoop.replaceChildren(
+        ...Object.entries(GEN_AT_LOOP).map(([value, label]) =>
+          el(
+            'option',
+            { value, disabled: value === 'fit' && !fits },
+            value === 'auto' ? `Auto (${auto})` : label
+          )
+        )
+      );
+      if (!controls.loopEffect.options.length) {
+        const blends = Object.entries(BLEND_MODES).map(([value, [label]]) => [value, label, 'Blends']);
+        const tv = Object.entries(TRANSITIONS).map(([value, [label, group]]) => [value, label, group]);
+        for (const [label, options] of Object.entries(
+          Object.groupBy([...tv, ...blends], ([, , group]) => group)
+        ))
+          controls.loopEffect.append(
+            el(
+              'optgroup',
+              { label },
+              options.map(([value, text]) => el('option', { value }, text))
+            )
+          );
+      }
+    }
+    const way = GenLoop.way(gen, project);
+    controls.atLoop.value = gen.atLoop === 'fit' && !fits ? 'transition' : gen.atLoop;
+    controls.loopEffect.value = gen.loopEffect;
+    controls.loopEffectRow.hidden = way !== 'transition';
+    controls.atLoopNote.textContent = GenLoop.says(gen, project);
   },
 
   /* follow another one; a movement that can't go where it goes becomes one that can */
@@ -1372,6 +1422,7 @@ Object.assign(UI, {
       box.checked = gen.callShow.split('+').includes(word);
     this.refreshMoves(gen, list);
     this.refreshSceneChanges(gen);
+    this.refreshAtLoop(gen);
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
     const picks =
       gen.style === 'maps' && shots ? [] : ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];

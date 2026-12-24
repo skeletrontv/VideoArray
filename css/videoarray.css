@@ -132,7 +132,8 @@ body {
   min-width: 0;
   padding: 0;
 }
-#project button:disabled {
+#project button:disabled,
+.transport-row > #to-end:disabled {
   opacity: 0.35;
   cursor: default;
 }
@@ -1661,19 +1662,22 @@ body:not(.playing) .cell-label {
   border-color: var(--fg);
   color: var(--fg);
 }
-@container transport (max-width: 940px) {
+@container transport (max-width: 1000px) {
   .transport-row > button .word {
     display: none;
   }
   .transport-row > button#play {
     min-width: 38px;
   }
+  #playback span:not(.now) {
+    display: none;
+  }
   /* a render: its progress needs the room */
   body.exporting .transport-row > :is(#monitor-view, #wall-view, #beat, #quality) {
     display: none;
   }
 }
-@container transport (max-width: 780px) {
+@container transport (max-width: 860px) {
   #rec .word {
     display: none;
   }
@@ -1681,7 +1685,7 @@ body:not(.playing) .cell-label {
     margin-left: 0;
   }
 }
-@container transport (max-width: 680px) {
+@container transport (max-width: 730px) {
   .transport-row > :is(#to-start, #to-end, #rec) {
     display: none;
   }
@@ -1689,7 +1693,7 @@ body:not(.playing) .cell-label {
     font-size: 16px;
   }
 }
-@container transport (max-width: 520px) {
+@container transport (max-width: 570px) {
   .transport-row > :is(button, #readout, .gauge:not(#fps)) {
     margin-right: -3px;
   }
@@ -1702,8 +1706,33 @@ body:not(.playing) .cell-label {
     display: none;
   }
 }
+@container transport (max-width: 420px) {
+  .transport-row > :is(#fullscreen, #wall-view) {
+    display: none;
+  }
+}
 .transport-row > #play {
   min-width: 92px;
+}
+/* Clip | Show: one button, the word that holds lit */
+.transport-row > #playback {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+#playback span {
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  color: var(--muted);
+}
+#playback .now {
+  background: var(--fg);
+  color: var(--ink);
+}
+body.exporting #playback {
+  display: none;
 }
 .transport-row > button.on,
 #project-row #file.on,
@@ -2370,12 +2399,12 @@ button.star.on,
   color: var(--fg);
   letter-spacing: 0;
 }
-/* the Cell group's folds: heads as tall as a control, their reset at the right */
-#cell .fold-head {
+/* a group of settings in a section (UI.fold): its head as tall as a control, its reset or [i] at the right */
+.settings-fold > .fold-head {
   height: var(--control);
   margin: 8px 0 0;
 }
-#cell .fold-head .reset {
+#right .settings-fold > .fold-head > button {
   margin-left: auto;
 }
 .fold-meta {

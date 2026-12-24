@@ -513,7 +513,7 @@ function check(ok, message) {
       same: flashes(-60000, 0) === flashes(-60000, 0),
       clock,
       cells: Countdown.cells(project).join(),
-      views: Object.keys(UI.VIEWS)[4],
+      views: Object.keys(UI.VIEWS.scenes.tabs)[2],
       // appearing: never before the build-up, about half the time halfway, nearly always at the end, the year always
       shown: [-11 * 60000, -5 * 60000, -10000, 500].map((from) => {
         let n = 0;
@@ -628,7 +628,7 @@ function check(ok, message) {
     `midnight: to black, the year strobing 3 times a second, fireworks, then the clips again (${JSON.stringify(party)})`
   );
 
-  // the Overlays view: the countdown's fold is open at first and its head says on / off; a browser that was last in
+  // the Overlays tab: the countdown's fold is open at first and its head says on / off; a browser that was last in
   // the view under its old name (Live) comes back to it, and folding is remembered
   const overlays = await page.evaluate(() => {
     const was = [UI.view, Chrome.state];
@@ -660,7 +660,7 @@ function check(ok, message) {
       overlays.folded &&
       overlays.back &&
       overlays.renamed === 'overlays',
-    `the Overlays view lists the countdown, and stands in for the old Live view (${JSON.stringify(overlays)})`
+    `Scenes' Overlays tab lists the countdown, and stands in for the old Live view (${JSON.stringify(overlays)})`
   );
 
   /* The wall clips are worked out once per project copy: the sequence draws from its scene copy while the panels
@@ -738,11 +738,11 @@ function check(ok, message) {
       for (const to of views)
         if (from !== to) ((await picture(from, to)) === scenes ? same : wrong).push(`${from} → ${to}`);
     UI.setView('sequencer');
-    UI.setView('overlays');
+    UI.setView('cameras');
     return { same: same.length, wrong, views, playing: Scenes.on(Project.data) };
   });
   check(
-    rulers.views.length >= 4 && rulers.playing && !rulers.wrong.length,
+    rulers.views.length >= 3 && rulers.playing && !rulers.wrong.length,
     `the ruler is the same in ${rulers.views.join(', ')} (${rulers.same} ways there; wrong: ${rulers.wrong.join(', ') || 'none'})`
   );
 

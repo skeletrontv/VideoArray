@@ -83,12 +83,14 @@ const GenShow = {
   /* what cycle `n` looks at: the summit (or the crater), the square of the grid it is in, which way it turns */
   target(land, seed, n, close, side, reach, among = null, gen = {}) {
     const peaks = among || (land.real ? this.within(land) : land.peaks);
+    n = GenLoop.wrap(n);
     const hash = (salt) => this.hash(seed, n, salt);
     const spots = land.crater && !among ? [land.rim, land.crater, ...peaks] : peaks;
     // never the last one again
     const pick = (k) => Math.floor(this.hash(seed, k, 1) * spots.length);
     let i = pick(n);
-    if (i === pick(n - 1)) i = (i + 1 + Math.floor(hash(2) * (spots.length - 1))) % spots.length;
+    if (i === pick(GenLoop.wrap(n - 1)))
+      i = (i + 1 + Math.floor(hash(2) * (spots.length - 1))) % spots.length;
     const spot = (gen.sites && gen.sites(n)) || spots[i] || { x: 0.5, y: 0.5 }; // (GenLink's, when linked)
     const turn = (hash(5) < 0.5 ? -1 : 1) * [0.5, 0.75, 1, 1.5][Math.floor(hash(6) * 4)] * (Math.PI / 2);
     const trackFirst = hash(11) < 0.4;

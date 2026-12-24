@@ -29,6 +29,7 @@ const Fill = {
         depth,
         own: loaded(bin.clipIds),
         ids: loaded(Media.binClipIds(bin.id)),
+        away: Media.binClipIds(bin.id).length > 0, // files it names (none of `ids`: not loaded)
       })),
       ...Media.folderList()
         .filter((folder) => !covered.has(folder.id))
@@ -234,7 +235,7 @@ Object.assign(UI, {
 
   buildFill() {
     const state = (Chrome.state.fill ||= { each: 'folder', start: 'staggered', order: 'sequence' });
-    const folder = el('select', { id: 'fill-folder' }); // filled by refreshFillFolders
+    const folder = this.pickAgain(el('select', { id: 'fill-folder' })); // filled by refreshFillFolders
     // every pick fills the grid at once
     const apply = () => {
       state.folder = folder.value;
@@ -242,13 +243,15 @@ Object.assign(UI, {
       if (folder.value) Fill.apply({ ...state, folder: folder.value });
     };
     // Each cell: Clip → which clip: '' gives each cell a different one, a clip id puts it in every cell
-    const clip = el('select', {
-      id: 'fill-clip',
-      onchange: () => {
-        state.clip = clip.value;
-        apply();
-      },
-    });
+    const clip = this.pickAgain(
+      el('select', {
+        id: 'fill-clip',
+        onchange: () => {
+          state.clip = clip.value;
+          apply();
+        },
+      })
+    );
     folder.onchange = () => {
       state.clip = ''; // a clip of the last folder isn't in this one
       this.refreshFillClips();

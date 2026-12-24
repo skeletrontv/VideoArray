@@ -32,6 +32,7 @@ Object.assign(UI, {
           })
       ),
       whatNote: el('div.note'),
+      show: el('div.note', { hidden: true }), // what a render is while the preview plays a Show
       seed: this.seedField(
         (value) =>
           value === null ? this.refreshExport() : set((project) => (project.timeline.seed = value % 1e9)),
@@ -143,6 +144,7 @@ Object.assign(UI, {
     controls.whatRow = el('div', {}, this.row('Render', controls.what), controls.whatNote);
     $('#export').append(
       controls.whatRow,
+      controls.show,
       controls.seedRow,
       this.row('Duration', controls.duration, el('span.unit', {}, 's')),
       this.row(
@@ -157,7 +159,7 @@ Object.assign(UI, {
       this.check(
         controls.loop,
         'Seamless loop',
-        'The end of the render flows into its start, so it can play on repeat with no jump.'
+        'The end of the Clip flows into its start, so it can play on repeat with no jump.\n\nClips and folders blend over the Loop blend. A live source has its own choice, At the loop in Live: its movement fits, or an effect covers the jump.\n\nOff: it starts again with a cut.'
       ),
       controls.loopRow,
       this.row('Format', controls.format),
@@ -231,6 +233,9 @@ Object.assign(UI, {
     const what = png ? 'PNG frames…' : helper ? 'with ffmpeg' : 'MP4…';
     controls.render.textContent = `Render ${part ? (helper ? 'range ' : 'range as ') : ''}${what}`;
 
+    controls.show.hidden = project.playback !== 'show';
+    if (!controls.show.hidden)
+      controls.show.textContent = `A Show has no end: this renders the Clip, ${fmtTime(project.exportDuration, 0)} from the start.`;
     controls.loop.checked = project.loop.on;
     controls.loopBlend.value = project.loop.blend;
     controls.loopRow.hidden = !project.loop.on;
@@ -289,8 +294,11 @@ Object.assign(UI, {
     let exact = 0;
     let swapping = 0;
     let blended = 0;
+    const live = { fit: 0, transition: 0, cut: 0 };
     for (const cell of project.cells) {
-      if (!cell.source || !Media.playlistFor(cell.source).length) continue;
+      const gen = Generators.isSource(cell.source) && Generators.find(project, cell.source.id);
+      if (gen) live[GenLoop.way(gen, project)]++;
+      if (gen || !cell.source || !Media.playlistFor(cell.source).length) continue;
       if (Schedule.swapsOn(cell, project)) swapping++;
       else if (Schedule.repeatsWithin(cell, project.exportDuration, project.fps)) exact++;
       else blended++;
@@ -305,6 +313,9 @@ Object.assign(UI, {
       const blend = project.swaps.transition > 0 ? `a ${project.swaps.transition} s blend` : 'a cut';
       parts.push(`${swapping} swapping: the loop point is one more swap (${blend})`);
     }
+    if (live.fit) parts.push(`${plural(live.fit, 'live source')} timed to fit`);
+    if (live.transition) parts.push(`${plural(live.transition, 'live source')} with a transition`);
+    if (live.cut) parts.push(`${plural(live.cut, 'live source')} cutting`);
     const tip = 'The first frames blend from what follows the end into the start.';
     return parts.length ? `${tip}\n\nCells: ${parts.join('; ')}.` : tip;
   },

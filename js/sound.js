@@ -344,12 +344,36 @@ const Sound = {
     return { period, anchor: (this.typedBpm(project) > 0 ? a.phase % period : a.phase) - audio.offset };
   },
 
+  /* In a Show the time never ends, so beats are listed an hour or so ahead, and the list grows with the hours: up to
+     here (seconds); 0 in a Clip. */
+  horizon(project) {
+    return showing(project) ? 3600 * Math.ceil((Math.max(0, Clock.time) + 900) / 3600) : 0;
+  },
+
+  /* …and a loaded track plays over and over: its `times` once a lap, up to the horizon (`lap`: how many a lap has) */
+  lapped(project, times) {
+    const end = this.horizon(project);
+    const long = this.analysis.duration;
+    if (!end || !times.length || !(long > 0.1)) return times;
+    const out = [];
+    for (let from = 0; from - project.audio.offset < end; from += long)
+      for (const time of times) out.push(time + from);
+    out.lap = times.length;
+    return out;
+  },
+  /* the place in the track at composition time `time`, in seconds */
+  trackTime(project, time) {
+    const at = time + project.audio.offset;
+    const long = this.analysis ? this.analysis.duration : 0;
+    return at >= long && long > 0 && showing(project) ? at % long : at;
+  },
+
   /* beat times in composition seconds (the track's offset applied), sorted */
   beats(project = Project.data) {
     if (!this.tempoOn(project)) return [];
     const audio = project.audio;
     const track = this.active(project);
-    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${this.typedBpm(project)}|${audio.sensitivity}|${audio.downbeat}|${project.exportDuration}`;
+    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${this.typedBpm(project)}|${audio.sensitivity}|${audio.downbeat}|${project.exportDuration}|${this.horizon(project)}`;
     if (this.beatCache && this.beatCache.key === key) return this.beatCache.times;
     const a = this.analysis;
     let times = [];
@@ -368,10 +392,13 @@ const Sound = {
       // a tapped or typed grid: over the track, or without one from 0 to well past the render's end
       const { period, anchor } = this.grid(project);
       const from = track ? -audio.offset : 0;
-      const to = track ? a.duration - audio.offset : Math.max(600, (project.exportDuration || 0) + 60);
+      const to = track
+        ? a.duration - audio.offset
+        : Math.max(600, (project.exportDuration || 0) + 60, this.horizon(project));
       for (let k = Math.ceil((from - anchor) / period - 1e-9); anchor + k * period < to; k++)
         times.push(anchor + k * period);
     }
+    if (track) times = this.lapped(project, times);
     this.beatCache = { key, times };
     return times;
   },
@@ -414,7 +441,7 @@ const Sound = {
   hitTimes(project, band) {
     if (!this.active(project) || !this.analysis.bandOnset) return [];
     const audio = project.audio;
-    const key = `${this.version}|${band}|${audio.offset}|${audio.sensitivity}`;
+    const key = `${this.version}|${band}|${audio.offset}|${audio.sensitivity}|${this.horizon(project)}`;
     this.hitCache ||= new Map();
     let times = this.hitCache.get(key);
     if (!times) {
@@ -424,7 +451,7 @@ const Sound = {
       const sorted = Float32Array.from(onset).sort();
       const top = sorted[Math.floor(sorted.length * 0.995)] || 0;
       const floor = Math.max(1e-4, top * (0.35 - 0.3 * clamp(audio.sensitivity, 0, 1)));
-      times = this.peaks(onset, audio.sensitivity, audio.offset, floor);
+      times = this.lapped(project, this.peaks(onset, audio.sensitivity, audio.offset, floor));
       this.hitCache.set(key, times);
     }
     return times;
@@ -469,6 +496,7 @@ const Sound = {
   /* beat `index` of `times` → its place in the count, 0 (the 1) to count − 1. On a steady grid it's measured
      from the downbeat; otherwise beats are counted from the downbeat's (or the first) beat. */
   position(project, times, index) {
+    if (times.lap) index %= times.lap; // (a Show's track, starting again: the count too)
     const count = this.count(project);
     const audio = project.audio;
     const hasDown = audio.downbeat !== null && audio.downbeat !== undefined;
@@ -632,8 +660,9 @@ const Sound = {
       values = { ...this.live.values };
     } else if (this.active(project)) {
       const a = this.analysis;
-      const index = clamp(Math.floor((time + project.audio.offset) * this.RATE), 0, a.level.length - 1);
-      const inside = time + project.audio.offset >= 0 && time + project.audio.offset < a.duration;
+      const at = this.trackTime(project, time);
+      const index = clamp(Math.floor(at * this.RATE), 0, a.level.length - 1);
+      const inside = at >= 0 && at < a.duration;
       values = {
         level: inside ? a.level[index] : 0,
         bass: inside ? a.bass[index] : 0,
@@ -856,15 +885,19 @@ const Sound = {
     }
     const ctx = this.context();
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    const at = time + project.audio.offset;
+    const loop = showing(project); // over and over (trackTime)
+    const at = this.trackTime(project, time);
     if (this.node) {
-      const position = this.node.startAt + (ctx.currentTime - this.node.startedAt);
-      if (Math.abs(position - at) < 0.12 && this.node.volume === project.audio.volume) return;
+      let position = this.node.startAt + (ctx.currentTime - this.node.startedAt);
+      if (loop) position = mod(position, this.buffer.duration);
+      const { volume } = project.audio;
+      if (Math.abs(position - at) < 0.12 && this.node.volume === volume && this.node.loop === loop) return;
       this.stopPlayback();
     }
     if (at >= this.buffer.duration) return;
     const source = ctx.createBufferSource();
     source.buffer = this.buffer;
+    source.loop = loop;
     const gain = ctx.createGain();
     gain.gain.value = project.audio.volume;
     source.connect(gain).connect(ctx.destination);
@@ -875,6 +908,7 @@ const Sound = {
       source,
       startedAt: ctx.currentTime + Math.max(0, -at),
       startAt: from,
+      loop,
       volume: project.audio.volume,
     };
   },

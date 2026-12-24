@@ -1,6 +1,5 @@
-/* panels/views.js: the bar along the top and the seven views it switches between, in three groups: Library; Scenes,
- * Live (making live sources, panels/liveview.js), Cameras (panels/cameras.js, with the Cell settings) and
- * Overlays (what's drawn over the screens: the countdown, panels/countdown.js, and the Global settings); Sequencer and
+/* panels/views.js: the bar along the top and the six views it switches between, in three groups: Library; Scenes,
+ * Live (making live sources, panels/liveview.js) and Cameras (panels/cameras.js, with the Cell settings); Sequencer and
  * Render. Each view shows only the sections it needs in the side panels
  * (VIEWS: data-keys of the sections and groups); the preview and the transport stay in the middle of every view.
  *
@@ -12,8 +11,9 @@
  * makers). The loop finder's editor takes the middle and the browser's place (body.loop-editing), and leaving the view
  * closes it.
  *
- * Scenes has two tabs in its left panel (`tabs`; #side-tabs): Scenes, and Wall (the wall's photo and screens), which was a
- * view of its own until v2026.12.24.22. setView('wall') still leads there. Edit wall opens the photo's editor over the
+ * Scenes has three tabs in its left panel (`tabs`; #side-tabs): Scenes, Wall (the wall's photo and screens) and Overlays
+ * (what's drawn over the screens: the countdown and Midnight). The last two were views of their own until v2026.12.24.22
+ * and .25: setView('wall') and setView('overlays') still lead there. Edit wall opens the photo's editor over the
  * composition; leaving the tab closes it.
  *
  * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the working setup (the open
@@ -23,7 +23,7 @@
 'use strict';
 
 Object.assign(UI, {
-  /* The tabs in order; the keys 1 to 7 follow it. `gap`: a gap before this one (a new group of tabs).
+  /* The tabs in order; the keys 1 to 6 follow it. `gap`: a gap before this one (a new group of tabs).
      `tabs`: the left panel's own, in place of `left`. */
   VIEWS: {
     library: {
@@ -36,13 +36,13 @@ Object.assign(UI, {
       tabs: {
         scenes: { label: 'Scenes', left: ['library', 'scenes', 'presets'] },
         wall: { label: 'Wall', left: ['wall'] },
+        overlays: { label: 'Overlays', left: ['overlays'] },
       },
       right: ['g-global', 'g-cell'],
       gap: true,
     },
     sources: { label: 'Live', left: ['sources', 'send', 'diagnostics'], right: ['live'] },
     cameras: { label: 'Cameras', left: ['cameras', 'preview', 'diagnostics'], right: ['g-cell'] },
-    overlays: { label: 'Overlays', left: ['overlays', 'preview', 'diagnostics'], right: ['g-global'] },
     sequencer: {
       label: 'Sequencer',
       left: ['sequence'],
@@ -78,15 +78,15 @@ Object.assign(UI, {
     );
     $('#side-tabs').append(...this.sideTabs);
     const { view } = Chrome.state;
-    this.setView(this.VIEWS[view] || view === 'wall' ? view : 'scenes', { quiet: true });
+    this.setView(this.VIEWS[view] || this.VIEWS.scenes.tabs[view] ? view : 'scenes', { quiet: true });
   },
 
   /* Show `key`'s sections, with a quick transition (viewmotion.js). `quiet`: at start-up, without touching the
      project. */
   setView(key, { quiet = false } = {}) {
-    if (key === 'wall') {
-      if (this.view === 'scenes') return this.setSideTab('wall');
-      if (!Exporter.running) Chrome.state.sideTab = 'wall';
+    if (!this.VIEWS[key] && this.VIEWS.scenes.tabs[key]) {
+      if (this.view === 'scenes') return this.setSideTab(key);
+      if (!Exporter.running) Chrome.state.sideTab = key;
       key = 'scenes';
     }
     if (!this.VIEWS[key] || Exporter.running) return;
@@ -94,7 +94,7 @@ Object.assign(UI, {
     else ViewMotion.switch(() => this.changeView(key, quiet));
   },
 
-  /* the left panel's tab in Scenes: 'scenes' | 'wall' (this browser's) */
+  /* the left panel's tab in Scenes: 'scenes' | 'wall' | 'overlays' (this browser's) */
   sideTab() {
     return this.VIEWS.scenes.tabs[Chrome.state.sideTab] ? Chrome.state.sideTab : 'scenes';
   },

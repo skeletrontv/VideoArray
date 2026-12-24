@@ -3,7 +3,10 @@
  * ruler: a measuring-tape timeline over the render length. Click or drag the ruler to move the playhead; a
  * marked range (I and O) is shaded between brackets. It looks the same in every view that has it.
  *
- * Adds to UI: buildTransport, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
+ * The Clip / Show switch (`Project.data.playback`): a Clip is as long as the render and starts again; a Show has no
+ * length, so the ruler shows the minute it's in, or one pass of the sequence (`rulerPass`).
+ *
+ * Adds to UI: buildTransport, setPlayback, refreshPlayback, rulerPass, rulerLength, onRuler, fromRuler, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
  *             bindRuler, timeAtRuler, frameTime, drawRuler, drawRange, rulerScale, rulerColours,
  *             markRange, clearRange, seekNearEnd, buildGauges, refreshGauges, autoStep, refreshFps, showRendering, toggleFullscreen, bindFullscreen,
  *             refreshBeat
@@ -38,6 +41,7 @@ const RULER_SCALES = [
 Object.assign(UI, {
   RULER_LABEL_ROOM: 70, // px between labelled ticks
   RULER_TICK_ROOM: 6, //   px between the smallest ticks
+  RULER_PAGE: 60, //       seconds of a Show the ruler has at a time
 
   /* ── the transport bar (its buttons and readouts are in index.html) ── */
 
@@ -48,6 +52,8 @@ Object.assign(UI, {
     this.toStart.onclick = () => Clock.seek(0);
     this.toEnd = $('#to-end');
     this.toEnd.onclick = () => this.seekNearEnd();
+    this.playback = $('#playback');
+    this.playback.onclick = () => this.setPlayback(Project.data.playback === 'show' ? 'clip' : 'show');
     this.stopRender = $('#stop-render');
     this.stopRender.onclick = () => Exporter.cancel();
     this.timeLabel = $('#time');
@@ -65,16 +71,38 @@ Object.assign(UI, {
     this.bindFullscreen();
     new ResizeObserver(() => this.drawRuler()).observe(this.ruler);
     Bus.on('project', () => {
-      const { exportDuration, fps, range, timeline, scenes } = Project.data;
+      const { exportDuration, fps, range, timeline, scenes, playback } = Project.data;
+      if (this.whenChanged('playback', [playback])) this.refreshPlayback();
       const names = scenes.map(({ id, name }) => [id, name]);
-      if (this.whenChanged('ruler', [exportDuration, fps, range, timeline, names])) this.drawRuler();
+      if (this.whenChanged('ruler', [exportDuration, fps, range, timeline, names, playback]))
+        this.drawRuler();
     });
     Bus.on('theme', () => this.drawRuler());
     Bus.on('stats', () => this.refreshGauges());
     Bus.on('export', (detail) => this.showRendering(detail));
     // the loop below sleeps while nothing moves; these can change what it shows
     for (const name of ['clock', 'project', 'sound', 'export']) Bus.on(name, () => this.moveTransport());
+    this.refreshPlayback();
     this.moveTransport();
+  },
+
+  /* 'clip' or 'show'. A Show goes on from where the Clip was; back in a Clip, the time is one of its own again. */
+  setPlayback(playback) {
+    if (Exporter.running || playback === Project.data.playback) return;
+    Project.data.playback = playback;
+    Project.changed('playback', { apart: true });
+  },
+  refreshPlayback() {
+    const { playback, exportDuration } = Project.data;
+    const show = playback === 'show';
+    for (const word of this.playback.children)
+      word.classList.toggle('now', word.dataset.playback === playback);
+    this.playback.title = show
+      ? 'Show: no length. The time counts up and nothing starts again. Click for Clip'
+      : 'Clip: as long as the render, and starts again at its end. Click for Show (no length, for live)';
+    if (!show && Clock.time >= exportDuration) Clock.seek(Clock.time % exportDuration);
+    this.toEnd.disabled = show; // (it has none)
+    this.shownLength = null;
   },
 
   /* show the playhead, the time and the beat again (`dirty`: even at the same time) */
@@ -102,7 +130,7 @@ Object.assign(UI, {
   refreshTransport() {
     const view = Exporter.running ? Exporter.view : null;
     const project = Project.data;
-    const length = view ? view.length : project.exportDuration;
+    const length = view ? view.length : showing(project) ? Infinity : project.exportDuration;
     const time = view ? view.time : Clock.time;
     const fps = Math.round(project.fps) || 30;
     if (Clock.playing !== this.shownPlaying) {
@@ -117,7 +145,9 @@ Object.assign(UI, {
       this.shownFrame = frame;
       this.shownLength = length;
       this.timeLabel.textContent = Effects.timecode(frame, fps);
-      this.lengthLabel.textContent = `duration ${Effects.timecode(Math.round(length * fps), fps)}`;
+      this.lengthLabel.textContent = Number.isFinite(length)
+        ? `duration ${Effects.timecode(Math.round(length * fps), fps)}`
+        : 'no end';
     }
     this.placePlayhead(time, length, !!view, view ? view.from || 0 : 0);
   },
@@ -126,6 +156,12 @@ Object.assign(UI, {
   placePlayhead(time, length, rendering, from = 0) {
     const width = this.rulerWidth || 0; // measured in drawRuler: reading it here every frame would force layouts
     const win = rendering ? { start: 0, length } : this.rulerWindow();
+    if (!rendering) {
+      time = this.onRuler(time);
+      const drawn = this.rulerDrawn;
+      // (a Show's next minute, or a render that's over)
+      if (drawn && (drawn.start !== win.start || drawn.length !== win.length)) return this.drawRuler();
+    }
     const at = (seconds) =>
       clamp(win.length > 0 ? ((seconds - win.start) / win.length) * width : 0, 0, width);
     const x = at(time);
@@ -146,10 +182,39 @@ Object.assign(UI, {
   /* The stretch of the render the ruler shows → { start, length } in seconds: all of it, or in the Sequencer the
      part it's zoomed in on (UI.seq.zoom). */
   rulerWindow() {
-    const length = Project.data.exportDuration;
+    if (showing(Project.data) && !this.rulerPass()) {
+      const start = Math.floor(Clock.time / this.RULER_PAGE) * this.RULER_PAGE;
+      return { start, length: this.RULER_PAGE };
+    }
+    const length = this.rulerLength();
     const zoom = this.view === 'sequencer' && this.seq ? this.seq.zoom : null;
     if (!zoom || !(zoom.length < length)) return { start: 0, length };
     return { start: clamp(zoom.start, 0, length - zoom.length), length: zoom.length };
+  },
+
+  /* A Show's ruler: with a sequence playing (or in the Sequencer) it's one pass, so many seconds long, that the playhead
+     goes over again and again; else 0, and it shows the minute the time is in. In a Clip always 0. */
+  rulerPass() {
+    const project = Project.data;
+    if (!showing(project)) return 0;
+    if (this.view === 'sequencer') return Scenes.total(project) || project.exportDuration;
+    return Scenes.on(project) ? Scenes.total(project) : 0;
+  },
+  /* the seconds the whole ruler stands for (zoomed out) */
+  rulerLength() {
+    const { exportDuration } = Project.data;
+    const pass = this.rulerPass();
+    if (!pass) return exportDuration;
+    return this.view === 'sequencer' ? Math.max(pass, exportDuration) : pass; // (room for more bars)
+  },
+  /* where composition time `time` is on the ruler, and back */
+  onRuler(time) {
+    const pass = this.rulerPass();
+    return pass ? time % pass : time;
+  },
+  fromRuler(at) {
+    const pass = this.rulerPass();
+    return pass ? Math.floor(Clock.time / pass) * pass + at : at;
   },
 
   /* ── the ruler ── */
@@ -161,10 +226,12 @@ Object.assign(UI, {
     const hover = $('#ruler-hover');
     const hoverTime = hover.querySelector('span');
     let dragging = false;
-    const seek = (event) => Clock.seek(this.timeAtRuler(event.clientX));
+    let from = 0; // the start of the pass the drag began in
+    const seek = (event) => Clock.seek(from + this.timeAtRuler(event.clientX));
     ruler.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       dragging = true;
+      from = this.fromRuler(0);
       ruler.setPointerCapture(event.pointerId);
       ruler.focus();
       seek(event);
@@ -202,11 +269,24 @@ Object.assign(UI, {
     const box = this.ruler.getBoundingClientRect();
     const share = clamp((clientX - box.left) / Math.max(1, box.width), 0, 1);
     const win = this.rulerWindow();
-    return this.frameTime(Math.round((win.start + share * win.length) * Project.data.fps));
+    return this.rulerFrame(win.start + share * win.length);
+  },
+  /* a time on the ruler, on a whole frame */
+  rulerFrame(at) {
+    const { fps } = Project.data;
+    if (!showing(Project.data)) return this.frameTime(Math.round(at * fps));
+    const pass = this.rulerPass();
+    return (
+      Math.max(
+        0,
+        Math.min(Math.round(at * fps), pass ? Math.round(this.rulerLength() * fps) - 1 : Infinity)
+      ) / fps
+    );
   },
 
-  /* the time of frame `frame`, kept between the first and the last frame of the render */
+  /* the time of frame `frame`, kept between the first and the last frame of the render; a Show has no last one (End: stay) */
   frameTime(frame) {
+    if (showing(Project.data)) return frame === Infinity ? Clock.time : Math.max(0, frame) / Project.data.fps;
     const { fps, exportDuration } = Project.data;
     const last = Math.max(0, Math.round(exportDuration * fps) - 1);
     return clamp(frame, 0, last) / fps;
@@ -229,8 +309,9 @@ Object.assign(UI, {
     ctx.clearRect(0, 0, width, height);
 
     const project = Project.data;
-    const length = project.exportDuration;
-    const win = this.rulerWindow();
+    const show = showing(project);
+    const length = show && !this.rulerPass() ? Infinity : this.rulerLength();
+    const win = (this.rulerDrawn = this.rulerWindow());
     const colours = this.rulerColours();
     this.drawRange(ctx, project, width, height, colours, win); // under the ticks
     ctx.fillStyle = colours.edge;
@@ -268,7 +349,7 @@ Object.assign(UI, {
 
   /* The marked range, when it's on: shaded, between brackets ([ at its first frame, ] after its last). */
   drawRange(ctx, project, width, height, colours, win) {
-    if (!project.range.on) return;
+    if (!project.range.on || showing(project)) return;
     const span = Exporter.frameRange(project);
     if (span.first === 0 && span.last === span.total) return;
     const x = (frame) => Math.round(((frame / project.fps - win.start) / win.length) * width);
@@ -329,6 +410,7 @@ Object.assign(UI, {
      edge stays where it was, unless that leaves nothing: then it goes to the start or the end. Turns it on. */
   markRange(edge) {
     const project = Project.data;
+    if (showing(project)) return; // (a range is part of a Clip)
     const { total } = Exporter.whole(project);
     const fps = project.fps;
     const frame = clamp(Math.floor(Clock.time * fps + 1e-6), 0, total - 1);

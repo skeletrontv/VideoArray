@@ -1,4 +1,4 @@
-/* panels/newyear.js: Midnight in the Overlays section (the Overlays view): what the countdown's screens do when the
+/* panels/newyear.js: Midnight in the Overlays section (a tab of Scenes' left panel): what the countdown's screens do when the
  * new year starts, and the Demo buttons to rehearse it.
  *
  * Adds to UI: buildNewYear, refreshNewYear

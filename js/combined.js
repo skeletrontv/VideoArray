@@ -275,8 +275,7 @@ const Combined = {
       trails = this.trails = { width, height, textures, time: null };
     }
     const length = project.exportDuration;
-    const wrapped =
-      project.loop && project.loop.on && trails.time !== null && time < 0.5 && trails.time > length - 0.5;
+    const wrapped = looping(project) && trails.time !== null && time < 0.5 && trails.time > length - 0.5;
     const jumped = !wrapped && (time < trails.time - 1e-6 || time - trails.time > 0.5);
     if (trails.key !== key || trails.time === null || jumped)
       Object.assign(trails, { key, frameNo: null, pictures: 0 });

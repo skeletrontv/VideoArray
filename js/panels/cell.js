@@ -115,21 +115,7 @@ Object.assign(UI, {
       this.button('Select all', () => Preview.selectAll(), '.small')
     );
     const resetAdjustments = () => edit((cell) => Object.assign(cell, this.CELL_FOLDS.correction));
-    // a group of settings that folds (Chrome remembers it); its head says how many are changed ("2*")
-    controls.changed = {};
-    const fold = (key, name, more, ...rows) =>
-      el(
-        'div.fold.starts-open',
-        { dataset: { key: `cell-${key}` } },
-        el(
-          'div.fold-head',
-          {},
-          el('span', {}, name),
-          (controls.changed[key] = el('span.fold-changed')),
-          ...more
-        ),
-        el('div.fold-body', {}, rows)
-      );
+    const folds = (controls.folds = {});
     $('#cell').append(
       this.row(
         'Span',
@@ -155,8 +141,8 @@ Object.assign(UI, {
       (controls.imageSizeRow = this.row('Size', controls.imageSize, controls.imageSize.readout)),
       (controls.imageMotionRow = this.row('Pan & zoom', controls.imageMotion, controls.imageMotion.readout)),
       controls.info,
-      fold(
-        'overrides',
+      (folds.overrides = this.fold(
+        'cell-overrides',
         'Overrides',
         [],
         this.row('4:3 mode', controls.fourThree),
@@ -168,16 +154,16 @@ Object.assign(UI, {
         this.row('Mosh', controls.mosh),
         this.row('Frame', controls.frame),
         this.row('Logo', controls.logo)
-      ),
-      fold(
-        'correction',
+      )),
+      (folds.correction = this.fold(
+        'cell-correction',
         'Color correction',
         [this.resetButton(resetAdjustments, 'Reset the color correction')],
         this.row('Brightness', controls.brightness, controls.brightness.readout),
         this.row('Contrast', controls.contrast, controls.contrast.readout),
         this.row('Saturation', controls.saturation, controls.saturation.readout),
         this.row('Hue', controls.hue, controls.hue.readout)
-      )
+      ))
     );
   },
 
@@ -326,8 +312,7 @@ Object.assign(UI, {
       const changed = Object.entries(defaults).filter(([key, value]) =>
         cells.some((cell) => cell[key] !== value)
       );
-      controls.changed[name].textContent = changed.length ? `${changed.length}*` : '';
-      controls.changed[name].title = changed.length ? `${changed.length} changed` : '';
+      controls.folds[name].count(changed.length);
     }
     controls.orderRow.hidden = !cells.some(
       (cell) => cell.source && ['folder', 'bin'].includes(cell.source.kind)
