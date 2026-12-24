@@ -131,6 +131,7 @@ function newCell() {
   return {
     source: null, //      { kind: 'folder' | 'clip', id } (ids are paths, see Media)
     order: 'sequence', // folder playback: 'sequence' | 'shuffle'
+    synced: false, //     filled with Start: Synced: a live source shows the same picture in all of these (GenCopies)
     offset: 0, //         seconds: the cell starts this far into its playlist
     fit: 'cover', //      'cover' (crop to fill) | 'contain' (letterbox) | 'stretch'
     fourThree: 'auto', // 16:9→4:3 mode: 'auto' (use the composition setting) | 'on' | 'off'
@@ -474,7 +475,9 @@ const Project = {
   /* Keep one cell per grid slot. Growing the grid adds empty cells; shrinking keeps the first ones. */
   resizeCells(project = this.data) {
     const count = project.cols * project.rows;
-    while (project.cells.length < count) project.cells.push(newCell());
+    // (a grid filled in sync stays so as it grows)
+    const synced = project.cells.length > 0 && project.cells.every((cell) => cell.synced);
+    while (project.cells.length < count) project.cells.push({ ...newCell(), synced });
     project.cells.length = count;
   },
 

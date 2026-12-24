@@ -18,7 +18,8 @@
  * hits and highlights → glyph index, brightness and a highlight flag. Pass 2 runs per pixel: the glyph from an
  * atlas, the brightest highlighted cells filled solid. The result is copied into the cell with drawImage.
  * A line or 3D shape is one pass of its own, or takes the place of pass 1 (its finish: ASCII or Pixels). What was drawn
- * last is kept while the next asks for exactly the same (`drawn`): cells playing one recipe alike cost one drawing.
+ * last is kept while the next asks for exactly the same (`drawn`). Cells showing one recipe alike (Fill's Synced, or Cells:
+ * Same) are copies of one drawing: gencopies.js.
  * With Seamless loop on it ends where it began, or goes over from its end into its start: genloop.js.
  *
  * Per cell (recipe.vary, GEN_VARY): cells playing one recipe differ by a hash of cell.seed: 'offset' gives each its
@@ -706,7 +707,8 @@ const Generators = {
     const H = layer.clip.height;
     const now = layer.now === undefined ? layer.time : layer.now;
     const rate = layer.frozen ? 0 : layer.speed || 1;
-    const look = { t: layer.time, cell: cell ? cell.seed : null, rate };
+    const { synced = false } = cell || {}; // one picture for all of them (GenCopies)
+    const look = { t: layer.time, cell: cell && !synced ? cell.seed : null, rate };
     // (a scene change of its own, mixed by a TV transition, is one to the colour filter too)
     const mixing = gen && gen.scenes === 'project' && cell && Effects.filterFor(cell, project) !== 'none';
     return {
@@ -728,6 +730,7 @@ const Generators = {
         const kx = dw / sw;
         const ky = dh / sh;
         const rect = { x: dx - sx * kx, y: dy - sy * ky, w: W * kx, h: H * ky };
+        const moment = [now.toFixed(4), look.t.toFixed(4), rate];
         const crop = sx > 0.5 || sy > 0.5 || sw < W - 0.5 || sh < H - 0.5;
         if (crop) {
           ctx.save();
@@ -735,7 +738,9 @@ const Generators = {
           ctx.rect(dx, dy, dw, dh);
           ctx.clip();
         }
-        this.paint(ctx, rect, gen, project, now, look);
+        GenCopies.draw(ctx, rect, gen, cell, true, moment, (to, box) =>
+          this.paint(to, box, gen, project, now, look)
+        );
         if (crop) ctx.restore();
       },
     };
@@ -1207,8 +1212,14 @@ const Generators = {
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     const gen = this.find(project, cell.source.id);
     if (!gen || !this.setup()) return;
-    if (looping(project)) GenLoop.draw(ctx, rect, gen, project, time, cell);
-    else GenLoop.onward(ctx, rect, gen, project, time, cell);
+    const own = GenCopies.view(cell);
+    const paint = (to, box) =>
+      looping(project)
+        ? GenLoop.draw(to, box, gen, project, time, own)
+        : GenLoop.onward(to, box, gen, project, time, own);
+    if (cell.synced || !GenLoop.apart(gen, project, time, cell))
+      GenCopies.draw(ctx, rect, gen, cell, false, [], paint);
+    else paint(ctx, rect);
     ctx.globalAlpha = 1;
   },
 

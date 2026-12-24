@@ -267,6 +267,7 @@ const Compositor = {
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = project.background || '#000';
     if (clearAll) ctx.fillRect(0, 0, project.width, project.height);
+    GenCopies.begin(project, layout, Math.abs(ctx.getTransform().a) || 1);
     const groups = Matrix.groups(project, layout); // video matrix groups: drawn once each, below
     const wallMode = groups.length > 0 && Matrix.wallMode(project);
     // wall clips mode: every member draws its own picture, the lead without its wall layers (spread below)
@@ -316,6 +317,7 @@ const Compositor = {
       } else this.drawCell(ctx, layers, rect, cell, i, project, frameNo, later ? null : 'clips');
       if (filtered) ctx.restore();
     }
+    GenCopies.end(); // (a group's canvas has a scale of its own)
     groups.forEach((group, g) => {
       if (!wallMode) this.drawMatrix(ctx, group, g, layersFor(group.lead), project, layout, frameNo, time);
       else
@@ -341,7 +343,7 @@ const Compositor = {
     if (!Generators.isSource(cell.source) || this.alike(cell, project, false)) return 'clips';
     const gen = Generators.find(project, cell.source.id);
     const offset = looping(project) ? 0 : cell.offset || 0;
-    const look = { t: Math.max(0, time + offset), cell: cell.seed };
+    const look = { t: Math.max(0, time + offset), cell: GenCopies.view(cell).seed };
     return GenLoop.mixing(gen, project, time) || GenScenes.mixing(gen, project, time, look)
       ? 'transitions'
       : 'clips';
@@ -734,7 +736,7 @@ const Compositor = {
       scale,
       rect,
       incoming.alpha,
-      Effects.random(project, index, frameNo, 11),
+      Effects.random(project, Schedule.synced(cell) ? 0 : index, frameNo, 11), // (synced: the same noise in all)
       String(incoming.id || ''),
       project
     );
