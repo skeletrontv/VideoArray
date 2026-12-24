@@ -11,3 +11,6 @@ These files hold extracts of open data, packed by `tools/places/pack.py`:
 The Overture part is under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/): when
 you publish pictures made with it, credit "© OpenStreetMap contributors, Overture Maps Foundation"; when you pass on
 these files, keep this notice and the licence.
+
+`cities.js` (the names and positions of towns, packed by `tools/places/cities.py`) and what the app downloads for a place
+typed in come from the same sources, under the same licence and with the same credit.

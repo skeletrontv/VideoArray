@@ -6,13 +6,18 @@
  * Defines: LookStore
  * Adds to UI: buildLiveView, moveLiveSection, enterLiveView, refreshLiveView, startLive, copyLive, dropLiveEdit,
  *             sendLive, liveUses, fitLive, drawLive, drawLiveCard, liveTick, liveJudge, liveSays,
- *             liveKept, showKept, keepCard, cardMark
+ *             liveKept, showKept, keepCard, cardMark, keepLive, placeLive, showMiddle, liveShown, slideCards,
+ *             lookOf, lookInView
  *
  * Drafts: what is made or changed here is a recipe with `draft` set, in Project.data.generators like the others, so undo
  * and saving cover it, but nothing outside this view lists or plays it (Generators.sent). `draft: true` is a new one;
  * `draft: <id>` a changed copy of a sent one, which the scenes go on playing as it was. sendLive makes a new one a
  * source, or puts the copy's settings into the one it's of (same id, so every cell playing it follows), and can put it
  * straight into cells, over the wall (one matrix group) or in a folder.
+ *
+ * The middle shows the composition, as in Scenes, or the live preview (liveStage.middle); picking or changing a source
+ * goes to the live preview. The bottom bar is slim (#live-strip, in the ruler's place and as tall, so the picture lies
+ * where it does in Scenes) or tall (the gallery over the transport), to compare.
  *
  * The preview draws with Generators.paint, as the cells do. It runs by itself while the transport is paused, on a clock
  * of its own (UI.liveStage.time); playing, it follows the transport and the track. Test beat is Generators.testSound.
@@ -32,6 +37,8 @@ UI.SECTION_INFO.send =
 
 Object.assign(UI, {
   liveStage: {
+    middle: 'composition', // what the middle shows: 'composition' (as in Scenes) | 'live' (the source being made)
+    bar: 'slim', // the bottom bar: 'slim' (in the ruler's place) | 'tall' (the gallery over the transport)
     view: 'one', // 'one' | 'cells' | 'wall'
     test: false, // on the made-up beat (off: as the cells show it)
     running: true,
@@ -50,9 +57,14 @@ Object.assign(UI, {
     const saved = Chrome.state.live || {};
     if (['one', 'cells', 'wall'].includes(saved.view)) stage.view = saved.view;
     if (GEN_GROUPS[saved.group]) stage.group = saved.group;
-    const keep = () => {
-      Chrome.state.live = { view: stage.view, group: stage.group };
-      Chrome.save();
+    if (['composition', 'live'].includes(saved.middle)) stage.middle = saved.middle;
+    if (['slim', 'tall'].includes(saved.bar)) stage.bar = saved.bar;
+    const keep = () => this.keepLive();
+    const pickGroup = (value) => {
+      stage.group = value;
+      keep();
+      controls.cards.scrollLeft = 0;
+      this.refreshLiveView();
     };
     const controls = (this.liveViewUi = {
       canvas: el('canvas', { id: 'live-canvas' }),
@@ -62,6 +74,24 @@ Object.assign(UI, {
         Generators.retry();
       }),
       speed: el('span.live-speed', { title: 'Frames a second, and the graphics card Chrome draws with' }),
+      middle: this.toggles(
+        [
+          ['composition', 'Composition'],
+          ['live', 'Live preview'],
+        ],
+        (value) => this.showMiddle(value)
+      ),
+      bar: this.toggles(
+        [
+          ['slim', 'Slim'],
+          ['tall', 'Tall'],
+        ],
+        (value) => {
+          stage.bar = value;
+          keep();
+          this.placeLive();
+        }
+      ),
       view: this.toggles(
         [
           ['one', 'One'],
@@ -90,11 +120,11 @@ Object.assign(UI, {
       }),
       group: this.toggles(
         Object.entries(GEN_GROUPS).map(([key, [label]]) => [key, label]),
-        (value) => {
-          stage.group = value;
-          keep();
-          this.refreshLiveView();
-        }
+        pickGroup
+      ),
+      groupPick: this.select(
+        Object.entries(GEN_GROUPS).map(([key, [label]]) => [key, label]),
+        pickGroup
       ),
       cards: el('div.live-cards'),
       list: el('div.live-list'),
@@ -139,10 +169,18 @@ Object.assign(UI, {
     }
     $('#live-view').append(
       el('div', { id: 'live-stage' }, controls.canvas, controls.note, controls.again),
-      el('div.live-bar', {}, controls.run, controls.view, controls.sound, controls.speed),
-      el('div.live-gallery', {}, el('div.live-groups', {}, controls.group), controls.cards)
+      el('div.live-bar'),
+      el('div.live-gallery', {}, el('div.live-groups', {}, controls.group))
     );
-    $('#sources').append(controls.list, el('div.buttons', {}, controls.make, controls.copy, controls.remove));
+    $('#live-strip').append(el('div.live-options', {}, el('div'), el('div')));
+    controls.middle.title =
+      'What the middle shows: the composition, as in Scenes, or the live source you are making';
+    this.slideCards(controls.cards);
+    $('#sources').append(
+      controls.list,
+      el('div.buttons', {}, controls.make, controls.copy, controls.remove),
+      this.toggleRow('Bar', controls.bar)
+    );
     // (the left panel and the gallery stand in for these here)
     const { pickRow, binRow } = this.liveUi;
     for (const row of [pickRow, binRow]) row.classList.add('not-in-live');
@@ -164,6 +202,101 @@ Object.assign(UI, {
     });
     Bus.on('livegl', () => this.wakeLive()); // (what the gallery has drawn stays)
     document.addEventListener('visibilitychange', () => this.wakeLive());
+    this.placeLive();
+  },
+
+  keepLive() {
+    const { view, group, middle, bar } = this.liveStage;
+    Chrome.state.live = { view, group, middle, bar };
+    Chrome.save();
+  },
+
+  /* The bottom bar's controls, in the slim bar or the tall one. */
+  placeLive() {
+    const stage = this.liveStage;
+    const { run, middle, view, sound, speed, groupPick, cards } = this.liveViewUi;
+    const slim = stage.bar === 'slim';
+    if (slim) {
+      const [upper, lower] = $('#live-strip .live-options').children;
+      upper.append(middle, view);
+      lower.append(groupPick, run, sound);
+      $('#live-strip').append(cards);
+    } else {
+      $('.live-bar').append(run, middle, view, sound, speed);
+      $('.live-gallery').append(cards);
+    }
+    document.body.classList.toggle('live-slim', slim);
+    document.body.classList.toggle('live-composition', stage.middle === 'composition');
+    this.refreshLiveView();
+    this.lookInView();
+  },
+
+  /* What the middle shows. Only this window changes, never the composition or the render. */
+  showMiddle(value) {
+    const stage = this.liveStage;
+    if (stage.middle === value) return;
+    stage.middle = value;
+    this.keepLive();
+    document.body.classList.toggle('live-composition', value === 'composition');
+    Preview.dirty = true;
+    this.refreshLiveView();
+  },
+
+  /* is the live preview on screen? */
+  liveShown() {
+    return this.view === 'sources' && this.liveStage.middle === 'live';
+  },
+
+  /* The slim bar's gallery goes sideways with the wheel, or dragged (and a drag isn't a pick). */
+  slideCards(cards) {
+    let drag = null;
+    const slim = () => this.liveStage.bar === 'slim';
+    cards.addEventListener(
+      'wheel',
+      (event) => {
+        if (!slim() || event.ctrlKey) return;
+        event.preventDefault();
+        const by = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        cards.scrollLeft += by * (event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? cards.clientWidth : 1);
+      },
+      { passive: false }
+    );
+    cards.addEventListener('pointerdown', (event) => {
+      if (slim() && event.button === 0) drag = { x: event.clientX, from: cards.scrollLeft, moved: false };
+    });
+    window.addEventListener('pointermove', (event) => {
+      if (!drag) return;
+      const by = event.clientX - drag.x;
+      if (Math.abs(by) > 4) drag.moved = true;
+      if (drag.moved) cards.scrollLeft = drag.from - by;
+    });
+    window.addEventListener('pointerup', () => {
+      const ended = drag;
+      drag = null;
+      if (!ended || !ended.moved) return;
+      const stop = (event) => event.stopPropagation();
+      cards.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => cards.removeEventListener('click', stop, true));
+    });
+    window.addEventListener('pointercancel', () => (drag = null));
+  },
+
+  /* the ready-made look the picked source came from: it keeps the look's name, or that with a number */
+  lookOf(gen) {
+    const stem = gen && gen.name.replace(/ \d+$/, '');
+    const found = Object.entries(GEN_LOOKS).find(([, [label]]) => label === stem);
+    return found ? found[0] : null;
+  },
+
+  /* scroll the gallery to the lit look */
+  lookInView() {
+    const { cards } = this.liveViewUi;
+    const node = cards.querySelector('.live-card.on:not([hidden])');
+    if (!node || !cards.clientWidth) return;
+    const [box, rect] = [cards.getBoundingClientRect(), node.getBoundingClientRect()];
+    if (rect.left < box.left || rect.right > box.right)
+      cards.scrollLeft += rect.left + rect.width / 2 - box.left - box.width / 2;
+    if (rect.top < box.top || rect.bottom > box.bottom) cards.scrollTop += rect.top - box.top;
   },
 
   /* The Live sources section is one of the Global group's; in the Live view it stands alone in the right panel. */
@@ -179,6 +312,7 @@ Object.assign(UI, {
   /* the view was opened or left */
   enterLiveView() {
     this.refreshLive();
+    if (this.view === 'sources') this.lookInView(); // (a hidden box forgets how far it was scrolled)
   },
 
   /* ── making, sending ── */
@@ -196,6 +330,7 @@ Object.assign(UI, {
     this.liveId = gen.id;
     this.liveFresh = plain(gen);
     Project.changed('generators', { apart: true });
+    this.showMiddle('live');
   },
 
   /* `label`, or with a number when another one has it */
@@ -321,6 +456,7 @@ Object.assign(UI, {
               type: 'button',
               onclick: () => {
                 this.liveId = one.id;
+                this.showMiddle('live');
                 this.refreshLive();
                 this.wakeLive();
               },
@@ -416,13 +552,28 @@ Object.assign(UI, {
     // the stage's own controls
     if (stage.view === 'wall' && !screens.length) stage.view = 'one';
     controls.view.show(stage.view);
-    controls.view.querySelector('[data-value="wall"]').disabled = !screens.length;
+    const composition = stage.middle === 'composition';
+    controls.middle.show(stage.middle);
+    controls.bar.show(stage.bar);
+    for (const button of [...controls.view.children, ...controls.sound.children, controls.run])
+      button.disabled = composition; // (they're about the live preview)
+    if (!screens.length) controls.view.querySelector('[data-value="wall"]').disabled = true;
     controls.sound.show(this.liveTesting() ? 'test' : 'track');
     controls.run.textContent = stage.running ? '❚❚' : '▶';
     controls.run.title = stage.running ? 'Hold the preview still' : 'Run the preview';
     this.liveSays();
+    // the look the picked source came from is lit; picking another source goes to its group
+    const look = this.lookOf(gen);
+    const moved = look !== stage.look;
+    stage.look = look;
+    if (moved && look) stage.group = stage.cards.get(look).group;
     controls.group.show(stage.group);
-    for (const card of stage.cards.values()) card.node.hidden = card.group !== stage.group;
+    controls.groupPick.value = stage.group;
+    for (const [key, card] of stage.cards) {
+      card.node.hidden = card.group !== stage.group;
+      card.node.classList.toggle('on', key === look);
+    }
+    if (moved) this.lookInView();
     this.wakeLive();
   },
 
@@ -492,10 +643,11 @@ Object.assign(UI, {
     const stage = this.liveStage;
     stage.looping = false;
     if (this.view !== 'sources' || document.hidden || Exporter.running) return;
-    const moving = Clock.playing || stage.running;
+    const shown = this.liveShown(); // (else only the gallery's pictures are made)
+    const moving = shown && (Clock.playing || stage.running);
     const due = now - stage.last >= 1000 / Math.min(60, Preview.rate()) - 4;
     if (due) {
-      if (stage.running && !Clock.playing) stage.time += Math.min(0.1, (now - stage.last) / 1000);
+      if (stage.running && shown && !Clock.playing) stage.time += Math.min(0.1, (now - stage.last) / 1000);
       if (Clock.playing) stage.time = Clock.time;
       stage.last = now;
       const quality = Compositor.quality;
@@ -507,16 +659,16 @@ Object.assign(UI, {
         stage.dirty = false; // (first: a draw may ask for another)
         const gen = this.liveGen();
         const began = performance.now();
-        Diagnostics.timed('live', gen, () => this.drawLive());
+        if (shown) Diagnostics.timed('live', gen, () => this.drawLive());
         if (moving) Diagnostics.frame('live', gen, now, performance.now() - began);
-        stage.frames++;
+        if (shown) stage.frames++;
         this.drawLiveCards();
       } finally {
         Compositor.quality = quality;
         Cameras.live = live;
       }
     }
-    this.liveSays();
+    if (shown) this.liveSays();
     this.liveJudge(now, moving);
     // (without the graphics card nothing moves: 'livegl' wakes this when there's one to ask for)
     const making = now - Generators.waited < 1000;

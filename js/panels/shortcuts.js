@@ -269,7 +269,7 @@ Object.assign(UI, {
   /* Delete: the selected cells play nothing (their settings stay). One undo step. In the Sequencer, whose
      preview plays the sequence, it removes the selected bar instead and never touches the cells. */
   emptySelectedCells() {
-    if (this.view === 'sources') return; // (the cells aren't on screen there)
+    if (this.liveShown()) return; // (the cells aren't on screen there)
     if (this.view === 'sequencer') {
       const bar = this.selectedBar();
       if (!bar) return;

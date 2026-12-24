@@ -52,6 +52,7 @@ const check = (ok, what) => {
   const same = await page.evaluate(async () => {
     const keys = Object.keys(UI.VIEWS);
     const off = {};
+    UI.showMiddle('composition');
     T.style('off');
     for (const key of [...keys, ...keys]) {
       UI.setView(key);
@@ -106,7 +107,17 @@ const check = (ok, what) => {
     out.back =
       $('#sequencer').hidden && top('#sequencer') === old.lanes && top('#transport') === old.transport;
     old = start('scenes', 'sources');
+    // the slim bar: into the ruler's place, the picture where it was; the tall one: up from behind the transport
+    out.strip =
+      top('#live-strip') > top('#transport') + 100 &&
+      top('#transport') === old.transport &&
+      JSON.stringify($('#preview-stack').getBoundingClientRect()) === JSON.stringify(old.picture);
+    UI.liveStage.bar = 'tall';
+    UI.placeLive();
+    start('scenes', 'sources');
     out.gallery = top('.live-bar') >= $('#transport').getBoundingClientRect().top;
+    UI.liveStage.bar = 'slim';
+    UI.placeLive();
     ViewMotion.stop();
     return out;
   });
@@ -115,6 +126,7 @@ const check = (ok, what) => {
     'the lanes grow from the bottom edge, with the transport and the picture where they were'
   );
   check(bars.back, 'leaving the Sequencer, the lanes sink from where they were');
+  check(bars.strip, "the Live view's slim bar rises into the ruler's place, and nothing else there moves");
   check(bars.gallery, "the Live view's gallery grows up from behind the transport");
 
   /* ── keys and clicks on the way ── */
@@ -169,6 +181,53 @@ const check = (ok, what) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.keyboard.press('2');
   check(await page.evaluate(() => UI.view === 'scenes' && !ViewMotion.moving), 'less motion asked for: none');
+
+  /* ── the Live view: the slim bar and the switch in the middle ── */
+  await page.keyboard.press('4');
+  const live = await page.evaluate(async () => {
+    const place = (name) =>
+      ['x', 'y', 'width', 'height'].map((side) => Math.round($(name).getBoundingClientRect()[side])).join();
+    const out = { opens: UI.liveStage.middle, composition: place('#preview-stack') };
+    UI.showMiddle('live');
+    await T.wait(200);
+    out.live = place('#live-canvas');
+    UI.showMiddle('composition');
+    UI.liveStage.group = 'maps';
+    UI.refreshLiveView();
+    await T.wait(100);
+    return out;
+  });
+  check(live.opens === 'composition', 'Live opens on the composition');
+  check(live.composition === live.live, `the live preview lies where the composition does (${live.live})`);
+  const cards = await page.locator('#live-strip .live-cards').boundingBox();
+  const scrolled = () => page.evaluate(() => Math.round($('.live-cards').scrollLeft));
+  await page.mouse.move(cards.x + 300, cards.y + 30);
+  await page.mouse.wheel(0, 150);
+  await page.waitForTimeout(150);
+  const wheel = await scrolled();
+  await page.mouse.down();
+  await page.mouse.move(cards.x + 200, cards.y + 30, { steps: 4 });
+  await page.mouse.up();
+  const drag = await scrolled();
+  const picked = () => page.evaluate(() => [Project.data.generators.length, UI.liveStage.middle].join());
+  check(
+    wheel > 0 && drag === wheel + 100,
+    `the thumbnails go sideways with the wheel (${wheel}) and dragged (${drag})`
+  );
+  check((await picked()) === '0,composition', 'a drag picks nothing');
+  await page.mouse.click(cards.x + 300, cards.y + 30);
+  check((await picked()) === '1,live', 'a click picks one, and shows it');
+  await page.evaluate(() => {
+    $('.live-cards').scrollLeft = 0;
+    UI.startLive('radar');
+    UI.setView('scenes');
+    UI.setView('sources');
+  });
+  const seen = await page.evaluate(() => {
+    const [node, box] = [$('.live-card.on'), $('.live-cards')].map((one) => one.getBoundingClientRect());
+    return node.left >= box.left - 1 && node.right <= box.right + 1 && UI.liveStage.middle === 'live';
+  });
+  check(seen, 'the picked one is kept in view, and the middle remembered, after a look at another tab');
 
   check(!errors.length, `no errors ${errors.slice(0, 3).join(' | ')}`);
   await browser.close();

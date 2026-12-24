@@ -8,7 +8,7 @@
  * from wherever things have got to.
  *
  * - The edge panels: the sections that are new, or have moved, come in one of the STYLES. What stays put stays still.
- * - The bottom: the Sequencer's lanes and the Live view's gallery grow up from the bottom edge, and sink back into it,
+ * - The bottom: the Sequencer's lanes and the Live view's gallery or strip grow up from the bottom edge, and sink back into it,
  *   and the transport rides on them. The picture shrinks or grows from its old place to its new one. It has no other
  *   effect, whatever the style. What sinks is no longer part of the view: it's kept on screen (`.leaving`), out of
  *   reach of the pointer, until it's gone.
@@ -58,7 +58,7 @@ const ViewMotion = {
     change();
     // the preview fits its new place now rather than after this frame's layout; it's the same work, once
     Preview.resize();
-    if (UI.view === 'sources') UI.fitLive();
+    if (UI.liveShown()) UI.fitLive();
     const after = this.look();
     const [, panels, bottom] = this.STYLES[this.style];
     this.moving = true;
@@ -79,7 +79,7 @@ const ViewMotion = {
     this.extras = [];
     for (const animation of running) animation.cancel();
     for (const node of extras) node.remove();
-    for (const id of ['#sequencer', '#live-view']) {
+    for (const id of ['#sequencer', '#live-view', '#live-strip']) {
       $(id).classList.remove('leaving');
       $(id).style.cssText = '';
     }
@@ -100,7 +100,7 @@ const ViewMotion = {
     const node = el(`div.${className}`, { 'aria-hidden': 'true' });
     this.put(node, rect);
     parent.append(node);
-    if (parent === document.body) this.extras.push(node);
+    this.extras.push(node);
     return node;
   },
 
@@ -120,14 +120,16 @@ const ViewMotion = {
       const rect = node.getBoundingClientRect();
       return rect.width && rect.height ? rect : null;
     };
-    const live = document.body.dataset.view === 'sources';
+    const sources = document.body.dataset.view === 'sources';
+    const live = sources && !document.body.classList.contains('live-composition');
     const ruler = $('#ruler');
     return {
       transport: seen($('#transport')),
       ruler: ruler.parentNode === $('#transport') ? seen(ruler) : null,
       lanes: seen($('#sequencer')),
-      gallery: live ? seen($('.live-bar')) : null, // (its top edge)
-      view: live ? seen($('#live-view')) : null,
+      gallery: sources ? seen($('.live-bar')) : null, // (the tall one: its top edge)
+      view: sources ? seen($('#live-view')) : null,
+      strip: sources ? seen($('#live-strip')) : null, // (the slim one)
       picture: seen(live ? $('#live-canvas') : $('#preview-stack')),
       left: this.pieces($('#left')),
       right: this.pieces($('#right')),
@@ -174,7 +176,8 @@ const ViewMotion = {
       const from = before.transport ? before.transport.top : transport.top + (lanes ? floor - lanes.top : 0);
       const by = from - transport.top;
       rise($('#transport'), by);
-      if (before.ruler && !after.ruler && by) this.rulerBelow(before, transport, by, ms);
+      if (before.ruler && !after.ruler && !after.strip && by) this.rulerBelow(before, transport, by, ms);
+      this.strip(before, after, ms);
     }
 
     if (gallery) {
@@ -187,13 +190,35 @@ const ViewMotion = {
 
     if (before.picture && after.picture) {
       const [a, b] = [before.picture, after.picture];
-      const node = UI.view === 'sources' ? $('#live-canvas') : $('#preview-stack');
+      const node = UI.liveShown() ? $('#live-canvas') : $('#preview-stack');
       const by = [a.left - b.left, a.top - b.top, a.width / b.width, a.height / b.height];
       const same = Math.abs(by[0]) < 1 && Math.abs(by[1]) < 1 && Math.abs(by[2] - 1) < 0.002;
       if (!same) {
         const transform = `translate(${by[0]}px, ${by[1]}px) scale(${by[2]}, ${by[3]})`;
         this.play(node, { transform }, { transform: 'none' }, ms);
       }
+    }
+  },
+
+  /* the slim Live bar takes the ruler's place under the transport's buttons: up over it, and down off it again */
+  strip(before, after, ms) {
+    const node = $('#live-strip');
+    const { transport } = after;
+    if (after.strip && !before.strip) {
+      const { left, top, width, height } = after.strip;
+      if (before.rulerShot) {
+        const place = { left: left - transport.left, top: top - transport.top - 1, width, height };
+        const old = this.extra('view-old-ruler', place, $('#transport'));
+        this.put(before.rulerShot, { left: 0, top: 0, width, height });
+        old.append(before.rulerShot);
+      }
+      this.play(node, { transform: `translateY(${height + 12}px)` }, { transform: 'none' }, ms);
+    } else if (before.strip && !after.strip) {
+      const { left, top, width, height } = before.strip;
+      const old = before.transport;
+      this.leave(node, { left: left - old.left, top: top - old.top - 1, width, height });
+      const to = `translateY(${after.lanes ? 0 : height + 12}px)`; // (the lanes come up over it)
+      this.play(node, { transform: 'none' }, { transform: to }, ms);
     }
   },
 

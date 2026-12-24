@@ -60,7 +60,7 @@ const Places = {
   failed: new Map(), //  key → why
   waiting: {}, //        id → what to do with its file
 
-  is: (land) => land in PLACES || land === 'anywhere',
+  is: (land) => land in PLACES || land === 'anywhere' || land === 'city',
 
   /* "45.5, -73.6" → { lat, lon }, or null */
   parse(text) {
@@ -71,6 +71,7 @@ const Places = {
   },
 
   key(gen) {
+    if (gen.land === 'city') return CityMap.key(gen);
     if (gen.land !== 'anywhere') return gen.land;
     const at = this.parse(gen.at);
     return at && `${at.lat.toFixed(4)},${at.lon.toFixed(4)},${gen.km}`;
@@ -103,7 +104,10 @@ const Places = {
   load(key) {
     if (this.failed.has(key)) return Promise.reject(this.failed.get(key));
     if (this.loading.has(key)) return this.loading.get(key);
-    const loading = (key in PLACES ? this.packed(key) : this.fetched(key))
+    if (this.lands.has(key)) return Promise.resolve(this.lands.get(key));
+    const making =
+      key in PLACES ? this.packed(key) : CityMap.asks.has(key) ? CityMap.load(key) : this.fetched(key);
+    const loading = making
       .then((land) => {
         this.lands.set(key, land);
         while (this.lands.size > this.KEPT) {
@@ -111,6 +115,7 @@ const Places = {
           this.lands.delete(old);
           GenMaps.release(gone);
         }
+        return land;
       })
       .catch((error) => {
         this.failed.set(key, error);
@@ -252,7 +257,7 @@ const Places = {
   /* signed whole numbers, 7 bits a byte, the sign in the lowest */
   numbers(bytes) {
     const out = [];
-    for (let i = 0; i < bytes.length; ) {
+    for (let i = 0; i < bytes.length;) {
       let value = 0;
       let shift = 0;
       let byte;
@@ -421,7 +426,7 @@ const Places = {
     // a few of each in turn, so towns and stations don't wait for every hill
     const city = !!land.ways && land.km < 60;
     const order = city ? ['area', 'station', 'peak', 'town', 'area'] : ['peak', 'town', 'peak', 'area'];
-    for (let some = true; some; ) {
+    for (let some = true; some;) {
       some = false;
       for (const kind of order) {
         const next = turns[kind].shift();
@@ -466,17 +471,23 @@ const Places = {
      project. Kept in this browser (PlaceStore), and saved with the clips (Bundle). */
   async fetched(key) {
     const [lat, lon, km] = key.split(',').map(Number);
+    const metres = new Float32Array(await this.heights(key, lat, lon, km));
+    const title = this.title(lat, lon);
+    const land = this.make({ id: 'anywhere', lat, lon, km, title, metres, wet: this.still(metres) });
+    this.summits(land);
+    return land;
+  },
+  async heights(key, lat, lon, km) {
     let record = await PlaceStore.get(key).catch(() => null);
     if (!record) {
       record = { key, heights: await this.download(lat, lon, km) };
       PlaceStore.put(record).catch((error) => console.warn('Could not keep the heights', error));
     }
-    const metres = new Float32Array(record.heights);
+    return record.heights;
+  },
+  title(lat, lon) {
     const places = [Math.abs(lat).toFixed(2), Math.abs(lon).toFixed(2)];
-    const title = `${places[0]}${lat < 0 ? 'S' : 'N'} ${places[1]}${lon < 0 ? 'W' : 'E'}`;
-    const land = this.make({ id: 'anywhere', lat, lon, km, title, metres, wet: this.still(metres) });
-    this.summits(land);
-    return land;
+    return `${places[0]}${lat < 0 ? 'S' : 'N'} ${places[1]}${lon < 0 ? 'W' : 'E'}`;
   },
 
   async download(lat, lon, km) {

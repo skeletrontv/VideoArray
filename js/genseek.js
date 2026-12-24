@@ -54,7 +54,17 @@ const GenSeek = {
   AWAY: 0.27, //   how far from the middle of the wide view a target may be, in views
 
   on: (gen) => gen.play === 'seek',
-  times: (gen) => 3 * 4 ** clamp(gen.closer ?? SEEK_DEFAULTS.closer, 0, 1), // 3–12 ×
+  /* the closest view: 3–12 × as close as the widest, or on a typed place 7–1.8 km across, so it gets to its streets */
+  nearest(gen, land, wide, aspect) {
+    const closer = clamp(gen.closer ?? SEEK_DEFAULTS.closer, 0, 1);
+    if (!land.city) return wide / (3 * 4 ** closer);
+    return Math.min(wide / 2, (7 * (1.8 / 7) ** closer) / land.km / Math.max(...aspect));
+  },
+  /* how much of the finer streets round a target a view shows, 0–1: they come in as they fill it */
+  fine({ span, land }, w, h) {
+    const wide = (span * w) / Math.min(w, h);
+    return this.smooth((3.2 - (wide * land.km) / CityMap.BOX) / 1.6);
+  },
   /* 0–1, starting and stopping without a jerk */
   smooth(k) {
     const p = clamp(k, 0, 1);
@@ -69,7 +79,16 @@ const GenSeek = {
     const hash = (n, salt) => GenShow.hash(seed, n, salt);
     // (on a real land those with room round them to be in the middle of a close view, if there are a few)
     const roomy = land.peaks.filter(({ x, y }) => Math.min(x, 1 - x) > 0.18 && Math.min(y, 1 - y) > 0.12);
-    const left = (!land.real ? land.peaks : roomy.length > 5 ? roomy : GenShow.within(land)).slice(0, 60);
+    const left = [
+      ...(land.picks
+        ? land.picks
+        : !land.real
+          ? land.peaks
+          : roomy.length > 5
+            ? roomy
+            : GenShow.within(land)
+      ).slice(0, 60),
+    ];
     list = left.length
       ? left.splice(Math.floor(hash(0, 241) * left.length), 1)
       : [{ x: 0.5, y: 0.5, name: '' }];
@@ -119,13 +138,14 @@ const GenSeek = {
     const [done, across] = shown ? [1, 1] : GenLens.way(shot.move, k);
     let near = out ? 1 - done : done;
     if (near < 0) near *= 0.35; // (past the wide view only a little)
-    const closest = (wide / this.times(gen)) * (1 - this.CREEP * this.smooth((at - zoom) / (leave - zoom)));
+    const nearest = this.nearest(gen, land, wide, aspect);
+    const closest = nearest * (1 - this.CREEP * this.smooth((at - zoom) / (leave - zoom)));
     const axes = ['x', 'y'];
     // the widest view with a place in the very middle: a real land ends, so near its edge that is less than all of it
     const around = (one) => {
       if (!land.real) return wide;
       const most = Math.min(...axes.map((axis, i) => (2 * Math.min(one[axis], 1 - one[axis])) / aspect[i]));
-      return clamp(most, (wide / this.times(gen)) * 1.3, wide);
+      return clamp(most, nearest * 1.3, wide);
     };
     const between = (a, b, part) => a * (b / a) ** part;
     // Far off: from the last target to where both are in sight, drifting; then the next one into the middle before the
@@ -175,7 +195,7 @@ const GenSeek = {
       side: square * span,
       sector: { x: 0, y: 0 },
       wide,
-      cam: { x, y, span, spin: 0 },
+      cam: { x, y, span, spin: 0, pick: spot },
       block: 0,
       magnified: wide / span,
       since: 99,
@@ -225,6 +245,11 @@ const GenSeek = {
     if (list) return list;
     const spot = this.target(land, seed, n);
     const metres = (h) => Math.max(0, GenMaps.metres(land, h));
+    if (land.city) {
+      list = this.town(land, spot, count, closest, aspect, (i) => GenShow.hash(seed + n * 31, i, 246));
+      land.ground.set(key, list);
+      return list;
+    }
     const points = [];
     const [across, down] = [26, 16];
     const e = closest / 40;
@@ -283,12 +308,30 @@ const GenSeek = {
     return list;
   },
 
+  /* …and round a target in a town: other places on the map, then its streets by name */
+  town(land, spot, count, closest, aspect, hash) {
+    const list = [];
+    const add = (one, word, marked) => {
+      const [dx, dy] = ['x', 'y'].map((axis) => (one[axis] - spot[axis]) / closest);
+      if (list.length >= count || !word) return;
+      if (Math.abs(dx) > aspect[0] * 0.42 || Math.abs(dy) > aspect[1] * 0.4) return;
+      if (Math.abs(dy) < 0.15 && dx > -0.2 && dx < 0.6) return;
+      if (list.some((o) => Math.abs(o.dx - dx) < 0.5 && Math.abs(o.dy - dy) < 0.1)) return;
+      list.push({ x: one.x, y: one.y, dx, dy, word, value: '', marked });
+    };
+    for (const peak of land.peaks) if (peak !== spot) add(peak, peak.name.slice(0, 26), true);
+    const [wide, high] = [closest * aspect[0] * 0.8, closest * aspect[1] * 0.76];
+    for (const sign of CityMap.signs(land, spot, wide, high, hash)) add(sign, sign.name.slice(0, 30));
+    return list;
+  },
+
   /* ── drawing ── */
 
   paint(pen, view, map, s, size, between) {
     const { ctx, t } = pen;
     const { gen, land, seed, n, at, pace, lens } = s;
     const { lock, read, leave } = s.when;
+    if (land.city && at > read && Cameras.live) CityMap.soon(land, this.target(land, seed, n + 1));
     const full = size === 'full';
     const beats = (from) => (at - from) * pace; // since a part of the cycle began
     // the land steps back a little, so what's on it stands out
@@ -346,7 +389,7 @@ const GenSeek = {
       );
     }
     if (gen.marks && size !== 'little') {
-      const closest = (s.wide / this.times(gen)) * (1 - this.CREEP);
+      const closest = this.nearest(gen, land, s.wide, s.views.aspect) * (1 - this.CREEP);
       const spots = this.ground(land, seed, n, count - 1, { closest, aspect: s.views.aspect });
       const wait = Math.min(0.22, 1 / Math.max(1, spots.length));
       spots.forEach((one, i) => {
@@ -380,7 +423,7 @@ const GenSeek = {
     const km = (v) => (mod(v, 1) * GenMaps.km(land)).toFixed(2).padStart(5, '0');
     const where = land.real ? site.place : [`E ${km(peak.x)}`, `N ${km(peak.y)}`];
     const out = [];
-    if (words.includes('name')) out.push(site.name.slice(0, GenCalls.LONGEST).trim());
+    if (words.includes('name')) out.push(site.name.slice(0, land.city ? 32 : GenCalls.LONGEST).trim());
     if (words.includes('height')) out.push(site.height);
     if (words.includes('place') && own && full) out.push(where.join('  '));
     return out;

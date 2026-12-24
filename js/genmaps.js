@@ -50,6 +50,8 @@ uniform float uSide; //  the land's points each way
 #define TALL (23. / uSide)
 // real places (places.js): water isn't a height but a map of its own, and there are streets
 uniform sampler2D uStreets;
+uniform sampler2D uClose; // a typed place close up (citymap.js): streets and shore of a square of it
+uniform vec4 uNear; //       that square: its middle, how wide it is, and how much of it there is (0: none)
 uniform float uReal, uLow, uWays, uMinor; // uLow: the lowest height over the range; uMinor: small streets too
 float wetness(vec4 l){ return uReal > .5 ? (l.w - .5) * 64. / uSide : uSea - l.x; }
 float inside(vec2 p){ return uReal > .5 ? step(max(abs(p.x - .5), abs(p.y - .5)), .5) : 1.; }
@@ -109,7 +111,15 @@ vec3 shape(vec2 q, float t){
   if (uSea > 0.) line = max(line * step(0., k), rule((l.x - uSea) / slope, w * 2.6));
   if (uReal > .5) {
     vec3 s3 = ways(on(q), 0.);
-    float dry = 1. - step(0., wetness(l)), shore = rule(wetness(l) / uSpan, w * 1.8);
+    float wet = wetness(l);
+    vec2 c = (on(q) - uNear.xy) / max(uNear.z, .0001) + .5;
+    float here = uNear.w * step(max(abs(c.x - .5), abs(c.y - .5)), .5), fine = uNear.z / 1024. / uSpan;
+    vec4 m = LOOK(uClose, c);
+    vec3 d = (1. - m.rgb) * 5. * fine, broad = max(w * vec3(1.7, .8, 1.2), fine * vec3(1.5, 1., 1.2));
+    vec3 t3 = step(d, vec3(4.6 * fine)) * vec3(rule(d.x, broad.x), rule(d.y, broad.y), rule(d.z, broad.z));
+    s3 = mix(s3, t3 * vec3(1., 1.2, .7), here);
+    wet = mix(wet, (m.a - .5) * 64. / 1024. * uNear.z, step(.5, here));
+    float dry = 1. - step(0., wet), shore = rule(wet / uSpan, w * 1.8);
     line *= dry * (uWays > .5 ? .5 : 1.);
     float street = max(s3.x, s3.y * .4), all = max(max(line, street), max(s3.z, shore)) * inside(on(q));
     return vec3(1., s3.z > .3 ? 1. : above(l.x) * (1. - s3.x), all);
@@ -332,6 +342,7 @@ const GenMaps = {
     if (land.waysTexture) land.gl.deleteTexture(land.waysTexture);
     land.textures = {};
     land.waysTexture = null;
+    CityMap.release(land);
   },
 
   /* keep a new one, letting go of those not drawn for a while */
@@ -1076,6 +1087,16 @@ const GenMaps = {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(u.uLand, 2);
     if (u.uStreets) gl.uniform1i(u.uStreets, 3);
+    if (u.uNear) {
+      // round what a zoom goes to, once so much of it fills the view
+      const there = view.pick && land.tiles && ways ? GenSeek.fine(view, w, h) : 0;
+      const near = there > 0 && CityMap.texture(gl, land, view.pick);
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, near ? near.texture : null);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(u.uClose, 5);
+      gl.uniform4f(u.uNear, near ? near.x : 0, near ? near.y : 0, near ? near.size : 1, there);
+    }
     if (u.uAt) gl.uniform2f(u.uAt, view.x, view.y);
     if (u.uSpin) gl.uniform2f(u.uSpin, Math.cos(view.spin), Math.sin(view.spin));
     if (u.uCursor && state.cam) gl.uniform2f(u.uCursor, 0, 0);

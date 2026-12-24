@@ -79,7 +79,7 @@ Object.assign(UI, {
     else
       say(shown.card, Generators.lostAt > 0 ? 'Lost, asking again' : 'Not used yet', Generators.lostAt > 0);
 
-    const speed = Diagnostics.speed(this.view === 'sources' ? 'live' : 'grid');
+    const speed = Diagnostics.speed(this.liveShown() ? 'live' : 'grid');
     const late = !!speed && speed.gap.most > 60;
     say(
       shown.speed,

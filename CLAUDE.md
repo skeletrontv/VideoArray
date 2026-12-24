@@ -35,7 +35,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/field-test.js` (Targeting on an endless scroll: windows, WAR, no clips), `tools/seek-test.js` (the zoom-in map, no clips), `tools/livescenes-test.js` (live sources' scene changes through Transitions, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/livefiles-test.js` (live sources as files in the Library), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), `tools/viewmotion-test.js` (the transition between views, no clips), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/field-test.js` (Targeting on an endless scroll: windows, WAR, no clips), `tools/seek-test.js` (the zoom-in map, no clips), `tools/city-test.js` (maps of typed places, without the network), `tools/livescenes-test.js` (live sources' scene changes through Transitions, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/livefiles-test.js` (live sources as files in the Library), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), `tools/viewmotion-test.js` (the transition between views and the Live view's bars, no clips), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -158,6 +158,15 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   camera stops at its edges), and water is `shore` (a distance), not a height: ask `GenMaps.wet` / `reading` / `metres`,
   never compare with `land.sea`. Streets are a 1024² texture of distances (R main, G small, B metro). 'anywhere' asks
   only the tile server for heights; they're kept in `PlaceStore` and by `Bundle`.
+  Any place typed in (`gen.land === 'city'`; `js/tiles.js` → `MapTiles`, `js/cities.js` → `Cities`, `js/citymap.js` →
+  `CityMap`): the panel (`findCity`, `readSpots`) finds it once and the recipe keeps the answer (`at`, `km`, `cityName`,
+  `town`, `spots`), so a land depends on nothing but its recipe and what `PlaceStore` has. `MapTiles` reads Overture's
+  PMTiles by ranges (works from `file://`, no key; the server keeps two releases, so never fix one in the code). Zoom 13
+  has every street but not every one's class (`mend` joins main roads up); 14 has all, and is asked for only round
+  `land.picks`, where the zooms go. `uNear` / `uClose` in the contour shader is the square round the target from those
+  (`CityMap.texture`; a worker makes the next one, `soon`; a render on the spot, the same). Changing `choose`, `mend` or
+  what is kept changes saved looks. Anything new kept in `PlaceStore` goes in `CityMap.keys` for `Bundle`.
+  `tools/city-test.js` stands in for the server; try real cities by hand after changing the reading.
   Sound triggers (`GEN_TRIGGERS`, `gen.onZoom`…): `state.hits[key]` is [hit number, seconds since] from
   `Sound.lastHit`; what they do is a function of those two (`GenShow.pushed`, `picked`, `struck`), never a counter.
   Callouts (`js/gencalls.js` → `GenCalls`, `gen.calls`): `up` lists those showing (`{ site, age, gone }`) from
@@ -273,6 +282,11 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   makes that copy only in the Live view; `sendLive` puts it back under the same id. The panel section is moved between
   `#right` and the Global group (`moveLiveSection`); what the view replaces has the class `not-in-live`.
   `tools/liveview-test.js` checks it all.
+- The Live view's bottom bar comes two ways while mason decides (`liveStage.bar`, 'slim' | 'tall', the row Bar under the list; `placeLive`
+  moves the same controls between them): slim is `#live-strip`, in the ruler's place under the transport and exactly its height, so the
+  picture has the same place as in Scenes; the gallery scrolls sideways there. `liveStage.middle` ('composition' | 'live') is what the
+  middle shows: ask `UI.liveShown()`, never `view === 'sources'`, whether the live preview is on screen. Picking or changing a source
+  shows the live preview (`showMiddle`), since the composition can't show a draft.
 - Cameras (`cameras.js`, panel `js/panels/cameras.js`, the Cameras view, key 5): `project.inputs` (a device each:
   size, `split`) and `project.cameras` (what cells play, source `{ kind: 'camera', id }`: a `part` of an input, 'whole'
   or a quarter 0–3, with `trim` and `mirror`). The schedule plays a stand-in clip (`Cameras.clipFor`: `live` like a live
