@@ -33,7 +33,7 @@ UI.SECTION_INFO.send =
 Object.assign(UI, {
   liveStage: {
     view: 'one', // 'one' | 'cells' | 'wall'
-    test: null, // the test beat: true, false, or null: on while there is nothing to listen to
+    test: false, // on the made-up beat (off: as the cells show it)
     running: true,
     time: 0,
     last: 0,
@@ -428,9 +428,7 @@ Object.assign(UI, {
 
   /* is the preview on the made-up beat? */
   liveTesting() {
-    const { test } = this.liveStage;
-    if (test !== null) return test;
-    return !Sound.reacting(Project.data);
+    return this.liveStage.test;
   },
 
   /* ── the preview ── */

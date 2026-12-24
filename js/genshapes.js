@@ -594,7 +594,7 @@ const GenShapes = {
 #extension GL_EXT_shader_texture_lod : enable
 precision highp float;
 uniform vec2 uDim, uCell;
-uniform float uPx, uTime, uBass, uMid, uHigh, uPulse, uSeed, uOwn, uAmount, uDensity, uWidth, uGlow, uEdges, uGlitch;
+uniform float uPx, uTime, uBass, uMid, uHigh, uPulse, uSeed, uTurns, uOwn, uAmount, uDensity, uWidth, uGlow, uEdges, uGlitch;
 uniform float uInvert, uThresh, uBlack, uWhite, uCorrupt, uFreeze, uBy, uDrift, uField, uN, uFlat, uMirror;
 uniform vec3 uStops[4], uBack;
 const float PI = 3.14159265;

@@ -221,6 +221,12 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `reach` must cover all a body draws, or its tile's edges show. A colony (`colony`) and branches (`branches`) are worked out once
   per seed (~40 ms) and kept; reordering their `random()` calls changes saved looks, and the colony's end must stay the
   start of the next (`tools/bio-test.js` checks for jumps). `branches`' `side` repeats the shaders' widths: change both.
+- Nothing to listen to (`Generators.silent`: no track, BPM, live input or test beat): `beatAt` still counts 120 a minute for what
+  changes, but nothing may pulse or be thrown about with it. `state.silent` has `uPulse` 0, no lift, scan or jolt, `hops` that
+  climb evenly along a smooth `MapMotion.curve`, and of the Sound triggers only `GEN_UNHEARD`; `gen.even` (set in `paintNow`)
+  makes the cameras' four jumps in one move (`GenShow.closer`). `uBeat` (ASCII highlights) and `uTurns` (`uSeed`, running on
+  smoothly) are for what must go on. New reactions hang on `uPulse` / `state.hits`, never on `since` or `beat` themselves.
+  With sound or a BPM all is as before. The Live view starts on Track, so it shows what a cell shows.
 - Scene changes with the project's Transitions (`js/genscenes.js` → `GenScenes`; `gen.scenes`: 'own' draws as before,
   'cut', 'project'): `changes` works out from the recipe and the time when it last went on to something else (`ago` in
   beats; a new kind of change, movement or screen goes there), `paint` (from `Generators.paint`; `paintNow` is the recipe

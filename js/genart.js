@@ -128,7 +128,7 @@ vec3 shape(vec2 q, float t){
   vec2 c = floor(g), big = floor(c / 2.);
   float size = 1.;
   if (hash(big + uOwn) > .8) { c = big + 91.; g = g * .5; size = 2.; } // some are twice as big
-  float turn_ = floor(uSeed * hash(c + 5.) * .5), h = hash(c + uOwn + turn_ * .31), step_ = floor(t * 2. + h * 2.);
+  float turn_ = floor(uTurns * hash(c + 5.) * .5), h = hash(c + uOwn + turn_ * .31), step_ = floor(t * 2. + h * 2.);
   vec2 f = fract(g) * 11. - 1., p = floor(f); // 9 × 9 and a margin
   if (p.x < 0. || p.y < 0. || p.x > 8. || p.y > 8.) return vec3(0.);
   vec2 m = vec2(min(p.x, 8. - p.x), p.y);
@@ -168,7 +168,7 @@ vec3 shape(vec2 q, float t){
   vec2 g = q / size, c = floor(g);
   float h = 0.;
   for (int i = 0; i < 5; i++) {
-    float when = floor(t * .35 + hash(c + uOwn) * 7. + .5 * uSeed * step(.8, hash(c + uOwn + 1.)));
+    float when = floor(t * .35 + hash(c + uOwn) * 7. + .5 * uTurns * step(.8, hash(c + uOwn + 1.)));
     h = hash(c * 1.9 + when * 3.3 + uOwn);
     if (float(i) >= deep || h > .58 + .08 * uBass) break;
     size *= .5; g = q / size; c = floor(g) + float(i + 1) * 37.;

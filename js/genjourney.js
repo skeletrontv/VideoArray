@@ -245,9 +245,9 @@ const GenJourney = {
     const at = (i) => clamp(whole - n * 10 - i, 0, 1);
     const stage = j < 3 ? 'globe' : j < 7 ? 'map' : 'city';
     // over the map, sideways to the sector; then closer in four jumps
-    const jumps = at(6) * 2 * 4;
-    const zoom = jumps >= 4 ? 1 : (Math.floor(jumps) + out((jumps % 1) * 1.6)) / 4;
-    const home = out(at(6) * 2 * 1.7);
+    const closing = Math.min(1, at(6) * 2);
+    const zoom = GenShow.closer(closing, gen);
+    const home = (gen.even ? ease : out)(clamp(closing * 1.7, 0, 1));
     const span = wide * (close / wide) ** zoom;
     let x = (sector.x - spot.turn * side * 1.1 * (1 - ease(at(3)))) * (1 - home);
     let y = (sector.y - side * 0.5 * (1 - ease(at(3)))) * (1 - home);
@@ -269,7 +269,9 @@ const GenJourney = {
     } else if (j === 6) {
       [index, step, p] = q < 0.5 ? [2, 'ZOOM', q * 2] : [3, 'FOCUS', q * 2 - 1];
       b = p * pace;
-      block = q < 0.5 ? Math.floor(jumps + 1) / 4 : 1 - Math.floor(clamp(p * 1.3, 0, 1) * 8) / 8;
+      const sharp = clamp(p * 1.3, 0, 1);
+      block = q < 0.5 ? Math.floor(closing * 4 + 1) / 4 : 1 - Math.floor(sharp * 8) / 8;
+      if (gen.even) block = q < 0.5 ? p : 1 - sharp;
     } else if (j === 9) [index, step] = [4, 'READ'];
     else if (j > 6) [index, step] = [4, this.STEPS[j]];
     else if (j < 3) [index, step] = [0, this.STEPS[j]];

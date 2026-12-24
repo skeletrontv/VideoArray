@@ -514,7 +514,7 @@ there a change shows in the cells at once.
     map: _Displays_ **Hi-fi** (lit segments, a spectrum of the heights, level meters, a compass), **Tape** (reels, a counter,
     needles, a waveform) or a **Mix**. _Cells show_ **Both** (map and data), only **Data** (other displays in each cell), or a **Mix** of
     such cells. _Strobe_ is how long things flicker as they come on, _Glow_ the light round them. With no track or BPM the
-    beats come at 120 a minute.
+    steps still come at 120 a minute, but the camera goes evenly and nothing pulses.
 - **Real places** (Maps, _Land_): Montreal (the island, Mount Royal, Old Montreal), Toronto (the city, downtown, the Don
   Valley, Scarborough Bluffs), and more of Quebec (Quebec City, Charlevoix, Saguenay, Tremblant, Orford, the Chic-Chocs,
   Percé, Manicouagan) and Ontario (Ottawa, Niagara, Hamilton, Blue Mountains, Sudbury, Thunder Bay). They come with the
@@ -558,7 +558,8 @@ there a change shows in the cells at once.
   blips as one passes. On the beats, or sent by hits (_Sound triggers_).
 - **Sound triggers** (Maps, _Movement_ Survey): what each hit sets off: _Zoom in_, _Move_, _Turn_, _Pixelate_, _Strobe_ (a run of squares), _Pick square_ (the displays read it), _Open data_ (a window with a chart), _Radar ping_, _Buildings_ (a journey's jump up). Each follows the beats, or the
   bass, mid or high hits of the track or, in the preview, of a live input. _Strength_ is how far they go. Without sound
-  they play a plain pattern on the beats.
+  they play a plain pattern on the beats of a BPM; with no sound at all only _Pick square_, _Open data_, _Radar ping_ and the
+  callouts' _Next one_ go on.
 - _Finish_ (Lines, 3D and Maps): **Plain**, or drawn coarse as **Pixels** or **ASCII** (_Rows_ says how many down a cell).
 - _Colours_, for all four styles: one colour, two, or a palette (fire, ice, acid, neon, sunset, rainbow, metal).
   _Coloured by_ picks what decides the place on it (the shape, its brightness, top to bottom, left to right),
@@ -588,8 +589,9 @@ there a change shows in the cells at once.
   view). Swaps and playlists then pick it like a clip, so one folder can mix clips and live sources; as a clip it
   lasts 30 s in a playlist, and transitions, blends and matrix groups work on it as on any clip.
 
-They react to the track's analysis (bass, mid, high and the beats), or to a typed BPM; with neither they follow a
-steady 120 BPM. In a grid full of plain line or 3D shapes the preview works them out a little smaller to stay
+They react to the track's analysis (bass, mid, high and the beats), or to a typed BPM; with neither nothing
+pulses: movement goes on evenly, and only what changes from time to time (another pattern, a survey's steps, _Glitch_, _Hits_
+and _Highlights_, the first two not on maps) keeps to a steady 120 BPM. **Test beat** in the Live view shows how one reacts. In a grid full of plain line or 3D shapes the preview works them out a little smaller to stay
 smooth, and smaller still when Quality Auto steps down; the render draws every pixel. Nothing is decoded, so a live cell costs the graphics card no video decoding, and the render
 draws exactly what the preview shows. Filters, the Look, the Frame and video matrix groups work on them as on
 clips.
