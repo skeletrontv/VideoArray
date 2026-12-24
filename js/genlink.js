@@ -55,7 +55,7 @@ const GenLink = {
     const flow = state.flow ?? 64 + beats + Generators.flowAt(project, now, beat);
     const steps = gen.play === 'journey' ? 10 : 8;
     const length = steps * gen.pace;
-    const pick = { survey: 1.7, journey: 5 }[gen.play] || 0;
+    const pick = { survey: 1.7, journey: 5, seek: GenSeek.STEPS.lock }[gen.play] || 0;
     const n = Math.floor(Math.max(0, flow) / length);
     const out = { gen, state, flow, length, pick: pick * gen.pace, n, into: flow - n * length };
     if (!GenCalls.leads(gen, state)) return out;
@@ -86,7 +86,9 @@ const GenLink = {
       const site =
         gen.play === 'scroll'
           ? GenScroll.nearest(land, seed, n * length, at, frame)
-          : GenShow.target(land, seed, n, close, square * wide, reach, among ? among.among(land) : null);
+          : gen.play === 'seek'
+            ? GenSeek.target(land, seed, n)
+            : GenShow.target(land, seed, n, close, square * wide, reach, among ? among.among(land) : null);
       kept.set(n, site);
       return site;
     };
@@ -108,7 +110,15 @@ const GenLink = {
     const state = Generators.state(gen, project, now, look);
     const as = (n, into, flow, tempo) => {
       const { land, seed, at, km, world, title } = GenTour.at(leader, n);
-      const own = { land, seed, at, km, world: world ?? seed, title: gen.title || title };
+      const own = {
+        vast: GenMaps.vast(leader),
+        land,
+        seed,
+        at,
+        km,
+        world: world ?? seed,
+        title: gen.title || title,
+      };
       return { gen: { ...gen, ...own, sites, led: { n, into, flow } }, state: { ...state, flow, tempo } };
     };
     const { flow } = lead;

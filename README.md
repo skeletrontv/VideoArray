@@ -554,7 +554,21 @@ there a change shows in the cells at once.
   seconds. _Aims at_: everything, summits and towns, or vehicles and bases.
   _War_: 2–8 colours, each with its own aircraft, boats and bases, that fire missiles at each other on the beats or a
   band's hits; what is hit drops out, and comes back after a few beats (or isn't put out).
-- **Callouts** On / Off (City rises, Endless scroll, Journey): the labels on buildings, trains, tracked places and the
+- **Zoom in on targets** (Maps, _Movement_; the ready-made **Zoom-in map**): a wide map seen from high up, twice as wide as
+  the other invented ones. Small callouts come up on it, brackets go from one to the next and lock on to one, and the view
+  zooms in on it, where the ground is called out: tops, the lowest and the steepest place, heights. Then back out, to the
+  next. The zooms are quick (_Zoom transitions_): the
+  target comes to the middle, the view goes in on it, the picture breaks up on the way and gathers again. Each is made of
+  parts that combine: _Moves_ (zoom, snap, overshoot, punches, whip pan, cut, a triple zoom with short stops), _Breaks up_
+  (film grain, big pixels, TV static, smear), _From_ (everywhere at once, from a side, the middle, the edges, in tiles),
+  _Focus_ (slips after, pulls into focus, hunts, at every move), _Light_ (an aperture that shuts and opens again on the spot,
+  a shutter, a light leak) and _Scan_ (a line or frame, a radar sweep, interlaced strips, a scanner's band, a crosshair).
+  _Each zoom_: the same one, another of the 28 ready-made ones, or any parts. _Speed_, _Break-up_, _Blur_, _Shake_: how much.
+  _Settings_: the focal length, f-stop, shutter and ISO along the top.
+  _Zoom beats_: how long one place takes (8 to 64 beats; 120 a minute without a track or BPM). _Closer_: 3 to 12 times.
+  _Zoom_: how far off it starts. It keeps an even tempo, never in time with single beats. Contours, height bands and relief;
+  Slices and Fly-over show contours.
+- **Callouts** On / Off (City rises, Endless scroll, Zoom in on targets, Journey): the labels on buildings, trains, tracked places and the
   globe.
 - **Linked to** (Maps): a map and a wireframe, or two maps, on the same land and the same spot. A linked wireframe starts
   to rise once its map has picked a place and circles it until the next; linked surveys keep in step. _Add a linked
@@ -712,11 +726,15 @@ js/genradar.js        GEN_RADARS, GenRadar: the maps' radar ping
 js/gentraffic.js      GenTraffic: the wireframe's roads and train lines, its cars and trains, streets for a new town
 js/genwire.js         GEN_STARTS, GEN_GROUNDS, GenWire: the wireframe city as a source of its own
 js/genscroll.js       GEN_WAYS, GenScroll: the endless scroll and what it tracks
+js/genseek.js         SEEK_DEFAULTS, GenSeek: the zoom-in map: its camera, target finder and callouts
+js/genscan.js         CAM_SCANS, GenScan: the scans of its transitions
+js/genlens.js         CAM_MOVES … CAM_SHOTS, GenLens: its transitions: moves, break-ups, focus, light
 js/genfield.js        GenField: Targeting on an endless scroll: towns, roads, bases, boats, aircraft
 js/gencraft.js        GenCraft: their symbols and wireframe models
 js/gentargets.js      GenTargets: the windows at the corners
 js/genwar.js          GenWar: colours firing missiles at each other
 js/panels/field.js    the panel rows for those
+js/panels/lens.js     the panel rows for the zoom-in map's transitions
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
 js/genscenes.js       GEN_SCENES, GenScenes: their scene changes played with the project's Transitions
 js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions

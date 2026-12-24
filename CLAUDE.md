@@ -35,7 +35,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `field, el('span.unit', {}, 's')` to `row`). New controls follow them rather than setting their own widths.
 - **Target: Chrome/Edge on the user's own machine.** WebCodecs, `showSaveFilePicker`, `webkitdirectory`.
 - **Format with Prettier** (`.prettierrc`): `npm run format`. Test with `npm test` (Playwright + ffmpeg): it runs
-  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/field-test.js` (Targeting on an endless scroll: windows, WAR, no clips), `tools/livescenes-test.js` (live sources' scene changes through Transitions, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/livefiles-test.js` (live sources as files in the Library), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
+  `tools/scenes-test.js` (quick, no clips), `tools/idle-test.js` (six small clips: nothing runs while paused or hidden), `tools/combined-test.js` (the combined effects pass, no clips), `tools/colours-test.js` (what the colour filter colours, no clips), `tools/power-test.js` (Quality Auto, no clips), `tools/live-test.js` (live sources, no clips), `tools/field-test.js` (Targeting on an endless scroll: windows, WAR, no clips), `tools/seek-test.js` (the zoom-in map, no clips), `tools/livescenes-test.js` (live sources' scene changes through Transitions, no clips), `tools/liveview-test.js` (pixel, vector and screen sources, the Live view), `tools/livefiles-test.js` (live sources as files in the Library), `tools/diagnostics-test.js` (the Diagnostics panel, its export, the gallery's kept pictures), `tools/bio-test.js` (biology sources, no clips), `tools/bulge-test.js` (bulged cells, no clips), `tools/cameras-test.js` (Chrome's fake cameras), `tools/tracking-test.js` (a fake 2×2 card with a face near, one far, a hand sign; downloads MediaPipe's files once, skips itself without them; also face clips), `tools/delay-test.js` (a camera's delay, against a picture getting brighter), `tools/moments-test.js` (one generated clip), `tools/beats-test.js` (a click track and a clip), `tools/formatting-test.js` (GIFs and a video onto black, 16:9), `tools/bundle-test.js` (Save with clips, into an empty profile), then
   `tools/smoke.js`.
 - **Seeded order is part of the saved look.** The order of the `random()` calls in `Schedule.addSegment`,
   `Mosh`, `Transitions` and `Effects` decides what a saved project shows: reordering them changes existing
@@ -192,6 +192,22 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   out from what was in the picture then) must give the same whatever the playhead did before. What decides where things
   are goes in `f.key`.
   `gen.sides` is always a new list (`GenField.normalise`, the panel), never changed in place. `tools/field-test.js`.
+  Zoom-in map (`js/genseek.js` → `GenSeek`, `gen.play === 'seek'`): a cycle of eight `gen.pace` steps on the even flow, like
+  the scroll's: nothing on it may go by the beats. `moment` ties the camera's way from the target to the width of the view
+  (a zoom about a fixed point), and a cycle ends in the next one's wide view. Its invented land is `GenMaps.vast`: 512
+  points and 48 km a side, a land of its own under a key of its own (`land.side` / `land.km` are set on it, never on the usual ones, whose
+  `random()` calls it leaves alone); a linked follower gets `gen.vast`. Its level lines (`state.smooth` → `view.fine` → `uFine`)
+  fade in between each two as it gets closer; `uFine` below 0 draws the other maps as before. `tools/seek-test.js`.
+  The target is in the very middle from the moment the view goes in till it's out again (`look`; near a real land's edge the
+  wide view is less wide for it): the test checks.
+  Its transitions (`js/genlens.js` → `GenLens`, `js/genscan.js` → `GenScan`, panel `js/panels/lens.js`, `gen.cam…`): a shot is
+  one of each of `CAM_MOVES`, `CAM_BREAKS`, `CAM_FROM`, `CAM_FOCUS`, `CAM_LIGHT`, `CAM_SCANS` and a shake; `pick` says which for
+  a zoom (`camMix`), `times` how long (`GenSeek.when` puts them in the cycle), `way` / `shaken` move the camera, `at` works
+  out the levels from the time since it began, `picture` draws a source through them (it needs only a function that draws it
+  sharp). Everything round is round `lens.centre`; a scan that `reveals` draws the view before (`lens.old`) where it hasn't
+  been. A new part: a name at the end of its list and, for a break-up or a light, a function of that name on `GenLens`, for
+  a scan on `GenScan`; a break-up only draws a whole picture of few pixels into `out`, `broken` lays it over in strips. Moves
+  must be 0 and 1 at their ends (the test checks). Keep whole pictures of a break-up about as bright as the map (no flashes).
   Links (`js/genlink.js`, `gen.link`): `GenLink.follow` swaps a recipe for one with its leader's land, `sites(n)` (asked for
   in `GenShow.target`, by leader and followers alike) and, for a wireframe, `led` (cycle, beats since the pick, flow).
   Sizes go by the cell's output pixels, so the preview matches the render; `settle` waits for the typeface.

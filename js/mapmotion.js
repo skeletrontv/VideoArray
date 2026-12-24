@@ -413,8 +413,8 @@ const MapMotion = {
     // (only a map on the beat jolts: the other movements' cameras are measured in the widest view, so a jolt threw them about)
     u.punch = gen.play === 'drift' && map.into < 1 ? gen.jolt * Math.exp(-map.into / 0.13) : 0;
     u.uLift = gen.lift * Math.max(u.uBass, u.uPulse * 0.8);
-    // an endless scroll goes by evenly: nothing on its map moves with each beat
-    if (gen.play === 'scroll' || u.silent) [u.uLift, u.sweep, u.punch] = [0, -1, 0];
+    // an endless scroll and a zoom-in map go by evenly: nothing on their maps moves with each beat
+    if (gen.play === 'scroll' || gen.play === 'seek' || u.silent) [u.uLift, u.sweep, u.punch] = [0, -1, 0];
     // a new shot's lettering comes in scrambled
     u.fresh = gen.shot ? clamp(1 - (gen.shot.beat * gap + since) / 0.35, 0, 1) : 0;
   },

@@ -43,6 +43,7 @@ uniform sampler2D uLand;
 uniform vec2 uAt;
 uniform vec2 uCursor; // in the middle: 0, as q
 uniform float uSpan, uSea, uStep, uSweep, uScan, uScanBy, uLift, uTurn, uRise, uLevels, uDot, uPaper, uFit;
+uniform float uFine; // a zoom-in map's level lines: how much of every second one is there, 0–1 (below 0: the other maps)
 uniform vec2 uSpin; // the cosine and sine of the angle the picture is turned by
 uniform float uSide; //  the land's points each way
 #define SIDE uSide
@@ -96,7 +97,15 @@ vec3 shape(vec2 q, float t){
   vec4 l = land(on(q));
   float slope = max(length(l.yz) * uSpan, uReal > .5 ? .004 : .02), k = (l.x - uSea + uLow) / uStep, n = floor(k + .5), w = inked();
   float major = step(abs(mod(n + 2.5, 5.) - 2.5), .1), s = swept(l.x, q);
-  float line = rule((k - n) * uStep / slope, w * (major > .5 ? 2.2 + 3. * uLift + 2. * s : 1. + .8 * uLift + 3. * s)) * step(-.5, k);
+  float there = 1., heavy = major > .5 ? 2.2 + 3. * uLift + 2. * s : 1. + .8 * uLift + 3. * s;
+  if (uFine >= 0.) {
+    // how many times its number halves: the more, the heavier the line, and closer in each gets heavier by one
+    float two = step(mod(n + .25, 2.), .5), four = two * step(mod(n + .25, 4.), .5), eight = four * step(mod(n + .25, 8.), .5);
+    float rank = two + four + eight + uFine;
+    there = clamp(rank, 0., 1.);
+    heavy = 1. + 1.2 * clamp(rank - 2., 0., 1.);
+  }
+  float line = rule((k - n) * uStep / slope, w * heavy) * there * step(-.5, k);
   if (uSea > 0.) line = max(line * step(0., k), rule((l.x - uSea) / slope, w * 2.6));
   if (uReal > .5) {
     vec3 s3 = ways(on(q), 0.);
@@ -305,15 +314,18 @@ const GenMaps = {
     if (Places.is(gen.land)) return Places.land(gen);
     const country = gen.land in GEN_COUNTRIES; // with towns and streets (GenInvent)
     const world = gen.world ?? gen.seed;
-    const key = `${gen.land}|${gen.seed}${country ? `|${world}` : ''}`;
+    const vast = !country && this.vast(gen);
+    const key = `${gen.land}|${gen.seed}${country ? `|${world}` : vast ? '|vast' : ''}`;
     let land = this.lands.get(key);
     if (land) land.used = performance.now();
     else {
-      land = country ? GenInvent.make(gen.land, gen.seed, world) : this.make(gen.land, gen.seed);
+      land = country ? GenInvent.make(gen.land, gen.seed, world) : this.make(gen.land, gen.seed, vast);
       this.keep(key, land);
     }
     return land;
   },
+  /* is it a land twice as wide, for a map that starts further out (GenSeek), or one that follows such a map (GenLink)? */
+  vast: (gen) => gen.vast ?? gen.play === 'seek',
   release(land) {
     if (land.gl !== Generators.gl) return;
     for (const texture of Object.values(land.textures || {})) land.gl.deleteTexture(texture);
@@ -337,7 +349,8 @@ const GenMaps = {
   /* Is a recipe's land there? The preview asks first: if not, a worker makes it (0.1 s and more, in which a frame would
      be late), and the preview draws again when it's done. */
   ready(gen) {
-    const key = `${gen.land}|${gen.seed}`;
+    const vast = this.vast(gen);
+    const key = `${gen.land}|${gen.seed}${vast ? '|vast' : ''}`;
     // (real places have a loader of their own, invented countries GenTour.prepare)
     if (Places.is(gen.land) || gen.land in GEN_COUNTRIES || this.lands.has(key) || this.noWorker) return true;
     if (this.asked.has(key)) return false;
@@ -348,7 +361,7 @@ const GenMaps = {
       return true;
     }
     this.asked.add(key);
-    this.worker.postMessage([gen.land, gen.seed]);
+    this.worker.postMessage([gen.land, gen.seed, vast, key]);
     return false;
   },
   asked: new Set(),
@@ -360,12 +373,12 @@ const GenMaps = {
     const source = `'use strict';
       ${seededRandom}
       const GEN_LANDS = ${JSON.stringify(GEN_LANDS)};
-      const maker = { SIDE: ${this.SIDE}, TALL: ${this.TALL}, ${parts.map((name) => this[name]).join(',\n')} };
-      onmessage = ({ data: [kind, seed] }) => {
-        const land = maker.make(kind, seed);
+      const maker = { SIDE: ${this.SIDE}, KM: ${this.KM}, TALL: ${this.TALL}, ${parts.map((name) => this[name]).join(',\n')} };
+      onmessage = ({ data: [kind, seed, vast, key] }) => {
+        const land = maker.make(kind, seed, vast);
         land.flatPixels = maker.pixels(land, false);
         land.tallPixels = maker.pixels(land, true);
-        postMessage([kind + '|' + seed, land], [land.h.buffer, land.flatPixels.buffer, land.tallPixels.buffer]);
+        postMessage([key, land], [land.h.buffer, land.flatPixels.buffer, land.tallPixels.buffer]);
       };`;
     const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     const worker = new Worker(url);
@@ -389,11 +402,15 @@ const GenMaps = {
     return worker;
   },
 
-  make(kind, seed) {
-    const N = this.SIDE;
+  /* `vast`: twice as wide, its hills and valleys as big as ever (what it adds comes after the `random()` calls of the
+     others, or changes only how many of them there are) */
+  make(kind, seed, vast = false) {
+    const big = vast ? 2 : 1;
+    const N = this.SIDE * big;
     const random = seededRandom(seed * 13 + Object.keys(GEN_LANDS).indexOf(kind) * 101 + 5);
     // smooth noise that repeats after `cells`
-    const layer = (cells) => {
+    const layer = (count) => {
+      const cells = count * big;
       const grid = Float32Array.from({ length: cells * cells }, random);
       return (x, y) => {
         const gx = x * cells;
@@ -424,13 +441,14 @@ const GenMaps = {
     const ridges = octaves(4, 5);
     const noiseA = layer(4);
     const noiseB = layer(7);
+    const wander = vast ? layer(1.5) : null; // (a vast coast isn't one straight shore)
     const h = new Float32Array(N * N);
     for (let j = 0; j < N; j++)
       for (let i = 0; i < N; i++) {
         const x0 = i / N;
         const y0 = j / N;
-        const x = x0 + 0.16 * (sum(warpX, x0, y0) - 0.45);
-        const y = y0 + 0.16 * (sum(warpY, x0, y0) - 0.45);
+        const x = x0 + (0.16 / big) * (sum(warpX, x0, y0) - 0.45);
+        const y = y0 + (0.16 / big) * (sum(warpY, x0, y0) - 0.45);
         const low = sum(broad, x, y);
         // folds of the noise are valleys that join up, other folds the ridges between them
         const valleys = Math.abs(noiseA(x, y) * 2 - 1) * 0.6 + Math.abs(noiseB(x, y) * 2 - 1) * 0.3;
@@ -439,14 +457,15 @@ const GenMaps = {
         if (kind === 'volcano') {
           const dx = x0 - 0.5 + (x - x0) * 0.25;
           const dy = y0 - 0.5 + (y - y0) * 0.25;
-          const r = Math.hypot(dx, dy) * (1 + 0.5 * (low - 0.45));
+          const r = Math.hypot(dx, dy) * big * (1 + 0.5 * (low - 0.45));
           const cone = Math.exp(-r * 6.2);
           v = v * 0.16 + (r < 0.075 ? 0.63 - 0.2 * (1 - (r / 0.075) ** 2) : cone);
         } else if (kind === 'islands') v = v * 1.1 + 0.2 * low - 0.14;
-        else if (kind === 'coast') v = v * 0.62 + 0.3 * Math.cos((x0 - 0.62) * 2 * Math.PI);
+        else if (kind === 'coast')
+          v = v * 0.62 + (vast ? 1.1 * (wander(x, y) - 0.5) : 0.3 * Math.cos((x0 - 0.62) * 2 * Math.PI));
         h[j * N + i] = v;
       }
-    this.rain(h, random, kind === 'volcano' ? 9000 : 26000);
+    this.rain(h, random, (kind === 'volcano' ? 9000 : 26000) * big * big, N);
     // one light smoothing, then 0–1
     const at = (i, j) => h[((j + N) % N) * N + ((i + N) % N)];
     const out = new Float32Array(N * N);
@@ -472,6 +491,7 @@ const GenMaps = {
       }
     // (steep: the most it rises over a whole land's width)
     const land = { kind, h: out, sea, steep: (Math.sqrt(steep) * N) / 2, levels: new Map() };
+    if (vast) Object.assign(land, { side: N, km: this.KM * big });
     land.top =
       Math.round({ volcano: 1900, islands: 900, coast: 1250 }[kind] || 2100) + Math.floor(random() * 600);
     this.survey(land, random);
@@ -479,8 +499,7 @@ const GenMaps = {
   },
 
   /* rain: drops run downhill, taking ground where it's steep and leaving it where it flattens */
-  rain(h, random, drops) {
-    const N = this.SIDE;
+  rain(h, random, drops, N) {
     const M = N - 1; // (a power of two: & M wraps)
     for (let drop = 0; drop < drops; drop++) {
       let x = random() * N;
@@ -540,7 +559,8 @@ const GenMaps = {
 
   /* what the lettering says about it: summits with names, areas by height, the volcano's rim */
   survey(land, random) {
-    const N = this.SIDE;
+    const N = land.side || this.SIDE;
+    const big = N / this.SIDE;
     const { h, sea } = land;
     const word = () => {
       const first = 'HAL VOR TES KOR SKE IR GRE AR MOE NUB BRA DUN FEN OS THU VAL RIM STO KAR LOM'.split(' ');
@@ -565,8 +585,8 @@ const GenMaps = {
     found.sort((a, b) => b.h - a.h);
     land.peaks = [];
     for (const peak of found) {
-      if (land.peaks.length >= 22) break;
-      if (land.peaks.some((other) => this.apart(peak, other) < 0.075)) continue;
+      if (land.peaks.length >= 22 * big * big) break;
+      if (land.peaks.some((other) => this.apart(peak, other) < 0.075 / big)) continue;
       do peak.name = word();
       while (land.peaks.some((other) => other.name === peak.name));
       peak.metres = this.metres(land, peak.h);
@@ -683,8 +703,8 @@ const GenMaps = {
   },
 
   /* how far from the shore each point of the sea is: two sweeps each way, twice round (1: 32 points or more) */
-  coastal({ h, sea }) {
-    const N = this.SIDE;
+  coastal({ h, sea, side }) {
+    const N = side || this.SIDE;
     const M = N - 1;
     const far = new Float32Array(N * N);
     for (let i = 0; i < far.length; i++) far[i] = h[i] < sea ? 1e6 : 0;
@@ -824,6 +844,13 @@ const GenMaps = {
         sweep: state.sweep,
         ...cam,
       };
+      if (state.smooth) {
+        // level lines come in one between each two, and get heavier, as it gets closer: never all at once
+        const roomy = 1.3 * clamp(480 / state.high, 1, 4) ** 0.7; // (fewer in a small cell)
+        const level = Math.log2(200 / ((step / closer ** 0.75) * roomy));
+        seen.step = 200 / 2 ** (Math.floor(level) + 1);
+        seen.fine = level - Math.floor(level);
+      }
       if (flight) {
         // it flies up the picture; to look at a place, from a little before it
         const way = [-Math.sin(cam.spin), Math.cos(cam.spin)];
@@ -1080,6 +1107,7 @@ const GenMaps = {
       uStep: (view.step / land.top) * (1 - land.sea),
       uSweep: gen.scan > 0 ? view.sweep : -1,
       uScanBy: Object.keys(MAP_SCANS).indexOf(gen.scanBy),
+      uFine: view.fine ?? -1,
       uTurn: view.turn,
       uRise: view.rise,
       uLevels: view.levels,
