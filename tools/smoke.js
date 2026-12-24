@@ -421,11 +421,11 @@ async function fillOnePerCell(page) {
   // the preview draws no faster than the composition's frame rate, and says how fast it goes
   const rate = await page.evaluate(() => ({
     stats: Preview.stats,
-    label: $('#fps').textContent,
+    label: $('#fps b').textContent,
     fps: Project.data.fps,
   }));
   check(
-    rate.stats && rate.stats.fps > 5 && rate.stats.fps <= rate.fps + 2 && /^\d+ fps/.test(rate.label),
+    rate.stats && rate.stats.fps > 5 && rate.stats.fps <= rate.fps + 2 && /^\d+$/.test(rate.label),
     `the transport shows the frame rate, at most the composition's ${rate.fps} (${rate.label})`
   );
   // Preview settings: a 60 fps composition previews at the 30 fps cap (but every frame with Mosh on, which
@@ -456,10 +456,10 @@ async function fillOnePerCell(page) {
     project.mosh.on = false;
     project.fps = 30;
     const width = Preview.canvas.width;
-    Preview.setSetting('size', 0.5);
+    Preview.setSetting('quality', '50');
     const half = Preview.canvas.width / width;
-    const saved = JSON.parse(localStorage.getItem('videoarray.preview')).size;
-    Preview.setSetting('size', 1);
+    const saved = JSON.parse(localStorage.getItem('videoarray.preview')).quality;
+    Preview.setSetting('quality', '100');
     return { byDefault, fromOld, chosen, capped, withMosh, half, saved };
   });
   check(
@@ -474,8 +474,8 @@ async function fillOnePerCell(page) {
     )} fps drawn)`
   );
   check(
-    Math.abs(settings.half - 0.5) < 0.01 && settings.saved === 0.5,
-    `Size: Half draws the preview at half resolution (and the setting is kept)`
+    Math.abs(settings.half - 0.5) < 0.01 && settings.saved === '50',
+    `Quality 50% draws the preview at half resolution (and the setting is kept)`
   );
   await page.click('#play');
 
@@ -796,7 +796,7 @@ async function fillOnePerCell(page) {
     .locator('.cell-box')
     .nth(4)
     .click({ modifiers: ['Shift'] });
-  await page.click('text=Merge into a span');
+  await page.click('#cell button:text-is("Merge")');
   const spanCheck = await page.evaluate(() => {
     const p = Project.data;
     p.gap = 12;
@@ -823,7 +823,7 @@ async function fillOnePerCell(page) {
   );
   probe = await render(1, 'span.mp4');
   check(probe === '1920,1080,30', `render with a span is 1920×1080, 30 frames (${probe})`);
-  await page.click('text=Split span');
+  await page.click('#cell button:text-is("Split")');
   await page.evaluate(() => {
     Project.data.gap = 0;
     Project.data.spanBezel = false;
@@ -1440,7 +1440,11 @@ async function fillOnePerCell(page) {
         .join(',');
     const out = {};
     for (const key of ['library', 'wall', 'scenes', 'sequencer', 'sources', 'render']) {
-      document.querySelector(`#view-tabs button[data-view=${key}]`).click();
+      if (key === 'wall') UI.setView('scenes');
+      document
+        .querySelector(key === 'wall' ? '#side-tabs [data-tab=wall]' : `#view-tabs button[data-view=${key}]`)
+        .click();
+      if (key === 'scenes') document.querySelector('#side-tabs [data-tab=scenes]').click();
       out[key] = { shown: shown(), on: Project.data.timeline.on, lanes: !$('#sequencer').hidden };
       out[key].right = $('#right').offsetWidth === $('#left').offsetWidth;
       if (key === 'library')
@@ -1453,7 +1457,7 @@ async function fillOnePerCell(page) {
   check(
     views.library.shown === 'library,images,project,formatting,loop,generate' &&
       views.browser &&
-      views.wall.shown === 'wall,g-global' &&
+      views.wall.shown === 'wall,g-global,g-cell' &&
       views.wall.right &&
       views.scenes.shown.startsWith('library,scenes,presets') &&
       !views.scenes.on &&
@@ -1769,7 +1773,7 @@ async function fillOnePerCell(page) {
     `bars trim from the start and B cuts one in two that plays on unchanged; scenes on upper layers get the Change too (${JSON.stringify(blade)} ${JSON.stringify(changes)})`
   );
 
-  // keys 1–8 switch views in the tabs' order; Space only plays / pauses, even on a focused button; the folder buttons; no scroll
+  // keys 1–7 switch views in the tabs' order; Space only plays / pauses, even on a focused button; the folder buttons; no scroll
   // bars, and noise bands where a pane has more to show (every scrolling box in the page is in SCROLLERS)
   const viewBefore = await page.evaluate(() => {
     if (document.activeElement) document.activeElement.blur();
@@ -1777,7 +1781,7 @@ async function fillOnePerCell(page) {
   });
   const viewKeys = [];
   // Scenes after the Sequencer, which turns the sequence on: the tests below need the working setup playing
-  for (const digit of ['3', '4', '5', '6', '7', '8', '2', '1']) {
+  for (const digit of ['3', '4', '5', '6', '7', '2', '1']) {
     await page.keyboard.press(digit);
     viewKeys.push(await page.evaluate(() => UI.view));
   }
@@ -1822,7 +1826,7 @@ async function fillOnePerCell(page) {
   await page.evaluate((view) => UI.setView(view), viewBefore);
   await showAll();
   check(
-    viewKeys.join() === 'wall,sources,cameras,overlays,sequencer,render,scenes,library' &&
+    viewKeys.join() === 'sources,cameras,overlays,sequencer,render,scenes,library' &&
       space.playing &&
       space.pressed === 0 &&
       browserButtons.includes('+ New folder') &&
@@ -1831,7 +1835,7 @@ async function fillOnePerCell(page) {
       !hints.missing &&
       hints.bars === 'none' &&
       (hints.can ? hints.edges === 'bottom' : hints.edges === ''),
-    `keys 1–8 switch views, Space plays (not the focused button), folder buttons, noise bands instead of scroll bars (${viewKeys.join()} ${JSON.stringify(space)} ${browserButtons} ${JSON.stringify(hints)})`
+    `keys 1–7 switch views, Space plays (not the focused button), folder buttons, noise bands instead of scroll bars (${viewKeys.join()} ${JSON.stringify(space)} ${browserButtons} ${JSON.stringify(hints)})`
   );
   // test cards: a countdown leader made in the app joins the library's Generated folder as a 4 s clip
   const card = await page.evaluate(async () => {
@@ -3067,7 +3071,7 @@ async function fillOnePerCell(page) {
     `monitor view squeezes each cell to 4:3 with black sides, kept with the computer (${monitors.band} / ${monitors.middle})`
   );
 
-  // Quality Low (Q): half size at most, the colour filters applied over the finished cells, kept with the computer
+  // Quality 50% (Q): half size, the colour filters applied over the finished cells, kept with the computer
   const quality = await qol.evaluate(async () => {
     // until the change is drawn (seconds, on a busy machine) and every cell has its picture
     const wait = async () => {
@@ -3107,18 +3111,18 @@ async function fillOnePerCell(page) {
       saved: JSON.parse(localStorage.getItem('videoarray.preview')).quality,
       reset: Compositor.quality,
     };
-    Preview.setSetting('quality', 'high');
+    Preview.setSetting('quality', '100');
     Object.assign(Project.data.look, look);
     Project.changed('look');
     return { high, low };
   });
   check(
     quality.low.width <= Math.ceil(quality.high.width / 2) + 1 &&
-      quality.low.saved === 'low' &&
+      quality.low.saved === '50' &&
       quality.low.reset === 'high' &&
       quality.low.tint.r > 2 * quality.low.tint.gb &&
       quality.high.tint.r > 2 * quality.high.tint.gb,
-    `Quality Low (Q) halves the preview and keeps the colour filter, kept with the computer (width ${quality.high.width} → ${quality.low.width}, red ${quality.high.tint.r} vs ${quality.high.tint.gb} → ${quality.low.tint.r} vs ${quality.low.tint.gb})`
+    `Quality 50% (Q) halves the preview and keeps the colour filter, kept with the computer (width ${quality.high.width} → ${quality.low.width}, red ${quality.high.tint.r} vs ${quality.high.tint.gb} → ${quality.low.tint.r} vs ${quality.low.tint.gb})`
   );
 
   // a range and a still are exactly the frames of the whole render (captured losslessly, with swaps on)

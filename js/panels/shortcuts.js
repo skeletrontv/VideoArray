@@ -70,10 +70,10 @@ Object.assign(UI, {
     },
     {
       group: 'View',
-      keys: '1 – 8',
-      does: 'Library, Scenes, Wall, Live, Cameras, Overlays, Sequencer, Render (the numbers on the tabs)',
+      keys: '1 – 7',
+      does: 'Library, Scenes, Live, Cameras, Overlays, Sequencer, Render (the numbers on the tabs)',
       match: (event, key, command) =>
-        !command && !event.altKey && !event.shiftKey && /^(Digit|Numpad)[1-8]$/.test(event.code),
+        !command && !event.altKey && !event.shiftKey && /^(Digit|Numpad)[1-7]$/.test(event.code),
       run: (event) => UI.setView(Object.keys(UI.VIEWS)[Number(event.code.slice(-1)) - 1]),
     },
     {
@@ -174,7 +174,7 @@ Object.assign(UI, {
     {
       group: 'View',
       keys: 'Q',
-      does: 'preview quality Low, and back (Low: lighter for live shows on slow computers)',
+      does: 'preview quality 50%, and back (lighter, for live shows on slow computers)',
       match: (event, key, command) => !command && !event.altKey && key === 'q',
       run: () => UI.toggleQuality(),
       rendering: true,

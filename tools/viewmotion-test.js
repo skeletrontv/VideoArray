@@ -156,7 +156,7 @@ const check = (ok, what) => {
     ViewMotion.rate = 8;
   });
   await page.keyboard.press('3');
-  await page.keyboard.press('7');
+  await page.keyboard.press('6');
   const moving = await page.evaluate(() => [UI.view, ViewMotion.moving].join());
   check(moving === 'sequencer,true', `two keys in a row: the second counts at once (${moving})`);
   await page.waitForTimeout(300);
@@ -207,26 +207,126 @@ const check = (ok, what) => {
     Wall.photo = () => new OffscreenCanvas(160, 90); // (a wall with a photo)
     UI.setView('wall');
     out.wall = UI.wallEdit.box.hidden && !Preview.covered();
+    out.tab =
+      UI.view === 'scenes' &&
+      $('#side-tabs .on').textContent === 'Wall' &&
+      !$('section[data-key=wall]').hidden;
+    out.right = ['g-global', 'g-cell'].every((key) => !$(`#right [data-key=${key}]`).hidden);
     const edit = [...document.querySelectorAll('#wall button')].find((one) =>
       /Edit wall/.test(one.textContent)
     );
     edit.click();
     out.editor = !UI.wallEdit.box.hidden && Preview.covered() && edit.classList.contains('on');
-    UI.setView('scenes');
+    UI.setView('overlays');
     UI.setView('wall');
     out.again = UI.wallEdit.box.hidden && !edit.classList.contains('on');
+    // the other tab closes the editor too, and is remembered, as Wall is
+    edit.click();
+    $('#side-tabs [data-tab=scenes]').click();
+    out.scenes =
+      !Preview.covered() && $('section[data-key=wall]').hidden && !$('section[data-key=scenes]').hidden;
+    UI.setView('overlays');
+    out.bare = $('#side-tabs').hidden;
+    UI.setView('scenes');
+    out.kept = UI.sideTab() === 'scenes';
     Wall.photo = photo;
     T.motion(true);
     return out;
   });
   check(middle.library, 'playback goes on into the Library, where the composition shows');
   check(
+    middle.tab && middle.right && middle.scenes && middle.bare && middle.kept,
+    'Wall is a tab of the left panel in Scenes, only there, and the one open is remembered'
+  );
+  check(
     middle.wall && middle.editor && middle.again,
     `Wall opens on the composition, Edit wall on the editor (${JSON.stringify(middle)})`
   );
 
+  /* ── the cell panel: Merge and Split, and a lone field as wide as the drop-downs ── */
+  const cell = await page.evaluate(() => {
+    T.motion(false);
+    UI.setView('scenes');
+    UI.setGrid(3, 3);
+    const button = (text) =>
+      [...document.querySelectorAll('#cell button')].find((one) => one.textContent === text);
+    const [merge, split] = [button('Merge'), button('Split')];
+    const state = () => `${merge.disabled ? '-' : 'merge'} ${split.disabled ? '-' : 'split'}`;
+    const out = [];
+    Preview.select(0, false);
+    out.push(state());
+    Preview.select(1, true);
+    out.push(state());
+    merge.click();
+    out.push(state());
+    split.click();
+    out.push(state(), Project.data.spans.length);
+    const faded = +getComputedStyle(split).opacity < 0.5;
+    const fits = [merge, split].every((one) => one.scrollWidth <= one.clientWidth);
+    const row = (label) =>
+      [...document.querySelectorAll('#cell .row')].find((one) => $('.row-label', one).textContent === label);
+    const width = (label, what) => Math.round($(what, row(label)).getBoundingClientRect().width);
+    T.motion(true);
+    return {
+      out: out.join(),
+      fits: fits && faded,
+      start: width('Start at', '.field'),
+      fit: width('Fit', 'select'),
+    };
+  });
+  check(
+    cell.out === '- -,merge -,- split,- -,0' && cell.fits,
+    `Merge from two cells on, Split for a span, both as wide as their words need (${cell.out})`
+  );
+  check(cell.start === cell.fit, `Start at is as wide as the drop-downs (${cell.start}, ${cell.fit})`);
+
+  /* ── the play bar: one line, whatever it says and however narrow ── */
+  const narrow = [];
+  for (const width of [1920, 1765, 1500, 1440, 1366, 1280, 1200, 1100, 1000]) {
+    await page.setViewportSize({ width, height: 800 });
+    narrow.push(
+      ...(await page.evaluate(async (width) => {
+        T.motion(false);
+        const wrong = [];
+        for (const key of Object.keys(UI.VIEWS)) {
+          UI.setView(key);
+          for (const rendering of [false, true]) {
+            document.body.classList.toggle('exporting', rendering);
+            $('#fps b').textContent = '99.9';
+            $('#quality b').textContent = '100%';
+            $('#transport-status').textContent = 'a long line about what the render is at just now, '.repeat(
+              4
+            );
+            await T.wait(20);
+            const row = $('.transport-row');
+            const { left, right, height } = row.getBoundingClientRect();
+            const nodes = [...row.children].filter((one) => one.offsetWidth);
+            const boxes = nodes.map((one) => one.getBoundingClientRect());
+            const apart = boxes.every((box, i) => !i || box.left >= boxes[i - 1].right - 0.5);
+            const inside = boxes.every((box) => box.left >= left - 0.5 && box.right <= right + 0.5);
+            const fits = nodes.every(
+              (one) => one.id === 'transport-status' || one.scrollWidth <= one.clientWidth + 1
+            );
+            if (!apart || !inside || !fits || height > 36)
+              wrong.push(`${width} ${key}${rendering ? ' rendering' : ''}`);
+          }
+          document.body.classList.remove('exporting');
+        }
+        $('#transport-status').textContent = '';
+        UI.refreshGauges();
+        T.motion(true);
+        return wrong;
+      }, width))
+    );
+  }
+  await page.setViewportSize({ width: 1600, height: 900 });
+  check(
+    !narrow.length,
+    `the play bar stays on one line in every view, down to a window of 1000 (${narrow.join(', ') || 'all'})`
+  );
+
   /* ── by itself ── */
-  await page.keyboard.press('7');
+  await page.keyboard.press('6');
   await page.waitForTimeout(600);
   check((await page.evaluate(() => T.left())) === 0, 'it ends by itself, and leaves nothing');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -234,7 +334,7 @@ const check = (ok, what) => {
   check(await page.evaluate(() => UI.view === 'scenes' && !ViewMotion.moving), 'less motion asked for: none');
 
   /* ── the Live view: the slim bar and the switch in the middle ── */
-  await page.keyboard.press('4');
+  await page.keyboard.press('3');
   const live = await page.evaluate(async () => {
     const place = (name) =>
       ['x', 'y', 'width', 'height'].map((side) => Math.round($(name).getBoundingClientRect()[side])).join();

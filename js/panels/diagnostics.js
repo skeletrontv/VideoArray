@@ -92,7 +92,7 @@ Object.assign(UI, {
     const { quality } = Preview.settings;
     say(
       shown.quality,
-      quality !== 'auto' ? `Set to ${quality}` : power ? `Auto: ${Preview.POWER_STEPS[power]}` : 'Auto: full',
+      quality !== 'auto' ? `Set to ${quality}%` : power ? `Auto: ${Preview.POWER_STEPS[power]}` : 'Auto: full',
       power > 0
     );
 
