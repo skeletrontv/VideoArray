@@ -342,8 +342,8 @@ Object.assign(UI, {
     };
   },
 
-  /* The cell's source picker: empty, ★ Favourites or a whole folder, any one clip (grouped by folder), a live
-     source, or an image folder or image. Values are "kind:id", as the picker's handler and refreshCell read them. */
+  /* The cell's source picker: empty, ★ Favourites or a whole folder, any one clip or live source
+     (grouped by folder), or an image folder or image. Values are "kind:id", as the picker's handler and refreshCell read them. */
   refreshCellSources() {
     const option = (value, label) => el('option', { value }, label);
     const folders = Media.folderList();
@@ -365,22 +365,7 @@ Object.assign(UI, {
           )
         : '',
       // spread: el() flattens lists of children, but the DOM's own append() doesn't
-      ...folders
-        .filter((folder) => folder.clipIds.length) // a folder of folders has no clips of its own
-        .map((folder) =>
-          el(
-            'optgroup',
-            { label: folder.id },
-            folder.clipIds.map((id) => option(`clip:${id}`, Media.label(Media.clip(id))))
-          )
-        ),
-      Generators.sent().length
-        ? el(
-            'optgroup',
-            { label: 'Live sources' },
-            Generators.sent().map((gen) => option(`gen:${gen.id}`, `≋ ${gen.name}`))
-          )
-        : '',
+      ...this.fileGroups(),
       Project.data.cameras.length
         ? el(
             'optgroup',
