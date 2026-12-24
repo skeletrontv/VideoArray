@@ -23,7 +23,7 @@
 'use strict';
 
 Object.assign(UI, {
-  /* The tabs in order; the keys 1 to 7 follow it. `gap`: a small gap before this one (a new group of tabs).
+  /* The tabs in order; the keys 1 to 7 follow it. `gap`: a gap before this one (a new group of tabs).
      `tabs`: the left panel's own, in place of `left`. */
   VIEWS: {
     library: {
@@ -53,27 +53,6 @@ Object.assign(UI, {
     render: { label: 'Render', left: ['preview', 'diagnostics'], right: ['g-output'] },
   },
 
-  /* The gaps between the groups of tabs: a dither in the theme's colour that gets thicker towards the bottom, in
-     pixels of 2 × 2 */
-  paintTabGaps() {
-    const order = [
-      [0, 8, 2, 10],
-      [12, 4, 14, 6],
-      [3, 11, 1, 9],
-      [15, 7, 13, 5],
-    ];
-    const colour = getComputedStyle(document.documentElement).getPropertyValue('--fg').trim();
-    for (const canvas of this.tabGaps) {
-      const { width, height } = canvas;
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = colour;
-      for (let y = 0; y < height; y++)
-        for (let x = 0; x < width; x++)
-          if (0.95 * (y / height) ** 1.3 > (order[y % 4][x % 4] + 0.5) / 16) ctx.fillRect(x, y, 1, 1);
-    }
-  },
-
   buildViews() {
     const nav = $('#view-tabs');
     this.viewTabs = Object.entries(this.VIEWS).map(([key, view], index) =>
@@ -89,17 +68,11 @@ Object.assign(UI, {
         ` ${view.label}`
       )
     );
-    this.tabGaps = [];
-    for (const tab of this.viewTabs) {
-      if (this.VIEWS[tab.dataset.view].gap) {
-        const fade = el('canvas', { width: 8, height: 35 });
-        this.tabGaps.push(fade);
-        nav.append(el('span.tab-gap', { 'aria-hidden': 'true' }, fade));
-      }
-      nav.append(tab);
-    }
-    this.paintTabGaps();
-    Bus.on('theme', () => this.paintTabGaps());
+    // a gap at either end and between two groups
+    const gap = () => el('span.tab-gap', { 'aria-hidden': 'true' });
+    for (const [i, tab] of this.viewTabs.entries())
+      nav.append(...(!i || this.VIEWS[tab.dataset.view].gap ? [gap()] : []), tab);
+    nav.append(gap());
     this.sideTabs = Object.entries(this.VIEWS.scenes.tabs).map(([key, { label }]) =>
       el('button', { type: 'button', dataset: { tab: key }, onclick: () => this.setSideTab(key) }, label)
     );

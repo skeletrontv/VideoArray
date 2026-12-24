@@ -374,12 +374,17 @@ const check = (ok, what) => {
         const side = (name) => $(name).getBoundingClientRect();
         const buttons = [...document.querySelectorAll('#views button')];
         const tabs = [...document.querySelectorAll('#view-tabs button')];
+        const gaps = [...document.querySelectorAll('.tab-gap')].map((one) => one.getBoundingClientRect());
         const last = tabs[tabs.length - 1].getBoundingClientRect();
         const ok =
           side('#project').width === side('#left').width &&
           side('#views .brand').left === side('#right').left &&
           side('#views').height < 73 &&
-          last.right <= side('#view-tabs').right &&
+          tabs.every((one) => Math.abs(one.getBoundingClientRect().width - last.width) < 0.1) &&
+          gaps.length === 4 &&
+          gaps[0].left === side('#project').right &&
+          Math.abs(gaps[3].right - side('#views .brand').left) < 0.1 &&
+          Math.abs(gaps[3].left - last.right) < 0.1 &&
           buttons.every((one) => one.scrollWidth <= one.clientWidth + 1);
         return ok ? [] : [width];
       }, width))
@@ -393,16 +398,7 @@ const check = (ok, what) => {
     );
     const long = !$('#project-note').hidden;
     UI.projectStatus('Opened');
-    const fades = UI.tabGaps.map((canvas) => {
-      const { data } = canvas.getContext('2d').getImageData(0, 0, 8, 35);
-      const lit = (from, to) => {
-        let n = 0;
-        for (let i = from * 8; i < to * 8; i++) n += data[i * 4 + 3] > 0;
-        return n;
-      };
-      return lit(0, 10) < lit(12, 22) && lit(12, 22) < lit(25, 35);
-    });
-    const out = [long, $('#project-note').hidden, fades.length, ...fades].join();
+    const out = [long, $('#project-note').hidden].join();
     UI.projectStatus('');
     return out;
   });
@@ -453,10 +449,7 @@ const check = (ok, what) => {
     !top.length,
     `the top bar lines up with the panels, down to a window of 1000 (${top.join() || 'all'})`
   );
-  check(
-    bar === 'true,true,2,true,true',
-    `a long message drops down, the gaps between the tabs fade (${bar})`
-  );
+  check(bar === 'true,true', `a long message drops down, a short one doesn't (${bar})`);
 
   /* ── by itself ── */
   await page.keyboard.press('6');
