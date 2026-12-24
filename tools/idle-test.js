@@ -362,12 +362,16 @@ function makeClips() {
     Preview.setSetting('view', 'signal');
     await T.wait(300);
     const all = Preview.players.filter((p) => p.layers.length).length;
-    UI.setView('library');
-    Clock.play(); // Space works there too
+    UI.setView('library'); // the composition plays on over the file browser
+    Clock.play();
+    await T.wait(300);
+    const over = (await T.count(700)).draws;
+    document.body.classList.add('loop-editing'); // the loop finder's editor covers it
     await T.wait(300);
     const library = await T.count(700);
     const running = Preview.players.flatMap((p) => p.decks).filter((d) => d.fileId && !d.paused).length;
     Clock.pause();
+    document.body.classList.remove('loop-editing');
     UI.setView('scenes');
     await T.settled();
     const back = T.bright(T.picture());
@@ -379,11 +383,11 @@ function makeClips() {
     document.body.classList.remove('wall-editing');
     Preview.dirty = true;
     await T.settled();
-    return { fed, all, library, running, back, editor };
+    return { fed, all, over, library, running, back, editor };
   });
   check(hidden.fed === '04' && hidden.all === 9, `Wall view plays only the cells on screens (${hidden.fed})`);
   check(
-    hidden.library.draws === 0 && hidden.running === 0 && hidden.editor.draws === 0 && hidden.back > 20,
+    hidden.over > 5 && hidden.library.draws === 0 && hidden.running === 0 && hidden.editor.draws === 0 && hidden.back > 20,
     `hidden or covered, nothing is drawn or decoded, and it comes back (${JSON.stringify(hidden)})`
   );
 

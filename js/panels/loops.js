@@ -1,7 +1,7 @@
 /* panels/loops.js: the loop finder's panel (the Library view's right panel) and its editor over the preview: the
  * seam preview, the similarity map, the two frames that meet, and nudging the in and out frames.
  *
- * Adds to UI: timeField, addLoopDrift, sortLoops, loopEnds, buildLoops, refreshLoops, openLoops, closeLoopEditor,
+ * Adds to UI: timeField, addLoopDrift, sortLoops, loopEnds, buildLoops, refreshLoops, openLoops, showLoopEditor, closeLoopEditor,
  *             loopEditorOpen, findLoops, pickLoop, nudgeLoop, refreshLoopList, loadLoopPreview, toggleLoopPlay,
  *             drawLoopFrame, drawLoopMap, drawLoopPair, loopColours, makeLoopFile, useLoopMarks
  *
@@ -238,12 +238,18 @@ Object.assign(UI, {
     }
     const analysis = LoopFinder.analysis;
     if (analysis && analysis.clipId === id) {
-      this.loopEdit.box.hidden = false;
-      document.body.classList.add('loop-editing');
+      this.showLoopEditor();
       this.refreshLoops();
       this.drawLoopMap();
       this.loadLoopPreview();
     } else this.findLoops();
+  },
+
+  /* (the browser's place goes to the editor, so what may still be moving there is over) */
+  showLoopEditor() {
+    ViewMotion.stop();
+    this.loopEdit.box.hidden = false;
+    document.body.classList.add('loop-editing');
   },
 
   closeLoopEditor() {
@@ -258,8 +264,7 @@ Object.assign(UI, {
     if (!clip || clip.status !== 'ready' || Exporter.running) return;
     const ui = this.loopUi;
     Clock.pause();
-    this.loopEdit.box.hidden = false;
-    document.body.classList.add('loop-editing');
+    this.showLoopEditor();
     this.loopPick = null;
     this.loopFile = null;
     LoopFinder.dropPreview();

@@ -287,11 +287,13 @@ const asFromFolder = () => {
     out.live = await over(1000);
     const after = Preview.ctx.getImageData(0, 0, Preview.canvas.width / 4, Preview.canvas.height / 4).data;
     out.moved = before.some((value, i) => Math.abs(value - after[i]) > 60) && picture() > 0;
-    // hidden behind the Library: nothing drawn, the video paused, the device still open
+    // hidden behind the loop finder: nothing drawn, the video paused, the device still open
     UI.setView('library');
+    document.body.classList.add('loop-editing');
     await wait(300);
     out.library = await over(600);
     out.rests = feed().video.paused && feed().track.readyState === 'live';
+    document.body.classList.remove('loop-editing');
     UI.setView('scenes');
     out.back = await until(() => !feed().video.paused);
     // in no cell

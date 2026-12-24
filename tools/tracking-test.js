@@ -347,11 +347,13 @@ function makeFeed() {
       return look.apply(this, args);
     };
     UI.setView('library');
+    document.body.classList.add('loop-editing'); // (the loop finder's editor covers the preview)
     await wait(150);
     looks = 0;
     await wait(200);
     out.hidden = looks;
     out.rested = await until(() => Tracking.state === 'off' && !Tracking.worker, 3000);
+    document.body.classList.remove('loop-editing');
     UI.setView('cameras');
     out.again = await until(() => seen(0).faces.length === 1);
     for (const camera of Project.data.cameras) camera.track = false;

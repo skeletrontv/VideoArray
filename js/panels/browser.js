@@ -1,11 +1,11 @@
-/* panels/browser.js: the Library view's file browser, in the middle in place of the preview. Split down the
- * middle: on the left Details, the picked file playing with its details (top third), and every file in the
- * project (below); on the right your own folders (top third) and the files in the one you picked (below).
+/* panels/browser.js: the Library view's file browser, along the bottom of the window (where the Sequencer has its
+ * lanes), with the composition playing on above it. Side by side: Details, the picked file playing with its details;
+ * every file in the project; your own folders; the files in the one you picked.
  *
- * Adds to UI: browserHead, browserEntry, buildBrowser, binList, refreshBrowser, fillRows, showRows, scrollToRow,
+ * Adds to UI: browserHead, browserEntry, buildBrowser, binList, refreshBrowser, countUseIn, fillRows, showRows, scrollToRow,
  *             browserClips, usedClips, proxyState, browserRow, browserPick, binsRow, binDrop, newBin, deleteBin,
  *             editBins, addToBin, takeOutOfBin, moveInBin, refreshPlayer, tagClips, wallTag, removeBrowserClips,
- *             useBinInCells, crossButton, columnGrip, sizeTable, browserStep, browserDelete, toggleRename,
+ *             useBinInCells, playPicked, crossButton, columnGrip, sizeTable, browserStep, browserDelete, toggleRename,
  *             refreshRename, applyNames, liveDetails, playLive
  *
  * Your folders are Project.data.bins: { id, name, colour, parent, clipIds }. They only list files (a file stays
@@ -29,15 +29,14 @@ UI.WALL_TAG_INFO =
   'Wall: a wall clip (or, on a folder, every file in it and the folders inside it). Once anything is tagged, a video matrix group is one picture only while its first cell plays a wall clip, as a clip or as a transition clip; the rest of the time every cell in the group plays its own source. No other cell ever picks a wall clip itself, so wall clips only play across the wall.';
 
 UI.BROWSER_INFO =
-  "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Drag the line at the right of a column name to make that column wider or narrower (the columns after it move along); double click it to put them all back.\n\nLive sources are files here too (Live lists only them): drag them onto folders like clips. Details plays the picked one and has its name; Edit opens it in the Live view.\n\nSmart rename (pick files first) gives them shorter names in the app; the files keep theirs. Shift + click picks a run of files, Ctrl + click adds or drops one.";
+  "Your folders are groups you make here: New folder, New sub folder (a folder in the picked one), the red ✕ on a folder deletes it (its files stay in the library; folders inside it move up). Type a name below the list, and pick a colour.\n\nDrag files from All files (or the folder's list) onto a folder to put them in it; a file can be in several folders. Drag a folder onto another to put it inside. In the folder's list, drag files up and down to set the order they play in.\n\nDrag a file or a folder onto a cell of the composition above to play it there (a selected cell: in every selected one). Delete takes out the picked files, or empties the selected cells if the composition was clicked last.\n\nA folder works anywhere a folder from disk does: a cell's source (the cell's Source menu, or Use in selected cells), a matrix group, a random takeover. It plays its own files, then the folders inside it.\n\nA folder you add from your computer (or Drive) shows up here too, its sub folders inside it. Adding it again puts new files into the same folders.\n\nClick a column's name to sort by it, again to reverse. Drag the line at the right of a column name to make that column wider or narrower (the columns after it move along); double click it to put them all back.\n\nLive sources are files here too (Live lists only them): drag them onto folders like clips. Details plays the picked one and has its name; Edit opens it in the Live view.\n\nSmart rename (pick files first) gives them shorter names in the app; the files keep theirs. Shift + click picks a run of files, Ctrl + click adds or drops one.";
 
 Object.assign(UI, {
-  browser: { bin: '', sel: [], anchor: '', sort: 'name', dir: 1, find: '', filter: 'all' },
+  browser: { bin: '', sel: [], anchor: '', keys: false, sort: 'name', dir: 1, find: '', filter: 'all' },
 
   buildBrowser() {
     const ui = (this.browserUi = {});
-    const half = (...children) => el('div.br-half', {}, ...children);
-    // right top: the folders
+    // third: the folders
     ui.tree = el('div.br-tree');
     ui.name = el('input', {
       type: 'text',
@@ -63,7 +62,7 @@ Object.assign(UI, {
       ui.tree,
       el('div.br-foot', {}, ui.name, ui.swatches)
     );
-    // right bottom: the open folder's files
+    // last: the open folder's files
     ui.binTitle = el('b');
     ui.binMeta = el('span.unit');
     ui.takeOut = this.button('Take out', () => this.takeOutOfBin(), '.small');
@@ -100,7 +99,7 @@ Object.assign(UI, {
       ),
       ui.binList
     );
-    // left top: Details, the picked file
+    // first: Details, the picked file
     ui.player = el('video', { muted: true, loop: true, playsInline: true, controls: true });
     ui.player.muted = true;
     ui.picture = el('img', { alt: '', hidden: true }); // a picked image (a GIF plays)
@@ -121,7 +120,7 @@ Object.assign(UI, {
       el('div.br-head', {}, el('span.lab', {}, 'Details')),
       el('div.br-player', {}, el('div.br-screen', {}, ui.player, ui.picture, ui.live), ui.details)
     );
-    // left bottom: every file
+    // second: every file
     ui.find = el('input', {
       type: 'search',
       placeholder: 'find…',
@@ -162,13 +161,11 @@ Object.assign(UI, {
       el('div.br-scroll', {}, el('table.br-table.br-all', {}, ui.head, ui.rows)),
       el('div.br-foot', {}, ui.selInfo, el('span.gap'), ui.add)
     );
-    const box = el(
-      'div',
-      { id: 'browser' },
-      el('div.br-col', {}, half(player), el('div.br-half.tall', {}, all)),
-      el('div.br-col', {}, half(folders), el('div.br-half.tall', {}, contents))
-    );
-    $('#preview-area').before(box);
+    const box = el('div', { id: 'browser' }, player, all, folders, contents);
+    $('#sequencer').before(box);
+    // Delete is for the files or for the composition's cells, whichever was clicked last
+    box.addEventListener('pointerdown', () => (this.browser.keys = true));
+    $('#preview-area').addEventListener('pointerdown', () => (this.browser.keys = false));
     // a narrower pane hides columns (CSS @container): the tables add up what's left
     new ResizeObserver(() => {
       box.querySelectorAll('.br-table').forEach((t) => this.sizeTable(t));
@@ -176,6 +173,7 @@ Object.assign(UI, {
     }).observe(box);
     for (const body of [ui.rows, ui.binRows])
       body.closest('.br-scroll').addEventListener('scroll', () => this.showRows(body), { passive: true });
+    Bus.on('selection', () => this.countUseIn());
     Bus.on('media', () => this.view === 'library' && this.nextFrame('browser', () => this.refreshBrowser()));
     Bus.on(
       'project',
@@ -527,7 +525,7 @@ Object.assign(UI, {
       : '';
     ui.takeOut.disabled = !b.sel.some((id) => inBin.includes(id));
     ui.useIn.disabled = !bin;
-    ui.useIn.textContent = `Use in ${Preview.selected.size > 1 ? `${Preview.selected.size} cells` : 'selected cell'}`;
+    this.countUseIn();
     this.fillRows(ui.binRows, inBin, (id, index) => this.browserRow(id, inBin, binsOf, index + 1));
     this.browserLists = { bin: inBin }; // the rows as shown, for the arrow keys (browserStep)
     ui.binEmpty.hidden = !bin || inBin.length > 0;
@@ -601,6 +599,12 @@ Object.assign(UI, {
     for (const table of document.querySelectorAll('#browser .br-table')) this.sizeTable(table);
   },
 
+  /* Use in selected cells says how many (cells are picked in the composition above) */
+  countUseIn() {
+    const { size } = Preview.selected;
+    this.browserUi.useIn.textContent = `Use in ${size > 1 ? `${size} cells` : 'selected cell'}`;
+  },
+
   /* one folder in the tree: pick it, drop files or a folder on it, drag it */
   binsRow(bin, depth) {
     const row = el(
@@ -615,7 +619,7 @@ Object.assign(UI, {
         },
         ondragstart: (event) => {
           event.dataTransfer.setData('text/x-videoarray-bin', bin.id);
-          this.dragSource({ kind: 'bin', id: bin.id })(event); // onto a cell, where the preview shows
+          this.dragSource({ kind: 'bin', id: bin.id })(event); // onto a cell of the composition
         },
       },
       el('span.br-dot', { style: `background: ${BIN_COLOURS[bin.colour] || 'var(--line)'}` }),
@@ -730,6 +734,7 @@ Object.assign(UI, {
         onclick: (event) => this.browserPick(id, scope, event),
         ondragstart: (event) => {
           if (!b.sel.includes(id)) this.browserPick(id, scope, {});
+          if (clip) this.dragSource(Images.image(id) ? { kind: 'image', id } : Fill.sourceOf(id))(event); // onto a cell of the composition
           event.dataTransfer.setData('text/x-videoarray-clips', JSON.stringify(b.sel));
           event.dataTransfer.effectAllowed = 'copyMove';
           if (number) event.dataTransfer.setData('text/x-videoarray-order', id);
@@ -761,6 +766,7 @@ Object.assign(UI, {
   /* a click on a file: just it, a run to it (Shift), or one more or less (Ctrl / ⌘) */
   browserPick(id, scope, event) {
     const b = this.browser;
+    b.keys = true;
     b.list = scope === (this.browserLists || {}).bin ? 'bin' : 'all'; // where the keys work (browserStep, browserDelete)
     if (event.shiftKey && b.anchor && scope.includes(b.anchor)) {
       const [from, to] = [scope.indexOf(b.anchor), scope.indexOf(id)].sort((x, y) => x - y);
@@ -791,7 +797,7 @@ Object.assign(UI, {
       ui.player.dataset.src = url;
       if (url) {
         ui.player.src = url;
-        ui.player.play().catch(() => {});
+        if (!this.pickedHeld) ui.player.play().catch(() => {});
       } else {
         ui.player.removeAttribute('src');
         ui.player.load();
@@ -878,7 +884,7 @@ Object.assign(UI, {
     const usedIn = Library.usage((source) => source.kind === 'clip' && source.id === clip.id).cells;
     ui.details.append(
       el('div.br-name', { title: clip.id }, Media.label(clip)),
-      Media.label(clip) !== clip.name ? el('div.unit.br-file', { title: clip.id }, clip.name) : null,
+      ...(Media.label(clip) !== clip.name ? [el('div.unit.br-file', { title: clip.id }, clip.name)] : []),
       el(
         'div.br-grid',
         {},
@@ -909,6 +915,17 @@ Object.assign(UI, {
         remove
       )
     );
+  },
+
+  /* Leaving the Library view holds the file playing in Details; coming back, it goes on (unless it was held). */
+  playPicked(on) {
+    const { player } = this.browserUi;
+    if (on === !this.pickedHeld) return;
+    this.pickedHeld = !on;
+    if (!on) {
+      player.dataset.on = player.paused ? '' : '1';
+      player.pause();
+    } else if (player.dataset.on && player.dataset.src) player.play().catch(() => {});
   },
 
   /* Details of a picked live source: its name (typed here, it's renamed everywhere), what it is, where it plays. */
@@ -957,8 +974,8 @@ Object.assign(UI, {
 
   livePlayer: { time: 0, last: 0, held: false, looping: false },
 
-  /* The picked live source running in Details, on a clock of its own and the made-up beat (the Library view pauses the
-     transport). The loop ends when it's held, nothing live is picked, or the view is left or covered. */
+  /* The picked live source running in Details, on a clock of its own and the made-up beat, whatever the
+     composition does. The loop ends when it's held, nothing live is picked, or the view is left or covered. */
   playLive() {
     const player = this.livePlayer;
     if (player.looping) return;
@@ -1027,6 +1044,7 @@ Object.assign(UI, {
     const lists = this.browserLists || {};
     const list = (b.list === 'bin' ? lists.bin : lists.all) || [];
     if (!list.length) return;
+    b.keys = true;
     const last = b.sel.length ? b.sel[b.sel.length - 1] : null;
     const at = list.indexOf(last);
     const id = list[at < 0 ? (dir > 0 ? 0 : list.length - 1) : clamp(at + dir, 0, list.length - 1)];
@@ -1156,7 +1174,7 @@ Object.assign(UI, {
     Images.remove(ids);
   },
 
-  /* the open folder becomes the source of the cells picked in the preview (Scenes view) */
+  /* the open folder becomes the source of the cells picked in the composition */
   useBinInCells() {
     const bin = Media.bin(this.browser.bin);
     if (!bin) return;

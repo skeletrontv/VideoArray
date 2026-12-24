@@ -120,9 +120,26 @@ const check = (ok, what) => {
     out.gallery = top('.live-bar') >= $('#transport').getBoundingClientRect().top;
     UI.liveStage.bar = 'slim';
     UI.placeLive();
+    // the Library's file browser: the same way
+    old = start('scenes', 'library');
+    const picture = $('#preview-stack').getBoundingClientRect();
+    out.files =
+      top('#browser') === innerHeight &&
+      top('#transport') === old.transport &&
+      Math.abs(picture.width - old.picture.width) < 1;
     ViewMotion.stop();
+    out.files &&= $('#preview-stack').offsetWidth > 300 && top('#browser') > innerHeight / 3;
+    const files = top('#browser');
+    start('library', 'scenes');
+    out.files &&= top('#browser') === files && $('#browser').classList.contains('leaving');
+    old = start('sequencer', 'library');
+    out.between = top('#browser') === old.lanes && !!$('.view-cover.bar') && $('#sequencer').hidden;
+    ViewMotion.stop();
+    out.between &&= !$('.view-cover.bar');
     return out;
   });
+  check(bars.files, "the Library's file browser grows from the bottom edge, and sinks from where it was");
+  check(bars.between, "from the Sequencer to the Library one bar takes the other's place");
   check(
     bars.lanes && bars.transport && bars.picture,
     'the lanes grow from the bottom edge, with the transport and the picture where they were'
@@ -175,6 +192,38 @@ const check = (ok, what) => {
     ViewMotion.stop();
     ViewMotion.rate = 1;
   });
+
+  /* ── the composition goes on in the Library, and Wall opens on it ── */
+  const middle = await page.evaluate(async () => {
+    ViewMotion.stop();
+    T.motion(false);
+    UI.setView('scenes');
+    Clock.play();
+    UI.setView('library');
+    await T.wait(100);
+    const out = { library: Clock.playing && !Preview.covered() };
+    Clock.pause();
+    const { photo } = Wall;
+    Wall.photo = () => new OffscreenCanvas(160, 90); // (a wall with a photo)
+    UI.setView('wall');
+    out.wall = UI.wallEdit.box.hidden && !Preview.covered();
+    const edit = [...document.querySelectorAll('#wall button')].find((one) =>
+      /Edit wall/.test(one.textContent)
+    );
+    edit.click();
+    out.editor = !UI.wallEdit.box.hidden && Preview.covered() && edit.classList.contains('on');
+    UI.setView('scenes');
+    UI.setView('wall');
+    out.again = UI.wallEdit.box.hidden && !edit.classList.contains('on');
+    Wall.photo = photo;
+    T.motion(true);
+    return out;
+  });
+  check(middle.library, 'playback goes on into the Library, where the composition shows');
+  check(
+    middle.wall && middle.editor && middle.again,
+    `Wall opens on the composition, Edit wall on the editor (${JSON.stringify(middle)})`
+  );
 
   /* ── by itself ── */
   await page.keyboard.press('7');

@@ -267,7 +267,7 @@ const Preview = {
   },
   fresh: false,
 
-  /* The preview can't be seen: its area is hidden (the Library view), or an editor covers it. */
+  /* The preview can't be seen: its area is hidden (the Live view's own preview), or an editor covers it. */
   covered() {
     const { classList } = document.body;
     return this.areaHidden || classList.contains('wall-editing') || classList.contains('loop-editing');
@@ -342,7 +342,7 @@ const Preview = {
     const ratio = window.devicePixelRatio || 1;
     this.reshaped ||= reshaped;
     this.areaHidden = area.clientWidth < 40 || area.clientHeight < 40;
-    if (this.areaHidden) return; // (the Library view): keep the last size
+    if (this.areaHidden) return; // (the live preview is there): keep the last size
     this.dirty = true;
     const margin = document.fullscreenElement === area ? 0 : this.MARGIN;
     const fit = Math.min(
@@ -380,7 +380,7 @@ const Preview = {
     this.buildOverlay();
     // a render running: show its frame again (resizing cleared the canvas), but don't wake the players
     if (this.suspended) this.renderShown = 0;
-    else this.draw();
+    else if (!this.covered()) this.draw(); // (else `dirty` has it drawn once it shows: a draw wakes the clips)
   },
 
   /* the background round the cells, up to their very edges */

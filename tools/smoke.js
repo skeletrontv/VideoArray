@@ -1444,7 +1444,8 @@ async function fillOnePerCell(page) {
       out[key] = { shown: shown(), on: Project.data.timeline.on, lanes: !$('#sequencer').hidden };
       out[key].right = $('#right').offsetWidth === $('#left').offsetWidth;
       if (key === 'library')
-        out.browser = getComputedStyle($('#browser')).display === 'grid' && !$('#preview-area').offsetWidth;
+        out.browser =
+          getComputedStyle($('#browser')).display === 'grid' && $('#preview-stack').offsetWidth > 200;
     }
     out.saved = JSON.parse(localStorage.getItem('videoarray.ui')).view;
     return out;

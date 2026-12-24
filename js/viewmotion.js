@@ -9,7 +9,8 @@
  *
  * - The edge panels: where a section is new, or has moved, the panel clears out of noise in four steps. What stays put
  *   stays still.
- * - The bottom: the Sequencer's lanes and the Live view's gallery or strip grow up from the bottom edge, and sink back into it,
+ * - The bottom: the Sequencer's lanes, the Library's file browser and the Live view's gallery or strip grow up from the
+ *   bottom edge, and sink back into it,
  *   and the transport rides on them. The picture shrinks or grows from its old place to its new one. It has no other
  *   effect. What sinks is no longer part of the view: it's kept on screen (`.leaving`), out of
  *   reach of the pointer, until it's gone.
@@ -63,7 +64,7 @@ const ViewMotion = {
     this.extras = [];
     for (const animation of running) animation.cancel();
     for (const node of extras) node.remove();
-    for (const id of ['#sequencer', '#live-view', '#live-strip']) {
+    for (const id of ['#sequencer', '#browser', '#live-view', '#live-strip']) {
       $(id).classList.remove('leaving');
       $(id).style.cssText = '';
     }
@@ -106,10 +107,13 @@ const ViewMotion = {
     const sources = document.body.dataset.view === 'sources';
     const live = sources && !document.body.classList.contains('live-composition');
     const ruler = $('#ruler');
+    // the bar along the whole bottom: the lanes, or the Library's file browser
+    const bar = [$('#sequencer'), $('#browser')].find((node) => seen(node)) || null;
     return {
       transport: seen($('#transport')),
       ruler: ruler.parentNode === $('#transport') ? seen(ruler) : null,
-      lanes: seen($('#sequencer')),
+      bar,
+      lanes: bar && seen(bar),
       gallery: sources ? seen($('.live-bar')) : null, // (the tall one: its top edge)
       view: sources ? seen($('#live-view')) : null,
       strip: sources ? seen($('#live-strip')) : null, // (the slim one)
@@ -148,10 +152,12 @@ const ViewMotion = {
     if (!!lanes !== !!before.lanes)
       this.extra('view-floor', { left: 0, top, width: innerWidth, height: floor - top });
 
-    if (lanes) rise($('#sequencer'), (before.lanes ? before.lanes.top : floor) - lanes.top);
-    else if (before.lanes) {
-      this.leave($('#sequencer'), before.lanes);
-      sink($('#sequencer'), floor - before.lanes.top);
+    if (lanes) {
+      rise(after.bar, (before.lanes ? before.lanes.top : floor) - lanes.top);
+      if (before.lanes && before.bar !== after.bar) this.noiseOver(lanes, ms, '.bar');
+    } else if (before.lanes) {
+      this.leave(before.bar, before.lanes);
+      sink(before.bar, floor - before.lanes.top);
     }
 
     // the transport's own ruler goes on under it till the lanes, or the window's edge, have covered it
@@ -250,8 +256,9 @@ const ViewMotion = {
   },
 
   /* noise over `area`, thinning out */
-  noiseOver(area, ms) {
-    const frame = this.extra('view-cover', area);
+  noiseOver({ left, top, width, height }, ms, kind = '') {
+    const area = { left, top, width, height };
+    const frame = this.extra(`view-cover${kind}`, area);
     const step = ms / this.GRAINS.length;
     this.noise().forEach((image, i) => {
       const node = this.extra('view-noise', { ...area, left: 0, top: 0 }, frame);

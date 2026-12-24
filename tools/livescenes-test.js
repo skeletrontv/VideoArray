@@ -27,7 +27,7 @@ const names = (list) => (list.length ? `: ${list.join(', ')}` : '');
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveUi && Project.data);
 
   await page.evaluate(async () => {
-    UI.setView('library'); // (nothing else draws)
+    document.body.classList.add('loop-editing'); // (nothing else draws)
     const project = Project.data;
     project.swaps.blends = ['crossfade'];
     project.swaps.transition = 0.8;

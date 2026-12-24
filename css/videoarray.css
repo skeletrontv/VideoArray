@@ -2474,39 +2474,45 @@ body.exporting #loop-editor {
   font-size: 11.5px;
 }
 
-/* ── the Library view's file browser (panels/browser.js), in the middle in place of the preview ── */
+/* ── the Library view's file browser (panels/browser.js), along the bottom as the Sequencer's lanes are ── */
 #browser {
   display: none;
-  flex: 1;
+  grid-column: 1 / -1;
   min-height: 0;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); /* Details and All files | your folders */
-  gap: 10px;
-  padding: 10px;
+  /* Details | All files | your folders | the open folder's files */
+  grid-template-columns: minmax(240px, 1.05fr) minmax(0, 2.1fr) minmax(200px, 0.9fr) minmax(0, 1.5fr);
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--line-strong);
+  background: var(--bg);
 }
 body[data-view='library']:not(.loop-editing) #browser {
   display: grid;
 }
-body[data-view='library']:not(.loop-editing) #preview-area,
-body[data-view='library']:not(.loop-editing) #transport {
+/* the picture over it, a little smaller than the Sequencer's: the lists need the height */
+body[data-view='library']:not(.loop-editing) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+body[data-view='library']:not(.loop-editing) #preview-area {
+  flex: none;
+  aspect-ratio: var(--out-aspect, 16 / 9);
+  max-height: clamp(200px, calc(100vh - 460px), 42vh);
+}
+body[data-view='library']:not(.loop-editing) #ruler {
   display: none;
 }
-.br-col {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(0, 2fr);
-  gap: 10px;
+body[data-view='library']:not(.loop-editing) :is(#left, #right) {
+  contain: size; /* (as tall as the middle, whatever is in them: they scroll) */
   min-height: 0;
+  overflow-y: auto;
 }
-.br-col,
-.br-half {
-  min-width: 0; /* grid items: never wider than their track, whatever a long name inside wants */
-}
-.br-half {
-  display: flex;
-  min-height: 0;
+body.exporting #browser {
+  opacity: 0.2;
+  pointer-events: none;
 }
 .br-pane {
-  flex: 1;
-  min-width: 0;
+  min-width: 0; /* (never wider than its column, whatever a long name inside wants) */
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
@@ -2785,15 +2791,16 @@ body.col-resizing * {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   padding: 8px;
   overflow: hidden;
 }
 .br-screen {
   flex: none;
-  height: 100%;
+  width: 100%;
+  max-height: 50%;
   aspect-ratio: 16 / 9;
-  max-width: 58%;
   background: #000;
   border: 1px solid var(--line);
   display: flex;
@@ -2808,6 +2815,7 @@ body.col-resizing * {
 .br-details {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3201,7 +3209,7 @@ body[data-view='sources'] #ruler {
   position: relative;
   z-index: 6;
 }
-.view-moving #sequencer {
+.view-moving :is(#sequencer, #browser) {
   position: relative;
   z-index: 5;
 }
@@ -3223,13 +3231,16 @@ body[data-view='sources'] #ruler {
   transform-origin: 0 0;
 }
 /* a bar that has left the view, on its way down */
-.view-moving :is(#sequencer, #live-view).leaving {
+.view-moving :is(#sequencer, #browser, #live-view).leaving {
   position: fixed;
   z-index: 3;
   pointer-events: none;
 }
 .view-moving #sequencer.leaving {
   display: block !important;
+}
+.view-moving #browser.leaving {
+  display: grid;
 }
 .view-moving #sequencer.leaving .seq-slot {
   min-height: 34px; /* (the ruler has gone back up) */
@@ -3274,6 +3285,10 @@ body[data-view='sources'] #ruler {
   z-index: 2;
   overflow: hidden;
   contain: strict;
+}
+/* (over what a bottom bar shows, where another bar was) */
+.view-cover.bar {
+  z-index: 6;
 }
 .view-noise {
   position: absolute;
@@ -3379,7 +3394,7 @@ body[data-view='sources'].live-composition #preview-area {
 .view-moving #transport {
   overflow: hidden; /* (the strip comes up from under its edge) */
 }
-.view-moving[data-view='sequencer'] #transport {
+.view-moving:is([data-view='sequencer'], [data-view='library']) #transport {
   overflow: visible; /* (and hangs on below while the lanes come up) */
 }
 .view-moving #live-strip {
