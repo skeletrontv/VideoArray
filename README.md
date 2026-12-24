@@ -631,16 +631,18 @@ on for the whole composition, or per cell.
 
 ### Saving
 
-The composition is kept in the browser between visits. To move it to another browser or computer, or keep a copy:
+The composition is kept in the browser between visits. The project's buttons are at the left of the top bar in every
+view: _New_, _Open_, _Save_, _Save with clips_, ↶ and ↷ (undo, redo). To move the composition to another browser or
+computer, or keep a copy:
 
 - **Save with clips** writes one `.zip` with everything: the project, every clip and picture in the library (the
   ones made in the app too), your folders, the soundtrack, the wall photo, the proxies, your presets and saved
-  walls. On the other computer use _Open project_, or drop the zip on the page. Nothing is unpacked: the clips
+  walls. On the other computer use _Open_, or drop the zip on the page. Nothing is unpacked: the clips
   play from inside the zip, so keep it where it is; it is remembered like a folder. It's as big as your clips
   together (over 4 GB needs a drive that isn't FAT32).
-- **Save project** (`Ctrl+S`) writes only a small `.json`. Cells refer to clips by their path inside the folder you
-  added (`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them; after opening one, the panel
-  names the folders still to add. Cells whose clips aren't loaded show hatched.
+- **Save** (`Ctrl+S`) writes only a small `.json`. Cells refer to clips by their path inside the folder you
+  added (`Holiday/day 1/a.mp4`), so adding the same folders again reconnects them; after opening one, the line
+  beside ↷ names the folders still to add. Cells whose clips aren't loaded show hatched.
 
 Opening either replaces the composition (Undo brings it back) and adds to the clips already loaded. Preview
 settings and the theme belong to each computer and aren't saved.

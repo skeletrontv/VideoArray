@@ -387,7 +387,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   start) keeps `Scenes.events` where they were, and `Scenes.transitionAt` plays a Change only where the scenes
   playing (any layer, not takeovers) differ on the two sides of an edge.
 - Saving: `Project.changed` writes the project `SAVE_AFTER` ms later (and when the page is hidden or left), once for
-  a run of edits; `Project.save()` writes now. When the browser can't keep it, the Project section says so (`saved`).
+  a run of edits; `Project.save()` writes now. When the browser can't keep it, the line in the top bar says so (`saved`).
 - Undo: `Project.changed` records a snapshot (`Project.history`); anything that edits the project must end in
   `Project.changed`, or the edit is folded into the next step. Edits of the same kind less than 0.8 s apart merge
   into one step; pass `{ apart: true }` for deliberate one-off edits (paste, assign, apply a preset, Delete).
@@ -490,6 +490,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `Exporter.view.canvas` (the render's output canvas, set after each finished frame; between awaits it always
   holds a whole frame) at most `RENDER_VIEW_RATE` times a second. Don't draw into the preview from anything else
   while suspended, and don't let `resize` call `draw` then (that wakes the players).
+- The top bar (`#views`): the project's buttons (`#project`, `js/panels/project.js`) as wide as the left panel, the tabs, the
+  name, version and themes as wide as the right one. The tabs shrink by container queries down to a window of 1000, and
+  `UI.paintTabGaps` draws the fade between their groups. `tools/viewmotion-test.js` checks it all fits.
 - The play bar (`.transport-row`) is always one line, down to a window of 1000 (container queries: words go first, then what
   keys do too); the `.gauge` boxes (Quality, FPS: `UI.gauges`) keep their width whatever they say, the rest is in their hover tip. `tools/viewmotion-test.js` checks: anything added there needs its place.
 - Full screen is `#preview-area` (`UI.toggleFullscreen`); the overlay hides and `Preview.resize` drops the margin.

@@ -1,7 +1,8 @@
-/* panels/project.js: the Project section (left panel): save the composition, alone (.json) or with its clips
- * (.zip), open either, undo, redo, and start a new one.
+/* panels/project.js: the project's buttons, at the left of the top bar in every view: start a new composition, open
+ * one, save it alone (.json) or with its clips (.zip), undo and redo. The line beside Undo says what's going on; what
+ * doesn't fit on it drops down under it for a while (#project-note), and again when it's pointed at.
  *
- * Adds to UI: buildProject, projectStatus, nameList, downloadFile, saveProjectFile, saveWithClips, pickProject,
+ * Adds to UI: buildProject, projectStatus, showProjectNote, nameList, downloadFile, saveProjectFile, saveWithClips, pickProject,
  *             openProjectFile, refreshMissing, refreshUndo
  *
  * The project itself is Project's (core.js): kept in this browser after every change, with its undo history. The
@@ -10,7 +11,7 @@
 'use strict';
 
 UI.SECTION_INFO.project =
-  'The composition is kept in this browser between visits.\n\nSave with clips writes one .zip with everything: the project, every clip and picture in the library, your folders, the soundtrack, the wall photo, proxies, presets and saved walls. To carry on in another browser or on another computer, copy the zip there and use Open project, or drop it on the page. Nothing is unpacked: the clips play from the zip, so keep it where it is. It is as big as your clips together.\n\nSave project writes only a small .json: clips are found by their folder names, so on another computer add the same folders again. Clips made in the app (Generated, Loops, Formatted, Face clips) and the soundtrack only travel with Save with clips.\n\nOpen project opens either. It replaces the composition (Undo brings it back) and adds to the clips already loaded.';
+  'The composition is kept in this browser between visits.\n\nSave with clips writes one .zip with everything: the project, every clip and picture in the library, your folders, the soundtrack, the wall photo, proxies, presets and saved walls. To carry on in another browser or on another computer, copy the zip there and use Open, or drop it on the page. Nothing is unpacked: the clips play from the zip, so keep it where it is. It is as big as your clips together.\n\nSave writes only a small .json: clips are found by their folder names, so on another computer add the same folders again. Clips made in the app (Generated, Loops, Formatted, Face clips) and the soundtrack only travel with Save with clips.\n\nOpen takes either. It replaces the composition (Undo brings it back) and adds to the clips already loaded.';
 
 Object.assign(UI, {
   buildProject() {
@@ -24,6 +25,10 @@ Object.assign(UI, {
         if (file) this.openProjectFile(file);
       },
     });
+    const titled = (button, title) => {
+      button.title = title;
+      return button;
+    };
     const startNew = () => {
       const sure = confirm(
         'Start a new composition? The current grid settings will be cleared (your clips stay loaded).'
@@ -32,19 +37,37 @@ Object.assign(UI, {
     };
     $('#project-actions').append(
       fileInput,
-      this.button('Save project', () => this.saveProjectFile()),
-      (this.saveWithClipsButton = this.button('Save with clips', () => this.saveWithClips())),
-      this.button('Open project', () => this.pickProject(fileInput)),
-      (this.undoButton = this.button('↶ Undo', () => Project.undo())),
-      (this.redoButton = this.button('↷ Redo', () => Project.redo())),
-      this.button('New', startNew)
+      titled(this.button('New', startNew), 'Start a new composition'),
+      titled(
+        this.button('Open', () => this.pickProject(fileInput)),
+        'Open a project (.json), or one with its clips (.zip)'
+      ),
+      titled(
+        this.button('Save', () => this.saveProjectFile()),
+        'Save the project alone, a small .json (Ctrl+S)'
+      ),
+      (this.saveWithClipsButton = titled(
+        this.button('Save with clips', () => this.saveWithClips()),
+        'Save the project and all its clips in one .zip'
+      ))
     );
+    this.undoButton = titled(
+      this.button('↶', () => Project.undo()),
+      'Undo (Ctrl+Z)'
+    );
+    this.redoButton = titled(
+      this.button('↷', () => Project.redo()),
+      'Redo (Ctrl+Shift+Z)'
+    );
+    this.undoButton.setAttribute('aria-label', 'Undo');
+    this.redoButton.setAttribute('aria-label', 'Redo');
+    $('#project-state').prepend(this.undoButton, this.redoButton);
+    $('#project-state').append(this.info(this.SECTION_INFO.project));
+    $('#project-status').onmouseenter = () => this.showProjectNote(true);
+    $('#project-status').onmouseleave = () => this.showProjectNote(false);
     Bus.on('saved', () =>
       Project.unsaved
-        ? this.projectStatus(
-            "This browser can't keep your changes (its storage is full): use Save project",
-            true
-          )
+        ? this.projectStatus("This browser can't keep your changes (its storage is full): use Save", true)
         : this.projectStatus('')
     );
     // folders a project just opened still lacks: the line goes as they're added
@@ -57,6 +80,17 @@ Object.assign(UI, {
     const line = $('#project-status');
     line.textContent = text;
     line.classList.toggle('error', error);
+    $('#project-note').textContent = text;
+    $('#project-note').classList.toggle('error', error);
+    this.showProjectNote(true);
+    clearTimeout(this.projectNoteTimer);
+    this.projectNoteTimer = setTimeout(() => this.showProjectNote(false), error ? 15000 : 8000);
+  },
+
+  /* the whole line, under the bar: only where it's cut short above */
+  showProjectNote(show) {
+    const line = $('#project-status');
+    $('#project-note').hidden = !show || line.scrollWidth <= line.clientWidth;
   },
 
   /* a few names, and how many more */
@@ -126,7 +160,7 @@ Object.assign(UI, {
       const { blob, clips, left } = await Bundle.save(
         handle && (await handle.createWritable()),
         (done, total) =>
-          this.projectStatus(`${this.asciiBar(total ? done / total : 1, 12)} ${gb(done)} of ${gb(total)}`)
+          this.projectStatus(`${this.asciiBar(total ? done / total : 1, 6)} ${gb(done)} of ${gb(total)}`)
       );
       if (blob) this.downloadFile(blob, name);
       const missing = [...new Set([...left, ...(absent ? [absent] : [])])];
@@ -142,7 +176,7 @@ Object.assign(UI, {
     }
   },
 
-  /* Open project: Chrome's file picker, so a zip is remembered for next time; the classic one (`input`) where
+  /* Open: Chrome's file picker, so a zip is remembered for next time; the classic one (`input`) where
      that isn't available or refuses. */
   async pickProject(input) {
     if (!Library.canPickFolders() || !window.showOpenFilePicker) return input.click();
@@ -185,7 +219,7 @@ Object.assign(UI, {
     }
   },
 
-  /* Under the buttons after opening a project: the folders it uses that aren't in the library. */
+  /* After opening a project: the folders it uses that aren't in the library. */
   refreshMissing() {
     const missing = Bundle.missing();
     this.projectStatus(`Opened${missing.length ? `. Now add: ${this.nameList(missing)}` : this.openedNote}`);

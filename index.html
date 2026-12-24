@@ -8,6 +8,14 @@
   </head>
   <body>
     <nav id="views" aria-label="Views">
+      <div id="project">
+        <div id="project-actions"></div>
+        <div id="project-state">
+          <div id="project-status"></div>
+        </div>
+        <div id="project-note" hidden></div>
+      </div>
+      <div id="view-tabs"></div>
       <header class="brand">
         <pre class="logo" aria-hidden="true">
 ┌─┬─┬─┐
@@ -15,11 +23,10 @@
 └─┴─┴─┘</pre>
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
-          <div class="brand-version" title="Version: the date of the latest change">v2026.12.24.23</div>
+          <div class="brand-version" title="Version: the date of the latest change">v2026.12.24.24</div>
           <div class="themes" id="themes"></div>
         </div>
       </header>
-      <div id="view-tabs"></div>
     </nav>
     <aside id="left" class="panel">
       <div id="side-tabs" hidden></div>
@@ -67,11 +74,6 @@
       <section data-key="presets">
         <h2>Presets</h2>
         <div id="presets"></div>
-      </section>
-      <section data-key="project">
-        <h2>Project</h2>
-        <div id="project-actions" class="buttons"></div>
-        <div id="project-status" class="note"></div>
       </section>
       <section data-key="preview">
         <h2>Preview</h2>

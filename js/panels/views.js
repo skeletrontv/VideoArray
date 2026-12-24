@@ -28,7 +28,7 @@ Object.assign(UI, {
   VIEWS: {
     library: {
       label: 'Library',
-      left: ['library', 'images', 'project'],
+      left: ['library', 'images'],
       right: ['formatting', 'loop', 'generate'],
     },
     scenes: {
@@ -50,7 +50,28 @@ Object.assign(UI, {
       sequencer: true,
       gap: true,
     },
-    render: { label: 'Render', left: ['project', 'preview', 'diagnostics'], right: ['g-output'] },
+    render: { label: 'Render', left: ['preview', 'diagnostics'], right: ['g-output'] },
+  },
+
+  /* The gaps between the groups of tabs: a dither in the theme's colour that gets thicker towards the bottom, in
+     pixels of 2 × 2 */
+  paintTabGaps() {
+    const order = [
+      [0, 8, 2, 10],
+      [12, 4, 14, 6],
+      [3, 11, 1, 9],
+      [15, 7, 13, 5],
+    ];
+    const colour = getComputedStyle(document.documentElement).getPropertyValue('--fg').trim();
+    for (const canvas of this.tabGaps) {
+      const { width, height } = canvas;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = colour;
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++)
+          if (0.95 * (y / height) ** 1.3 > (order[y % 4][x % 4] + 0.5) / 16) ctx.fillRect(x, y, 1, 1);
+    }
   },
 
   buildViews() {
@@ -60,7 +81,6 @@ Object.assign(UI, {
         'button',
         {
           type: 'button',
-          className: view.gap ? 'gap' : '',
           dataset: { view: key },
           title: `${view.label} (${index + 1})`,
           onclick: () => this.setView(key),
@@ -69,7 +89,17 @@ Object.assign(UI, {
         ` ${view.label}`
       )
     );
-    nav.append(...this.viewTabs);
+    this.tabGaps = [];
+    for (const tab of this.viewTabs) {
+      if (this.VIEWS[tab.dataset.view].gap) {
+        const fade = el('canvas', { width: 8, height: 35 });
+        this.tabGaps.push(fade);
+        nav.append(el('span.tab-gap', { 'aria-hidden': 'true' }, fade));
+      }
+      nav.append(tab);
+    }
+    this.paintTabGaps();
+    Bus.on('theme', () => this.paintTabGaps());
     this.sideTabs = Object.entries(this.VIEWS.scenes.tabs).map(([key, { label }]) =>
       el('button', { type: 'button', dataset: { tab: key }, onclick: () => this.setSideTab(key) }, label)
     );

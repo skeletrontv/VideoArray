@@ -228,7 +228,7 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
     }, data);
   await put(bytes.slice(0, Math.floor(bytes.length / 8) * 4));
   const untouched = await other.evaluate(() => JSON.stringify(Project.data));
-  await button(other, 'Open project');
+  await button(other, 'Open');
   for (let i = 0; i < 100 && !other.said; i++) await other.waitForTimeout(50);
   check(
     /isn't complete/.test(other.said) &&
@@ -236,7 +236,7 @@ const button = (page, name) => page.locator('#project-actions').getByRole('butto
     'a cut-off zip is refused and the open project left alone'
   );
   await put(bytes);
-  await button(other, 'Open project');
+  await button(other, 'Open');
   await settled(other, 4);
   await other.waitForFunction(() => Sound.buffer && $('#project-status').textContent === 'Opened');
   check(
