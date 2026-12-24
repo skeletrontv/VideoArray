@@ -557,8 +557,7 @@ const Generators = {
         out.screen = pick(out.screen, GEN_SCREENS, 'both');
         for (const key of Object.keys(GEN_TRIGGERS)) out[key] = pick(out[key], GEN_SOURCES, 'off');
         out.calls = pick(out.calls, GEN_CALLS, 'off');
-        out.refocus = pick(out.refocus, GEN_REFOCUS, 'blur');
-        out.lens = out.lens === 'off' ? 'off' : 'on';
+        GenLens.normalise(out, pick);
         out.callCount = clamp(Math.round(out.callCount) || 5, 2, 9);
         out.callShow = Object.keys(GEN_CALL_WORDS)
           .filter((word) => String(out.callShow).split('+').includes(word))
@@ -589,7 +588,6 @@ const Generators = {
           'scrollSpeed',
           'traffic',
           'closer',
-          'grain',
         ])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);

@@ -33,11 +33,17 @@ const { chromium } = require('playwright');
       return { state, ...GenShow.shot(gen, state, state.flow, screen, 'full') };
     };
     const out = { cameras: {}, pulses: {} };
+    const ctx = new OffscreenCanvas(960, 540).getContext('2d', { willReadFrequently: true });
+    const hashOf = (from) => {
+      let hash = 0;
+      for (const v of from.getImageData(0, 0, 960, 540).data) hash = (hash * 31 + v) >>> 0;
+      return hash;
+    };
 
     // its way: no jumps or jerks (in views), the target in sight from the lock on and in the middle once there
     for (const land of ['mountains', 'islands', 'montreal']) {
-      const gen = make({ land });
-      const when = GenSeek.when(gen.pace);
+      const gen = make({ land, camMix: 'same', camShake: 0, camSpeed: 0.2 });
+      const when = GenSeek.when(gen);
       await settle(gen);
       const worst = { step: 0, jerk: 0, outside: 0, lost: 0, off: 0 };
       const places = new Set();
@@ -123,43 +129,69 @@ const { chromium } = require('playwright');
 
     // the same picture whichever way the playhead comes to it, with nothing kept
     await settle(gen);
-    const ctx = new OffscreenCanvas(960, 540).getContext('2d', { willReadFrequently: true });
     const draw = (t) => {
       Generators.drawn = '';
       Generators.paint(ctx, { x: 0, y: 0, w: 960, h: 540 }, gen, Project.data, t, { t, cell: null });
       return hashOf(ctx);
     };
-    const hashOf = (from) => {
-      let hash = 0;
-      for (const v of from.getImageData(0, 0, 960, 540).data) hash = (hash * 31 + v) >>> 0;
-      return hash;
-    };
     const moments = [2.5, 5.4, 5.9, 6.35, 14.4, 15.1]; // (wide, in the grain, getting sharp, out of focus, there, going out)
     const first = moments.map(draw);
     for (const key of ['seeks', 'called', 'ground']) delete wide[key];
     const again = [...moments].reverse().map(draw).reverse();
-    out.same = first.every((one, i) => one === again[i]);
+    out.again = first.every((one, i) => one === again[i]);
     out.differ = new Set(first).size;
 
-    // the camera: the zooms are quick, broken up on the way and sharp in between, at every length of cycle and with no sound
-    out.lens = {};
-    for (const pace of [1, 2, 4, 8]) {
-      const one = make({ pace });
-      const { zoom, there, clear, read, leave, home } = GenSeek.when(pace);
-      const at = (step) => shotAt(one, (step * pace) / 2 + 1e-6).m;
-      const calm = (step) => Object.values(at(step).lens).every((v) => v < 1e-3);
-      out.lens[pace] =
-        ((there - zoom) * pace) / 2 < 0.6 &&
-        at((zoom + there) / 2).lens.grain > 0.5 &&
-        at(clear).lens.grain < 1e-3 &&
-        at(read).lens.soft > 0.3 &&
-        at((leave + home) / 2).lens.grain > 0.4 &&
-        [1, zoom, leave, 7.95].every(calm) &&
-        read < leave &&
-        home < 8;
+    // the camera's transitions: every move gets there and back without a jump at either end, in time at every length of cycle
+    // and speed; every part of every kind draws; and between them the picture is as sharp as without
+    const LEVELS = ['grain', 'rush', 'iris', 'light', 'soft', 'split'];
+    const calm = ({ lens }) =>
+      LEVELS.every((key) => !(lens[key] > 1e-3 && !(key === 'light' && lens[key] > 0.999)));
+    out.moves = {};
+    for (const camMove of Object.keys(CAM_MOVES)) {
+      let ok = true;
+      for (const pace of [1, 4])
+        for (const camSpeed of [0, 1]) {
+          const one = make({ pace, camMix: 'same', camMove, camSpeed, camShake: 1 });
+          const { zoom, there, read, leave, home } = GenSeek.when(one);
+          const at = (step) => shotAt(one, (step * pace) / 2).m;
+          const e = 1e-4;
+          const near = (a, b) => Math.abs(at(a).cam.span / at(b).cam.span - 1) < 0.02 && Math.hypot(at(a).cam.x - at(b).cam.x, at(a).cam.y - at(b).cam.y) / at(a).cam.span < 0.02; // prettier-ignore
+          ok &&=
+            there < read && read < leave && home < 7.95 &&
+            near(zoom - e, zoom + e) && near(there - e, there + e) && near(leave - e, leave + e) &&
+            near(home - e, home + e) && near(8 - e, 8 + e) &&
+            at(there + e).near > 0.999 && at(home + e).near < 0.001 &&
+            [1, zoom - e, leave - e, 7.96].every((step) => calm(at(step))); // prettier-ignore
+        }
+      out.moves[camMove] = ok;
     }
-    const without = make({ grain: 0, refocus: 'none', lens: 'off' });
-    out.off = [5.4, 5.9, 6.35, 15.1].every((t) => Object.entries(shotAt(without, t).m.lens).every(([key, v]) => key === 'rush' || v === 0)); // prettier-ignore
+    const names = (gen_) => Array.from({ length: 16 }, (_, i) => JSON.stringify(GenLens.pick(gen_, 5, i)));
+    out.ready = new Set(names(gen)).size;
+    out.any = new Set(names(make({ camMix: 'any' }))).size;
+    out.same = new Set(names(make({ camMix: 'same' }))).size;
+    const without = make({ camMix: 'any', camGrain: 0, camBlur: 0 });
+    out.off = Array.from({ length: 200 }, (_, i) => shotAt(without, i / 5).m.lens).every((one) => !one.grain && !one.soft); // prettier-ignore
+
+    await settle(gen);
+    const cut = GenSeek.when(gen);
+    const pictures = new Set();
+    let count = 0;
+    for (const [key, list, when, more] of [
+      ['camBreak', CAM_BREAKS, 0.5, {}],
+      ['camFrom', CAM_FROM, 0.3, {}],
+      ['camFocus', CAM_FOCUS, 2.6, { camBreak: 'none', camView: 'off' }],
+      ['camLight', CAM_LIGHT, 0.3, { camBreak: 'none' }],
+    ])
+      for (const value of Object.keys(list)) {
+        const one = make({ camMix: 'same', camFocus: 'none', camLight: 'none', ...more, [key]: value });
+        const t = (cut.zoom * one.pace + cut.into.move * when) / 2;
+        Generators.drawn = '';
+        Generators.paint(ctx, { x: 0, y: 0, w: 960, h: 540 }, one, Project.data, t, { t, cell: null });
+        pictures.add(`${key} ${hashOf(ctx)}`);
+        count++;
+      }
+    out.parts = [pictures.size, count];
+
     // as big a picture in fewer pixels (the preview's) is the same one: no further off than a sharp map is, whose thinnest
     // lines are a pixel wide in both
     const small = new OffscreenCanvas(480, 270).getContext('2d', { willReadFrequently: true });
@@ -189,7 +221,7 @@ const { chromium } = require('playwright');
     const shown = (node) => !node.closest('[hidden]');
     out.panel = {
       play: ui.play.value,
-      own: [ui.closer, ui.callCount, ui.grain, ui.refocus, ui.lens].every(shown),
+      own: [ui.closer, ui.callCount, ui.camMix, ui.camSpeed, ui.camView].every(shown),
       others: [ui.scroll, ui.pace, ui.display, ui.callSound, ui.moveFold, ui.hud].some(shown),
     };
     return out;
@@ -212,10 +244,12 @@ const { chromium } = require('playwright');
     `…with more on it (${got.land.peaks.join(' / ')} summits)`
   );
   check(got.worker, 'the worker makes the same land');
-  check(got.same && got.differ === 6, 'a moment looks the same whichever way the playhead comes to it');
-  for (const [pace, ok] of Object.entries(got.lens))
-    check(ok, `${pace * 8} beats: a quick zoom, broken up on the way, then sharp, then a slip of the focus`);
-  check(got.off, 'without grain, blur and camera the picture stays sharp');
+  check(got.again && got.differ === 6, 'a moment looks the same whichever way the playhead comes to it');
+  for (const [move, ok] of Object.entries(got.moves))
+    check(ok, `move '${move}': there and back in time, with no jump at either end, sharp in between`);
+  check(got.ready === 16 && got.any > 12 && got.same === 1, `each zoom another: ${got.ready} ready-made in a row, ${got.any} of 16 of any parts, ${got.same} with Same`); // prettier-ignore
+  check(got.parts[0] === got.parts[1], `every part makes a picture of its own (${got.parts.join(' of ')})`);
+  check(got.off, 'without break-up and blur it stays whole and in focus');
   check(Math.max(...got.apart.slice(1)) < got.apart[0] + 1, `the preview’s smaller picture is as near in a zoom as a sharp one (${got.apart.map((v) => v.toFixed(1)).join(', ')})`); // prettier-ignore
   check(got.panel.play === 'seek' && got.panel.own && !got.panel.others, 'the panel shows its own rows');
   check(!errors.length, `no errors on the page ${errors.join(' / ')}`);

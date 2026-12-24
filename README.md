@@ -557,9 +557,13 @@ there a change shows in the cells at once.
 - **Zoom in on targets** (Maps, _Movement_; the ready-made **Zoom-in map**): a wide map seen from high up, twice as wide as
   the other invented ones. Small callouts come up on it, brackets go from one to the next and lock on to one, and the view
   zooms in on it, where the ground is called out: tops, the lowest and the steepest place, heights. Then back out, to the
-  next. The zooms are quick, about a beat: the picture breaks up into film grain, gathers into focus, and the focus slips
-  for a moment. _Grain_: how much it breaks up. _Then_: that moment as a blur, a blue cast, both or none. _Camera_: an iris
-  closing over the zoom, a rangefinder circle whose halves meet, and the focal length, f-stop, shutter and ISO along the top.
+  next. The zooms are quick (_Zoom transitions_): the view goes
+  there, the picture breaks up on the way and gathers again, and the focus lands. Each is made of parts that combine:
+  _Moves_ (zoom, snap, overshoot, punches, whip pan, cut), _Breaks up_ (film grain, big pixels, TV static, smear), _From_
+  (everywhere at once, from a side, the middle, the edges, in tiles), _Focus_ (slips after, pulls into focus, hunts) and
+  _Light_ (an iris, a shutter, a light leak). _Each zoom_: the same one, another of the 16 ready-made ones, or any parts.
+  _Speed_, _Break-up_, _Blur_, _Shake_: how much. _Viewfinder_: a circle whose halves meet as the focus lands, and the focal
+  length, f-stop, shutter and ISO.
   _Zoom beats_: how long one place takes (8 to 64 beats; 120 a minute without a track or BPM). _Closer_: 3 to 12 times.
   _Zoom_: how far off it starts. It keeps an even tempo, never in time with single beats. Contours, height bands and relief;
   Slices and Fly-over show contours.
@@ -722,12 +726,13 @@ js/gentraffic.js      GenTraffic: the wireframe's roads and train lines, its car
 js/genwire.js         GEN_STARTS, GEN_GROUNDS, GenWire: the wireframe city as a source of its own
 js/genscroll.js       GEN_WAYS, GenScroll: the endless scroll and what it tracks
 js/genseek.js         SEEK_DEFAULTS, GenSeek: the zoom-in map: its camera, target finder and callouts
-js/genlens.js         LENS_DEFAULTS, GEN_REFOCUS, GenLens: the camera it is seen through: grain, focus, iris, settings
+js/genlens.js         CAM_MOVES … CAM_SHOTS, GenLens: its transitions: moves, break-ups, focus, light, viewfinder
 js/genfield.js        GenField: Targeting on an endless scroll: towns, roads, bases, boats, aircraft
 js/gencraft.js        GenCraft: their symbols and wireframe models
 js/gentargets.js      GenTargets: the windows at the corners
 js/genwar.js          GenWar: colours firing missiles at each other
 js/panels/field.js    the panel rows for those
+js/panels/lens.js     the panel rows for the zoom-in map's transitions
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
 js/genscenes.js       GEN_SCENES, GenScenes: their scene changes played with the project's Transitions
 js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions

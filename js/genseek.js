@@ -7,7 +7,7 @@
  * A cycle is eight steps of `gen.pace` beats (`when` says when each part of it is), at an even tempo (Generators.evenFlow):
  * nothing here goes by the beats themselves, so nothing pulses, with a track or without. Invented land is made twice as
  * wide for it (GenMaps.vast), or the widest view would be no wider than the other maps'.
- * The zooms are quick, and as quick however long the cycle is (BEATS); what they do to the picture is GenLens.
+ * The zooms are quick, and as quick however long the cycle is; how they go there and what that does to the picture is GenLens.
  * Both are about a fixed point of the picture: the camera's way from the target goes with the width of the view
  * (`moment`), so nothing slides. A cycle ends looking at where the next begins. The order the targets come in (`tour`)
  * is settled once for a land, so any moment can be drawn first and a render matches the preview.
@@ -22,23 +22,19 @@ Object.assign(GEN_LOOK_BASE, SEEK_DEFAULTS);
 const GenSeek = {
   /* when, in steps of the cycle: the callouts come, the lock, in */
   STEPS: { call: 0.35, lock: 2, zoom: 2.6 },
-  /* how long, in beats: the zoom in, the picture getting sharp, the slip of the focus; the zoom out, getting sharp */
-  BEATS: { move: 0.9, sharpen: 1, soft: 0.9, back: 1.1, again: 0.7 },
-  /* all of it, in steps: `there` the zoom is over, `clear` the picture sharp, `read` its
-     callouts come, `home` it's far off again */
-  when(pace) {
-    const { move, sharpen, soft, back, again } = this.BEATS;
-    const there = this.STEPS.zoom + move / pace;
-    const clear = there + sharpen / pace;
-    const leave = 7.9 - (back + again) / pace;
-    return {
-      ...this.STEPS,
-      there,
-      clear,
-      read: clear + (soft * 0.6) / pace,
-      leave,
-      home: leave + back / pace,
-    };
+  /* All of it, in steps: `there` the zoom is over, `clear` the picture sharp, `read` its callouts come, `leave` it goes
+     out, `home` it's far off again; and how long the two transitions' stages take, in beats (GenLens.times). */
+  when(gen) {
+    const { pace } = gen;
+    const { zoom } = this.STEPS;
+    const into = GenLens.times(gen, 0.85 * pace);
+    // (the way out settles sooner)
+    const back = { move: into.move, sharpen: into.sharpen * 0.75, soft: into.soft * 0.5 };
+    const there = zoom + into.move / pace;
+    const clear = there + into.sharpen / pace;
+    const leave = 7.95 - (back.move + back.sharpen + back.soft) / pace;
+    const read = clear + (into.soft * 0.6) / pace;
+    return { ...this.STEPS, there, clear, read, leave, home: leave + back.move / pace, into, back };
   },
   DRIFT: 0.012, // how far the wide view drifts in a step, in views
   CREEP: 0.14, //  how much closer it still gets while it is there
@@ -95,13 +91,16 @@ const GenSeek = {
     const whole = Math.max(0, flow) / pace;
     const n = Math.floor(whole / 8);
     const at = whole - n * 8;
-    const { lock, zoom, there, leave, home } = this.when(pace);
-    const { move, sharpen, soft, back, again } = this.BEATS;
+    const { lock, zoom, there, leave, home, into, back } = this.when({ ...gen, pace });
     const spot = this.target(land, seed, n);
     const out = at > leave; // on the way to the next
-    const near = out
-      ? 1 - this.smooth((at - leave) / (home - leave))
-      : this.smooth((at - zoom) / (there - zoom));
+    const shot = GenLens.pick(gen, seed, n * 2 + (out ? 1 : 0));
+    // (a whip pan goes across first, and out it's the last thing it does)
+    const whip = shot.move === 'whip';
+    const k = out ? (at - leave) / (home - leave) : (at - zoom) / (there - zoom);
+    const [done, across] = GenLens.way(shot.move, out && whip ? 1 - k : k);
+    let near = out && !whip ? 1 - done : done;
+    if (near < 0) near *= 0.35; // (past the wide view only a little)
     const closest = (wide / this.times(gen)) * (1 - this.CREEP * this.smooth((at - zoom) / (leave - zoom)));
     const span = wide * (closest / wide) ** near;
     // the wide view this zoom is from or to, drifting on
@@ -116,8 +115,11 @@ const GenSeek = {
     x += Math.cos(way) * gone;
     y += Math.sin(way) * gone;
     // (as wide as it was: the target stays where it is in the picture until the last)
-    const share = (span - closest) / (wide - closest);
+    const share = ((span - closest) / (wide - closest)) * (whip ? 1 - across : 1);
     [x, y] = [spot.x + x * share, spot.y + y * share];
+    const moved = out ? (at - leave) * pace : (at - zoom) * pace;
+    const knock = GenLens.shaken(shot, moved, out ? back : into, way + 1);
+    [x, y] = [x + knock[0] * span, y + knock[1] * span];
     if (land.real) {
       const [rx, ry] = aspect.map((a) => Math.min(0.5, (span * a) / 2));
       [x, y] = [clamp(x, rx, 1 - rx), clamp(y, ry, 1 - ry)];
@@ -141,10 +143,7 @@ const GenSeek = {
       at,
       near,
       closest,
-      // (going out it breaks up less, and stays in focus)
-      lens: out
-        ? GenLens.at((at - leave) * pace, { move: back, sharpen: again }, gen, 0.75)
-        : GenLens.at((at - zoom) * pace, { move, sharpen, soft }, gen),
+      lens: GenLens.at(moved, out ? back : into, shot, gen),
     };
   },
 
@@ -249,7 +248,7 @@ const GenSeek = {
   paint(pen, view, map, s, size, between) {
     const { ctx, t } = pen;
     const { gen, land, seed, n, at, pace, lens } = s;
-    const { lock, read, leave } = this.when(pace);
+    const { lock, read, leave } = this.when(gen);
     const full = size === 'full';
     const beats = (from) => (at - from) * pace; // since a part of the cycle began
     // the land steps back a little, so what's on it stands out
@@ -265,9 +264,8 @@ const GenSeek = {
     // every place with a name: a small mark
     // (in a small cell only the highest while it's far off, and those called out)
     const most = full ? 99 : size === 'some' ? 24 : 0;
-    // (they go with the picture when it breaks up or blurs)
     const seen = [];
-    pen.dim(1 - clamp(Math.max(lens.grain * 2, lens.soft * 1.5), 0, 1), () =>
+    pen.dim(GenLens.marks(lens), () =>
       land.peaks.forEach((peak, i) => {
         if (i >= most && s.near < 0.6 && !list.includes(peak)) return;
         const { x, y, inside } = place(peak);
@@ -276,7 +274,7 @@ const GenSeek = {
         GenMaps.mark(pen, { x, y }, peak, peak === list[list.length - 1] ? r * 1.35 : r);
       })
     );
-    if (lens.soft > 0) GenLens.discs(pen, map, lens, seen);
+    if (lens.soft > 0) GenLens.discs(pen, map, gen, lens, seen);
     between();
 
     const each = (lock - this.STEPS.call) / list.length;
@@ -401,7 +399,7 @@ const GenSeek = {
   finder(pen, map, s, list, comes, place, size) {
     const { ctx, t } = pen;
     const { at } = s;
-    const { lock, zoom, there, leave, home } = this.when(s.pace);
+    const { lock, zoom, there, leave, home } = this.when(s.gen);
     if (at < comes(0) - 0.25) return;
     const target = place(list[list.length - 1]);
     const inner = s.closest / s.cam.span; // of the picture: what will fill it
@@ -459,8 +457,8 @@ const GenSeek = {
     const right = map.x + map.w - t;
     const text = long < 1 ? `${long * 1000} M` : `${long} KM`;
     pen.knock(text, right - w - t * 0.4 - pen.width(text, k), y, k);
-    if (s.gen.lens === 'on')
-      pen.knock(GenLens.settings(s, this.when(s.pace)).join('   '), map.x + t, map.y + t * 0.8, k);
+    if (s.gen.camView === 'on')
+      pen.knock(GenLens.settings(s, this.when(s.gen)).join('   '), map.x + t, map.y + t * 0.8, k);
     const { ctx } = pen;
     ctx.beginPath();
     ctx.moveTo(right - w, y + t * 0.12);
