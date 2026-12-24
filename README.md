@@ -124,7 +124,8 @@ and write video, which other browsers don't fully support yet.
      9 on a 3×3 grid gives each cell a different one; clips repeat if there are fewer than cells).
    - _Clip_ (with Each cell on Clip; faded otherwise): **Each a different clip**, or one clip of the folder to play
      it in every cell.
-   - _Start_: **Staggered** (each cell further through what it plays) or **Synced** (all from the start).
+   - _Start_: **Staggered** (each cell further through what it plays) or **Synced** (all from the start;
+     a live source is one and the same picture in every cell).
    - _Order_: **In order** or **Shuffled**.
    - Folder _each folder_: cell 1 plays the first folder, cell 2 the second, and so on.
    - Or drag a folder or clip from the library onto a cell. Click a cell to select it, shift-click to select
@@ -203,11 +204,11 @@ and write video, which other browsers don't fully support yet.
    while that plays; a loaded track plays over and over. _Save still_ saves what the Show shows; Render still makes the
    Clip, from the start.
 10. **Seamless loop** (Export panel). The render's last frame flows into its first, so it can play on repeat
-   with no jump. Over the first _Loop blend_ seconds each cell blends from what it would show just after the
-   end into its start, so frame 0 is exactly the frame that follows the last one. Cells that repeat exactly
-   within the duration (a 3 s clip in a 30 s render) need no blend and are left alone. Swapping cells avoid
-   starting anything near the end, and their loop point is blended like one more swap (their swap blend
-   length and a mode from their ticked blends). The preview plays the same loop.
+    with no jump. Over the first _Loop blend_ seconds each cell blends from what it would show just after the
+    end into its start, so frame 0 is exactly the frame that follows the last one. Cells that repeat exactly
+    within the duration (a 3 s clip in a 30 s render) need no blend and are left alone. Swapping cells avoid
+    starting anything near the end, and their loop point is blended like one more swap (their swap blend
+    length and a mode from their ticked blends). The preview plays the same loop.
 11. **Logos & images** (their own library, left pane): add a folder of logos (PNG, SVG, WebP, JPG). The
     _Logos_ panel puts one over every cell, chosen cells (set per cell in the Cell group) or once over the
     whole frame: one of nine positions, margin, size, opacity, original colour or white/black/a tint, a blend
@@ -618,7 +619,9 @@ there a change shows in the cells at once.
   possible without rushing it, else Transition.
 - _Cells_: how cells playing the same live source differ. **Same**: all alike. **Offset**: each cell at its own
   moment, with its own hits and its auto changes on a different beat. **Own** (the default): each also picks its
-  own patterns and noise. Every cell still hits on the beat.
+  own patterns and noise. Every cell still hits on the beat. Cells filled with _Start_: **Synced** all show one and the
+  same picture instead, whatever is set here: it is drawn once a frame and copied into the others, as with **Same**, so a
+  full grid costs about as much as one cell.
 - **In the Library** each one you sent from the Live view is a file, in a folder called _Live sources_ (beside Generated
   and Loops), with a picture. Drag one, or the whole folder, onto cells; ☆ it; click it to change it in the Live view; ✕
   deletes it (Ctrl+Z brings it back). In the Library view, _Live_ lists only them in All files, _Details_ plays the picked
@@ -755,6 +758,7 @@ js/panels/field.js    the panel rows for those
 js/panels/lens.js     the panel rows for the zoom-in map's transitions
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
 js/genloop.js         GEN_AT_LOOP, GenLoop: live sources at the loop point of a Clip, and in a long Show
+js/gencopies.js       GenCopies: Synced live sources (and Cells: Same), drawn once a frame and copied to every cell
 js/genscenes.js       GEN_SCENES, GenScenes: their scene changes played with the project's Transitions
 js/genjourney.js      GEN_TOURS, GEN_CHANGES, GenChange, GenTour, GenJourney: globe to city, tours, map transitions
 js/genshow.js         GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GenShow, ShowPen: the maps' survey: camera moves, focus pulls, displays
