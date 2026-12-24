@@ -443,7 +443,7 @@ A cell can play a **live source** instead of clips: a picture made fresh every f
 
 **The Live view (key 8)** is where they're made:
 
-1. Pick one in the gallery under the preview (it moves while the pointer is on it), or press **+ New**.
+1. Pick one in the gallery under the preview, or press **+ New**.
 2. Set it up on the right and watch the big preview: **One** picture, **In cells** (your grid, each cell its own way) or
    **On the wall** (across your screens). It runs with the transport paused; **Test beat** plays it to a made-up beat,
    **Track** to your music. **Full** fills the screen.
