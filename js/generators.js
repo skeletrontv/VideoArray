@@ -695,6 +695,22 @@ const Generators = {
     return beat.index + since / Math.max(0.1, length);
   },
 
+  /* Beats at a tempo that never changes, for an endless scroll → { flow, tempo (beats a second), exact (the same as flowAt:
+     the beats are a steady grid) }. Flow follows each beat, so with detected hits or a live input it speeds up, slows
+     down and stops. */
+  evenFlow(project, time) {
+    const live = Sound.liveBeats(project);
+    if (live || !Sound.tempoOn(project)) return { flow: Math.max(0, time) * 2, tempo: 2, exact: !live };
+    const grid = Sound.grid(project);
+    if (!grid) {
+      const tempo = (Sound.typedBpm(project) || Sound.analysis.bpm || 120) / 60;
+      return { flow: time * tempo, tempo, exact: false };
+    }
+    const [first = 0] = Sound.beats(project);
+    const flow = (time - first) / grid.period;
+    return { flow: Math.max(-60, flow), tempo: 1 / grid.period, exact: flow >= 0 };
+  },
+
   /* The latest `count` hits (Sound.lastHit), the newest first → [{ index, since: seconds, flow: flowAt there }]. */
   recent(project, now, source, beat, count) {
     const kept = Sound.liveHits(project, source);
@@ -823,14 +839,20 @@ const Generators = {
       // beats gone by, with the part of this one (from a number of whole surveys or journeys, so none is below 0)
       const from = (gen.play === 'journey' ? 80 : 64) + vary.beats;
       const shown = gen.play !== 'drift';
-      if (shown || GenTour.is(gen.land) || gen.change !== 'cut')
-        u.flow = from + this.flowAt(project, now, beat);
+      const beats = from + this.flowAt(project, now, beat);
+      if (shown || GenTour.is(gen.land) || gen.change !== 'cut') u.flow = beats;
+      if (gen.play === 'scroll') {
+        const even = this.evenFlow(project, now);
+        u.flow = from + even.flow;
+        // (its own time isn't the beats' then: GenScenes, GenRadar)
+        if (!even.exact) Object.assign(u, { tempo: even.tempo, beats });
+      }
       if (gen.change !== 'cut' && set === 'auto') {
         // the kind of map before this one, and how many beats ago it changed
         const old = seededRandom(vary.seed + (turn - 1) * 7919 + 1)();
         u.was = turn ? Math.floor(old * names.length) : a;
         u.turns = turn;
-        u.turned = ((Math.max(0, beat.index) + vary.phase) % gen.every) + (u.flow - Math.floor(u.flow));
+        u.turned = ((Math.max(0, beat.index) + vary.phase) % gen.every) + (beats - Math.floor(beats));
       }
       if (shown) {
         // what the sound sets off: [which hit it was, seconds since] each

@@ -180,6 +180,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `places/<id>-blocks.js` (`pack.py`'s `BLOCKS`) → `land.blocks`, on every real land that has that spot on it.
   Scroll (`js/genscroll.js`): the camera's place goes on past 1; `GenScroll.tracked` works out what's locked on to from
   where it is, never from the frame before; `picked` is settled once per land so nothing changes in mid-crossing.
+  Its `state.flow` is `Generators.evenFlow`, never the uneven beats of hits or a live input (`state.tempo` / `state.beats`
+  are set when the two differ), and nothing on its map may pulse: no lift, scan or jolt. `GenShow.views` measures every
+  camera's widest view: whatever changes that with the beat throws the map about (`state.punch` is 'drift' only).
   `GenMaps.view` with a camera and 'flight' needs `cam.far` (the way come, not wrapped), or the net slides over the land.
   Links (`js/genlink.js`, `gen.link`): `GenLink.follow` swaps a recipe for one with its leader's land, `sites(n)` (asked for
   in `GenShow.target`, by leader and followers alike) and, for a wireframe, `led` (cycle, beats since the pick, flow).

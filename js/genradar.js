@@ -24,7 +24,7 @@ const GenRadar = {
       return state.pings.map(({ since }) => since / this.SECONDS).filter((k) => k < 1 + this.BLIP);
     if (gen.radar === 'off') return [];
     const every = Number(gen.radar);
-    const since = ((state.flow % every) + every) % every;
+    const since = mod(state.beats ?? state.flow, every); // (on the beats, also where the map doesn't follow them)
     return [0, 1, 2].map((n) => (since + n * every) / (every * this.SWEEP)).filter((k) => k < 1 + this.BLIP);
   },
 

@@ -544,7 +544,8 @@ there a change shows in the cells at once.
   the buildings are the real ones, as simple blocks (Land: **Downtown Montreal**, and near there in the other Montreal
   places): footprints from Overture Maps, 7 in 10 of the heights estimated from the buildings beside them (shown as ~).
 - **Endless scroll** (Maps, _Movement_): the land goes by to the right, left, up or down (_Goes_, _Pace_) without end;
-  what stands out on it is locked on to as it comes into view, followed, and let go at the other side. With _Map_ on
+  what stands out on it is locked on to as it comes into view, followed, and let go at the other side. It goes by at an even
+  pace: only what Sound triggers set off follows the beat. With _Map_ on
   Fly-over it is a flight over hills. A real place ends, so its map goes to and fro.
 - **Callouts** On / Off (City rises, Endless scroll, Journey): the labels on buildings, trains, tracked places and the
   globe.

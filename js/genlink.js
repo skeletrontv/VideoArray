@@ -106,15 +106,16 @@ const GenLink = {
     const sites = this.sites(lead);
     const { length } = lead;
     const state = Generators.state(gen, project, now, look);
-    const as = (n, into, flow) => {
+    const as = (n, into, flow, tempo) => {
       const { land, seed, at, km, world, title } = GenTour.at(leader, n);
       const own = { land, seed, at, km, world: world ?? seed, title: gen.title || title };
-      return { gen: { ...gen, ...own, sites, led: { n, into, flow } }, state: { ...state, flow } };
+      return { gen: { ...gen, ...own, sites, led: { n, into, flow } }, state: { ...state, flow, tempo } };
     };
     const { flow } = lead;
     if (!this.FOLLOWS.includes(gen.play)) {
-      const out = as(lead.n, lead.into, state.flow);
-      if (GenTour.is(leader.land)) out.gen.toured = { n: lead.n, ago: lead.into, every: length }; // (GenScenes)
+      const out = as(lead.n, lead.into, state.flow, state.tempo);
+      if (GenTour.is(leader.land))
+        out.gen.toured = GenScenes.timed({ n: lead.n, ago: lead.into, every: length }, lead.state.tempo); // (GenScenes)
       delete out.gen.sites;
       delete out.gen.led;
       return out;
@@ -126,7 +127,7 @@ const GenLink = {
       else into -= lead.pick;
     }
     const step = (k, since) => {
-      const out = as(k, since, flow);
+      const out = as(k, since, flow, lead.state.tempo);
       out.state.uOwn = lead.state.uOwn;
       if (gen.play === 'survey') {
         delete out.gen.led;

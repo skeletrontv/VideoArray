@@ -893,6 +893,59 @@ function check(ok, message) {
         if (Math.min(x - reach[0], 1 - x - reach[0], y - reach[1], 1 - y - reach[1]) < -1e-6) out++;
       }
     }
+    // …whatever the beats do (no sound at all, a steady BPM, hits at uneven times, a live input), and no beat shows on the map; the
+    // survey's widest view, which its camera is measured in, stays the same through a beat too
+    const jerks = {};
+    const screen = { w: 960, h: 540 };
+    const audio = { ...Project.data.audio };
+    const sounds = {
+      beats: Sound.beats,
+      grid: Sound.grid,
+      liveBeats: Sound.liveBeats,
+      lastBeat: Sound.lastBeat,
+      countAt: Sound.countAt,
+    };
+    const times = Array.from({ length: 40 }, (_, i) => i * 0.7 + 0.25 * Math.sin(i * 5));
+    Object.assign(Project.data.audio, { on: true, bpm: 55, bpmOn: true, downbeat: null });
+    const kinds = {
+      off: {},
+      bpm: {},
+      hits: { beats: () => times, grid: () => null },
+      live: {
+        liveBeats: () => true,
+        countAt: () => null,
+        lastBeat: (_, t) => ({ index: Sound.beatBefore(times, t), time: times[Sound.beatBefore(times, t)] }),
+      },
+    };
+    for (const [kind, sound] of Object.entries(kinds)) {
+      Object.assign(Sound, sounds, sound);
+      Project.data.audio.on = kind !== 'off';
+      const worst = { step: 0, pulse: 0, wide: 0 };
+      const strip = make({ ...GEN_LOOKS.strip[1], land: 'mountains' });
+      const survey = make({ play: 'survey' });
+      let before = null;
+      for (let i = 0; i < 300; i++) {
+        const t = 3 + i / 30;
+        const state = Generators.state(strip, Project.data, t, { t, cell: null });
+        const { cam } = GenShow.shot(strip, state, state.flow, screen, 'full');
+        const wide = GenShow.views(
+          survey,
+          Generators.state(survey, Project.data, t, { t, cell: null }),
+          screen
+        ).wide;
+        if (before) {
+          const step = Math.hypot(cam.x - before.cam.x, cam.y - before.cam.y);
+          if (before.step) worst.step = Math.max(worst.step, Math.abs(step / before.step - 1));
+          worst.wide = Math.max(worst.wide, Math.abs(wide / before.wide - 1));
+          before.step = step;
+        }
+        worst.pulse = Math.max(worst.pulse, state.uLift, state.punch, state.sweep + 1);
+        before = { cam, wide, step: before && before.step };
+      }
+      jerks[kind] = Math.max(...Object.values(worst));
+    }
+    Object.assign(Sound, sounds);
+    Project.data.audio = audio;
     // what's tracked comes in at one side, crosses with the land, and goes at the other
     const gen = { ...make({ play: 'scroll', map: 'contour' }), flying: false };
     const box = { x: 0, y: 0, w: 960, h: 540 };
@@ -950,6 +1003,7 @@ function check(ok, message) {
       middle: [middle.known, middle.buildings.length, middle.tallest[0].metres],
       far: middle.buildings.filter(({ far }) => far > 1).length,
       uneven,
+      jerks,
       out,
       crossings: [crossed, crossings.length],
       apart,
@@ -970,6 +1024,8 @@ function check(ok, message) {
     `downtown Montreal stands in its real buildings (${more.middle[1]} in the middle, the highest ${more.middle[2]} m)`
   );
   check(more.uneven < 0.001, `the scroll keeps its pace (${more.uneven.toFixed(4)} off)`);
+  for (const [kind, off] of Object.entries(more.jerks))
+    check(off < 0.001, `no beat shows in how a map goes by (${kind}: ${off.toFixed(4)} off)`);
   check(!more.out, `and stays inside a real place (${more.out} moments outside)`);
   check(
     more.crossings[0] === more.crossings[1] && more.crossings[1] > 3,

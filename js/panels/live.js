@@ -877,7 +877,7 @@ Object.assign(UI, {
       )
     );
     return [
-      fold(
+      (controls.moveFold = fold(
         'map-movement',
         'How it moves',
         drift(
@@ -916,7 +916,7 @@ Object.assign(UI, {
           controls.aim,
           this.info('Summit to summit: each move goes to another summit. Fly-overs always go straight on.')
         ))
-      ),
+      )),
       (controls.readoutFold = fold(
         'map-readouts',
         'Cursor and readouts',
@@ -1120,6 +1120,8 @@ Object.assign(UI, {
     for (const row of ['mapRow', 'scanRow', 'pointerRow']) controls[row].hidden = shots;
     controls.pathRow.hidden = shots || gen.play !== 'drift';
     for (const row of controls.driftRows) row.hidden = gen.play !== 'drift';
+    // (an endless scroll goes by evenly, whatever the beat)
+    controls.moveFold.hidden = gen.play === 'scroll';
     controls.readoutFold.hidden = gen.play !== 'drift';
     controls.placeRows.hidden = gen.layout !== 'panels';
     if (document.activeElement !== controls.title) controls.title.value = gen.title;
