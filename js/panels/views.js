@@ -62,7 +62,6 @@ Object.assign(UI, {
       )
     );
     nav.append(...this.viewTabs);
-    ViewMotion.build();
     this.setView(this.VIEWS[Chrome.state.view] ? Chrome.state.view : 'scenes', { quiet: true });
   },
 

@@ -1,4 +1,4 @@
-/* viewmotion.js: the quick transition between two views (panels/views.js). On trial: five to choose from.
+/* viewmotion.js: the quick transition between two views (panels/views.js).
  *
  * Defines: ViewMotion
  *
@@ -7,47 +7,32 @@
  * layout, no canvas resize and no script per frame, so playback goes on beside it. Switching again on the way starts
  * from wherever things have got to.
  *
- * - The edge panels: the sections that are new, or have moved, come in one of the STYLES. What stays put stays still.
+ * - The edge panels: where a section is new, or has moved, the panel clears out of noise in four steps. What stays put
+ *   stays still.
  * - The bottom: the Sequencer's lanes and the Live view's gallery or strip grow up from the bottom edge, and sink back into it,
  *   and the transport rides on them. The picture shrinks or grows from its old place to its new one. It has no other
- *   effect, whatever the style. What sinks is no longer part of the view: it's kept on screen (`.leaving`), out of
+ *   effect. What sinks is no longer part of the view: it's kept on screen (`.leaving`), out of
  *   reach of the pointer, until it's gone.
  *
- * `switch(change)` runs `change` (the new view's layout) between measuring before and after. The style is this
- * browser's (Chrome.state.motion); `slow` stretches everything ×SLOW, to look at it. Nothing moves at start-up, in full
- * screen, in a hidden window, or where the system asks for less motion.
+ * `switch(change)` runs `change` (the new view's layout) between measuring before and after. Nothing moves at start-up, in
+ * full screen, in a hidden window, or where the system asks for less motion.
  */
 'use strict';
 
 const ViewMotion = {
-  /* key: [name, ms for the panels, ms for the bottom bar and the picture] */
-  STYLES: {
-    slide: ['Slide', 150, 150], //       in from the window's edges
-    scan: ['Scan', 180, 180], //         a lit line runs down and leaves the new panel behind it
-    cascade: ['Cascade', 190, 170], //   section after section drops into place
-    static: ['Static', 140, 140], //     out of noise, in four steps
-    shutters: ['Shutters', 130, 130], // slats that close up
-  },
-  EASE: 'cubic-bezier(0.2, 0.75, 0.25, 1)', // off at once, then settling
-  SLOW: 8,
-  SLAT: 40, //    px: a slat of Shutters
-  LEAD: 0.45, //  Shutters, Cascade: the share of the time between the first piece's start and the last's
-  GRAINS: [1, 0.55, 0.28, 0.1], // Static: how much of the panel the noise covers, step by step
-  slow: false,
+  MS: 140,
+  EASE: 'cubic-bezier(0.2, 0.75, 0.25, 1)', // the bottom bars and the picture: off at once, then settling
+  GRAINS: [1, 0.55, 0.28, 0.1], // the noise's four steps: how much of the panel the noise covers, step by step
+  on: true, //     (tests turn it off, or slow it down)
+  rate: 1,
   running: [], //  the animations under way
   extras: [], //   nodes made for them
   moving: false,
 
-  /* the style in use, or 'off' */
-  get style() {
-    const { motion } = Chrome.state;
-    return motion === 'off' || this.STYLES[motion] ? motion : 'slide';
-  },
-
   /* Change the view with `change()`, and show the way from one to the other. */
   switch(change) {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (this.style === 'off' || still || document.hidden || document.fullscreenElement) {
+    if (!this.on || still || document.hidden || document.fullscreenElement) {
       this.stop();
       change();
       return;
@@ -60,11 +45,10 @@ const ViewMotion = {
     Preview.resize();
     if (UI.liveShown()) UI.fitLive();
     const after = this.look();
-    const [, panels, bottom] = this.STYLES[this.style];
     this.moving = true;
     document.body.classList.add('view-moving');
-    this.bottom(before, after, bottom);
-    for (const side of ['left', 'right']) this.panel(side, before[side], after[side], panels);
+    this.bottom(before, after, this.MS);
+    for (const side of ['left', 'right']) this.panel(side, before[side], after[side], this.MS);
     const run = this.running;
     Promise.all(run.map((animation) => animation.finished)).then(
       () => run === this.running && this.stop(),
@@ -89,9 +73,8 @@ const ViewMotion = {
   },
 
   /* One animation; `from` and `to` as in Element.animate. */
-  play(node, from, to, duration, { delay = 0, easing = this.EASE } = {}) {
-    const rate = this.slow ? this.SLOW : 1;
-    const options = { duration: duration * rate, delay: delay * rate, easing, fill: 'both' };
+  play(node, from, to, duration, easing = this.EASE) {
+    const options = { duration: duration * this.rate, easing, fill: 'both' };
     this.running.push(node.animate([from, to], options));
   },
 
@@ -263,52 +246,11 @@ const ViewMotion = {
     const top = Math.max(rect.top, nodes[0][1].top);
     const edge = side === 'left' ? 1 : 0; // (the panel's own border stays)
     const area = { left: rect.left + 1 - edge, top, width: rect.width - 1, height: rect.bottom - top };
-    this[this.style]({ side, area, nodes: nodes.map(([node]) => node) }, ms);
+    this.noiseOver(area, ms);
   },
 
-  slide({ side, area, nodes }, ms) {
-    const by = (side === 'left' ? -1 : 1) * area.width;
-    for (const node of nodes)
-      this.play(node, { transform: `translateX(${by}px)` }, { transform: 'none' }, ms);
-  },
-
-  cascade({ nodes }, ms) {
-    const gap = nodes.length > 1 ? Math.min(30, (ms * this.LEAD) / (nodes.length - 1)) : 0;
-    nodes.forEach((node, i) =>
-      this.play(
-        node,
-        { transform: 'translateY(-14px)', opacity: 0 },
-        { transform: 'none', opacity: 1 },
-        ms - gap * (nodes.length - 1),
-        { delay: gap * i }
-      )
-    );
-  },
-
-  scan({ area }, ms) {
-    const frame = this.extra('view-cover', area);
-    const curtain = this.extra('view-curtain', { ...area, left: 0, top: 0 }, frame);
-    const to = `translateY(${area.height}px)`;
-    this.play(curtain, { transform: 'none' }, { transform: to }, ms, {
-      easing: 'cubic-bezier(0.3, 0.2, 0.6, 1)',
-    });
-  },
-
-  shutters({ area }, ms) {
-    const frame = this.extra('view-cover', area);
-    const count = Math.ceil(area.height / this.SLAT);
-    for (let i = 0; i < count; i++) {
-      const slat = { left: 0, top: i * this.SLAT, width: area.width, height: this.SLAT + 0.5 };
-      const delay = (ms * this.LEAD * i) / Math.max(1, count - 1);
-      const [open, shut] = [{ transform: 'scaleY(1)' }, { transform: 'scaleY(0)' }];
-      this.play(this.extra('view-slat', slat, frame), open, shut, ms * (1 - this.LEAD), {
-        delay,
-        easing: 'ease-in',
-      });
-    }
-  },
-
-  static({ area }, ms) {
+  /* noise over `area`, thinning out */
+  noiseOver(area, ms) {
     const frame = this.extra('view-cover', area);
     const step = ms / this.GRAINS.length;
     this.noise().forEach((image, i) => {
@@ -316,11 +258,11 @@ const ViewMotion = {
       node.style.backgroundImage = image;
       node.style.backgroundPosition = `${-3 * (newSeed() % 100)}px ${-3 * (newSeed() % 100)}px`;
       // on for its step, then off
-      this.play(node, { opacity: 1 }, { opacity: 0 }, step * (i + 1), { easing: 'steps(1, end)' });
+      this.play(node, { opacity: 1 }, { opacity: 0 }, step * (i + 1), 'steps(1, end)');
     });
   },
 
-  /* Static's four tiles of noise, the panel's own dim colours, made once a theme → CSS images */
+  /* the four tiles of noise, the panel's own dim colours, made once a theme → CSS images */
   noise() {
     const { theme } = document.documentElement.dataset;
     if (this.noiseTheme === theme) return this.tiles;
@@ -346,24 +288,5 @@ const ViewMotion = {
       return `url(${canvas.toDataURL()})`;
     });
     return this.tiles;
-  },
-
-  /* The trial's choice, at the right end of the tabs. */
-  build() {
-    const options = [...Object.entries(this.STYLES).map(([key, [name, ms]]) => [key, `${name} · ${ms} ms`])];
-    const select = UI.select([...options, ['off', 'Off']], (value) => {
-      Chrome.state.motion = value;
-      Chrome.save();
-      select.blur(); // (the number keys go on switching views)
-    });
-    select.id = 'view-motion';
-    select.title = 'The transition between views (on trial)';
-    select.value = this.style;
-    const slow = UI.button('Slow', () => {
-      this.slow = !this.slow;
-      slow.classList.toggle('on', this.slow);
-    });
-    slow.title = `Slow the transition down ×${this.SLOW}, to look at it`;
-    $('#views').append(el('div', { id: 'view-trial' }, el('span', {}, 'Transition'), select, slow));
   },
 };

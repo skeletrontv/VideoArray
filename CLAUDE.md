@@ -372,8 +372,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   overflow auto/scroll (a `file://` page can't read its own style rules); a new scrolling box goes in that list,
   and `npm test` fails if one is missing. It reads the layout (`measure`) only on scroll, resize and its
   `SCAN_MS` scan, never per animation frame, clears only its bands, and draws nothing in full screen.
-- Switching views (`js/viewmotion.js` → `ViewMotion`, on trial: five styles, picked at the right end of the tabs,
-  `Chrome.state.motion`): `UI.setView` → `ViewMotion.switch(change)`, where `changeView` lays the new view out at once and
+- Switching views (`js/viewmotion.js` → `ViewMotion`): `UI.setView` → `ViewMotion.switch(change)`, where `changeView` lays the new view out at once and
   the rest is compositor animations (transform / opacity only) from the old places to the new. Never animate a size: a
   panel or preview that changes size each frame resizes canvases while a show plays. A bottom bar that leaves stays on
   screen as `.leaving` (its `hidden` is already true). `tools/viewmotion-test.js` checks that all 56 switches end up
@@ -593,8 +592,11 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   never asks for frames itself. The graphics card's time (`EXT_disjoint_timer_query`) is taken only while the panel is
   open. The export names nothing of the user's: put no names, titles, places or error texts in it
   (`tools/diagnostics-test.js` checks). What can go wrong on a graphics card should `note` itself.
-- The Live gallery's pictures are kept (`LookStore`) by the app's version and the look's recipe, so a change to a shader
-  shows there only after the version is bumped.
+- The Live gallery's pictures are ready-made (`looks/<key>.webp`, 224 × 126, made by `npm run looks`; `js/lookpictures.js` says what
+  recipe each is of). **After adding or changing a look, or a shader, run it** (`node tools/look-pictures.js <key>…` for some). A
+  look whose recipe changed is drawn in the browser instead (`tendCards`: one now and then, never while playing, kept in
+  `LookStore` by the app's version); a changed shader can't be told. Never go back to drawing the gallery as Live opens:
+  each look can need a shader of its own, which held the page up for seconds. `tools/diagnostics-test.js` checks that none is missing.
 - Bulge (`bulge.js`; `look.bulge`, `look.bulgeAmount`, `cell.bulge`): the last thing `Compositor.finishOver` draws, on the
   finished picture, preview and render alike: one upload, one quad a bulged cell. It reads the canvas it writes to, so
   it must run once per finish and only over cells drawn afresh (a clip holds). `GenScreens.flat` keeps a Screens source from

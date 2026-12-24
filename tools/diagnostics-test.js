@@ -51,9 +51,35 @@ const check = (ok, text) => {
     });
   };
 
+  // ── the gallery's ready-made pictures ──
   let page = await open();
+  const ready = await page.evaluate(async () => {
+    UI.setView('sources');
+    const cards = [...UI.liveStage.cards];
+    const images = cards.map(([, card]) => card.node.querySelector('img'));
+    await Promise.all(images.filter(Boolean).map((image) => image.decode().catch(() => {})));
+    return {
+      looks: cards.length,
+      old: Object.keys(GEN_LOOKS).filter((key) => LOOK_PICTURES[key] !== UI.lookMark(key)),
+      shown: images.filter((image) => image && image.naturalWidth === UI.CARD.width).length,
+      shaders: GenShapes.programs.size,
+    };
+  });
+  check(
+    !ready.old.length && ready.shown === ready.looks,
+    `every look has its ready-made picture (${ready.shown} of ${ready.looks}; run npm run looks for: ${ready.old.join(', ') || 'none'})`
+  );
+  check(!ready.shaders, 'and the gallery makes no shader');
+  await page.evaluate(() => localStorage.clear());
+  await page.close();
+
+  // ── without them (looks that have changed since), it draws them itself, and keeps those ──
+  await context.route('**/js/lookpictures.js', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: 'const LOOK_PICTURES = {};' })
+  );
+  page = await open();
   const first = await gallery(page);
-  check(first.shaders > 0 && !first.kept, 'a first visit draws the gallery');
+  check(first.shaders > 0 && !first.kept, 'a first visit draws looks without one');
   await page.waitForFunction(async () => (await LookStore.all()).length >= 9);
 
   // ── the panel ──
@@ -64,7 +90,11 @@ const check = (ok, text) => {
     UI.liveStage.running = true;
     UI.wakeLive();
   });
-  await page.waitForFunction(() => /fps/.test(UI.diagUi.speed.textContent), null, { timeout: 60000 });
+  await page.waitForFunction(
+    () => Diagnostics.speed('live') && /app/.test(UI.diagUi.frame.textContent),
+    null,
+    { timeout: 60000 }
+  );
   const panel = await page.evaluate(() =>
     Object.fromEntries(Object.entries(UI.diagUi).map(([key, node]) => [key, node.textContent]))
   );

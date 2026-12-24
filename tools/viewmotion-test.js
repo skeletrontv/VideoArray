@@ -20,7 +20,7 @@ const check = (ok, what) => {
   await page.evaluate(() => {
     window.T = {
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-      style: (name) => (Chrome.state.motion = name),
+      motion: (on) => (ViewMotion.on = on),
       // where everything lies in a view
       places: () =>
         [
@@ -48,12 +48,12 @@ const check = (ok, what) => {
     };
   });
 
-  /* ── every view after every other, in every style, lies as it does without ── */
+  /* ── every view after every other, lies as it does without ── */
   const same = await page.evaluate(async () => {
     const keys = Object.keys(UI.VIEWS);
     const off = {};
     UI.showMiddle('composition');
-    T.style('off');
+    T.motion(false);
     for (const key of [...keys, ...keys]) {
       UI.setView(key);
       await T.wait(60);
@@ -61,18 +61,16 @@ const check = (ok, what) => {
     }
     const wrong = [];
     const pairs = keys.flatMap((a) => keys.filter((b) => b !== a).map((b) => [a, b]));
-    const styles = Object.keys(ViewMotion.STYLES);
-    for (const [index, [a, b]] of pairs.entries()) {
-      const style = styles[index % styles.length];
-      T.style('off');
+    for (const [a, b] of pairs) {
+      T.motion(false);
       UI.setView(a);
-      T.style(style);
+      T.motion(true);
       UI.setView(b);
       if (UI.view !== b || document.body.dataset.view !== b) wrong.push(`${a} → ${b}: not at once`);
       for (const one of ViewMotion.running) one.finish();
       await T.wait(60);
-      if (T.left()) wrong.push(`${a} → ${b} (${style}): left ${T.left()}`);
-      if (T.places() !== off[b]) wrong.push(`${a} → ${b} (${style}): lies elsewhere`);
+      if (T.left()) wrong.push(`${a} → ${b}: left ${T.left()}`);
+      if (T.places() !== off[b]) wrong.push(`${a} → ${b}: lies elsewhere`);
     }
     return { wrong, pairs: pairs.length };
   });
@@ -85,14 +83,14 @@ const check = (ok, what) => {
   const bars = await page.evaluate(async () => {
     const top = (name) => Math.round($(name).getBoundingClientRect().top);
     const start = (from, to) => {
-      T.style('off');
+      T.motion(false);
       UI.setView(from);
       const old = {
         transport: top('#transport'),
         lanes: top('#sequencer'),
         picture: $('#preview-stack').getBoundingClientRect(),
       };
-      T.style('slide');
+      T.motion(true);
       UI.setView(to);
       for (const one of ViewMotion.running) one.pause(); // (at its start)
       return old;
@@ -112,7 +110,7 @@ const check = (ok, what) => {
       top('#live-strip') > top('#transport') + 100 &&
       top('#transport') === old.transport &&
       JSON.stringify($('#preview-stack').getBoundingClientRect()) === JSON.stringify(old.picture);
-    for (const one of ViewMotion.running) one.currentTime = 140; // (nearly there: it covers the old ruler)
+    for (const one of ViewMotion.running) one.currentTime = 135; // (nearly there: it covers the old ruler)
     const spot = $('#ruler').parentNode.getBoundingClientRect();
     out.strip &&= !!document.elementFromPoint(spot.left + 40, spot.bottom - 40).closest('#live-strip');
     out.strip &&= getComputedStyle($('#live-strip')).zIndex === '1';
@@ -135,10 +133,10 @@ const check = (ok, what) => {
 
   /* ── keys and clicks on the way ── */
   await page.evaluate(() => {
-    T.style('off');
+    T.motion(false);
     UI.setView('scenes');
-    T.style('scan');
-    ViewMotion.slow = true;
+    T.motion(true);
+    ViewMotion.rate = 8;
   });
   await page.keyboard.press('3');
   await page.keyboard.press('7');
@@ -163,7 +161,7 @@ const check = (ok, what) => {
   await page.locator('#view-tabs [data-view=scenes]').click({ timeout: 1000 });
   await page.evaluate(() => $('#play').scrollIntoView());
   const box = await page.locator('section[data-key=presets] h2').boundingBox();
-  await page.mouse.click(box.x + 60, box.y + box.height / 2); // under the curtain still
+  await page.mouse.click(box.x + 60, box.y + box.height / 2); // under the noise still
   const clicked = await page.evaluate(() => [
     UI.view,
     ViewMotion.moving,
@@ -175,7 +173,7 @@ const check = (ok, what) => {
   );
   await page.evaluate(() => {
     ViewMotion.stop();
-    ViewMotion.slow = false;
+    ViewMotion.rate = 1;
   });
 
   /* ── by itself ── */

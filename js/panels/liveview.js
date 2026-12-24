@@ -6,7 +6,7 @@
  * Defines: LookStore
  * Adds to UI: buildLiveView, moveLiveSection, enterLiveView, refreshLiveView, startLive, copyLive, dropLiveEdit,
  *             sendLive, liveUses, fitLive, drawLive, drawLiveCard, liveTick, liveJudge, liveSays,
- *             liveKept, showKept, keepCard, cardMark, keepLive, placeLive, showMiddle, liveShown, slideCards,
+ *             liveKept, showKept, tendCards, keepCard, lookMark, cardMark, keepLive, placeLive, showMiddle, liveShown, slideCards,
  *             lookOf, lookInView
  *
  * Drafts: what is made or changed here is a recipe with `draft` set, in Project.data.generators like the others, so undo
@@ -21,13 +21,12 @@
  *
  * The preview draws with Generators.paint, as the cells do. It runs by itself while the transport is paused, on a clock
  * of its own (UI.liveStage.time); playing, it follows the transport and the track. Test beat is Generators.testSound.
- * The grid's own preview is covered meanwhile and draws nothing (Preview.covered). A gallery picture is drawn once,
- * when its group is first shown, kept in this browser until the app changes, and never moves (playing under the
- * pointer was too heavy).
+ * The grid's own preview is covered meanwhile and draws nothing (Preview.covered). The gallery's pictures are ready-made
+ * files (looks/, tools/look-pictures.js) and never move (playing under the pointer was too heavy).
  */
 'use strict';
 
-/* the gallery's pictures: { key: the look, mark (UI.cardMark), picture: a PNG } */
+/* the pictures this browser drew itself (a gallery look without a ready-made one, and livethumbs.js): { key: the look, mark (UI.cardMark), picture: a PNG } */
 const LookStore = new BrowserStore('videoarray-looks', 'pictures');
 
 UI.SECTION_INFO.sources =
@@ -36,6 +35,8 @@ UI.SECTION_INFO.send =
   'Makes this live source one that Scenes can use: it becomes a file in the Library (folder Live sources), to sort into your folders and drag onto cells.\n\nIt can go straight somewhere too:\n\nPicked cells: the cells lit in the little grid, in the scene that is open.\n\nEvery cell: all of them. With Cells on Own (right panel) no two look alike.\n\nWhole wall: one picture across every screen of your wall, as a video matrix group. It needs a wall (Wall view).\n\nA folder: it plays there next to clips, when swaps and playlists get to it.';
 
 Object.assign(UI, {
+  CARD: { width: 224, height: 126, every: 200 }, // a gallery picture (twice its size in the slim bar), and ms between two
+
   liveStage: {
     middle: 'composition', // what the middle shows: 'composition' (as in Scenes) | 'live' (the source being made)
     bar: 'slim', // the bottom bar: 'slim' (in the ruler's place) | 'tall' (the gallery over the transport)
@@ -70,7 +71,7 @@ Object.assign(UI, {
       canvas: el('canvas', { id: 'live-canvas' }),
       note: el('p.live-empty', { hidden: true }, 'Pick one below to start.'),
       again: this.button('Try again', () => {
-        for (const card of this.liveStage.cards.values()) card.drawn = false;
+        for (const card of this.liveStage.cards.values()) card.drawn = card.ready;
         Generators.retry();
       }),
       speed: el('span.live-speed', { title: 'Frames a second, and the graphics card Chrome draws with' }),
@@ -151,7 +152,10 @@ Object.assign(UI, {
       const [gen] = Generators.normalise([
         { ...Generators.defaults(), ...GEN_LOOK_BASE, ...look, id: `look-${key}`, seed: 4242, vary: 'off' },
       ]);
-      const canvas = el('canvas', { width: 256, height: 144 });
+      // a ready-made picture (looks/), unless the look has changed since: then it's drawn here
+      const ready = LOOK_PICTURES[key] === this.lookMark(key);
+      const canvas = ready ? null : el('canvas', { width: this.CARD.width, height: this.CARD.height });
+      const picture = ready && el('img', { src: `looks/${key}.webp`, alt: '', decoding: 'async' });
       const group = Object.keys(GEN_GROUPS).find((one) => GEN_GROUPS[one][1].includes(gen.style));
       const node = el(
         'button.live-card',
@@ -161,11 +165,11 @@ Object.assign(UI, {
           title: `Start from ${label}`,
           onclick: () => this.startLive(key),
         },
-        canvas,
+        picture || canvas,
         el('span', {}, label)
       );
       controls.cards.append(node);
-      stage.cards.set(key, { canvas, gen, group, node, drawn: false });
+      stage.cards.set(key, { canvas, gen, group, node, ready, drawn: ready });
     }
     $('#live-view').append(
       el('div', { id: 'live-stage' }, controls.canvas, controls.note, controls.again),
@@ -197,7 +201,7 @@ Object.assign(UI, {
     for (const name of ['clock', 'sound', 'project', 'wall']) Bus.on(name, () => this.wakeLive());
     Bus.on('livefont', () => {
       for (const card of stage.cards.values())
-        if (card.group === 'interface' && !card.kept) card.drawn = false;
+        if (card.group === 'interface' && !card.kept && !card.ready) card.drawn = false;
       this.wakeLive();
     });
     Bus.on('livegl', () => this.wakeLive()); // (what the gallery has drawn stays)
@@ -261,6 +265,7 @@ Object.assign(UI, {
       },
       { passive: false }
     );
+    cards.addEventListener('dragstart', (event) => event.preventDefault()); // (its pictures aren't for dragging out)
     cards.addEventListener('pointerdown', (event) => {
       if (slim() && event.button === 0) drag = { x: event.clientX, from: cards.scrollLeft, moved: false };
     });
@@ -574,6 +579,7 @@ Object.assign(UI, {
       card.node.classList.toggle('on', key === look);
     }
     if (moved) this.lookInView();
+    this.tendCards();
     this.wakeLive();
   },
 
@@ -639,6 +645,28 @@ Object.assign(UI, {
     requestAnimationFrame((now) => this.liveTick(now));
   },
 
+  /* The gallery's missing pictures (looks changed since the ready-made ones): one now and then, never while the show
+     plays, so nothing waits for them. */
+  tendCards() {
+    const stage = this.liveStage;
+    if (stage.cardTimer || this.view !== 'sources') return;
+    const next = () => {
+      stage.cardTimer = 0;
+      if (this.view !== 'sources') return;
+      if (!Clock.playing && !document.hidden && !Exporter.running) {
+        const live = Cameras.live;
+        Cameras.live = true; // (shaders and lands are made in the background)
+        try {
+          this.drawLiveCards();
+        } finally {
+          Cameras.live = live;
+        }
+      }
+      if (stage.waiting) stage.cardTimer = setTimeout(next, this.CARD.every);
+    };
+    stage.cardTimer = setTimeout(next, this.CARD.every);
+  },
+
   liveTick(now) {
     const stage = this.liveStage;
     stage.looping = false;
@@ -662,7 +690,6 @@ Object.assign(UI, {
         if (shown) Diagnostics.timed('live', gen, () => this.drawLive());
         if (moving) Diagnostics.frame('live', gen, now, performance.now() - began);
         if (shown) stage.frames++;
-        this.drawLiveCards();
       } finally {
         Compositor.quality = quality;
         Cameras.live = live;
@@ -673,7 +700,7 @@ Object.assign(UI, {
     // (without the graphics card nothing moves: 'livegl' wakes this when there's one to ask for)
     const making = now - Generators.waited < 1000;
     const early = stage.dirty && !due; // (asked for between two frames: still to be drawn)
-    if (early || (Generators.gl && (moving || stage.waiting || stage.dirty || making))) {
+    if (early || (Generators.gl && (moving || stage.dirty || making))) {
       stage.looping = true;
       requestAnimationFrame((next) => this.liveTick(next));
     }
@@ -748,7 +775,7 @@ Object.assign(UI, {
     else paint({ x: 0, y: 0, w: W, h: H }, null);
   },
 
-  /* The gallery: one picture a frame until each has one, then nothing. */
+  /* One picture the gallery still lacks. */
   drawLiveCards() {
     const stage = this.liveStage;
     const shown = [...stage.cards].filter(([, card]) => card.group === stage.group);
@@ -779,10 +806,16 @@ Object.assign(UI, {
             if (card && mark === this.cardMark(card)) card.kept = picture;
           }
           stage.read = true;
-          this.wakeLive();
         });
     }
     return !!stage.read;
+  },
+  /* a ready-made look's recipe as a short number: LOOK_PICTURES has the one its picture was made from */
+  lookMark(key) {
+    let hash = 0x811c9dc5;
+    for (const letter of JSON.stringify([GEN_LOOK_BASE, GEN_LOOKS[key]]))
+      hash = Math.imul(hash ^ letter.codePointAt(0), 0x01000193) >>> 0;
+    return hash.toString(36);
   },
   cardMark({ gen }) {
     return `${Diagnostics.version()} ${JSON.stringify(gen)}`;
@@ -802,7 +835,6 @@ Object.assign(UI, {
       card.kept = null; // (unreadable: drawn again)
     }
     card.showing = false;
-    this.wakeLive();
   },
   keepCard(key, card) {
     if ([GenScreens.font, GenMaps.font].includes('failed')) return; // (in a stand-in typeface)

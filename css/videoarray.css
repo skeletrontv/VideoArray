@@ -3096,8 +3096,9 @@ button.live-card {
 button.live-card[hidden] {
   display: none;
 }
-.live-card canvas {
-  display: block;
+.live-card :is(canvas, img) {
+  display: block; /* (its full size before the picture is there) */
+  object-fit: cover;
   width: 100%;
   aspect-ratio: 16 / 9;
   background: #000;
@@ -3208,9 +3209,6 @@ body[data-view='sources'] #ruler {
   position: relative;
   z-index: 4;
 }
-.view-moving .panel {
-  overflow-x: hidden; /* (Slide's sections start outside theirs) */
-}
 .view-moving #live-view {
   overflow: hidden; /* (the gallery comes up from behind the transport) */
 }
@@ -3277,54 +3275,10 @@ body[data-view='sources'] #ruler {
   overflow: hidden;
   contain: strict;
 }
-.view-curtain,
-.view-slat,
 .view-noise {
   position: absolute;
-  background-color: var(--panel);
-}
-.view-curtain {
-  border-top: 2px solid var(--fg);
-  background-image: linear-gradient(color-mix(in srgb, var(--fg) 28%, transparent), transparent 56px);
-}
-.view-slat {
-  transform-origin: 0 0;
-  background-color: var(--raised);
-  border-bottom: 1px solid var(--line-strong);
-}
-.view-noise {
-  background-color: transparent;
   background-size: 300px 300px;
   image-rendering: pixelated;
-}
-/* the trial's choice */
-#view-trial {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 100 auto; /* (gives way before the tabs do) */
-  min-width: 176px;
-  margin-left: auto;
-  padding: 0 12px;
-  color: var(--faint);
-}
-#view-trial :is(select, button) {
-  height: 26px;
-  min-width: 0;
-  background: var(--ink);
-  border: 1px solid var(--line-strong);
-}
-#view-trial button {
-  flex: none;
-}
-#view-trial button.on {
-  color: var(--ink);
-  background: var(--fg);
-}
-@media (max-width: 1560px) {
-  #view-trial > span {
-    display: none;
-  }
 }
 
 /* ── the Live view's slim bar (panels/liveview.js): the ruler's place and height, options | the gallery, sideways ── */
@@ -3394,7 +3348,7 @@ body[data-view='sources'].live-slim #live-strip {
   height: 62px;
   aspect-ratio: 16 / 9;
 }
-#live-strip .live-card canvas {
+#live-strip .live-card :is(canvas, img) {
   height: 100%;
   aspect-ratio: auto;
 }
