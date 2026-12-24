@@ -26,7 +26,7 @@ function check(ok, message) {
     asked++;
     dialog.accept();
   });
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveViewUi && Project.data);

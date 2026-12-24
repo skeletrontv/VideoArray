@@ -405,7 +405,7 @@ const Bundle = {
   async open(zip, handle = null, report = () => {}) {
     const bundle = await this.read(zip);
     await this.keepExtras(bundle, report);
-    Project.replace(bundle.project);
+    Project.replace({ ...bundle.project, id: '' }); // (a project of its own: see UI.openProjectFile)
     const key = `bundle:${zip.name}`;
     this.addMedia(bundle, key, handle);
     if (handle)

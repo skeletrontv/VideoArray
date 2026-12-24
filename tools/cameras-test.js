@@ -62,7 +62,7 @@ const open = async (args, before) => {
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
-    await page.goto('file://' + path.join(root, 'index.html'));
+    await page.goto('file://' + path.join(root, 'index.html') + '#continue');
     await page.evaluate(() => {
       window.wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       window.until = async (test, ms = 8000) => {

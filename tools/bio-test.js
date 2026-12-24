@@ -22,7 +22,7 @@ function check(ok, message) {
   page.on('console', (message) => {
     if (message.type() === 'error' || /^Live source/.test(message.text())) errors.push(message.text());
   });
-  await page.goto('file://' + path.join(__dirname, '..', 'index.html'));
+  await page.goto('file://' + path.join(__dirname, '..', 'index.html') + '#continue');
   await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveViewUi && Project.data);
   await page.evaluate(async () => {
     window.recipe = (more) =>

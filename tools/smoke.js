@@ -320,7 +320,7 @@ async function fillOnePerCell(page) {
     delete window.showSaveFilePicker; // headless: render in memory and download
     delete window.showDirectoryPicker; // batch renders download too
   });
-  await page.goto('file://' + path.join(root, 'index.html'));
+  await page.goto('file://' + path.join(root, 'index.html') + '#continue');
   await page.evaluate(() => UI.setGrid(3, 3)); // the tests count on a 3×3 grid (the app starts at 4×4)
   // the views (Library, Wall, Scenes, Sequencer, Render) each show some sections: the views are tested on their
   // own near the end; until then every section shows, so the tests can reach them all
@@ -2447,7 +2447,7 @@ async function fillOnePerCell(page) {
     const file = path.join(root, new URL(route.request().url()).pathname);
     route.fulfill({ body: fs.readFileSync(file), contentType: types[file.split('.').pop()] || 'text/plain' });
   });
-  await pngPage.goto('https://videoarray.test/index.html');
+  await pngPage.goto('https://videoarray.test/index.html#continue');
   // proxies made in the app are tested on their own page (below); here the full-size clips play
   await pngPage.evaluate(() => {
     Project.data.proxies.make = false;
@@ -2527,7 +2527,7 @@ async function fillOnePerCell(page) {
     const helperPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
     helperPage.on('pageerror', (error) => errors.push(error.message));
     await helperPage.addInitScript(keepHigh);
-    await helperPage.goto('file://' + path.join(root, 'index.html'));
+    await helperPage.goto('file://' + path.join(root, 'index.html') + '#continue');
     await showAll(helperPage);
     // proxies made in the app are tested on their own page (below); here the full-size clips play
     await helperPage.evaluate(() => {
@@ -2600,7 +2600,7 @@ async function fillOnePerCell(page) {
     const proxyPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
     proxyPage.on('pageerror', (error) => errors.push(error.message));
     await proxyPage.addInitScript(keepHigh);
-    await proxyPage.goto('file://' + path.join(root, 'index.html'));
+    await proxyPage.goto('file://' + path.join(root, 'index.html') + '#continue');
     await proxyPage.evaluate(() => UI.setGrid(3, 3)); // the tests count on a 3×3 grid (the app starts at 4×4)
     await showAll(proxyPage);
     const addProxyClips = async (withProres) => {
@@ -2908,7 +2908,7 @@ async function fillOnePerCell(page) {
     dialog.accept();
   });
   await removePage.addInitScript(keepHigh);
-  await removePage.goto('file://' + path.join(root, 'index.html'));
+  await removePage.goto('file://' + path.join(root, 'index.html') + '#continue');
   await showAll(removePage);
   await removePage.evaluate(() => {
     Project.data.proxies.make = false;
@@ -2962,7 +2962,7 @@ async function fillOnePerCell(page) {
   const qol = await browser.newPage({ viewport: { width: 1500, height: 900 } });
   qol.on('pageerror', (error) => errors.push('qol: ' + error.message));
   await qol.addInitScript(keepHigh);
-  await qol.goto('file://' + path.join(root, 'index.html'));
+  await qol.goto('file://' + path.join(root, 'index.html') + '#continue');
   await showAll(qol);
   await qol.evaluate(() => {
     Project.data.proxies.make = false;
@@ -3247,7 +3247,7 @@ async function fillOnePerCell(page) {
     const wallPage = await wallContext.newPage();
     wallPage.on('pageerror', (error) => errors.push('wall: ' + error.message));
     wallPage.on('dialog', (dialog) => dialog.accept());
-    await wallPage.goto('file://' + path.join(root, 'index.html'));
+    await wallPage.goto('file://' + path.join(root, 'index.html') + '#continue');
     await showAll(wallPage);
     await wallPage.evaluate(() => {
       localStorage.clear();
@@ -3406,7 +3406,7 @@ async function fillOnePerCell(page) {
     const detectPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
     detectPage.on('pageerror', (error) => errors.push('detect: ' + error.message));
     await detectPage.addInitScript(keepHigh);
-    await detectPage.goto('file://' + path.join(root, 'index.html'));
+    await detectPage.goto('file://' + path.join(root, 'index.html') + '#continue');
     await showAll(detectPage);
     const detected = await detectPage.evaluate(async () => {
       // the wall seen square-on: a grey wall, six monitors of different sizes, their screens lit with a picture
@@ -3507,7 +3507,7 @@ async function fillOnePerCell(page) {
     const matrixPage = await browser.newPage({ viewport: { width: 1500, height: 900 } });
     matrixPage.on('pageerror', (error) => errors.push('matrix: ' + error.message));
     await matrixPage.addInitScript(keepHigh);
-    await matrixPage.goto('file://' + path.join(root, 'index.html'));
+    await matrixPage.goto('file://' + path.join(root, 'index.html') + '#continue');
     await showAll(matrixPage);
     await matrixPage.evaluate(() => {
       Project.data.proxies.make = false;
@@ -3617,7 +3617,7 @@ async function fillOnePerCell(page) {
   const folders = await folderContext.newPage();
   folders.on('pageerror', (error) => errors.push('folders: ' + error.message));
   folders.on('dialog', (dialog) => dialog.accept());
-  await folders.goto('file://' + path.join(root, 'index.html'));
+  await folders.goto('file://' + path.join(root, 'index.html') + '#continue');
   await showAll(folders);
   await folders.evaluate(() => {
     localStorage.clear();
@@ -3647,7 +3647,7 @@ async function fillOnePerCell(page) {
   await asking.addInitScript(() => {
     FileSystemHandle.prototype.queryPermission = async () => 'prompt';
   });
-  await asking.goto('file://' + path.join(root, 'index.html'));
+  await asking.goto('file://' + path.join(root, 'index.html') + '#continue');
   await showAll(asking);
   await asking.waitForFunction(() => Library.waitingFolders.length === 1);
   await asking.waitForTimeout(200);

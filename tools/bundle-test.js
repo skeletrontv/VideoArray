@@ -59,6 +59,8 @@ async function openApp(profile, errors, address, dialogs) {
     env: { ...process.env, LC_ALL: 'C.UTF-8' }, // so Chromium opens the ü in a file's name
   });
   await context.addInitScript((dialogs) => {
+    // the project, but for its id: each time one is opened it gets one of its own
+    window.projectText = () => JSON.stringify({ ...Project.data, id: '' });
     const file = async () =>
       (await navigator.storage.getDirectory()).getFileHandle('show.zip', { create: true });
     window.showSaveFilePicker = dialogs ? file : undefined;
@@ -96,8 +98,8 @@ const button = async (page, name) => {
   const profiles = fs.mkdtempSync(path.join(os.tmpdir(), 'videoarray-bundle-'));
   const errors = [];
   const server = await serve();
-  const fromFile = 'file://' + path.join(root, 'index.html');
-  const local = `http://127.0.0.1:${server.address().port}/index.html`;
+  const fromFile = 'file://' + path.join(root, 'index.html') + '#continue';
+  const local = `http://127.0.0.1:${server.address().port}/index.html#continue`;
   const { context: one, page } = await openApp(path.join(profiles, 'one'), errors, fromFile, false);
 
   await page.locator('#library-actions input[webkitdirectory]').setInputFiles(show);
@@ -133,7 +135,7 @@ const button = async (page, name) => {
     Presets.add('Mine', ['look']);
     await Wall.saveSetup(project.wall, 'Rack');
   });
-  const before = await page.evaluate(() => JSON.stringify(Project.data));
+  const before = await page.evaluate(() => projectText());
 
   // the zip, downloaded
   const [download] = await Promise.all([page.waitForEvent('download'), button(page, 'Save with clips')]);
@@ -169,7 +171,7 @@ const button = async (page, name) => {
   );
   await third.locator('#project input[type=file]').setInputFiles(zipFile);
   await settled(third, 4);
-  check((await third.evaluate(() => JSON.stringify(Project.data))) === before, 'opens from a file:// page');
+  check((await third.evaluate(() => projectText())) === before, 'opens from a file:// page');
   // (the clips can be there a moment before it says it's done)
   await third
     .waitForFunction(() => !/^Opening/.test(document.querySelector('#project-status').textContent), null, {
@@ -184,7 +186,7 @@ const button = async (page, name) => {
     data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], 'dropped.zip'));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
   }, bytes);
-  await third.waitForFunction((before) => JSON.stringify(Project.data) === before, before, {
+  await third.waitForFunction((before) => projectText() === before, before, {
     timeout: 12000,
   });
   check(true, 'a zip dropped on the page opens');
@@ -230,22 +232,18 @@ const button = async (page, name) => {
       await writable.close();
     }, data);
   await put(bytes.slice(0, Math.floor(bytes.length / 8) * 4));
-  const untouched = await other.evaluate(() => JSON.stringify(Project.data));
+  const untouched = await other.evaluate(() => projectText());
   await button(other, 'Open');
   for (let i = 0; i < 100 && !other.said; i++) await other.waitForTimeout(50);
   check(
-    /isn't complete/.test(other.said) &&
-      (await other.evaluate(() => JSON.stringify(Project.data))) === untouched,
+    /isn't complete/.test(other.said) && (await other.evaluate(() => projectText())) === untouched,
     'a cut-off zip is refused and the open project left alone'
   );
   await put(bytes);
   await button(other, 'Open');
   await settled(other, 4);
   await other.waitForFunction(() => Sound.buffer && $('#project-status').textContent === 'Opened');
-  check(
-    (await other.evaluate(() => JSON.stringify(Project.data))) === before,
-    'the project opens exactly as it was saved'
-  );
+  check((await other.evaluate(() => projectText())) === before, 'the project opens exactly as it was saved');
   const state = () =>
     other.evaluate(async () => {
       const project = Project.data;

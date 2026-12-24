@@ -1,8 +1,8 @@
 /* panels/project.js: the project, at the left of the top bar in every view: the File menu (start a new composition,
- * open one, save it alone as .json or with its clips as .zip), undo and redo. The line under them says what's going on; what
+ * open one or a recent one, save it alone as .json or with its clips as .zip), undo and redo. The line under them says what's going on; what
  * doesn't fit on it drops down under it for a while (#project-note), and again when it's pointed at.
  *
- * Adds to UI: buildProject, bindFileMenu, showFileMenu, projectStatus, showProjectNote, nameList, downloadFile, saveProjectFile, saveWithClips, pickProject,
+ * Adds to UI: buildProject, bindFileMenu, showFileMenu, projectStatus, showProjectNote, nameList, downloadFile, saveProjectFile, saveWithClips, pickProject, projectFileName,
  *             openProjectFile, refreshMissing, refreshUndo
  *
  * The project itself is Project's (core.js): kept in this browser after every change, with its undo history. The
@@ -11,11 +11,11 @@
 'use strict';
 
 UI.SECTION_INFO.project =
-  'The composition is kept in this browser between visits.\n\nSave with clips writes one .zip with everything: the project, every clip and picture in the library, your folders, the soundtrack, the wall photo, proxies, presets and saved walls. To carry on in another browser or on another computer, copy the zip there and use Open, or drop it on the page. Nothing is unpacked: the clips play from the zip, so keep it where it is. It is as big as your clips together.\n\nSave writes only a small .json: clips are found by their folder names, so on another computer add the same folders again. Clips made in the app (Generated, Loops, Formatted, Face clips) and the soundtrack only travel with Save with clips.\n\nOpen takes either. It replaces the composition (Undo brings it back) and adds to the clips already loaded.';
+  'The composition is kept in this browser between visits, and so are the ones before it (Recent).\n\nSave with clips writes one .zip with everything: the project, every clip and picture in the library, your folders, the soundtrack, the wall photo, proxies, presets and saved walls. To carry on in another browser or on another computer, copy the zip there and use Open, or drop it on the page. Nothing is unpacked: the clips play from the zip, so keep it where it is. It is as big as your clips together.\n\nSave writes only a small .json: clips are found by their folder names, so on another computer add the same folders again. Clips made in the app (Generated, Loops, Formatted, Face clips) and the soundtrack only travel with Save with clips.\n\nOpen takes either. It replaces the composition (which stays under Recent) and adds to the clips already loaded.';
 
 Object.assign(UI, {
   buildProject() {
-    const fileInput = el('input', {
+    const fileInput = (this.projectInput = el('input', {
       type: 'file',
       hidden: true,
       accept: '.json,.zip,application/json,application/zip',
@@ -24,12 +24,12 @@ Object.assign(UI, {
         event.target.value = ''; // so opening the same file again still counts as a change
         if (file) this.openProjectFile(file);
       },
-    });
+    }));
     const startNew = () => {
       const sure = confirm(
-        'Start a new composition? The current grid settings will be cleared (your clips stay loaded).'
+        'Start a new composition? The one here stays in File › Recent, and your clips stay loaded.'
       );
-      if (sure) Project.replace(Project.defaults());
+      if (sure) Recents.startNew();
     };
     const item = (name, note, run, title) =>
       el(
@@ -57,6 +57,12 @@ Object.assign(UI, {
     this.fileMenu.append(
       item('New', '', startNew, 'Start a new composition'),
       item('Open…', '', () => this.pickProject(fileInput), 'A project (.json), or one with its clips (.zip)'),
+      item(
+        'Recent…',
+        '',
+        () => this.openLaunch(),
+        'The projects before this one, in the window the app opens with'
+      ),
       item('Save', 'Ctrl+S', () => this.saveProjectFile(), 'The project alone, a small .json'),
       withClips
     );
@@ -113,6 +119,7 @@ Object.assign(UI, {
   },
 
   projectStatus(text, error = false) {
+    if (this.launching()) this.launchStatus(text, error); // (it's over the line up here)
     this.missingShown = false;
     const line = $('#project-status');
     line.textContent = text;
@@ -146,10 +153,19 @@ Object.assign(UI, {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   },
 
-  /* Download the project as videoarray-project.json. */
+  /* a file name from the project's name, or `other` when it has none */
+  projectFileName(other) {
+    const name = Project.data.name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim();
+    return name || other;
+  },
+
+  /* Download the project as <its name>.json. */
   saveProjectFile() {
     const json = JSON.stringify(Project.data, null, 2);
-    this.downloadFile(new Blob([json], { type: 'application/json' }), 'videoarray-project.json');
+    this.downloadFile(
+      new Blob([json], { type: 'application/json' }),
+      `${this.projectFileName('videoarray-project')}.json`
+    );
   },
 
   /* Save with clips (Bundle.save): Chrome's save dialog, straight to disk; called again it cancels. Without
@@ -174,7 +190,7 @@ Object.assign(UI, {
     const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
       .map((n) => String(n).padStart(2, '0'))
       .join('-');
-    const name = `videoarray-${day}.zip`;
+    const name = `${this.projectFileName(`videoarray-${day}`)}.zip`;
     let handle = null;
     try {
       if (window.showSaveFilePicker) {
@@ -204,7 +220,10 @@ Object.assign(UI, {
       const missing = [...new Set([...left, ...(absent ? [absent] : [])])];
       const lacks = missing.length ? `. Left out: ${this.nameList(missing)}` : '';
       this.projectStatus(`Saved with ${plural(clips, 'clip')}${lacks}`, missing.length > 0);
-      if (handle) await Bundle.savedOver(handle);
+      if (handle) {
+        await Bundle.savedOver(handle);
+        await Recents.attach(await handle.getFile(), handle);
+      }
     } catch (error) {
       if (error && error.name === 'AbortError') this.projectStatus('Save cancelled');
       else this.projectStatus(`Couldn't save: ${errorText(error)}`, true);
@@ -237,20 +256,25 @@ Object.assign(UI, {
     await this.openProjectFile(await handle.getFile(), handle);
   },
 
-  /* Open a saved project: a .json, or a .zip with its clips (`handle`: to remember the zip). */
+  /* Open a saved project: a .json, or a .zip with its clips (`handle`: to remember the zip). The one here goes to
+     Recent first, and the opened one gets an id of its own: an older save of the project that's here must not take
+     its place there. */
   async openProjectFile(file, handle = null) {
     if (Bundle.saving) return; // its progress shows: opening would change what is being saved
     this.projectStatus('Opening…');
     const zip = /\.zip$/i.test(file.name);
     this.openedNote = zip && !handle ? ". Chrome can't remember this zip: open it again next time" : '';
     try {
+      if (!(await Recents.makeWay())) return this.projectStatus('');
       if (zip)
         await Bundle.open(file, handle, (done, total) => this.projectStatus(`Opening… ${done} / ${total}`));
       else {
         const data = JSON.parse(await file.text());
         if (!data || !Array.isArray(data.cells)) throw new Error('It has no composition in it');
-        Project.replace(data);
+        Project.replace({ ...data, id: '' });
       }
+      await Recents.attach(file, handle);
+      this.closeLaunch();
       this.refreshMissing();
     } catch (error) {
       this.projectStatus('');
