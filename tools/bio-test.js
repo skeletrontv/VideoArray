@@ -130,6 +130,8 @@ function check(ok, message) {
 
   const heard = await page.evaluate(() => {
     const real = [Sound.values, Sound.lastHit];
+    const audio = { ...Project.data.audio };
+    Object.assign(Project.data.audio, { on: true, bpm: 120, bpmOn: true }); // (with nothing to listen to they'd stay still)
     const wrong = [];
     let loud = null; // the band that just hit
     Sound.values = () => ({ bass: 0, mid: 0, high: 0, ...(loud ? { [loud]: 1 } : {}) });
@@ -166,6 +168,7 @@ function check(ok, message) {
         if (shot(gen, 7.3).hash === quiet) blind.push(`${bio} ${key}`);
       }
     [Sound.values, Sound.lastHit] = real;
+    Object.assign(Project.data.audio, audio);
     return { wrong, blind };
   });
   check(!heard.wrong.length, `each setting hears its band only ${heard.wrong.slice(0, 5).join('; ')}`);

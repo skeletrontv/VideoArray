@@ -455,7 +455,12 @@ function check(ok, message) {
       each(key, make(GEN_LOOKS[key][1]), steps);
     for (const land of ['islands', 'volcano'])
       each(`sites ${land}`, make({ ...GEN_LOOKS.sites[1], land }), steps);
-    for (const [w, h] of [[480, 270], [160, 90], [304, 540]]) // prettier-ignore
+    for (const [w, h] of [
+      [480, 270],
+      [160, 90],
+      [304, 540],
+    ])
+      // prettier-ignore
       each(`${w} x ${h}`, make(GEN_LOOKS.vfd[1]), [3.1, 9.1], w, h);
     for (let cell = 0; cell < 6; cell++)
       each(`data ${cell}`, make({ play: 'survey', screen: 'data' }), [9.1], 480, 270, cell);
@@ -651,6 +656,8 @@ function check(ok, message) {
         out++;
     }
     // each trigger does something, the same each time, and nothing when it's off
+    const heard = { ...Project.data.audio };
+    Object.assign(Project.data.audio, { on: true, bpm: 120, bpmOn: true }); // (with no sound most stay still)
     const plain = draw(make({ land: 'mountroyal' }), 2.6).hash;
     const idle = [];
     for (const key of Object.keys(GEN_TRIGGERS)) {
@@ -663,6 +670,7 @@ function check(ok, message) {
       const still = calls === 'off' && key !== 'onCity' ? plain : draw(make(own), when).hash;
       if (one === still || draw(gen, when).hash !== one) idle.push(key);
     }
+    Object.assign(Project.data.audio, heard);
     // a track: thumps on the seconds, ticks between them
     const rate = 44100;
     const buffer = new AudioBuffer({ length: rate * 8, sampleRate: rate, numberOfChannels: 1 });
@@ -761,7 +769,12 @@ function check(ok, message) {
       built += buildings.length;
       out += buildings.filter(({ far }) => far > 1).length;
     }
-    for (const [w, h] of [[960, 540], [480, 270], [240, 135]]) // prettier-ignore
+    for (const [w, h] of [
+      [960, 540],
+      [480, 270],
+      [240, 135],
+    ])
+      // prettier-ignore
       for (let step = 0; step < 10; step++) {
         const gen = make({ radar: '2', calls: 'hunt' });
         const t = (step + 0.6) / 2;
@@ -860,7 +873,11 @@ function check(ok, message) {
       if (draw(gen, t + 0.06, w, h).hash === one.hash) wrong.still.push(name);
     };
     const city = (settings) => make({ play: 'city', land: 'mountains', traffic: 0.7, ground: 'lines', ...settings }); // prettier-ignore
-    for (const [w, h] of [[960, 540], [240, 135]]) // prettier-ignore
+    for (const [w, h] of [
+      [960, 540],
+      [240, 135],
+    ])
+      // prettier-ignore
       for (let step = 0; step < 8; step++) {
         every(city(), (step + 0.5) / 2, `${GenWire.STEPS[step]} ${w}`, w, h);
         every(city({ start: 'city' }), (step + 0.5) / 2, `${GenWire.STEPS[step]} from nothing ${w}`, w, h);
@@ -946,6 +963,41 @@ function check(ok, message) {
     }
     Object.assign(Sound, sounds);
     Project.data.audio = audio;
+    // with nothing to listen to, nothing pulses in any ready-made look, and a map on the beat and a camera going closer move evenly
+    const quiet = { pulse: [], jumps: 0, zoom: 0, bpm: 0 };
+    Project.data.audio.on = false;
+    for (const [key, [, look]] of Object.entries(GEN_LOOKS)) {
+      const gen = make({ ...look, glitch: 1, hits: 'chaos' });
+      let most = 0;
+      for (let i = 0; i < 45; i++) {
+        const t = 3 + i / 30;
+        const s = Generators.state(gen, Project.data, t, { t, cell: null });
+        const shaken = Object.keys(s.hits || {}).filter((k) => k in GEN_TRIGGERS && !GEN_UNHEARD.includes(k));
+        const own = gen.style === 'maps' ? s.uGlitch + s.uInvert + s.uThresh + s.uBlack + s.uWhite : 0;
+        const maps = gen.style === 'maps' ? s.uLift + s.punch + s.sweep + 1 : 0;
+        most = Math.max(most, s.uPulse + (s.uSwell || 0) + (s.uStir || 0) + own + maps + shaken.length);
+      }
+      if (most) quiet.pulse.push(key);
+    }
+    const flows = make({ snap: 1, jolt: 1 });
+    const flowsOn = GenMaps.land(flows);
+    const steps = Array.from({ length: 300 }, (_, i) => {
+      const t = 3 + i / 60;
+      const at = MapMotion.path(
+        flows,
+        Generators.state(flows, Project.data, t, { t, cell: null }),
+        flowsOn,
+        0.4
+      );
+      return [at.x, at.y];
+    }).map(([x, y], i, all) => (i ? Math.hypot(x - all[i - 1][0], y - all[i - 1][1]) : 0));
+    for (let i = 2; i < steps.length; i++)
+      quiet.jumps = Math.max(quiet.jumps, Math.abs(steps[i] / steps[i - 1] - 1));
+    const closer = (i) => GenShow.closer(i / 120, { even: true });
+    for (let i = 1; i <= 120; i++) quiet.zoom = Math.max(quiet.zoom, closer(i) - closer(i - 1));
+    Object.assign(Project.data.audio, { on: true, bpm: 120, bpmOn: true });
+    quiet.bpm = Generators.state(flows, Project.data, 3.01, { t: 3.01, cell: null }).uPulse;
+    Object.assign(Project.data.audio, { ...audio });
     // what's tracked comes in at one side, crosses with the land, and goes at the other
     const gen = { ...make({ play: 'scroll', map: 'contour' }), flying: false };
     const box = { x: 0, y: 0, w: 960, h: 540 };
@@ -1004,6 +1056,7 @@ function check(ok, message) {
       far: middle.buildings.filter(({ far }) => far > 1).length,
       uneven,
       jerks,
+      quiet,
       out,
       crossings: [crossed, crossings.length],
       apart,
@@ -1026,6 +1079,19 @@ function check(ok, message) {
   check(more.uneven < 0.001, `the scroll keeps its pace (${more.uneven.toFixed(4)} off)`);
   for (const [kind, off] of Object.entries(more.jerks))
     check(off < 0.001, `no beat shows in how a map goes by (${kind}: ${off.toFixed(4)} off)`);
+  check(
+    !more.quiet.pulse.length,
+    `with no sound and no BPM nothing pulses (${more.quiet.pulse.join(', ') || 'in any look'})`
+  );
+  check(
+    more.quiet.jumps < 0.2,
+    `a map on the beat then flows on evenly (${more.quiet.jumps.toFixed(3)} at most)`
+  );
+  check(
+    more.quiet.zoom < 0.03,
+    `and the survey's camera goes closer in one move (${more.quiet.zoom.toFixed(3)})`
+  );
+  check(more.quiet.bpm > 0.8, 'with a BPM it is back on the beat');
   check(!more.out, `and stays inside a real place (${more.out} moments outside)`);
   check(
     more.crossings[0] === more.crossings[1] && more.crossings[1] > 3,

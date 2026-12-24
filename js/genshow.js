@@ -1,7 +1,7 @@
 /* genshow.js: the Maps style's animated survey: camera moves in steps on the beats, focus pulls from big pixels to
  * sharp, a grid that picks an area, and that area's data on displays like a hi-fi's and a tape recorder's.
  *
- * Defines: GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GEN_TRIGGERS, GEN_SOURCES, GenShow, ShowPen
+ * Defines: GEN_PLAYS, GEN_DISPLAYS, GEN_SCREENS, GEN_TRIGGERS, GEN_UNHEARD, GEN_SOURCES, GenShow, ShowPen
  *
  * A cycle is eight steps (STEPS) of `gen.pace` beats each: find a sector, lay a grid over it and pick a square, zoom
  * in, focus, read it, turn round it, track along it, and back out. `GenShow.at(gen, state, land, …)` is the whole of
@@ -45,6 +45,8 @@ const GEN_TRIGGERS = {
   onCallDigits: 'Scramble',
   onCallSize: 'Grow',
 };
+/* …those that still go on with nothing to listen to, on 120 beats a minute: they pick what is shown. The others shake it. */
+const GEN_UNHEARD = ['onPick', 'onData', 'onPing', 'onCall'];
 const GEN_SOURCES = { off: 'Off', beat: 'Beats', bass: 'Bass hits', mid: 'Mid hits', high: 'High hits' };
 
 const GenShow = {
@@ -67,6 +69,13 @@ const GenShow = {
   },
   ease: (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2),
   out: (p) => 1 - (1 - clamp(p, 0, 1)) ** 3,
+  /* how far in the camera is, `k` (0–1) of the way through zooming in: four jumps on the beats, each settling; one even
+     move where there is nothing to listen to (gen.even: Generators.silent) */
+  closer(k, gen) {
+    if (k >= 1) return 1;
+    if (gen.even) return this.ease(k);
+    return (Math.floor(k * 4) + this.out(((k * 4) % 1) * 1.6)) / 4;
+  },
   mix: (a, b, k) => a + (b - a) * k,
 
   /* ── the sequence ── */
@@ -146,10 +155,8 @@ const GenShow = {
     const find = at(0);
     let x = this.mix(from.x, sector.x, ease(clamp(find * 1.8, 0, 1)));
     let y = this.mix(from.y, sector.y, ease(clamp(find * 1.8 - 0.8, 0, 1)));
-    // closer in four jumps, each settling
-    const jumps = at(2) * 4;
-    const zoom = at(2) >= 1 ? 1 : (Math.floor(jumps) + out((jumps % 1) * 1.6)) / 4;
-    const home = out(at(2) * 1.7);
+    const zoom = this.closer(at(2), gen);
+    const home = (gen.even ? ease : out)(clamp(at(2) * 1.7, 0, 1));
     x *= 1 - home;
     y *= 1 - home;
     const [turning, tracking] = spot.trackFirst ? [at(6), at(5)] : [at(5), at(6)];
@@ -170,7 +177,8 @@ const GenShow = {
     }
     // big pixels: more with each jump in, fewer with each beat of the focus, a moment of them on the way out
     const sharper = Math.floor(at(3) * 8) / 8;
-    let block = index === 2 ? Math.floor(jumps + 1) / 4 : index === 3 ? 1 - sharper : 0;
+    let block = index === 2 ? Math.floor(at(2) * 4 + 1) / 4 : index === 3 ? 1 - sharper : 0;
+    if (gen.even && (index === 2 || index === 3)) block = index === 2 ? p : 1 - p;
     if (index === 7) block = Math.max(0, 0.7 - Math.floor(p * 10) / 6);
     let step = this.STEPS[index];
     if (spot.trackFirst && index === 5) step = 'TRACK';

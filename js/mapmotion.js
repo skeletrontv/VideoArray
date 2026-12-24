@@ -389,18 +389,24 @@ const MapMotion = {
     return 1 - (1 - k) ** (1 + 2 * snap);
   },
 
+  /* the smooth curve through b and c (a before them, d after), k of the way from b to c */
+  curve(a, b, c, d, k) {
+    return b + 0.5 * k * (c - a + k * (2 * a - 5 * b + 4 * c - d + k * (3 * (b - c) + d - a)));
+  },
+
   /* what Generators.state adds for a map */
   state(gen, project, now, look, u) {
     const { n, since, gap } = this.beats(gen, project, now, look);
-    const climb = (every) => {
+    const climb = (every, snap) => {
       const into = mod(n, every) * gap + since;
-      return { into, at: Math.floor(n / every) - 1 + this.eased(into, every * gap, gap, gen.snap) };
+      return { into, at: Math.floor(n / every) - 1 + this.eased(into, every * gap, gap, snap) };
     };
-    const map = climb(gen.on);
+    // (with nothing to listen to the map flows on evenly: Generators.silent)
+    const map = climb(gen.on, u.silent ? 0 : gen.snap);
     const run = Math.min(1.2, gap * gen.on); // how long the light takes
     u.hops = map.at;
-    u.stops = climb(gen.stops).at;
-    u.beat = mod(n, 4);
+    u.stops = climb(gen.stops, gen.snap).at;
+    u.beat = u.silent ? -1 : mod(n, 4);
     u.count = n;
     u.sweep = map.into < run ? map.into / run : -1;
     u.uScan = gen.scan;
@@ -408,7 +414,7 @@ const MapMotion = {
     u.punch = gen.play === 'drift' && map.into < 1 ? gen.jolt * Math.exp(-map.into / 0.13) : 0;
     u.uLift = gen.lift * Math.max(u.uBass, u.uPulse * 0.8);
     // an endless scroll and a zoom-in map go by evenly: nothing on their maps moves with each beat
-    if (gen.play === 'scroll' || gen.play === 'seek') [u.uLift, u.sweep] = [0, -1];
+    if (gen.play === 'scroll' || gen.play === 'seek' || u.silent) [u.uLift, u.sweep, u.punch] = [0, -1, 0];
     // a new shot's lettering comes in scrambled
     u.fresh = gen.shot ? clamp(1 - (gen.shot.beat * gap + since) / 0.35, 0, 1) : 0;
   },
@@ -426,7 +432,8 @@ const MapMotion = {
     let index = 0;
     while (beat >= shots[index].beats * gen.shots) beat -= shots[index++].beats * gen.shots;
     const { beats, zoom, show, finish, ...settings } = shots[index];
-    const along = (beat + this.eased(since, gap, gap, gen.snap)) / (beats * gen.shots);
+    const snap = Generators.silent(project, look) ? 0 : gen.snap;
+    const along = (beat + this.eased(since, gap, gap, snap)) / (beats * gen.shots);
     const near = (gen.zoom - GEN_LOOK_BASE.zoom) * 0.5; // the Zoom slider moves every shot closer or further
     const at = (z) => clamp(z + near, 0, 1.15);
     const out = { ...gen, aim: 'free', ...settings, layout: 'panels' };
@@ -468,10 +475,17 @@ const MapMotion = {
         peaks[mod(gen.aim === 'summit' ? state.uOwn % 3 : hop * 3 + state.uOwn, peaks.length)];
       const a = peak(from);
       const b = peak(from + 1);
+      const [before, after] = [peak(from - 1), peak(from + 2)];
+      const along = (axis) => {
+        const to = GenMaps.wrap(b[axis] - a[axis]);
+        if (!state.silent) return a[axis] + to * part;
+        const back = GenMaps.wrap(before[axis] - a[axis]);
+        return a[axis] + this.curve(back, 0, to, to + GenMaps.wrap(after[axis] - b[axis]), part);
+      };
       const sway = gen.glide * 0.06 * span; // drifting round it
       return {
-        x: a.x + GenMaps.wrap(b.x - a.x) * part + Math.sin(t * 0.31) * sway,
-        y: a.y + GenMaps.wrap(b.y - a.y) * part + Math.cos(t * 0.23) * sway,
+        x: along('x') + Math.sin(t * 0.31) * sway,
+        y: along('y') + Math.cos(t * 0.23) * sway,
         way,
         gone: 0,
         aside: 0,
@@ -480,7 +494,9 @@ const MapMotion = {
     const long = gen.step * 0.3 * span;
     const side = (hop) => (seededRandom(state.uOwn * 53 + hop * 7919)() - 0.5) * long * 1.4;
     const gone = t * gen.glide * 0.047 + state.hops * long;
-    const aside = side(from) + (side(from + 1) - side(from)) * part;
+    const aside = state.silent
+      ? this.curve(side(from - 1), side(from), side(from + 1), side(from + 2), part)
+      : side(from) + (side(from + 1) - side(from)) * part;
     return {
       x: start[0] + way[0] * gone + way[1] * aside,
       y: start[1] + way[1] * gone - way[0] * aside,

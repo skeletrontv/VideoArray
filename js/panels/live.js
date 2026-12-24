@@ -14,7 +14,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM they follow a steady 120 BPM.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM nothing pulses: movement goes on evenly, and only changes, Glitch, Hits and Highlights keep to 120 a minute (on maps not Glitch and Hits).\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 /* what each trigger does, for its [i] */
 const TRIGGER_INFO = (key) =>
@@ -566,7 +566,7 @@ Object.assign(UI, {
           (controls.paceRow = this.toggleRow(
             'Step beats',
             controls.pace,
-            'How long each step takes: 4 is a bar. With no track or BPM the beats come at 120 a minute.'
+            'How long each step takes: 4 is a bar. With no track or BPM the steps still come at 120 a minute, but nothing pulses.'
           )),
           (controls.screenRow = this.toggleRow(
             'Cells show',
@@ -635,7 +635,7 @@ Object.assign(UI, {
                 controls.punch,
                 controls.punch.readout,
                 this.info(
-                  'How far, how big and how many.\n\nThe hits are those of the track, or in the preview those of a live input (Sound section, Sensitivity). With neither they play a plain pattern on the beats: bass and mid in turn, highs on half beats.'
+                  'How far, how big and how many.\n\nThe hits are those of the track, or in the preview those of a live input (Sound section, Sensitivity). With only a BPM they play a plain pattern on its beats: bass and mid in turn, highs on half beats. With no sound at all, only Pick square, Open data, Radar ping and the callouts’ Next one go on, at 120 a minute; nothing shakes the map.'
                 )
               )
             )
@@ -713,13 +713,15 @@ Object.assign(UI, {
         'Glitch',
         controls.glitch,
         controls.glitch.readout,
-        this.info('Rows torn sideways for a moment after each beat.')
+        this.info(
+          'Rows torn sideways for a moment after each beat. On maps only when there is sound or a BPM.'
+        )
       ),
       this.row(
         'Hits',
         controls.hits,
         this.info(
-          'Moments of high contrast on beats: invert, threshold, blackout, a white flash, corruption or a freeze, for a fraction of a second.'
+          'Moments of high contrast on beats: invert, threshold, blackout, a white flash, corruption or a freeze, for a fraction of a second. On maps only when there is sound or a BPM.'
         )
       ),
       only(
@@ -914,7 +916,9 @@ Object.assign(UI, {
           this.row(
             'Moves',
             controls.on,
-            this.info('How often the map makes a move: a step, a turn, a jolt, a scan.')
+            this.info(
+              'How often the map makes a move: a step, a turn, a jolt, a scan. With no sound and no BPM it glides on evenly instead: no jolts, no scan.'
+            )
           )
         ),
         drift(slider('Step', 'step', 'How far the map travels with each move.')),
@@ -930,7 +934,7 @@ Object.assign(UI, {
         slider(
           'Bass lift',
           'lift',
-          'Bass raises the land and thickens the lines (with no track: each beat does).'
+          'Bass raises the land and thickens the lines (with only a BPM: each beat does; with no sound: nothing).'
         ),
         drift(
           slider(

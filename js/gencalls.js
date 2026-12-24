@@ -62,8 +62,7 @@ const GenCalls = {
     // from a camera to a place seen close up, `age` seconds after the hit
     const nearer = (cam, at, age) => {
       if (age < 0) return cam;
-      const jumps = Math.min(4, (age / this.ZOOM) * 4);
-      const k = jumps >= 4 ? 1 : (Math.floor(jumps) + out((jumps % 1) * 1.6)) / 4;
+      const k = GenShow.closer(age / this.ZOOM, gen);
       const home = out(age / this.ZOOM / 0.6);
       const turning = ease(clamp((age - this.ZOOM - this.SHARPEN) / 5, 0, 1));
       return {
