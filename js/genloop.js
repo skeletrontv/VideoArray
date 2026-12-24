@@ -130,6 +130,13 @@ const GenLoop = {
     return !!gen && !!TRANSITIONS[this.at(gen, project, time)];
   },
 
+  /* Do cells differ at `time` by their seeds alone, whatever the recipe's Cells says? (The loop's glitches, and when a Show
+     lets a pattern start again: onward) */
+  apart(gen, project, time, cell) {
+    if (looping(project)) return !['crossfade', null].includes(this.at(gen, project, time));
+    return time + (cell.offset || 0) >= (this.LONG / Math.max(1, gen.speed)) * 0.75;
+  },
+
   /* a live cell's picture at `time` in a composition that loops */
   draw(ctx, rect, gen, project, time, cell) {
     const paint = (now, to = ctx, box = rect) =>

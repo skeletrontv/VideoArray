@@ -57,7 +57,7 @@ const Fill = {
   /* Every cell from `folder` (a value of Fill.folders, or Fill.EACH: the folders that hold clips themselves, one
      per cell, repeating). `each`: 'folder' (the cell plays the folder, pass after pass) or 'clip' (one of its clips, on
      repeat; `clip`, a clip id, puts that one clip in every cell). `start`: 'staggered' (each cell further through what it plays, cell 1 from the start) or 'synced'
-     (all from their start). `order`: 'sequence' | 'shuffle' (a shuffled folder plays in its cell's seeded order;
+     (all from their start; one live source is one picture in all of them: cell.synced, GenCopies). `order`: 'sequence' | 'shuffle' (a shuffled folder plays in its cell's seeded order;
      shuffled clips are dealt out in a new random order, kept in the cells). */
   apply({ folder, each = 'folder', clip = '', start = 'staggered', order = 'sequence' }) {
     const folders =
@@ -81,7 +81,7 @@ const Fill = {
         cell.order = order;
       });
     }
-    cells.forEach((cell) => (cell.offset = 0));
+    for (const cell of cells) Object.assign(cell, { offset: 0, synced: start === 'synced' });
     if (start === 'staggered') {
       Schedule.mediaChanged();
       cells.forEach((cell, index) => {
@@ -113,7 +113,7 @@ const Fill = {
 UI.SECTION_INFO.composition =
   "Output size, grid and frame rate for the whole composition.\n\nCells are 16:9 (4:3 when the output is 4:3), or with Cells: Fill the output split evenly (1080 × 1920 for Reels, Shorts and TikTok picks Fill: a 1 × 1 grid is one picture filling the frame, 1 × 3 three stacked, 3 × 3 nine 9:16 cells, each clip cropped to fill its cell). With 16:9 cells, if the grid's shape doesn't match the output, the grid is centred and bars fill the rest: Bars sets their colour, and Fit height to grid sizes the output to fit.";
 UI.SECTION_INFO.fill =
-  'Fills every cell as soon as you pick (pick again to fill again).\n\nFolder: every cell plays the whole folder, with the folders inside it (▦ marks your own folders). Clip: each cell plays one of its clips (a folder of 9 on a 3×3 grid: a different clip in each cell), or pick one clip under it to play that clip in every cell.\n\nStaggered: each cell starts further through. Synced: all start together.\n\nFolder "each folder": cell 1 plays the first folder, cell 2 the second, and so on.';
+  'Fills every cell as soon as you pick (pick again to fill again).\n\nFolder: every cell plays the whole folder, with the folders inside it (▦ marks your own folders). Clip: each cell plays one of its clips (a folder of 9 on a 3×3 grid: a different clip in each cell), or pick one clip under it to play that clip in every cell.\n\nStaggered: each cell starts further through. Synced: all start together, and a live source shows the same picture in every cell, whatever its Cells says.\n\nFolder "each folder": cell 1 plays the first folder, cell 2 the second, and so on.';
 
 Object.assign(UI, {
   OUTPUT_PRESETS: [

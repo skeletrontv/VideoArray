@@ -67,6 +67,23 @@ const Schedule = {
     this.eras.clear();
   },
 
+  /* Fill's Start: Synced with nothing but live sources to play: all such cells show the same at the same moment, so what they
+     pick at random (a shuffled order, swaps) comes from one seed. Clips keep their own. */
+  synced(cell) {
+    if (!cell.synced || !cell.source) return false;
+    const key = `synced|${cell.source.kind}:${cell.source.id}`;
+    let live = this.cache.get(key);
+    if (live === undefined) {
+      const clips = Media.playlistFor(cell.source);
+      live = clips.length > 0 && clips.every((clip) => clip.live && !clip.camera);
+      this.cache.set(key, live);
+    }
+    return live;
+  },
+  seedOf(cell) {
+    return this.synced(cell) ? 0 : cell.seed;
+  },
+
   swapsOn(cell, project = Project.data) {
     return cell.swaps === 'on' || (cell.swaps !== 'off' && project.swaps.on);
   },
@@ -185,14 +202,14 @@ const Schedule = {
     const shuffle = cell.order === 'shuffle' && cell.source && ['folder', 'bin'].includes(cell.source.kind);
     const wall = skip;
     const key = `${this.mediaVersion}|${cell.source ? cell.source.kind + ':' + cell.source.id : ''}|${
-      shuffle ? cell.seed + ':' + pass : 'seq'
+      shuffle ? this.seedOf(cell) + ':' + pass : 'seq'
     }${wall ? `|w${wall.key}` : ''}`;
     let entry = this.cache.get(key);
     if (entry) return entry;
 
     let clips = Media.playlistFor(cell.source);
     if (wall) clips = clips.filter((clip) => !wall.has(clip.id));
-    if (shuffle) clips = shuffled(clips, cell.seed + pass * 7919);
+    if (shuffle) clips = shuffled(clips, this.seedOf(cell) + pass * 7919);
     const ends = [];
     let total = 0;
     for (const clip of clips) {
@@ -288,6 +305,8 @@ const Schedule = {
      moment can be looked up, and the same seeds always give the same timeline). */
   timeline(cell, time, project) {
     const settings = project.swaps;
+    // (swaps to clips from the whole library or the favourites stay each cell's own)
+    const seed = ['library', 'favourites'].includes(settings.pool) ? cell.seed : this.seedOf(cell);
     const loop = looping(project) ? project.exportDuration : 0;
     const sync = settings.sync && settings.sync !== 'off' ? settings.sync : null;
     const beats = settings.when === 'beats' || !!sync;
@@ -299,7 +318,7 @@ const Schedule = {
     )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
       settings.inPoint === 'lively' ? `m${Moments.version}` : ''
     }`;
-    const key = `${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${cell.seed}|${loop}|${rules}`;
+    const key = `${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${seed}|${loop}|${rules}`;
     let line = this.swapCache.get(key);
     let base = 0;
     if (show) {
@@ -318,10 +337,10 @@ const Schedule = {
         settings,
         from: base,
         count: 0,
-        random: seededRandom((cell.seed ^ settings.seed ^ base) >>> 0),
-        effectRandom: seededRandom((cell.seed ^ settings.seed ^ base ^ 0x2545f491) >>> 0), // swaps.clipEffects' picks
+        random: seededRandom((seed ^ settings.seed ^ base) >>> 0),
+        effectRandom: seededRandom((seed ^ settings.seed ^ base ^ 0x2545f491) >>> 0), // swaps.clipEffects' picks
         // "all cells at once": the swap times come from the shared seed, so every cell cuts together
-        timing: seededRandom(((settings.together ? 0 : cell.seed) ^ settings.seed ^ base) >>> 0),
+        timing: seededRandom(((settings.together ? 0 : seed) ^ settings.seed ^ base) >>> 0),
         segments: [],
         // the beats (or hits) swaps count or land on: Sound.syncTimes
         beats: null,

@@ -124,7 +124,8 @@ and write video, which other browsers don't fully support yet.
      9 on a 3×3 grid gives each cell a different one; clips repeat if there are fewer than cells).
    - _Clip_ (with Each cell on Clip; faded otherwise): **Each a different clip**, or one clip of the folder to play
      it in every cell.
-   - _Start_: **Staggered** (each cell further through what it plays) or **Synced** (all from the start).
+   - _Start_: **Staggered** (each cell further through what it plays) or **Synced** (all from the start;
+     a live source is one and the same picture in every cell).
    - _Order_: **In order** or **Shuffled**.
    - Folder _each folder_: cell 1 plays the first folder, cell 2 the second, and so on.
    - Or drag a folder or clip from the library onto a cell. Click a cell to select it, shift-click to select
@@ -618,7 +619,9 @@ there a change shows in the cells at once.
   possible without rushing it, else Transition.
 - _Cells_: how cells playing the same live source differ. **Same**: all alike. **Offset**: each cell at its own
   moment, with its own hits and its auto changes on a different beat. **Own** (the default): each also picks its
-  own patterns and noise. Every cell still hits on the beat.
+  own patterns and noise. Every cell still hits on the beat. Cells filled with _Start_: **Synced** all show one and the
+  same picture instead, whatever is set here: it is drawn once a frame and copied into the others, as with **Same**, so a
+  full grid costs about as much as one cell.
 - **In the Library** each one you sent from the Live view is a file, in a folder called _Live sources_ (beside Generated
   and Loops), with a picture. Drag one, or the whole folder, onto cells; ☆ it; click it to change it in the Live view; ✕
   deletes it (Ctrl+Z brings it back). In the Library view, _Live_ lists only them in All files, _Details_ plays the picked
