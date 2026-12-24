@@ -231,7 +231,7 @@ Object.assign(UI, {
         {},
         'Reactions',
         this.info(
-          "What the picture does with the sound. + Add puts in a reaction; each follows one input: Beat (a pulse on every beat), Bass, Mid, High or Level, scaled by its amount. ✕ takes it out.\n\nThe boxes under a reaction are the beats of the count (Count: 4, 8 or 16): it fires only on the lit ones, and the beat playing now is outlined. ÷ cycles every beat, every other, every 4th, only the 1. With Bass, Mid, High or Level the reaction is on for the whole of a lit beat.\n\nPixel sort, Heavy glitch, Waves, Pixelate and Static are the glitch transitions, played on the cell's own picture as strong as the reaction is.\n\nSwaps can also land on the beat or on bass, mid or high hits (Transitions → Sync), and logos can flash on the beat (Logos → Timing)."
+          "What the picture does with the sound. + Add puts in a reaction; each follows one input: Beat (a pulse on every beat), Bass, Mid, High or Level, scaled by its amount. ✕ takes it out.\n\nThe boxes under a reaction are the beats of the count (Count: 4, 8 or 16): it fires only on the lit ones, and the beat playing now is outlined. ÷ cycles every beat, every other, every 4th, only the 1. With Bass, Mid, High or Level the reaction is on for the whole of a lit beat.\n\nPixel sort, Heavy glitch, Waves, Pixelate and Static are the glitch transitions, played on the cell's own picture as strong as the reaction is. The two Countdown ones are the countdown's own (Scenes, Overlays).\n\nSwaps can also land on the beat or on bass, mid or high hits (Transitions → Sync), and logos can flash on the beat (Logos → Timing)."
         )
       ),
       ...reactRows,

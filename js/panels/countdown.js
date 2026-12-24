@@ -1,11 +1,12 @@
 /* panels/countdown.js: the Countdown in the Overlays section (a tab of Scenes' left panel): the New Year time code on screens
  * 1–4, its clock, glitches and look, and the Demo buttons that jump the clock to just before midnight.
  *
- * Adds to UI: demoCountdown, liveCountdown, showCountdownStatus, buildCountdown, refreshCountdown
+ * Adds to UI: demoCountdown, demoCheck, liveCountdown, showCountdownStatus, buildCountdown, refreshCountdown
  *
  * The settings are Project.data.countdown (countdown.js, Countdown.defaults); Countdown.draw draws them. The
  * Demo's jump (Countdown.offset) belongs to this browser, not the project. The status line under the buttons
- * shows the clock and the time to midnight, updated a few times a second while the section shows.
+ * shows the clock and the time to midnight, updated a few times a second while the section shows. What is set once and
+ * left is in a fold of its own, More ('countdown-more').
  *
  * Each overlay is a fold of its own in #overlays ('div.fold.starts-open', its data-key remembered by Chrome when
  * folded), with on / off at the end of its head: a new one is another panel file that adds its fold there.
@@ -16,7 +17,7 @@ UI.SECTION_INFO.overlays =
   "Drawn over the screens, on top of the cells and their effects, in the preview and the render. Click an overlay's name to fold its settings away; its head says whether it's on.";
 
 UI.SECTION_INFO.countdown =
-  "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight the new year takes over (Midnight, below).\n\nClock Live follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
+  "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight the new year takes over (Midnight, below).\n\nTime checks show the time left now and then on the way there. The digits' colours and how see-through they are can follow the music. The rest of its settings are under More.\n\nIt follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
 
 Object.assign(UI, {
   /* the live clock jumps to `seconds` before midnight (less than 0: after it), in this browser only */
@@ -30,6 +31,15 @@ Object.assign(UI, {
     }
     Preview.dirty = true;
     this.refreshCountdown();
+  },
+  /* …to just before the last time check, turned on if it isn't */
+  demoCheck() {
+    const c = Project.data.countdown;
+    if (!c.checks) {
+      c.checks = true;
+      Project.changed('countdown', { apart: true });
+    }
+    this.demoCountdown(Countdown.EVERY / 1000 + 2);
   },
   /* and back to the real time */
   liveCountdown() {
@@ -57,13 +67,17 @@ Object.assign(UI, {
         type: 'checkbox',
         onchange: (event) => set((c) => (c.appear = event.target.checked), { apart: true }),
       }),
+      checks: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((c) => (c.checks = event.target.checked), { apart: true }),
+      }),
       fourThree: el('input', {
         type: 'checkbox',
         onchange: (event) => set((c) => (c.fourThree = event.target.checked), { apart: true }),
       }),
       clock: this.toggles(
         [
-          ['live', 'Live'],
+          ['live', 'Clock'],
           ['timeline', 'Timeline'],
         ],
         (value) => set((c) => (c.clock = value))
@@ -90,71 +104,174 @@ Object.assign(UI, {
         type: 'color',
         oninput: (event) => set((c) => (c.colour = event.target.value)),
       }),
+      colours: this.select(
+        Object.entries({ ...GEN_PALETTES, one: ['One'], two: ['Two'] }).map(([key, [label]]) => [key, label]),
+        (value) => set((c) => (c.colours = value))
+      ),
+      colour2: el('input', {
+        type: 'color',
+        title: 'The second colour',
+        oninput: (event) => set((c) => (c.colour2 = event.target.value)),
+      }),
+      across: this.toggles(
+        [
+          ['screens', 'Each'],
+          ['blend', 'Blend'],
+          ['midnight', 'Time'],
+        ],
+        (value) => set((c) => (c.across = value))
+      ),
+      clear: this.amount((value) => set((c) => (c.clear = Math.min(0.9, value)))),
       lead: this.number({ min: 0, max: 3600, step: 1 }, (value) =>
         set((c) => (c.lead = clamp(value || 0, 0, 3600)))
       ),
       meta: el('span.fold-meta'), // on the head: "on" or "off"
       status: el('div.note.countdown-status'),
     });
+    // the digits' reactions, kept with the Audio section's (project.audio.react): which input each follows, and how much
+    const follow = (name, label, tip) => {
+      const change = (edit) => {
+        edit(Project.data.audio.react[name]);
+        Project.changed('audio');
+      };
+      const input = this.select([['off', 'Off'], ...Object.entries(AUDIO_INPUTS)], (value) =>
+        change((reaction) => {
+          if (value === 'off') return (reaction.amount = 0);
+          reaction.input = value;
+          if (!(reaction.amount > 0)) reaction.amount = 1;
+        })
+      );
+      input.classList.add('react-input');
+      const amount = this.amount((value) => change((reaction) => (reaction.amount = value)));
+      controls.follows[name] = { input, amount };
+      return this.row(label, input, amount, amount.readout, this.info(tip));
+    };
+    controls.follows = {};
+    const music = el(
+      'div.fold',
+      { dataset: { key: 'countdown-music' } },
+      el(
+        'div.fold-head',
+        {},
+        el('span', {}, 'Follow the music'),
+        (controls.followMeta = el('span.fold-meta'))
+      ),
+      el(
+        'div.fold-body',
+        {},
+        follow(
+          'countColour',
+          'Colour',
+          'The sound moves the digits along their colours. With one colour they turn to the second one (its box appears beside the first).'
+        ),
+        follow(
+          'countClear',
+          'See-through',
+          'The digits are solid on the sound and fade where it is quiet. In time checks, the last ten minutes and the new year they stay solid enough to read.'
+        ),
+        (controls.followNote = el(
+          'div.note',
+          {},
+          'Nothing to follow yet: pick a track, an input or a BPM in Audio.'
+        ))
+      )
+    );
+    // what is set once and left: folded until it's asked for
+    const more = el(
+      'div.fold',
+      { dataset: { key: 'countdown-more' } },
+      el('div.fold-head', {}, el('span', {}, 'More')),
+      el(
+        'div.fold-body',
+        {},
+        this.row(
+          'Glitch from',
+          controls.buildup,
+          this.info('How long before midnight the glitches start. They come more and more often from there.')
+        ),
+        this.row('How often', controls.glitches, controls.glitches.readout),
+        this.row(
+          'Glitch',
+          controls.glitch,
+          this.info('What the screens break up with. Mix: a different one each time.')
+        ),
+        this.check(
+          controls.appear,
+          'Digits glitch in and out',
+          'The digits are hidden until the glitches start, then show more and more often, in short stretches, until they are always on at midnight. Off: always on.'
+        ),
+        this.row(
+          'Dim behind',
+          controls.backdrop,
+          controls.backdrop.readout,
+          this.info('How dark the picture behind the digits gets.')
+        ),
+        this.check(
+          controls.fourThree,
+          'Fit digits to 4:3 screens',
+          'Keeps the digits inside the middle 4:3 of each screen, so a 4:3 monitor that crops the 16:9 picture shows them whole.'
+        ),
+        this.row(
+          'New year',
+          controls.year,
+          this.info(
+            'What shows from midnight, a character or two a screen. Empty: the year that starts then.'
+          )
+        ),
+        this.row(
+          'Shown for',
+          controls.hold,
+          this.info(
+            'How long the year stays up after midnight. Then the countdown to the next one comes back.'
+          )
+        ),
+        this.toggleRow(
+          'Follows',
+          controls.clock,
+          "Clock: this computer's clock, playing or paused. Timeline: the playhead, as in a render."
+        ),
+        this.row(
+          'Video start',
+          controls.lead,
+          el('span.unit', {}, 's'),
+          this.info(
+            'A render (and Follows: Timeline) starts this many seconds before midnight, so midnight comes that far in.'
+          )
+        )
+      )
+    );
     const body = el(
       'div.fold-body',
       {},
       this.check(controls.on, 'On: screens 1–4', UI.SECTION_INFO.countdown),
-      this.toggleRow('Clock', controls.clock),
+      this.check(
+        controls.checks,
+        'Time check every 10 min',
+        'Every ten minutes the time left flashes on screens 1–4 for ten seconds, clear of glitches. Then the screens go back to what they were doing. The last one is ten minutes before midnight.'
+      ),
       this.row(
         'Midnight',
         controls.at,
         this.info('Any time of day, to try it out: the countdown comes to this time every day.')
       ),
-      this.row(
-        'Then show',
-        controls.year,
-        this.info('Shown from midnight, a character or two a screen. Empty: the year that starts then.')
-      ),
-      this.row(
-        'Build-up',
-        controls.buildup,
-        this.info('How long before midnight the glitches start; they come more and more often from there.')
-      ),
-      this.check(
-        controls.appear,
-        'Appear with the build-up',
-        'The digits are hidden until the build-up starts, then show more and more often (in short stretches) until they are always on at midnight. Off: always on.'
-      ),
-      this.check(
-        controls.fourThree,
-        '4:3: digits in the middle',
-        'Keeps the digits inside the middle 4:3 of each screen, so a 4:3 monitor that crops the 16:9 picture shows them whole.'
-      ),
-      this.row(
-        'Glitch',
-        controls.glitch,
-        this.info('The glitch transition the screens break up with. Mix: a different one each time.')
-      ),
-      this.row('How often', controls.glitches, controls.glitches.readout),
-      this.row(
-        'Year for',
-        controls.hold,
-        this.info('How long the year stays up after midnight, then the countdown to the next one comes back.')
-      ),
-      this.row('Backdrop', controls.backdrop, controls.backdrop.readout),
-      this.row('Colour', controls.colour),
-      this.row(
-        'Render',
-        controls.lead,
-        el('span.unit', {}, 's'),
-        this.info(
-          'A render (and Clock: Timeline) starts this many seconds before midnight, so midnight comes that far in.'
-        )
-      ),
+      this.row('Colour', controls.colours, controls.colour, controls.colour2),
+      (controls.acrossRow = this.toggleRow(
+        'Spread',
+        controls.across,
+        'Each: each screen its own colour. Blend: from the top of the digits to the bottom. Time: all alike, going from the first colour to the last as midnight nears (over Glitch from, under More).'
+      )),
+      this.row('See-through', controls.clear, controls.clear.readout),
       el(
         'div.buttons',
         {},
+        this.button('Demo: check', () => this.demoCheck()),
         this.button('Demo: 30 s', () => this.demoCountdown(30)),
         this.button('Demo: 2 min', () => this.demoCountdown(120)),
         this.button('Live clock', () => this.liveCountdown())
       ),
-      controls.status
+      controls.status,
+      music,
+      more
     );
     $('#overlays').append(
       el(
@@ -164,6 +281,7 @@ Object.assign(UI, {
         body
       )
     );
+    Bus.on('sound', () => this.refreshCountdown()); // (is there something to follow?)
     // the status line follows the clock while the section shows
     setInterval(() => {
       if (this.countdownUi.on.offsetParent && !document.hidden) this.showCountdownStatus();
@@ -188,6 +306,7 @@ Object.assign(UI, {
     const c = Project.data.countdown;
     ui.on.checked = c.on;
     ui.meta.textContent = c.on ? 'on' : 'off';
+    ui.checks.checked = c.checks;
     ui.appear.checked = c.appear;
     ui.fourThree.checked = c.fourThree;
     ui.clock.show(c.clock);
@@ -200,6 +319,22 @@ Object.assign(UI, {
     ui.glitches.show(c.glitches);
     ui.backdrop.show(c.backdrop);
     ui.colour.value = c.colour;
+    ui.colour2.value = c.colour2;
+    ui.colours.value = GEN_PALETTES[c.colours] ? c.colours : 'one';
+    ui.across.show(c.across);
+    ui.clear.show(c.clear);
+    const react = Project.data.audio.react;
+    const following = Object.keys(ui.follows).filter((name) => react[name].amount > 0);
+    for (const [name, { input, amount }] of Object.entries(ui.follows)) {
+      input.value = react[name].amount > 0 ? react[name].input : 'off';
+      amount.show(react[name].amount);
+      amount.disabled = !(react[name].amount > 0);
+    }
+    ui.colour.hidden = !['one', 'two'].includes(ui.colours.value);
+    ui.colour2.hidden = !(c.colours === 'two' || (c.colours === 'one' && react.countColour.amount > 0));
+    ui.acrossRow.hidden = c.colours === 'one';
+    ui.followMeta.textContent = following.length ? 'on' : 'off';
+    ui.followNote.hidden = !following.length || Sound.reacting(Project.data);
     ui.lead.value = c.lead;
     this.showCountdownStatus();
   },

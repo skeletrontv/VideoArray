@@ -275,6 +275,8 @@ const Project = {
         pixelate: { amount: 0, input: 'beat' },
         static: { amount: 0, input: 'beat' },
         invert: { amount: 0, input: 'beat' },
+        countColour: { amount: 0, input: 'beat' }, // these two also in the countdown's own panel
+        countClear: { amount: 0, input: 'beat' },
       }, // each may also have steps: a bit per count position it fires on (unset = every beat; Sound.STEPS_ALL)
     };
   },

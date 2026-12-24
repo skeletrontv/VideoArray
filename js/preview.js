@@ -505,7 +505,7 @@ const Preview = {
         if (this.awake(time)) this.wake();
         else this.sleep(time);
       },
-      tidying ? 1050 : clamp(quiet, 50, 60000)
+      clamp(quiet || 1050, 50, tidying ? 1050 : 60000)
     );
   },
 

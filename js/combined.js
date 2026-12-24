@@ -115,7 +115,7 @@ const Combined = {
     if (Sound.reacting(project)) {
       const values = Sound.values(project, time);
       for (const name of Object.keys(REACT_TARGETS))
-        if (name !== 'glitch' && name !== 'grain' && Sound.amount(project, values, name) > 0.01)
+        if (!REACT_ELSEWHERE.includes(name) && Sound.amount(project, values, name) > 0.01)
           return 'beat reactions other than VHS and grain';
     }
     if (Mosh.on(project) && project.mosh.chance > 0 && project.mosh.events.length) return 'Mosh events';
