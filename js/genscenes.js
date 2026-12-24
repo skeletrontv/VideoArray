@@ -92,7 +92,7 @@ const GenScenes = {
       const { n, into } = GenTour.cycle(gen, state.flow);
       list.push({ n, ago: into, every: GenTour.beats(gen) });
     } else if (gen.toured) list.push(gen.toured); // (it follows one: GenLink)
-    if (play === 'drift' || play === 'scroll') return { list, hidden };
+    if (['drift', 'scroll', 'seek'].includes(play)) return { list, hidden };
     const flow = Math.max(0, state.flow);
     if (play === 'survey' && GenCalls.leads(gen, state)) {
       // hits run it: the next area, and closer to the one that is picked

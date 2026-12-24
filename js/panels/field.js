@@ -198,8 +198,9 @@ Object.assign(UI, {
     controls.hud.show(gen.hud);
     controls.fieldBox.hidden = !on;
     // (what belongs to the displays)
-    for (const row of [controls.letteringRow, controls.titleRow, controls.paceRow, controls.screenRow, controls.displayRow, controls.focusRow]) // prettier-ignore
-      row.hidden = on;
+    for (const row of [controls.letteringRow, controls.titleRow]) row.hidden = on;
+    for (const row of [controls.paceRow, controls.screenRow, controls.displayRow, controls.focusRow])
+      row.hidden = on || GenSeek.on(gen);
     if (!on) return;
     controls.marksRow.hidden = controls.callRows.hidden = true;
     for (const key of [

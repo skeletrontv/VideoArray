@@ -470,6 +470,18 @@ const GEN_LOOKS = {
       glow: 0.2,
     },
   ],
+  seek: [
+    'Zoom-in map',
+    {
+      style: 'maps',
+      map: 'contour',
+      land: 'mountains',
+      play: 'seek',
+      zoom: 0,
+      callCount: 6,
+      glow: 0.2,
+    },
+  ],
   radar: [
     'Radar map',
     {

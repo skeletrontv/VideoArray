@@ -179,7 +179,8 @@ const GenTour = {
   },
 
   /* how long it stays in one place */
-  beats: (gen) => ({ journey: 10, survey: 8, city: 8, scroll: 16 })[gen.play] * gen.pace || GenTour.DRIFT,
+  beats: (gen) =>
+    ({ journey: 10, survey: 8, city: 8, scroll: 16, seek: 8 })[gen.play] * gen.pace || GenTour.DRIFT,
 
   /* which cycle it is at `flow` beats, and how many beats into it */
   cycle(gen, flow) {
