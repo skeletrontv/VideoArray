@@ -456,10 +456,10 @@ async function fillOnePerCell(page) {
     project.mosh.on = false;
     project.fps = 30;
     const width = Preview.canvas.width;
-    Preview.setSetting('size', 0.5);
+    Preview.setSetting('quality', '50');
     const half = Preview.canvas.width / width;
-    const saved = JSON.parse(localStorage.getItem('videoarray.preview')).size;
-    Preview.setSetting('size', 1);
+    const saved = JSON.parse(localStorage.getItem('videoarray.preview')).quality;
+    Preview.setSetting('quality', '100');
     return { byDefault, fromOld, chosen, capped, withMosh, half, saved };
   });
   check(
@@ -474,8 +474,8 @@ async function fillOnePerCell(page) {
     )} fps drawn)`
   );
   check(
-    Math.abs(settings.half - 0.5) < 0.01 && settings.saved === 0.5,
-    `Size: Half draws the preview at half resolution (and the setting is kept)`
+    Math.abs(settings.half - 0.5) < 0.01 && settings.saved === '50',
+    `Quality 50% draws the preview at half resolution (and the setting is kept)`
   );
   await page.click('#play');
 
