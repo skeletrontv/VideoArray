@@ -21,6 +21,7 @@ const GEN_PLAYS = {
   drift: 'On the beat',
   survey: 'Survey',
   scroll: 'Endless scroll',
+  seek: 'Zoom in on targets',
   journey: 'Journey',
   city: 'City rises',
 };
@@ -192,7 +193,8 @@ const GenShow = {
   },
 
   /* what works out the camera for a recipe's movement: each has a `moment` */
-  mover: (gen) => ({ journey: GenJourney, city: GenWire, scroll: GenScroll })[gen.play] || GenShow,
+  mover: (gen) =>
+    ({ journey: GenJourney, city: GenWire, scroll: GenScroll, seek: GenSeek })[gen.play] || GenShow,
 
   /* the camera as the sound pushes it: closer for a moment, or off to one side or round until the next hit */
   pushed(cam, gen, state, land, aspect, slices) {
@@ -382,7 +384,8 @@ const GenShow = {
     const kind = Object.keys(GEN_MAPS)[state.uPattern];
     if (gen.play === 'scroll') gen = { ...gen, flying: kind === 'flight' };
     // (a city rises out of a map seen from straight above)
-    if (gen.play === 'city' && ['slices', 'flight'].includes(kind))
+    // (…and a zoom-in map is one)
+    if (['city', 'seek'].includes(gen.play) && ['slices', 'flight'].includes(kind))
       state = { ...state, uPattern: Object.keys(GEN_MAPS).indexOf('contour') };
     const land = GenMaps.land(gen);
     const seed = state.uOwn;
@@ -393,7 +396,8 @@ const GenShow = {
       : this.mover(gen).moment(land, seed, flow, gen.pace, wide, close, square, aspect, gen);
     const cam = { ...m.cam };
     // knocked a little by the beats when it is close
-    const kick = state.uPulse * 0.012 * cam.span * gen.strobe * (m.magnified - 1) * 0.3;
+    const kick =
+      (gen.play === 'seek' ? 0 : state.uPulse) * 0.012 * cam.span * gen.strobe * (m.magnified - 1) * 0.3;
     cam.x += kick * (this.hash(seed, state.uSeed, 31) - 0.5);
     cam.y += kick * (this.hash(seed, state.uSeed, 32) - 0.5);
     this.pushed(cam, gen, state, land, aspect, slices);
@@ -412,6 +416,7 @@ const GenShow = {
       small: size === 'full' ? 0 : 1,
       cam: { x: mod(cam.x, lap), y: mod(cam.y, lap), span: cam.span, spin: cam.spin, ...low },
       closer: m.magnified,
+      smooth: GenSeek.on(gen),
       high: Math.min(box.w, box.h),
       block,
     };
@@ -533,7 +538,10 @@ const GenShow = {
       this.mover(gen).moment(land, seed, Math.max(0, at), gen.pace, wide, close, square, aspect, gen).cam;
     looks.box = { x: 0, y: 0, w: box.w, h: box.h };
     const calling = { ...m, land, seed, flow, gen, state, slices };
-    const calls = stage === 'map' ? GenCalls.up(pen, box, calling, size, looks) : { list: [], left: 0 };
+    const calls =
+      stage === 'map' && gen.play !== 'seek'
+        ? GenCalls.up(pen, box, calling, size, looks)
+        : { list: [], left: 0 };
     if (gen.play === 'scroll' && !field) {
       const seen = GenMaps.view(gen, its, box.w, box.h);
       calls.tracked = gen.marks ? GenScroll.tracked(land, gen, { cam }, seen, looks.box) : [];
@@ -599,7 +607,7 @@ const GenShow = {
     const cycle = Math.floor(state.flow / gen.pace / 8);
     const deck = gen.display === 'mix' ? this.hash(state.uOwn, cycle, 41) < 0.5 : gen.display === 'deck';
     const onlyData = gen.screen === 'data' || (gen.screen === 'mix' && state.role < 0.5);
-    if (gen.lettering !== 'full' || GenField.on(gen)) return plan;
+    if (gen.lettering !== 'full' || GenField.on(gen) || GenSeek.on(gen)) return plan;
     const gap = Math.round(t * 0.6);
     const stack = (box, names) => {
       const total = names.reduce((sum, [, share]) => sum + share, 0);
@@ -748,13 +756,14 @@ const GenShow = {
         over(x + near, y - near, up),
       ];
     };
-    if (GenField.on(s.gen)) {
+    if (GenField.on(s.gen) || GenSeek.on(s.gen)) {
       // what's on the land and round it instead of the displays; the sound still sets off its squares and rings
+      const own = GenField.on(s.gen) ? GenField : GenSeek;
       const between = () => {
         this.struck(pen, map, s, over, size);
         this.radar(pen, map, s, over, size);
       };
-      return GenField.paint(pen, view, map, s, size, between);
+      return own.paint(pen, view, map, s, size, between);
     }
     if (full && s.magnified < 1.05 && s.step !== 'SCROLL') this.sweepLine(pen, map, s);
     if (full && !s.slices && view.map !== 'flight' && Math.abs(s.cam.spin) < 0.001) this.rulers(pen, map, s);

@@ -1,0 +1,177 @@
+/* seek-test.js: the zoom-in map (genseek.js): its camera, its wide land, that nothing on it goes by the beats, and that any
+ * moment can be drawn first. No clips.
+ *
+ * Run: node tools/seek-test.js
+ */
+'use strict';
+
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+
+(async () => {
+  let failed = 0;
+  const check = (ok, what) => {
+    console.log(`${ok ? '✓' : '✗'} ${what}`);
+    if (!ok) failed++;
+  };
+  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+  const page = await browser.newPage({ viewport: { width: 1500, height: 1400 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(pathToFileURL(path.join(__dirname, '..', 'index.html')).href);
+  await page.waitForFunction(() => typeof UI !== 'undefined' && UI.liveViewUi && Project.data);
+
+  const got = await page.evaluate(async () => {
+    const make = (settings) =>
+      Generators.normalise([{ ...Generators.defaults(), ...GEN_LOOK_BASE, ...GEN_LOOKS.seek[1], seed: 5, vary: 'same', ...settings }])[0]; // prettier-ignore
+    const settle = (gen) =>
+      Generators.settle({ ...Project.data, generators: [{ ...gen, id: 'x' }], cells: [{ source: { kind: 'gen', id: 'x' } }] }); // prettier-ignore
+    const screen = { w: 960, h: 540 };
+    const shotAt = (gen, t) => {
+      const state = Generators.state(gen, Project.data, t, { t, cell: null });
+      return { state, ...GenShow.shot(gen, state, state.flow, screen, 'full') };
+    };
+    const out = { cameras: {}, pulses: {} };
+
+    // its way: no jumps or jerks (in views), the target in sight from the lock on and in the middle once there
+    for (const land of ['mountains', 'islands', 'montreal']) {
+      const gen = make({ land });
+      await settle(gen);
+      const worst = { step: 0, jerk: 0, outside: 0, lost: 0, off: 0 };
+      const places = new Set();
+      let before = null;
+      let speed = null;
+      for (let i = 0; i < 30 * 16 * 6; i++) {
+        const { m, land: on } = shotAt(gen, i / 30);
+        const { x, y, span } = m.cam;
+        const wrap = (v) => GenMaps.wrap(v, on);
+        const [dx, dy] = [wrap(m.spot.x - x) / span, wrap(m.spot.y - y) / span];
+        if (m.at >= 2 && m.at < 7 && (Math.abs(dx) > 0.87 || Math.abs(dy) > 0.49)) worst.lost++;
+        if (!on.real && m.at >= 4.6 && m.at < 6.6) worst.off = Math.max(worst.off, Math.hypot(dx, dy));
+        if (on.real) {
+          const reach = [Math.min(0.5, (span * 16) / 18), span / 2];
+          if (Math.min(x - reach[0], 1 - x - reach[0], y - reach[1], 1 - y - reach[1]) < -1e-6)
+            worst.outside++;
+        }
+        places.add(m.spot.name);
+        if (before) {
+          const now = [wrap(x - before.x) / span, wrap(y - before.y) / span, Math.log(span / before.span)];
+          worst.step = Math.max(worst.step, Math.hypot(...now));
+          // (a real place's edge stops it)
+          if (speed && !on.real)
+            worst.jerk = Math.max(worst.jerk, Math.hypot(...now.map((v, k) => v - speed[k])));
+          speed = now;
+        }
+        before = { x, y, span };
+      }
+      out.cameras[land] = { ...worst, places: places.size };
+    }
+
+    // nothing on it goes by the beats, whatever they do: the camera's place and the lines' weights the same as with a tempo
+    // that never changes, and no lift, light or jolt
+    const audio = { ...Project.data.audio };
+    const { beats, grid, liveBeats, lastBeat, countAt } = Sound;
+    const kept = { beats, grid, liveBeats, lastBeat, countAt };
+    const times = Array.from({ length: 60 }, (_, i) => i * 0.7 + 0.25 * Math.sin(i * 5));
+    Object.assign(Project.data.audio, { on: true, bpm: 55, bpmOn: true, downbeat: null });
+    const kinds = {
+      off: {},
+      bpm: {},
+      hits: { beats: () => times, grid: () => null },
+      live: {
+        liveBeats: () => true,
+        countAt: () => null,
+        lastBeat: (_, t) => ({ index: Sound.beatBefore(times, t), time: times[Sound.beatBefore(times, t)] }),
+      },
+    };
+    const gen = make();
+    const plain = make({ lift: 1, scan: 1, jolt: 1, strobe: 1 });
+    for (const [kind, sound] of Object.entries(kinds)) {
+      Object.assign(Sound, kept, sound);
+      Project.data.audio.on = kind !== 'off';
+      let worst = 0;
+      const flows = [];
+      for (let i = 0; i < 600; i++) {
+        const { state, its, m } = shotAt(plain, 3 + i / 30);
+        worst = Math.max(worst, state.uLift, state.punch, state.sweep + 1);
+        worst = Math.max(
+          worst,
+          Math.abs(its.cam.span - m.cam.span),
+          Math.abs(GenMaps.wrap(its.cam.x - m.cam.x))
+        );
+        flows.push(state.flow);
+      }
+      const each = (flows[599] - flows[0]) / 599;
+      flows.forEach((flow, i) => (worst = Math.max(worst, Math.abs(flow - flows[0] - each * i))));
+      out.pulses[kind] = worst;
+    }
+    Object.assign(Sound, kept);
+    Project.data.audio = audio;
+
+    // its land: twice as wide, as rough as the others; the others' as they were
+    const wide = GenMaps.land(gen);
+    const usual = GenMaps.land(make({ play: 'survey' }));
+    out.land = { km: [GenMaps.km(wide), GenMaps.km(usual)], side: [wide.h.length, usual.h.length], peaks: [wide.peaks.length, usual.peaks.length] }; // prettier-ignore
+    const other = make({ seed: 77 });
+    for (let i = 0; !GenMaps.ready(other) && i < 100; i++) await new Promise((done) => setTimeout(done, 100));
+    const made = GenMaps.make('mountains', 77, true);
+    out.worker = GenMaps.lands.has('mountains|77|vast') && GenMaps.land(other).h.every((v, i) => v === made.h[i]); // prettier-ignore
+
+    // the same picture whichever way the playhead comes to it, with nothing kept
+    await settle(gen);
+    const ctx = new OffscreenCanvas(960, 540).getContext('2d', { willReadFrequently: true });
+    const draw = (t) => {
+      Generators.drawn = '';
+      Generators.paint(ctx, { x: 0, y: 0, w: 960, h: 540 }, gen, Project.data, t, { t, cell: null });
+      return hashOf(ctx);
+    };
+    const hashOf = (from) => {
+      let hash = 0;
+      for (const v of from.getImageData(0, 0, 960, 540).data) hash = (hash * 31 + v) >>> 0;
+      return hash;
+    };
+    const moments = [2.5, 4.9, 7.1, 11, 14.4];
+    const first = moments.map(draw);
+    for (const key of ['seeks', 'called', 'ground']) delete wide[key];
+    const again = [...moments].reverse().map(draw).reverse();
+    out.same = first.every((one, i) => one === again[i]);
+    out.differ = new Set(first).size;
+
+    // its rows in the panel
+    UI.setView('sources');
+    UI.addLive();
+    UI.applyLiveLook('seek');
+    const ui = UI.liveUi;
+    const shown = (node) => !node.closest('[hidden]');
+    out.panel = {
+      play: ui.play.value,
+      own: shown(ui.closer) && shown(ui.callCount),
+      others: [ui.scroll, ui.pace, ui.display, ui.callSound, ui.moveFold, ui.hud].some(shown),
+    };
+    return out;
+  });
+
+  for (const [land, one] of Object.entries(got.cameras)) {
+    const { step, jerk, outside, lost, off, places } = one;
+    check(step < 0.06 && jerk < 0.004, `${land}: the view moves without a jump or a jerk (${step.toFixed(3)}, ${jerk.toFixed(4)})`); // prettier-ignore
+    check(
+      !outside && !lost && off < 1e-6,
+      `${land}: the target is in sight from the lock on, then in the middle`
+    );
+    check(places === 6, `${land}: another target each time (${places} of 6)`);
+  }
+  for (const [kind, worst] of Object.entries(got.pulses))
+    check(worst < 1e-6, `sound ${kind}: nothing goes by the beats (${worst.toExponential(1)})`);
+  check(got.land.km[0] === 48 && got.land.km[1] === 24 && got.land.side[0] === 4 * got.land.side[1], 'its land is twice as wide as the other maps’'); // prettier-ignore
+  check(
+    got.land.peaks[0] > 2 * got.land.peaks[1],
+    `…with more on it (${got.land.peaks.join(' / ')} summits)`
+  );
+  check(got.worker, 'the worker makes the same land');
+  check(got.same && got.differ === 5, 'a moment looks the same whichever way the playhead comes to it');
+  check(got.panel.play === 'seek' && got.panel.own && !got.panel.others, 'the panel shows its own rows');
+  check(!errors.length, `no errors on the page ${errors.join(' / ')}`);
+  await browser.close();
+  if (failed) process.exit(1);
+})();

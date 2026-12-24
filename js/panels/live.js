@@ -273,6 +273,12 @@ Object.assign(UI, {
       }),
       ...this.mapControls(set),
       ...this.fieldControls(set),
+      // (a zoom takes eight of the steps gen.pace is for)
+      seekEvery: this.toggles(
+        [1, 2, 4, 8].map((pace) => [String(pace), String(pace * 8)]),
+        (value) => set((gen) => (gen.pace = Number(value)))
+      ),
+      closer: this.amount((value) => set((gen) => (gen.closer = value))),
       finish: this.toggles(Object.entries(GEN_FINISHES), (value) => set((gen) => (gen.finish = value))),
       density: this.amount((value) => set((gen) => (gen.density = value))),
       width: this.amount((value) => set((gen) => (gen.width = value))),
@@ -485,7 +491,7 @@ Object.assign(UI, {
           'Movement',
           controls.play,
           this.info(
-            'City rises: the map from above, then its roads, train lines and buildings stand up out of it, traffic runs, and the view circles it; then the next place. Endless scroll: the land goes by without end, and what stands out on it is locked on to and called out.\n\nOn the beat: the map makes a move every few beats, with a terminal round it or panels over it; the sliders under How it moves say how. Survey: eight steps on the beats, over and over: find a sector, lay a grid over it and pick a square, zoom in as big pixels, sharpen, read the square on the displays, turn, track along, and back out to the next. Journey: ten steps from a turning globe to a region, its map, several sites, the one that is picked, and a wireframe model of it that builds up and turns.\n\nSequences are shots cut on the beat, all of the same land: Descent goes down from high above to one summit; Enhance searches closer and closer in hard steps; War room joins up targets over the whole country; Night glider flies low in the dark; Map table turns a model round; Place to place stops to look at each. Zoom moves every shot closer or further, and each shot brings its own panels, unless Readouts is set to Panels: then yours stay.'
+            'City rises: the map from above, then its roads, train lines and buildings stand up out of it, traffic runs, and the view circles it; then the next place. Endless scroll: the land goes by without end, and what stands out on it is locked on to and called out.\n\nOn the beat: the map makes a move every few beats, with a terminal round it or panels over it; the sliders under How it moves say how. Zoom in on targets: a wide map, seen from high up; small callouts come up, one is locked on to, and the view zooms in on it, calls out the ground there, then goes back out to the next. Survey: eight steps on the beats, over and over: find a sector, lay a grid over it and pick a square, zoom in as big pixels, sharpen, read the square on the displays, turn, track along, and back out to the next. Journey: ten steps from a turning globe to a region, its map, several sites, the one that is picked, and a wireframe model of it that builds up and turns.\n\nSequences are shots cut on the beat, all of the same land: Descent goes down from high above to one summit; Enhance searches closer and closer in hard steps; War room joins up targets over the whole country; Night glider flies low in the dark; Map table turns a model round; Place to place stops to look at each. Zoom moves every shot closer or further, and each shot brings its own panels, unless Readouts is set to Panels: then yours stay.'
           )
         ),
         (controls.shotsRow = this.row('Shots', controls.shots)),
@@ -508,6 +514,23 @@ Object.assign(UI, {
           this.row('Pace', controls.scrollSpeed, controls.scrollSpeed.readout),
           this.fieldRows(controls)
         )),
+        (controls.seekRows = el(
+          'div',
+          {},
+          this.toggleRow(
+            'Zoom beats',
+            controls.seekEvery,
+            'How long one target takes, from the wide view in and back out: 32 beats are 8 bars. With no track or BPM the beats come at 120 a minute. It moves evenly all the way, never in time with single beats.'
+          ),
+          this.row(
+            'Closer',
+            controls.closer,
+            controls.closer.readout,
+            this.info(
+              'How close it gets to a target: 3 to 12 times. Zoom, above, says how far off it starts: 0 is the furthest.'
+            )
+          )
+        )),
         (controls.wireRows = el(
           'div',
           {},
@@ -527,7 +550,7 @@ Object.assign(UI, {
         (controls.marksRow = this.toggleRow(
           'Callouts',
           controls.marks,
-          'Small labels on what is picked out: places as they scroll by, the tallest buildings and the trains of a city, sites on the globe.'
+          'Small labels on what is picked out: places as they scroll by or before a zoom, the tallest buildings and the trains of a city, sites on the globe.'
         )),
         (controls.changeRow = this.row(
           'Transition',
@@ -561,12 +584,12 @@ Object.assign(UI, {
             controls.focus.readout,
             this.info('How big the pixels get while it zooms in, before it sharpens.')
           )),
-          this.row(
+          (controls.strobeRow = this.row(
             'Strobe',
             controls.strobe,
             controls.strobe.readout,
             this.info('How long squares, windows and displays flicker as they come on.')
-          ),
+          )),
           this.row(
             'Radar ping',
             controls.radar,
@@ -592,12 +615,12 @@ Object.assign(UI, {
                 el('label.check', {}, controls.callShow[word], el('span', {}, label))
               )
             ),
-            el(
+            (controls.callSound = el(
               'div.fold.starts-open',
               { dataset: { key: 'live-calls' } },
               el('div.fold-head', {}, el('span', {}, 'Callouts on the sound')),
               el('div.fold-body', {}, triggerRows(true))
-            )
+            ))
           )),
           el(
             'div.fold',
@@ -969,12 +992,17 @@ Object.assign(UI, {
     controls.marks.show(gen.marks ? 'on' : 'off');
     const city = play === 'city';
     controls.scrollRows.hidden = play !== 'scroll';
+    const seek = play === 'seek';
+    controls.seekRows.hidden = !seek;
+    controls.seekEvery.show(String(gen.pace));
+    controls.closer.show(gen.closer);
+    controls.callSound.hidden = controls.strobeRow.hidden = seek; // (nothing on it flickers)
     controls.wireRows.hidden = !city && play !== 'journey';
     controls.startRow.hidden = !city;
-    controls.marksRow.hidden = !['city', 'journey', 'scroll'].includes(play);
-    // (an endless scroll and a wireframe have callouts of their own)
-    controls.callsRow.hidden = city || play === 'scroll';
-    controls.callRows.hidden = city || (play === 'scroll' ? !gen.marks : gen.calls === 'off');
+    controls.marksRow.hidden = !['city', 'journey', 'scroll', 'seek'].includes(play);
+    // (an endless scroll, a zoom-in map and a wireframe have callouts of their own)
+    controls.callsRow.hidden = city || play === 'scroll' || seek;
+    controls.callRows.hidden = city || (play === 'scroll' || seek ? !gen.marks : gen.calls === 'off');
     const others = list.filter((other) => GenLink.allowed(gen, other, Project.data));
     const same = [gen.id, ...others.flatMap(({ id, name }) => [id, name])];
     if (this.whenChanged('live-links', same)) {
@@ -1126,8 +1154,8 @@ Object.assign(UI, {
     for (const row of ['mapRow', 'scanRow', 'pointerRow']) controls[row].hidden = shots;
     controls.pathRow.hidden = shots || gen.play !== 'drift';
     for (const row of controls.driftRows) row.hidden = gen.play !== 'drift';
-    // (an endless scroll goes by evenly, whatever the beat)
-    controls.moveFold.hidden = gen.play === 'scroll';
+    // (an endless scroll and a zoom-in map go by evenly, whatever the beat)
+    controls.moveFold.hidden = ['scroll', 'seek'].includes(gen.play);
     controls.readoutFold.hidden = gen.play !== 'drift';
     controls.placeRows.hidden = gen.layout !== 'panels';
     if (document.activeElement !== controls.title) controls.title.value = gen.title;

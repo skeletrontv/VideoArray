@@ -493,6 +493,7 @@ const Generators = {
       onData: 'off',
       onPing: 'off',
       onCity: 'off',
+      ...SEEK_DEFAULTS, // a zoom-in map (genseek.js)
       ...FIELD_DEFAULTS, // endless scroll: what's on the land, corner windows, WAR (genfield.js)
       sides: GenField.sides(), // the colours at war: { colour, planes, boats, bases } each
       calls: 'off', //      callouts on the map: a GEN_CALLS name
@@ -584,6 +585,7 @@ const Generators = {
           'crt',
           'scrollSpeed',
           'traffic',
+          'closer',
         ])
           out[key] = clamp(Number(out[key]) || 0, 0, 1);
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
@@ -846,7 +848,7 @@ const Generators = {
       const shown = gen.play !== 'drift';
       const beats = from + this.flowAt(project, now, beat);
       if (shown || GenTour.is(gen.land) || gen.change !== 'cut') u.flow = beats;
-      if (gen.play === 'scroll') {
+      if (gen.play === 'scroll' || gen.play === 'seek') {
         const even = this.evenFlow(project, now);
         u.flow = from + even.flow;
         // (its own time isn't the beats' then: GenScenes, GenRadar)
@@ -904,12 +906,12 @@ const Generators = {
       if (hit && since < length) {
         const fade = 1 - since / length;
         if (kind === 'invert') u.uInvert = 1;
-        if (kind === 'threshold') (u.uThresh = 1), (u.uCorrupt = 0.1);
-        if (kind === 'blackout') (u.uBlack = 1), (u.uThresh = 1);
+        if (kind === 'threshold') ((u.uThresh = 1), (u.uCorrupt = 0.1));
+        if (kind === 'blackout') ((u.uBlack = 1), (u.uThresh = 1));
         if (kind === 'whiteout') u.uWhite = fade;
         if (kind === 'corrupt') u.uCorrupt = 0.35 + 0.4 * fade;
         if (kind === 'freeze')
-          (u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6);
+          ((u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6));
       }
     }
     return u;
