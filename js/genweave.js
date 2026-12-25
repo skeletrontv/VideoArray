@@ -78,7 +78,7 @@ const GenWeave = {
     }, // prettier-ignore
     body: {
       rings: 4, ringEyes: 0, fat: 1, long: 1, strands: 1, w: 1.5, spread: 0, pitch: 7, fold: 0.36, long2: 1.4, wide2: 1.5,
-      dense: 0.62, shaft: 0.14, curl: 1.5, stray: 7, shadow: 2.3, coat: 1.7, coatGain: 0.1, eyes: 1.5, eyeSize: 1.5, gain: 0.85, dive: 9, bare: 1, extra: 0,
+      dense: 0.62, shaft: 0.14, curl: 1.5, stray: 7, shadow: 2.3, coat: 1.7, coatGain: 0.22, eyes: 1.5, eyeSize: 1.5, gain: 0.85, dive: 9, bare: 1, extra: 0,
     }, // prettier-ignore
     threads: {
       rings: 2, ringEyes: 0, fat: 0.55, long: 1.15, strands: 7, w: 0.42, spread: 4.2, pitch: 17, fold: 1, long2: 2.2, wide2: 0.5,
@@ -742,7 +742,8 @@ const GenWeave = {
     const { p, u } = GenShapes.program(gl, 'wovenMesh', true);
     const { ages, notch, hit, push, tense } = state.angel;
     const card = this.setup(gl, w, h);
-    const plan = this.plan(gen, w / h, Math.round(state.uOwn) + gen.seed * 997);
+    // (on a wall what the Live view showed of it, whatever Cells says: there is only one)
+    const plan = this.plan(gen, w / h, this.wall ? gen.seed : Math.round(state.uOwn) + gen.seed * 997);
     const t = state.uTime;
     const { STEPS, POINTS, RINGS } = this;
     const silent = !!state.silent;
