@@ -130,7 +130,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   screen once per shape and seed (~30 ms; reordering its `random()` calls changes saved looks) and the other is its mirror image; `compose` only
   compares: `needs` is how far the limbs must have grown for a dot to be there, so growing costs nothing. `limb` shortens what would come
   into the oval `CLEAR`: the middle must stay free (the test checks). All that moves is in `state` (whole turns in a seamless loop), all from the latest
-  hits. `screens` works out which sides have no neighbour ('whole'). The lettering is its own (`GOTHIC_FONT`, `GOTHIC_SMALL`): no typeface to wait for.
+  hits. `screens` works out which sides have no neighbour ('whole'). The lettering is its own (`GOTHIC_FONT`, `GOTHIC_SMALL`): no typeface to wait for; none of it
+  is drawn unless `text` is on (off by default, the user's wish).
   A key added to `SCENE_KEYS` needs its default where an older scene is opened (`openScene`, `Batch`), or it keeps the last one's.
 - Mosh (`mosh.js`) is the one stateful effect: it keeps per-cell history and the last frame in a `Mosh.state()`
   owned by the renderer (the preview has one, each export makes one). `Compositor.finish` swaps the source for
