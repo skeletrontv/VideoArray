@@ -74,7 +74,7 @@ const LiveThumbs = {
     Cameras.live = true; // (shaders and lands are made in the background)
     let drawn = false;
     try {
-      drawn = UI.drawLiveCard({ canvas, gen }, gen.style === 'bio' ? 6.4 : 3.1);
+      drawn = UI.drawLiveCard({ canvas, gen }, Generators.cardTime(gen.style));
     } catch (error) {
       console.warn('No picture of a live source', error);
       asked.tried = Infinity;

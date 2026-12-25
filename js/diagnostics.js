@@ -86,7 +86,12 @@ const Diagnostics = {
   look(gen) {
     if (!gen) return '';
     if (gen.style === 'ascii') return `ascii ${gen.pattern}${gen.mix > 0 ? ` + ${gen.pattern2}` : ''}`;
-    const more = [gen.style === 'bio' && gen.scope, gen.style === 'maps' && gen.play, gen.finish];
+    const more = [
+      gen.style === 'bio' && gen.scope,
+      gen.style === 'angels' && gen.ink,
+      gen.style === 'maps' && gen.play,
+      gen.finish,
+    ];
     const extra = more.filter((one) => one && !['plain', 'drift'].includes(one));
     return [gen.style, GenShapes.picked(gen), ...extra].join(' ');
   },
