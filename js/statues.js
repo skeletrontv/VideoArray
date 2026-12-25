@@ -19,6 +19,8 @@ const STATUES = {
   altar: 'Saint Anne with Mary and the child Jesus',
   eve: 'Eve',
   satan: 'Pan, a goat-legged god',
+  christ: 'The crucified Christ, without his cross',
+  pieta: "Michelangelo's Pietà",
 };
 
 const Statues = {

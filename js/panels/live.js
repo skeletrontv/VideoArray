@@ -603,7 +603,7 @@ Object.assign(UI, {
           'Statue',
           controls.statue,
           this.info(
-            'Scans of real sculptures (Three D Scans). Mary is a mourning Penelope and Satan the god Pan, with wings and horns drawn on. All together is four statues, so the heaviest.'
+            'Scans of real sculptures. Mary is a mourning Penelope and Satan the god Pan, with wings and horns drawn on; the cross is drawn too. Jesus on the cross and the Pietà are by Scan the World (CC BY-NC-SA 4.0): credit them, and show them only where nobody makes money. The others are from Three D Scans. All together is four statues, so the heaviest.'
           )
         ),
         this.row(
@@ -636,7 +636,7 @@ Object.assign(UI, {
           'Upright: round its own height. Float: that, swaying and bobbing in space. Tumble: every way round.'
         ),
         this.row('Stone', controls.stone),
-        this.toggleRow('Wears', controls.worn, "Mary's halo, Satan's wings and horns."),
+        this.toggleRow('Wears', controls.worn, "Mary's halo, Satan's wings and horns, Jesus's cross."),
         this.row('Zoom', controls.statueZoom, controls.statueZoom.readout),
         el(
           'div.fold.starts-open',

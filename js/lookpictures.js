@@ -112,6 +112,9 @@ const LOOK_PICTURES = {
   gathering: '1twkjcq',
   satandark: 'xfitoe',
   marybronze: 'y9m0ik',
+  cross: '1v55qsq',
+  pieta: '1734g3x',
+  pietawhite: '1frrrc0',
   marywhite: '1r1ghnu',
   eveascii: 'a0lz12',
 };

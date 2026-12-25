@@ -22,8 +22,10 @@ import embreex.mesh_construction
 import embreex.rtcore_scene
 
 LEVELS = [1500, 4000, 10000, 32000, 100000]
+MORE = {"pieta": [6000, 14000, 32000, 60000, 100000]}  # two people: with fewer they have no faces
 STEPS = 16380  # places are kept to a 16380th of the statue's longest side
 RAYS = 96
+LEANS = 5.8  # degrees the crucified Christ was scanned askew
 # id: (file in the folder, which way is up, degrees to turn it to the front, its normal map)
 STATUES = {
     "mary": ("Penelope/Penelope.fbx", "y", 0, "Penelope/Penelope_normals.png"),
@@ -31,6 +33,8 @@ STATUES = {
     "eve": ("BootlegEve/BootlegEve.fbx", "y", 0, "BootlegEve/BootlegEve_normals.png"),
     "satan": ("Pan.stl", "y", 180, None),
     "altar": ("Anna_te_Drieen_FINAL.stl", "z", 0, None),
+    "christ": ("jesus/christ.glb", "-z", 0, None),
+    "pieta": ("jesus/pieta.glb", "y", 0, None),
 }
 
 
@@ -94,6 +98,10 @@ def read(path, normals):
 def stood(v, up, turn):
     if up == "z":
         v = np.c_[v[:, 0], v[:, 2], -v[:, 1]]
+    if up == "-z":
+        t = np.radians(LEANS)  # (his arms level)
+        x, y = v[:, 0], -v[:, 2]
+        v = np.c_[x * np.cos(t) + y * np.sin(t), y * np.cos(t) - x * np.sin(t), v[:, 1]]
     a = np.radians(turn)
     return np.c_[v[:, 0] * np.cos(a) + v[:, 2] * np.sin(a), v[:, 1], v[:, 2] * np.cos(a) - v[:, 0] * np.sin(a)]
 
@@ -161,10 +169,10 @@ def main():
         tree = cKDTree(v)
         lowest, size = mv.min(0), np.ptp(mv, axis=0).max()
         levels, data = [], b""
-        for count in LEVELS:
+        for count in MORE.get(name, LEVELS):
             lv, lf = mv, mf
             if len(mf) > count:
-                lv, lf = fast_simplification.simplify(mv.astype(np.float32), mf.astype(np.int32), target_count=count, agg=4)
+                lv, lf = fast_simplification.simplify(mv.astype(np.float32), mf.astype(np.int32), target_count=count, agg=7 if name in MORE else 4)
             q = np.clip(np.rint((lv - lowest) / size * STEPS), 0, 65535).astype(int)
             # the order a graphics card likes, then the points in the order they are first asked for
             lf = lf[(lf[:, 0] != lf[:, 1]) & (lf[:, 1] != lf[:, 2]) & (lf[:, 0] != lf[:, 2])].astype(np.uint32)
@@ -207,4 +215,5 @@ def main():
         print(name, levels, f"{len(text) / 1e6:.2f} MB", np.ptp(mv, axis=0).round(2), flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

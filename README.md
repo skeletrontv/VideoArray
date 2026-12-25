@@ -521,11 +521,13 @@ there a change shows in the cells at once.
     and ASCII. _Density_ is how many eyes, _Amount_ how long the feathers, _Thickness_ how broad the wheels.
   - With no track, BPM or live input the wheels only turn and the eyes look about: nothing strikes.
 - _Style_ **Statues**: scans of real sculptures, turning in the light: **Mary** (a mourning Penelope, with a halo), a **Shepherd**, an
-  **Altar** with Anne, Mary and the child Jesus, **Eve**, **Satan** (the god Pan, with wings and horns) and **All together**. Two parts of
+  **Altar** with Anne, Mary and the child Jesus, **Eve**, **Satan** (the god Pan, with wings and horns), **All together**,
+  **Jesus on the cross** (Tuscany, about 1300, on a glowing wireframe cross) and Michelangelo's **Pietà**. Two parts of
   a statue turn into blocks, wireframe, level lines or characters and wander over it, or jump on a hit; the blocks burst out on the bass.
-  _Rotation_: how many seconds a turn takes. _Turning_: **Upright**, **Float** or **Tumble**. Satan's wings fold, open and stretch on the bass. _Stone_: white or black marble, bronze, plaster. _Detail_ is how much work it is: **Low** (4,000 triangles) for slow
+  _Rotation_: how many seconds a turn takes. _Turning_: **Upright**, **Float** or **Tumble**. Satan's wings fold, open and stretch on the bass. _Stone_: white or black marble, bronze, plaster. _Detail_ is how much work it is: **Low** (4,000 triangles, the Pietà 14,000) for slow
   computers, up to **Full** (100,000); **Auto** goes by its size on the screen, and lower when _Quality_ Auto steps down. The scans are
-  from [Three D Scans](https://threedscans.com) (`statues/LICENSE.md`).
+  from [Three D Scans](https://threedscans.com); the cross and the Pietà are by Scan the World, CC BY-NC-SA 4.0: credit them, and use
+  them only where nobody makes money (`statues/LICENSE.md`).
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
   code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube

@@ -303,6 +303,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `LEVELS` / `level`: Detail decides only the work (triangles, fine marble, smooth edges), never how big the blocks are. Files
   `statues/<id>.js` come from `tools/statues/pack.py` (don't edit or format them); `Statues.has` is false until they're
   there, a render waits (`settle`). A new statue: `STATUES`, `GEN_STATUES` (at the end), `SCENES`, `FRAMES`, `statues/LICENSE.md`.
+  `christ` and `pieta` are CC BY-NC-SA (no money made with them, credited): keep that said wherever they're listed.
   `tools/statues-test.js`.
 - Nothing to listen to (`Generators.silent`: no track, BPM or live input): `beatAt` still counts 120 a minute for what
   changes, but nothing may pulse or be thrown about with it. `state.silent` has `uPulse` 0, no lift, scan or jolt, `hops` that

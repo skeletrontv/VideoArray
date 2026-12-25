@@ -30,6 +30,8 @@ const GEN_STATUES = {
   eve: 'Eve',
   satan: 'Satan',
   gathering: 'All together',
+  cross: 'Jesus on the cross',
+  pieta: 'Pietà: Mary and Jesus',
 };
 /* what a part can be made of; the order is the shaders' uPart */
 const GEN_STATUE_PARTS = {
@@ -65,7 +67,7 @@ const GEN_STATUE_DEFAULTS = {
   partB: 'wire',
   wander: 'up', //      where the parts go by themselves: a GEN_STATUE_WAYS name
   stone: 'marble', //   a GEN_STATUE_STONES name
-  worn: true, //        a halo, wings, horns
+  worn: true, //        a halo, wings, horns, the cross
   spin: 6, //           turns a minute
   floats: 'float', //   how it turns: a GEN_STATUE_FLOATS name
   detail: 'auto', //    a GEN_STATUE_DETAILS name
@@ -116,6 +118,27 @@ Object.assign(
       marybronze: [
         'Mary, bronze',
         { stone: 'bronze', colour: '#d89a5a', colour2: '#7dffd0', partA: 'lines', partB: 'blocks' },
+      ],
+      cross: [
+        'Jesus on the cross',
+        { statue: 'cross', colour2: '#ffc860', partA: 'blocks', partB: 'none', amount: 0.3, glow: 0.4 },
+      ],
+      pieta: [
+        'Pietà, wireframe',
+        { statue: 'pieta', colour2: '#9fc4ff', partA: 'wire', partB: 'none', density: 0.3 },
+      ],
+      pietawhite: [
+        'Pietà, white',
+        {
+          statue: 'pieta',
+          stone: 'plaster',
+          partA: 'none',
+          partB: 'none',
+          back: '#ffffff',
+          glow: 0,
+          spin: 15,
+          colour2: '#c8ccd2',
+        },
       ],
       marywhite: [
         'Mary, white',
@@ -192,6 +215,8 @@ const GenStatues = {
       ['shepherd', 2.0, 0.25, 0.72, 0.3, -1, ''],
       ['eve', 0.95, 0.95, 0.66, -0.2, 1, ''],
     ],
+    cross: [['christ', 0, 0, 1, 0.25, 1, 'cross']],
+    pieta: [['pieta', 0, 0, 1, 0.15, 1, '']],
   },
   /* what the camera has to have in the picture: [half its width, its height, where the face is] */
   FRAMES: {
@@ -201,6 +226,8 @@ const GenStatues = {
     eve: [0.5, 2.05, 1.7],
     satan: [1.75, 2.55, 1.7],
     gathering: [2.5, 2.95, 1.7],
+    cross: [1, 2.45, 1.7],
+    pieta: [1.1, 2.1, 1.5],
   },
 
   /* the scans a recipe may need */
@@ -771,6 +798,7 @@ const GenStatues = {
         uAll: 0.75,
       };
     }
+    if (name === 'cross') return { uAll: 0.6 + 0.15 * Math.min(2, flare) };
     if (name === 'horns') return { uStands: moved([0, 1.94, 0.1]), uAll: 0.9 };
     return { uOpen: open, uAll: 0.55 + 0.1 * Math.min(2, flare) };
   },
@@ -829,6 +857,30 @@ const GenStatues = {
           faces.push([at(r, i), at(s, i), at(s, i + 1)], [at(r, i), at(s, i + 1), at(r, i + 1)]);
         faces.push([at(0.43, i, -0.012), at(0.43, i, 0.012), at(i % 4 ? (i % 2 ? 0.46 : 0.52) : 0.62, i)]);
       }
+    }
+    if (name === 'cross') {
+      // two beams behind his back: [from, to], in squares
+      const beam = (from, to) => {
+        const long = from.map((v, k) => to[k] - v);
+        for (let k = 0; k < 3; k++)
+          for (const end of [0, 1]) {
+            const [a, b] = [0, 1, 2].filter((i) => i !== k);
+            const cut = [a, b].map((i) => Math.max(1, Math.round(long[i] / 0.13)));
+            const at = (i, j) => {
+              const p = [...from];
+              p[k] += end * long[k];
+              p[a] += (i / cut[0]) * long[a];
+              p[b] += (j / cut[1]) * long[b];
+              return p;
+            };
+            for (let i = 0; i < cut[0]; i++)
+              for (let j = 0; j < cut[1]; j++)
+                faces.push([at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)]); // prettier-ignore
+          }
+      };
+      beam([-0.03, -0.12, -0.29], [0.1, 2.4, -0.19]);
+      beam([-0.93, 1.83, -0.29], [-0.03, 1.96, -0.19]);
+      beam([0.1, 1.83, -0.29], [1, 1.96, -0.19]);
     }
     if (name === 'horns')
       for (const s of [1, -1])
