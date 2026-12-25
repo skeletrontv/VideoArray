@@ -25,7 +25,7 @@
 'use strict';
 
 UI.SECTION_INFO.sequence =
-  'Drag a scene onto a layer of the timeline under the preview (or click it: it goes on the selected layer at the playhead).\n\nThe sequence plays scenes, never the setup you are editing: what you change in the open scene in Scenes changes it here too.\n\nThe bottom layer (Base) plays one scene at a time over the whole grid; where it has no bar the grid is empty. A scene on a higher layer covers all of it (its own grid and look) or only its matrix groups, and the layers below show through the rest. The top layer wins.\n\n+ Random takeover adds a bar that is a rule, not a fixed clip: every so often, for a while, it takes over some cells with one source. The seed decides when, how long and which cells.';
+  'Drag a scene onto a layer of the timeline under the preview (or click it: it goes on the selected layer at the playhead).\n\nThe sequence plays scenes, never the setup you are editing: what you change in the open scene in Scenes changes it here too.\n\nThe bottom layer (Base) plays one scene at a time over the whole grid; where it has no bar the grid is empty. A scene on a higher layer covers all of it (its cells and look) or only its matrix groups, and the layers below show through the rest. The top layer wins.\n\n+ Random takeover adds a bar that is a rule, not a fixed clip: every so often, for a while, it takes over some cells with one source. The seed decides when, how long and which cells.';
 UI.SECTION_INFO.bar =
   "The bar selected on the timeline. Start and Length are in seconds.\n\nCovers (higher layers): All cells, or only the cells in the scene's matrix groups, so the layers below show in the others.\n\nA random takeover rolls, from the seed: a wait (Every), a length (Lasts), how many cells (Cells) and whether it happens (Chance), over and over until the bar ends. The die rolls this bar again without changing the seed.";
 UI.SECTION_INFO['sequence-settings'] =
@@ -578,7 +578,7 @@ Object.assign(UI, {
             ? 'its matrix groups'
             : 'all cells'
           : scene
-            ? `${scene.data.cols}×${scene.data.rows} · ${fmtTime(bar.length)}`
+            ? `${Scenes.gridName(Project.data, scene)} · ${fmtTime(bar.length)}`
             : '';
     const start = repeat === null ? bar.start : repeat;
     const wall = scene && this.wallScene(scene) ? '.wall' : '';

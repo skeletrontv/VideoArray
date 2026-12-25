@@ -10,7 +10,7 @@
 'use strict';
 
 UI.SECTION_INFO.scenes =
-  'A scene is one way of filling the grid: its cells and their sources, matrix groups, Transitions, Look, Frame, Logos and Mosh.\n\nClick a scene to open it. The preview and the right panel then show it, and every change you make is kept in it. Rename a scene by typing in its name. ⧉ makes a copy, × deletes it.\n\n+ New scene saves what you see now as a new scene and opens it.\n\nOutput size, frame rate, sound, loop and the wall belong to the project and are the same in every scene. Arrange scenes over time in the Sequencer. With no sequence, Render renders the open scene.';
+  'A scene is one way of filling the grid: its cells and their sources, matrix groups, Transitions, Look, Frame, Logos and Mosh.\n\nClick a scene to open it. The preview and the right panel then show it, and every change you make is kept in it. Rename a scene by typing in its name. ⧉ makes a copy, × deletes it.\n\n+ New scene saves what you see now as a new scene and opens it.\n\nOutput size, grid, frame rate, sound, loop and the wall belong to the project and are the same in every scene (a scene can have a grid of its own: Composition, This scene only). Arrange scenes over time in the Sequencer. With no sequence, Render renders the open scene.';
 
 Object.assign(UI, {
   buildScenes() {
@@ -51,8 +51,8 @@ Object.assign(UI, {
     // a scene saved before Cells: Fill has 16:9 cells, whatever the working setup had
     Object.assign(
       project,
-      { cellsFill: false, gothic: Gothic.defaults() },
-      JSON.parse(JSON.stringify(scene.data))
+      { cellsFill: false, ownGrid: false, gothic: Gothic.defaults() },
+      Scenes.dataOf(project, scene)
     );
     project.openScene = scene.id;
     project.timeline.on = false;
@@ -67,7 +67,7 @@ Object.assign(UI, {
     const focused = document.activeElement;
     if (!(focused && controls.list.contains(focused) && focused.matches('input'))) {
       const { scenes, openScene } = project;
-      const shown = scenes.map(({ name, data }) => [name, data.cols, data.rows]);
+      const shown = scenes.map((scene) => [scene.name, Scenes.gridName(project, scene)]);
       if (this.whenChanged('scenes', [shown, openScene], [project, ...scenes])) {
         controls.list.textContent = '';
         controls.list.append(...scenes.map((scene, index) => this.sceneRow(scene, index)));
@@ -120,7 +120,7 @@ Object.assign(UI, {
     return el(
       `div.scene-row${open ? '.open' : ''}`,
       { dataset: { scene: scene.id } },
-      el('span.scene-grid', {}, `${scene.data.cols}×${scene.data.rows}`),
+      el('span.scene-grid', {}, Scenes.gridName(project, scene)),
       name,
       this.button('⧉', copy, '.small.quiet'),
       this.button('×', remove, '.small.quiet')

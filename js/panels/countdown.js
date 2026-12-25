@@ -5,8 +5,8 @@
  *
  * The settings are Project.data.countdown (countdown.js, Countdown.defaults); Countdown.draw draws them. The
  * Demo's jump (Countdown.offset) belongs to this browser, not the project. The status line under the buttons
- * shows the clock and the time to midnight, updated a few times a second while the section shows. What is set once and
- * left is in a fold of its own, More ('countdown-more').
+ * shows the clock and the time to midnight, updated a few times a second while the section shows. What happens to the year is in
+ * the fold After midnight ('countdown-after'), what is set once and left in More ('countdown-more').
  *
  * Each piece of data is a fold of its own in #data ('div.fold.starts-open', its data-key remembered by Chrome when
  * folded), with on / off at the end of its head: a new one is another panel file that adds its fold there.
@@ -112,7 +112,11 @@ Object.assign(UI, {
         ],
         (value) => set((c) => (c.checksFor = Number(value)), { apart: true })
       ),
-      hold: minutes('hold', [0.5, 1, 2, 5, 10, 30, 60, 600]),
+      hold: minutes('hold', [0.5, 1, 2, 3, 5, 10, 15, 30, 60, 600]),
+      again: this.select(
+        [['0', 'Never'], ...[1, 2, 3, 5, 10, 20, 30].map((m) => [String(m), `Every ${m} min`])],
+        (value) => set((c) => (c.again = Number(value)))
+      ),
       glitches: this.amount((value) => set((c) => (c.glitches = value))),
       backdrop: this.amount((value) => set((c) => (c.backdrop = value))),
       colour: el('input', {
@@ -191,6 +195,44 @@ Object.assign(UI, {
         ))
       )
     );
+    // what happens from midnight on
+    const after = el(
+      'div.fold',
+      { dataset: { key: 'countdown-after' } },
+      el('div.fold-head', {}, el('span', {}, 'After midnight')),
+      el(
+        'div.fold-body',
+        {},
+        this.row(
+          'New year',
+          controls.year,
+          this.info(
+            'What shows from midnight, a character or two a screen. Empty: the year that starts then.'
+          )
+        ),
+        this.row(
+          'Its scene',
+          controls.scene,
+          this.info(
+            'What plays under the year from midnight, whatever was playing before: one of your scenes. When the year goes (Shown for), what was playing comes back.'
+          )
+        ),
+        this.row(
+          'Shown for',
+          controls.hold,
+          this.info(
+            'How long the year and its scene stay up after midnight. Then what was playing comes back.'
+          )
+        ),
+        this.row(
+          'Comes back',
+          controls.again,
+          this.info(
+            'After that the year shows again for 20 seconds about this often, over whatever plays, for eight hours. Never: the countdown to the next midnight starts right away.'
+          )
+        )
+      )
+    );
     // what is set once and left: folded until it's asked for
     const more = el(
       'div.fold',
@@ -225,27 +267,6 @@ Object.assign(UI, {
           controls.fourThree,
           'Fit digits to 4:3 screens',
           'Keeps the digits inside the middle 4:3 of each screen, so a 4:3 monitor that crops the 16:9 picture shows them whole.'
-        ),
-        this.row(
-          'New year',
-          controls.year,
-          this.info(
-            'What shows from midnight, a character or two a screen. Empty: the year that starts then.'
-          )
-        ),
-        this.row(
-          'Its scene',
-          controls.scene,
-          this.info(
-            'What plays under the year from midnight, whatever was playing before: one of your scenes. When the year goes (Shown for), what was playing comes back.'
-          )
-        ),
-        this.row(
-          'Shown for',
-          controls.hold,
-          this.info(
-            'How long the year stays up after midnight. Then the countdown to the next one comes back.'
-          )
         ),
         this.toggleRow(
           'Follows',
@@ -298,6 +319,7 @@ Object.assign(UI, {
         this.button('Live clock', () => this.liveCountdown())
       ),
       controls.status,
+      after,
       music,
       more
     );
@@ -353,6 +375,7 @@ Object.assign(UI, {
     ui.year.placeholder = Countdown.newYear(Countdown.nextMidnight(Date.now(), c.at));
     ui.buildup.value = String(c.buildup);
     ui.hold.value = String(c.hold);
+    ui.again.value = String(c.again);
     ui.glitches.show(c.glitches);
     ui.backdrop.show(c.backdrop);
     ui.colour.value = c.colour;

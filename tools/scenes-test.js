@@ -58,7 +58,7 @@ function check(ok, message) {
     );
   const show = (n) => `${n.name} ${n.grid} ${n.filters} [${n.sources}]`;
 
-  // 1. a black & white 3×3 scene "Mono", then a green 2×2 scene "Green": + New scene twice (a copy, open), then
+  // 1. a black & white 3×3 scene "Mono", then a green 2×2 scene "Green" (on a grid of its own): + New scene twice (a copy, open), then
   //    the copy is made green; the edits go into Green only
   await page.evaluate(() => {
     const p = Project.data;
@@ -75,6 +75,7 @@ function check(ok, message) {
     p.scenes.at(-1).name = 'Mono';
     UI.newScene();
     p.scenes.at(-1).name = 'Green';
+    UI.setOwnGrid(true);
     fill(2, 2, 'green', 'green');
   });
   check(
@@ -748,6 +749,79 @@ function check(ok, message) {
   );
 
   check(!errors.length, `no page errors (${errors.join(' | ')})`);
+  // one grid for all scenes: what Composition sets is what every scene plays and opens on, but for one with its own;
+  // cells that don't fit come back when it grows again, and a project from before this goes by its open scene
+  const grids = await page.evaluate(() => {
+    const id = (s) => ({ kind: 'clip', id: s });
+    const made = Project.normalise({ ...Project.defaults(), cols: 4, rows: 4 });
+    made.cells.forEach((cell, i) => (cell.source = id(`a${i}`)));
+    const other = JSON.parse(JSON.stringify(made));
+    other.cells.forEach((cell, i) => (cell.source = id(`b${i}`)));
+    made.scenes = [
+      { id: 'a', name: 'A', data: Scenes.snapshot(made) },
+      { id: 'b', name: 'B', data: Scenes.snapshot(other) },
+      {
+        id: 'c',
+        name: 'C',
+        data: { ...Scenes.snapshot(other), ownGrid: true, cols: 2, rows: 1, cells: other.cells.slice(0, 2) },
+      },
+    ];
+    made.openScene = 'a';
+    made.timeline.bars = ['a', 'b', 'c'].map((scene, i) => ({ id: scene, kind: 'scene', layer: 0, scene, start: i * 10, length: 10, claim: 'all' })); // prettier-ignore
+    Project.replace(JSON.parse(JSON.stringify(made)));
+    const p = () => Project.data;
+    const plays = () => {
+      p().timeline.on = true;
+      Scenes.stamp++;
+      const out = [5, 15, 25].map((t) => {
+        const now = Scenes.at(p(), t);
+        return `${now.cols}×${now.rows}:${now.cells.length}:${now.cells.at(-1).source?.id}`;
+      });
+      p().timeline.on = false;
+      return out.join(' ');
+    };
+    const out = { before: plays() };
+    UI.setGrid(3, 3);
+    out.small = plays();
+    UI.openScene(p().scenes[1]);
+    out.opened = `${p().cols}×${p().rows}:${p().cells.length}`;
+    p().look.grain = 0.5;
+    Project.changed('look');
+    UI.openScene(p().scenes[2]);
+    out.own = `${p().cols}×${p().rows}`;
+    UI.setGrid(1, 1);
+    UI.openScene(p().scenes[0]);
+    out.back = plays();
+    UI.setGrid(4, 4);
+    out.again = plays();
+    UI.openScene(p().scenes[2]);
+    UI.setOwnGrid(false);
+    out.shared = `${p().cols}×${p().rows}`;
+    // the same from an older file: every scene 4×4 but the open one
+    const older = JSON.parse(JSON.stringify(made));
+    delete older.composition;
+    Object.assign(older, { cols: 3, rows: 3, cells: older.cells.slice(0, 9), openScene: 'a' });
+    Project.replace(JSON.parse(JSON.stringify(older)));
+    out.older = plays();
+    delete older.composition;
+    Object.assign(older, { openScene: null });
+    Project.replace(JSON.parse(JSON.stringify(older)));
+    out.loose = plays();
+    return out;
+  });
+  check(
+    grids.before === '4×4:16:a15 4×4:16:b15 2×1:2:b1' &&
+      grids.small === '3×3:9:a8 3×3:9:b8 2×1:2:b1' &&
+      grids.opened === '3×3:9' &&
+      grids.own === '2×1' &&
+      grids.back === '3×3:9:a8 3×3:9:b8 1×1:1:b0' &&
+      grids.again === '4×4:16:a15 4×4:16:b15 1×1:1:b0' &&
+      grids.shared === '4×4' &&
+      grids.older === '3×3:9:a8 3×3:9:b8 2×1:2:b1' &&
+      grids.loose === '4×4:16:a15 4×4:16:b15 2×1:2:b1',
+    `the grid set in Composition is every scene's, but one with its own (${JSON.stringify(grids)})`
+  );
+
   await browser.close();
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
   process.exit(failures.length ? 1 : 0);

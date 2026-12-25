@@ -355,6 +355,47 @@ const check = (name, ok, more = '') => {
   check('it pulses', row.pulse[0] > 0.9 && row.pulse[1] < 0.5 && row.pulse[2] > 0.9, row.pulse);
   check("the midnight scene plays while the year is up, and only then; a deleted one doesn't", row.scenes.join() === ',Night,Night,' && row.blue === '#0000ff' && row.gone === '', row); // prettier-ignore
 
+  /* ── after the year's time: it comes back now and then ── */
+  const back = await page.evaluate(() => {
+    const kept = JSON.stringify(Project.data.countdown);
+    const kept2 = JSON.stringify(Project.data.scenes);
+    const P = Project.data;
+    P.scenes = [{ id: 'night', name: 'Night', data: Scenes.snapshot(P) }];
+    const c = Object.assign(P.countdown, { on: true, over: 'row', party: false, checks: true, checksFor: 0, appear: true, scene: 'night', clock: 'timeline', lead: 0, hold: 3, again: 3, glitches: 0, seed: 7 }); // prettier-ignore
+    Project.changed('all');
+    const s = (seconds) => Countdown.state(c, Countdown.clockAt(P, seconds));
+    const shows = (seconds) => Countdown.visible(c, s(seconds), 0);
+    const visits = [];
+    let blank = true;
+    let night = true;
+    for (let t = 181; t < 8 * 3600; t++) {
+      const now = s(t);
+      if (now.rest === 0 && s(t - 1).rest !== 0) visits.push(t);
+      if (now.rest > 0 && (shows(t) || Countdown.key(c, now) || Countdown.check(c, now))) blank = false;
+      if (Scenes.at(P, t).sceneName === 'Night') night = false;
+    }
+    const gaps = visits.slice(1).map((t, i) => t - visits[i]);
+    const first = visits[0];
+    const flickers = (from, to) => Array.from({ length: 100 }, (_, i) => shows(from + ((to - from) * i) / 100)).filter(Boolean).length; // prettier-ignore
+    const out = {
+      up: [shows(100), Scenes.at(P, 179).sceneName, Scenes.at(P, 181).sceneName || ''],
+      count: visits.length,
+      gaps: [Math.min(...gaps), Math.max(...gaps), first - 180],
+      visit: [flickers(first - 5, first - 1), flickers(first, first + 1.2), flickers(first + 3, first + 17)],
+      blank,
+      night,
+      morning: s(8 * 3600 + 1).since,
+      never: Countdown.state({ ...c, again: 0 }, Countdown.clockAt(P, 200)).since,
+    };
+    Object.assign(P.countdown, JSON.parse(kept));
+    P.scenes = JSON.parse(kept2);
+    Project.changed('all');
+    return out;
+  });
+  check('after Shown for the scenes come back', back.up.join() === 'true,Night,' && back.night, back);
+  check('…and the year now and then, till the morning', back.count > 150 && back.gaps[0] > 60 && back.gaps[1] < 300 && back.gaps[2] > 40 && back.blank && back.morning === -1 && back.never === -1, back); // prettier-ignore
+  check('…flickering in, then steady', back.visit[0] === 0 && back.visit[1] > 5 && back.visit[1] < 95 && back.visit[2] === 100, back.visit); // prettier-ignore
+
   /* ── the panel ── */
   await page.evaluate(() => {
     UI.setView('overlays');
