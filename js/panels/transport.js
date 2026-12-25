@@ -434,7 +434,7 @@ Object.assign(UI, {
     Project.changed('export', { apart: true });
   },
 
-  /* ── the beat readout: the tempo over the count (the beat playing now lit); a button of the sound's block, panels/soundblock.js ── */
+  /* ── the beat readout: the tempo over the count (the beat playing now lit) (it only shows them), in the sound's block, panels/soundblock.js ── */
 
   /* Every frame: the BPM and the count at `time`, touching the DOM only when they change; the step boxes in the
      panels follow the same count. */
@@ -448,8 +448,8 @@ Object.assign(UI, {
     const key = `${bpm}|${size}|${count ? count.position : -1}`;
     if (key === this.beatShown) return;
     this.beatShown = key;
-    this.bpmLabel.textContent = bpm > 0 ? String(Math.round(bpm)) : 'BPM'; // (exact in its pop-up)
-    this.bpmLabel.classList.toggle('known', bpm > 0); // (css puts "BPM" after it where there's room)
+    this.bpmLabel.textContent = bpm > 0 ? String(Math.round(bpm)) : '–'; // (exact in the Input pop-up)
+    // (css puts "BPM" after it where there's room)
     if (this.countBoxes.children.length !== size) {
       this.countBoxes.textContent = '';
       this.countBoxes.append(...[...Array(size)].map(() => el('i')));

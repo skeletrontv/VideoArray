@@ -64,7 +64,7 @@ Object.assign(UI, {
     {
       group: 'Playback',
       keys: 'T  Shift+T',
-      does: 'tap the tempo (the first tap is the 1) / this beat is the 1',
+      does: 'tap the tempo of the BPM input (the first tap is the 1) / this beat is the 1',
       match: (event, key, command) => !command && !event.altKey && key === 't',
       run: (event) => (event.shiftKey ? Sound.setOne() : Sound.tap()),
     },

@@ -183,7 +183,7 @@ Object.assign(UI, {
       'Sync',
       controls.sync,
       this.info(
-        'Makes swaps land only on the music: on a beat, or on a bass, mid or high hit of the track (hits are the moments that band jumps; Sensitivity in the BPM pop-up finds more or fewer; once you place a line on a band’s bar, its hits are the moments it crosses that). With Every or Clip end, each swap moves to the nearest one; with On the beat, Every counts them.\n\nThe boxes are the beats of the count (BPM → Count): swaps land only in the lit beats. ÷ cycles every beat, every other, every 4th, only the 1.\n\nBass, mid and high need a loaded or recorded track; beats also come from a typed or tapped BPM.'
+        'Makes swaps land only on the music: on a beat, or on a bass, mid or high hit of the track (hits are the moments that band jumps; Sensitivity in the Input pop-up finds more or fewer; once you place a line on a band’s bar, its hits are the moments it crosses that). With Every or Clip end, each swap moves to the nearest one; with On the beat, Every counts them.\n\nThe boxes are the beats of the count (Input → Count): swaps land only in the lit beats. ÷ cycles every beat, every other, every 4th, only the 1.\n\nBass, mid and high need a loaded or recorded track; beats also come from a typed or tapped BPM.'
       )
     );
     controls.syncSteps = this.stepRow(
