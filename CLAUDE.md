@@ -331,7 +331,8 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `Media.standIn(id)` finds either kind, and `Generators.picture` hands cameras to `Cameras.picture`. One
   `getUserMedia` and one `<video>` per input; cells crop straight from it (a copy per quarter didn't help). Which device
   an input is belongs to the browser (`Cameras.kept`, localStorage; matched by id, else by a name only one has: Chrome's
-  ids can change). On `file://` Chrome never lists the devices (one entry, no id, no name; `Cameras.hidden`) and asks at
+  ids can change). Nothing may open a camera or microphone but the user switching one on: not a load, a project or an
+  undo (`Cameras.feeds` has the inputs that are on; `cameras-test.js` counts the asks). On `file://` Chrome never lists the devices (one entry, no id, no name; `Cameras.hidden`) and asks at
   every `getUserMedia`: never pass on a listed id without checking it (`exact: ''` is an OverconstrainedError), and take
   the id and name from the opened track. Chrome's `--use-fake-ui-for-media-stream` hides this. `Cameras.tend` (after each full draw, and when the preview is covered, hidden or suspended) pauses
   the videos nothing shows; the device stays open, so it's back at once. Live only: `Cameras.live` is set by

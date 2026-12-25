@@ -381,9 +381,10 @@ function makeFeed() {
   offline = true;
   asked.length = 0;
   page = await load();
-  const again = await page.evaluate(async () =>
-    until(() => Project.data.cameras.length && seen(0).faces.length)
-  );
+  const again = await page.evaluate(async () => {
+    await Cameras.start(Project.data.inputs[0].id); // (cameras are off when the app opens)
+    return until(() => Project.data.cameras.length && seen(0).faces.length);
+  });
   check(again && !asked.length, 'opened again it works without internet');
   const still = await page.evaluate(async () => {
     const out = [await until(() => FaceClips.ids().length === 1, 5000)];

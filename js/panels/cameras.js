@@ -12,7 +12,7 @@
 'use strict';
 
 UI.SECTION_INFO.cameras =
-  "Live cameras: webcams and capture cards. Add an input with +, pick its device and switch it on. Then select cells and press Use in selected cells, drag a camera's picture onto a cell, or pick it as a cell's source. Cameras work like clips there: across spans and matrix groups, in 4:3 mode, with filters and transitions, on the wall.\n\nOne capture card with four cameras in a 2×2 grid: set Carries to 2×2 grid, and each quarter becomes a camera of its own.\n\nEach device is opened once, however many cells show it, and rests while none does. Cameras stay live while the app is paused. Renders and stills show them black.\n\nThe project keeps the inputs, names and trims. Which device an input is belongs to this browser: on another computer you pick it again.";
+  "Live cameras: webcams and capture cards. Add an input with +, pick its device and switch it on. Cameras are off each time the app opens, until you switch them on here. Then select cells and press Use in selected cells, drag a camera's picture onto a cell, or pick it as a cell's source. Cameras work like clips there: across spans and matrix groups, in 4:3 mode, with filters and transitions, on the wall.\n\nOne capture card with four cameras in a 2×2 grid: set Carries to 2×2 grid, and each quarter becomes a camera of its own.\n\nEach device is opened once, however many cells show it, and rests while none does. Cameras stay live while the app is paused. Renders and stills show them black.\n\nThe project keeps the inputs, names and trims. Which device an input is belongs to this browser: on another computer you pick it again.";
 
 Object.assign(UI, {
   TILE_RATE: 10,

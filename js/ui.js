@@ -256,6 +256,7 @@ const UI = {
     Bus.on('cameras', () => {
       this.refreshCameras();
       this.refreshCell();
+      Preview.drawOverlayLabels(); // (they say which are off)
     });
     Bus.on('thumb', (id) => {
       const img = document.querySelector(`#library-list [data-clip="${CSS.escape(id)}"] img`);
