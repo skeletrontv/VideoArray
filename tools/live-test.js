@@ -657,7 +657,7 @@ function check(ok, message) {
     }
     // each trigger does something, the same each time, and nothing when it's off
     const heard = { ...Project.data.audio };
-    Object.assign(Project.data.audio, { on: true, bpm: 120, bpmOn: true }); // (with no sound most stay still)
+    Object.assign(Project.data.audio, { on: true, input: 'bpm', bpm: 120 }); // (with no sound most stay still)
     const plain = draw(make({ land: 'mountroyal' }), 2.6).hash;
     const idle = [];
     for (const key of Object.keys(GEN_TRIGGERS)) {
@@ -923,7 +923,7 @@ function check(ok, message) {
       countAt: Sound.countAt,
     };
     const times = Array.from({ length: 40 }, (_, i) => i * 0.7 + 0.25 * Math.sin(i * 5));
-    Object.assign(Project.data.audio, { on: true, bpm: 55, bpmOn: true, downbeat: null });
+    Object.assign(Project.data.audio, { on: true, input: 'bpm', bpm: 55, downbeat: null });
     const kinds = {
       off: {},
       bpm: {},
@@ -995,7 +995,7 @@ function check(ok, message) {
       quiet.jumps = Math.max(quiet.jumps, Math.abs(steps[i] / steps[i - 1] - 1));
     const closer = (i) => GenShow.closer(i / 120, { even: true });
     for (let i = 1; i <= 120; i++) quiet.zoom = Math.max(quiet.zoom, closer(i) - closer(i - 1));
-    Object.assign(Project.data.audio, { on: true, bpm: 120, bpmOn: true });
+    Object.assign(Project.data.audio, { on: true, input: 'bpm', bpm: 120 });
     quiet.bpm = Generators.state(flows, Project.data, 3.01, { t: 3.01, cell: null }).uPulse;
     Object.assign(Project.data.audio, { ...audio });
     // what's tracked comes in at one side, crosses with the land, and goes at the other
@@ -1253,7 +1253,7 @@ function check(ok, message) {
     }
     out.summits = summits;
     // with a typed BPM the cuts are on its 1s, wherever the first beat is
-    const audio = { ...Project.data.audio, on: true, bpm: 133, downbeat: 1.03, count: 8 };
+    const audio = { ...Project.data.audio, on: true, input: 'bpm', bpm: 133, downbeat: 1.03, count: 8 };
     const timed = { ...Project.data, audio };
     const tempo = recipe({ sequence: 'enhance' });
     let last = null;

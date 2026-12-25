@@ -12,7 +12,7 @@
 'use strict';
 
 UI.SECTION_INFO.audio =
-  "What the picture does with the sound. Pick the sound beside the timeline: an input, a music file or a BPM.\n\n+ Add puts in an effect; ✕ takes it out. Each follows the Beat (a pulse on every beat), L, M or H (low, mid, high) or All (the overall level).\n\nAmplitude: the effect moves with the band all the time.\nTrigger: one kick each time the band crosses the line you put on its bar beside the timeline.\n\nThe boxes under an effect are the beats of the count: it fires only on the lit ones, and the beat playing now is outlined. ÷ cycles every beat, every other, every 4th, only the 1. On L, M, H or All the effect is on for the whole of a lit beat.\n\nPixel sort, Heavy glitch, Waves, Pixelate and Static are the glitch transitions, played on the cell's own picture. The two Countdown ones are the countdown's own (Scenes, Overlays).\n\nSwaps can also land on the beat or on low, mid or high hits (Transitions → Sync), and logos can flash on the beat (Logos → Timing).";
+  "What the picture does with the sound. Pick the sound beside the timeline: a device, a tab, a music file or a BPM.\n\n+ Add puts in an effect; ✕ takes it out. Each follows the Beat (a pulse on every beat), L, M or H (low, mid, high) or All (the overall level).\n\nAmplitude: the effect moves with the band all the time.\nTrigger: one kick each time the band crosses the line you put on its bar beside the timeline.\n\nThe boxes under an effect are the beats of the count: it fires only on the lit ones, and the beat playing now is outlined. ÷ cycles every beat, every other, every 4th, only the 1. On L, M, H or All the effect is on for the whole of a lit beat.\n\nPixel sort, Heavy glitch, Waves, Pixelate and Static are the glitch transitions, played on the cell's own picture. The two Countdown ones are the countdown's own (Scenes, Overlays).\n\nSwaps can also land on the beat or on low, mid or high hits (Transitions → Sync), and logos can flash on the beat (Logos → Timing).";
 
 Object.assign(UI, {
   buildAudio() {
@@ -85,7 +85,7 @@ Object.assign(UI, {
         else this.refreshAudio();
       },
     });
-    controls.note = el('div.note', {}, 'No sound yet: pick an input or a BPM beside the timeline.');
+    controls.note = el('div.note', {}, 'No sound yet: pick an input beside the timeline.');
     controls.spreadRow = this.row('Cells', controls.spread, controls.flashColour);
     $('#audio').append(controls.note, ...nodes, el('div.buttons', {}, controls.add), controls.spreadRow);
     Bus.on('sound', () => this.refreshAudio());
