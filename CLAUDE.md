@@ -275,12 +275,12 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `reach` must cover all a body draws, or its tile's edges show. A colony (`colony`) and branches (`branches`) are worked out once
   per seed (~40 ms) and kept; reordering their `random()` calls changes saved looks, and the colony's end must stay the
   start of the next (`tools/bio-test.js` checks for jumps). `branches`' `side` repeats the shaders' widths: change both.
-- Nothing to listen to (`Generators.silent`: no track, BPM, live input or test beat): `beatAt` still counts 120 a minute for what
+- Nothing to listen to (`Generators.silent`: no track, BPM or live input): `beatAt` still counts 120 a minute for what
   changes, but nothing may pulse or be thrown about with it. `state.silent` has `uPulse` 0, no lift, scan or jolt, `hops` that
   climb evenly along a smooth `MapMotion.curve`, and of the Sound triggers only `GEN_UNHEARD`; `gen.even` (set in `paintNow`)
   makes the cameras' four jumps in one move (`GenShow.closer`). `uBeat` (ASCII highlights) and `uTurns` (`uSeed`, running on
   smoothly) are for what must go on. New reactions hang on `uPulse` / `state.hits`, never on `since` or `beat` themselves.
-  With sound or a BPM all is as before. The Live view starts on Track, so it shows what a cell shows.
+  With sound or a BPM all is as before. The Live view has no sound of its own: it shows what a cell shows.
 - Live sources as files: `Generators.folder()` is the Library's folder of all sent ones (id `Generators.FOLDER`), made up from
   the project's recipes and never in `Media.folders`: ask `Media.folder(id)` / `Media.folderList()`, and take an id of
   `clipIds` through `Media.clip(id) || Media.standIn(id)` (`Fill.sourceOf(id)` is what a cell plays for it). A recipe added or
@@ -323,8 +323,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   makes that copy only in the Live view; `sendLive` puts it back under the same id. The panel section is moved between
   `#right` and the Global group (`moveLiveSection`); what the view replaces has the class `not-in-live`.
   `tools/liveview-test.js` checks it all.
-- The Live view's bottom bar comes two ways while mason decides (`liveStage.bar`, 'slim' | 'tall', the row Bar under the list; `placeLive`
-  moves the same controls between them): slim is `#live-strip`, in the ruler's place under the transport and exactly its height, so the
+- The Live view's bottom bar is `#live-strip`, in the ruler's place under the transport and exactly its height, so the
   picture has the same place as in Scenes; the gallery scrolls sideways there. `liveStage.middle` ('composition' | 'live') is what the
   middle shows: ask `UI.liveShown()`, never `view === 'sources'`, whether the live preview is on screen. Picking or changing a source
   shows the live preview (`showMiddle`), since the composition can't show a draft.
