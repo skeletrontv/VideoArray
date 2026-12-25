@@ -137,7 +137,9 @@ Object.assign(UI, {
           set(
             (camera) => {
               camera.track = value === 'on';
-              if (!camera.track) camera.keep = false; // (it needs tracking)
+              // (these need tracking)
+              if (!camera.track)
+                Object.assign(camera, { keep: false, focus: 'off', wear: 'none', signs: false });
             },
             { apart: true }
           )
@@ -222,6 +224,8 @@ Object.assign(UI, {
       )),
       this.row('Folder', controls.bin),
       el('div.buttons', {}, controls.use, controls.deal),
+      this.buildCameraLook(set),
+      this.buildCameraFaces(set),
       (controls.fold = el(
         'div.fold',
         { dataset: { key: 'camera-picture' } },
@@ -448,6 +452,7 @@ Object.assign(UI, {
     ui.trackFold.hidden = !camera.track;
     ui.trackOn.value = Tracking.on;
     this.refreshTracking(camera);
+    this.refreshCameraTricks(camera);
     for (const [side, field] of Object.entries(ui.trim))
       if (document.activeElement !== field) field.value = Math.round(camera.trim[side] * 1000) / 10;
     ui.use.disabled = !Preview.selected.size;
@@ -521,6 +526,7 @@ Object.assign(UI, {
     if (!this.cameraTilesShown()) return;
     this.tilesDrawn = at;
     this.refreshTracking();
+    this.drawCameraFaces();
     for (const tile of this.camerasUi.tiles.children) {
       const camera = Cameras.find(Project.data, tile.dataset.camera);
       const feed = Cameras.feedOf(camera);

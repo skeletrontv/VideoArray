@@ -714,7 +714,7 @@ const Generators = {
 
   /* a layer showing a recipe (or a camera: Cameras.picture) → a picture for Compositor.cells (in place of a deck's or a decoded frame) */
   picture(layer, project, cell) {
-    if (layer.clip.camera) return Cameras.picture(layer, project);
+    if (layer.clip.camera) return Cameras.picture(layer, project, cell);
     const gen = this.find(project, layer.clip.live);
     const W = layer.clip.width;
     const H = layer.clip.height;

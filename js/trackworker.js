@@ -11,6 +11,7 @@
  *      { op: 'look', camera, frame: VideoFrame, box, hands, body, now }            → { op: 'seen', camera, … }
  *      (box: the camera's part of the frame, 0–1; hands, body: look for those too)
  *      { op: 'forget', camera }
+ * A face: { id, x, y, w, h, praying }, and where its eyes are: lx, ly the left one in the picture, rx, ry the right.
  * Out, besides those: { op: 'failed', problem }
  *
  * Coordinates here are in heights of the camera's part, both ways (x from 0 to its aspect); results go out as
@@ -183,8 +184,15 @@ function trackerWorker(handSigns) {
     }
 
     const out = ({ x, y, w, h }) => ({ x: x / aspect, y, w: w / aspect, h });
+    const eyesOf = ({ eyes }) =>
+      eyes ? { lx: eyes[0].x / aspect, ly: eyes[0].y, rx: eyes[1].x / aspect, ry: eyes[1].y } : {};
     return {
-      faces: known.faces.map((face) => ({ id: face.id, ...out(face.box), praying: face.praying >= 2 })),
+      faces: known.faces.map((face) => ({
+        id: face.id,
+        ...out(face.box),
+        ...eyesOf(face),
+        praying: face.praying >= 2,
+      })),
       signs: pairs(known.hands.filter((hand) => hand.sign)).map(({ id, sign, owner, box: b }) => ({
         id,
         sign,
@@ -240,8 +248,10 @@ function trackerWorker(handSigns) {
       const [w, h] = [to.x - from.x, to.y - from.y];
       // the finder's box runs from the brows to the chin: up to the hairline
       const box = { x: from.x - w * 0.03, y: from.y - h * 0.25, w: w * 1.06, h: h * 1.3 };
-      const mouth = found.keypoints[3] ? view.map(found.keypoints[3]) : null;
-      return [{ box, mouth: mouth || centre(box), score }];
+      const [one, other, , lips] = found.keypoints.map(view.map);
+      // the eyes: the left one in the picture first
+      const eyes = one && other ? (one.x < other.x ? [one, other] : [other, one]) : null;
+      return [{ box, eyes, mouth: lips || centre(box), score }];
     });
   }
 
@@ -309,6 +319,11 @@ function trackerWorker(handSigns) {
           x: face.box.x + head.x - face.head.x,
           y: face.box.y + head.y - face.head.y,
         };
+        if (face.eyes)
+          face.eyes = face.eyes.map(({ x, y }) => ({
+            x: x + head.x - face.head.x,
+            y: y + head.y - face.head.y,
+          }));
         face.head = { ...head };
         face.alive = now;
       }

@@ -420,6 +420,17 @@ in turn), or pick it in a cell's source picker.
   afterwards it works offline; pictures never leave the computer. Cameras take turns, hands and bodies are looked for
   less often than faces, it eases off before the preview's quality drops, and it rests while the camera isn't on
   screen. _Runs on_ picks the processor (default) or the graphics card.
+- _Filter and effect_, per camera. **Filter** is what its colours become: black and white, night vision, heat, negative, cold blue,
+  red room, gold. **Effect** is what it's drawn with: dither, halftone, ASCII, pixels, outline, glitch, mirrors, and four
+  that use a made-up depth map: **Topo** (contour lines), **Depth map**, **Ridges** and **Sway in depth**. The depth comes from
+  the light in the picture; with Tracking on, faces stand out. _Pulse on_, _Glitch on_ and _Pixelate on_ make beats or bass, mid
+  or high hits do something to the picture. Only what's heard counts: a track or BPM while it plays, or a device.
+- _Faces and hands_, per camera (switches Tracking on). **Zoom in on** _All faces_, _One by one_, or _One per screen_: each cell
+  showing the camera gets a face of its own. **One face per screen** sets that up in the selected cells, or all of them.
+  The faces in view show as little pictures: click one to leave it out, drag one onto a cell to have it there. _Next on_ goes on to
+  the next face with the sound. **Glasses** puts 2027 glasses on everyone (gold, neon, black, LED). **Hand signs** set
+  something off: a heart or "I love you" hearts, thumbs up confetti, praying hands a halo, peace glasses, devil horns a glitch,
+  a fist a push in, and a middle finger is pixelated.
 - _Delay_ shows a camera up to 60 seconds late. It holds a still picture until the delay is reached, and goes on
   recording for a minute while the camera is off screen, so swaps don't start it over. **+** beside the camera's name
   makes another camera of the same picture: give the copy a delay to have it live and late side by side. The last
@@ -840,6 +851,8 @@ js/gencalls.js        GEN_CALLS, GEN_CALL_WORDS, GenCalls: the survey's callouts
 js/mapmotion.js       MAP_DEFAULTS, MAP_SEQUENCES, MapMotion: how they move on the beat, the sequences of shots, the cursor
 js/mappanels.js       MapPanels: their readouts as panels, at a place or moving
 js/cameras.js         Cameras: live camera inputs, their 2×2 split, devices, and drawing them in cells
+js/camerafx.js        CAMERA_FILTERS, CAMERA_EFFECTS, CameraFx: cameras' filters and effects, and the sound's part in them
+js/facetricks.js      FaceFocus, FaceTricks: zooming in on faces, a face a screen, 2027 glasses, what hand signs set off
 js/tracking.js        Tracking: faces and hand signs on cameras: its files, when to look, drawing the marks
 js/trackworker.js     its background thread: finds faces, hands and bodies (MediaPipe)
 js/cameradelay.js     CameraMemory: the last seconds of a camera, compressed, to show it late
