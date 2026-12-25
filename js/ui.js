@@ -201,6 +201,7 @@ const UI = {
     this.buildLiveView();
     this.buildCountdown();
     this.buildNewYear();
+    this.buildEdge();
     this.buildCell();
     this.buildExport();
     this.buildProject();
@@ -295,6 +296,7 @@ const UI = {
     this.refreshCameras();
     this.refreshCountdown();
     this.refreshNewYear();
+    this.refreshEdge();
     this.refreshMosh();
     this.refreshScenes();
     if (this.view === 'sequencer') this.refreshSequencer();

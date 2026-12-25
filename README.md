@@ -247,7 +247,8 @@ and write video, which other browsers don't fully support yet.
       high) or all of the sound, on all cells or one cell per beat. On L, M or H, _Amplitude_ moves with the band all the time and
       _Trigger_ is one kick each time it crosses its line. Under each, a box per beat of the count: it fires only
       on the lit ones (÷ cycles every beat, every other, every 4th, only the 1).
-    - Swaps can land on the beat (_Swap: On the beat_, every N beats), and logos can flash on it.
+    - Swaps can land on the beat (_Swap: On the beat_, every N beats), and logos can flash on it. With a device or tab listened to, cells that
+      play only live sources swap on the beats as they are heard, and hold still when the music stops.
       Transitions → _Sync_ makes swaps land only on beats or on bass, mid or high hits (and only in the lit
       beats of the count); with Every or Clip end each swap moves to the nearest one.
     - The track goes into the render: in the MP4 (AAC, or Opus where Chrome has no AAC encoder), as
@@ -446,6 +447,13 @@ in turn), or pick it in a cell's source picker.
   exposure and focus. An input finds its device again by itself, also after it was unplugged; with two of
   the same name it asks you.
 
+### Wall edge
+
+A line of light round the wall's screens, over whatever plays on them (_Overlays_ tab, left panel in _Scenes_): clips and live sources
+alike. _Round_: one line round the shape the screens make together (_All_), or one round each. _Infinity_ sets more lines in behind
+the first; with a palette each has its own colour, and they step inwards on every hit. _Style_ _Neon flicker_ stutters now and
+then, or it stays steady, chases, pulses… _Lit by_ is what in the sound makes it flare. Every scene has its own.
+
 ### New Year's countdown
 
 The **Overlays** tab (left panel in _Scenes_) has it. **Countdown** counts down to midnight on screens 1–4, and **Midnight** is what
@@ -458,6 +466,7 @@ and the clips fade back in under the year, which stays for as long as _Shown for
 - _Time check every 10 min_ (off by default): at 10, 20, 30… minutes before midnight the time left flashes on screens 1–4
   for ten seconds, once a second and clear of glitches, also while the digits are otherwise hidden. Then the screens go
   back to glitching in and out. _Demo: check_ jumps to just before one.
+  _Checks_: all evening, or only in the last hour.
 - _Colour_: one, two or a palette, _Spread_ over the screens (_Each_), down the digits (_Blend_) or changing as midnight
   nears (_Time_). _See-through_ lets the picture show through the digits.
 - _Follow the music_: the colour, the see-through or both follow the beat, bass, mids, highs or level of the sound in
@@ -803,6 +812,7 @@ js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two whi
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
 js/transitions.js     TRANSITIONS, PIXEL_SORT, Transitions: the generated TV and glitch transitions
+js/edge.js            WallEdge: the line of light round the wall's screens (Overlays)
 js/bulge.js           Bulge: cells bent like the glass of an old monitor
 js/combined.js        Combined: the preview's effects in one pass on the graphics card (on trial)
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
@@ -894,7 +904,7 @@ js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequen
                       section: library (+ generate: test cards; formatting; drive; loops; browser.js: the Library
                       view's file browser and your folders), images, wall (+ the wall editor), scenes, presets,
                       project, preview, composition (+ Fill), swaps (Transitions; + pixelsort: its settings),
-                      logos, audio (Sound effects), mosh, look (+ Frame), live, cameras, countdown and newyear (Overlays), cell, export
+                      logos, audio (Sound effects), mosh, look (+ Frame), live, cameras, countdown, newyear and edge (Overlays), cell, export
                       (+ batch), shortcuts; and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen);
                       soundblock.js, the sound's block left of it (input, BPM, trigger lines)

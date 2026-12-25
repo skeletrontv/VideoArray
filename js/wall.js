@@ -293,6 +293,7 @@ const Wall = {
     tee: ['T of 5', ['###', '.#.', '.#.']],
     column: ['Column of 3', ['#', '#', '#']],
     row: ['Row of 3', ['###']],
+    row4: ['Row of 4 TVs', ['####'], { fourThree: true, gapX: 8, gapY: 8 }],
     grid: ['The grid', null],
   },
   PLAN_GAP: 0.04, // the gaps between two planned screens unless told otherwise, as a share of a monitor's long side

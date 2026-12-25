@@ -247,6 +247,15 @@ const Project = {
       vhs: 0,
       bulge: false, //   every cell left on 'auto' on the glass of an old monitor (bulge.js)
       bulgeAmount: 0.5, // 0–1, for all bulged cells
+      edge: 0, //        0–1: a line of light round the wall's screens, over everything (edge.js)
+      edgeStyle: 'flicker', // 'steady' | an OUTLINE_STYLES name
+      edgeLine: 'shape', // 'shape': round all the screens | 'each': round each of them
+      edgeColours: 'one', // 'one' (edgeColour) | a GEN_PALETTES name: a colour for each copy
+      edgeColour: '#ff0000',
+      edgeCopies: 4, //  Infinity: more lines behind the first
+      edgeGap: 12, //    how far apart, % of a screen's height
+      edgeWidth: 1, //   how thick they are (1: as the Wall outline card's)
+      edgeOn: 'bass', // what lights it up: 'off' (always lit) | 'beat' | 'bass' | 'mid' | 'high'
       seed: newSeed(),
     };
   },

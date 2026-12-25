@@ -740,6 +740,7 @@ const GenStatues = {
 
   KEY: [-0.513, 0.66, 0.55], // where the light is
   RIM: [0.675, 0.295, -0.675], // and the one behind
+  CLOSEST: 1.5, // Zoom goes past 1 here, for a face that fills the picture
   FIELD: 0.46, // radians the camera sees, up and down
 
   times(a, b) {
