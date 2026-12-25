@@ -143,6 +143,17 @@ function check(ok, message) {
   check(!heard.wrong.length, `each setting hears its band only ${heard.wrong.slice(0, 5).join('; ')}`);
   check(!heard.blind.length, `and it shows ${heard.blind.join(', ')}`);
 
+  const alone = await page.evaluate(() => {
+    const audio = { ...Project.data.audio };
+    Object.assign(Project.data.audio, { on: true, input: 'bpm', bpm: 120 });
+    let most = 0;
+    for (let time = 4; time < 6; time += 0.02)
+      most = Math.max(most, Generators.state(recipe({}), Project.data, time).angel.rings[0][0]);
+    Object.assign(Project.data.audio, audio);
+    return most / GenAngels.WHEELS[0].r;
+  });
+  check(alone > 1.5, `it strikes to a BPM alone, too (${alone.toFixed(2)})`);
+
   const quiet = await page.evaluate(() => {
     let worst = 0;
     let before = null;

@@ -497,9 +497,9 @@ there a change shows in the cells at once.
 - _Style_ **Angels**: biblically accurate ones. **Throne**: three feathered wheels lined with eyes, turning about one big eye.
   - _What the sound does_: _Strikes on_ throws the wheels out past the picture, the outer first, then the middle, then the
     inner (_Stagger_: how far apart), and they snap back tight while every eye opens wide and turns to you. _Turns on_ turns
-    the wheels a notch, _Eyes jump on_ makes the eyes look somewhere else, _Tenses with_ opens them further and shivers the
+    the wheels a notch, _Looks on_ makes the eyes jump to look somewhere else, _Tenses with_ opens them further and shivers the
     feathers the louder it is. Each follows the beats or bass, mid or high, or nothing. _Strength_: how far they're thrown.
-  - _Ink_: **Dither** (dots; _Grain_ is their size), **Engraved** (lines that swell) or **Smooth**; _Finish_ still does Pixels
+  - _Ink_: **Dither** (dots; _Grain_ is their size), **Etched** (lines that swell) or **Smooth**; _Finish_ still does Pixels
     and ASCII. _Density_ is how many eyes, _Amount_ how long the feathers, _Thickness_ how broad the wheels.
   - With no track, BPM or live input the wheels only turn and the eyes look about: nothing strikes.
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,

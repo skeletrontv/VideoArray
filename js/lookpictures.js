@@ -87,7 +87,7 @@ const LOOK_PICTURES = {
   pollen: '11925kw',
   pollenascii: 'pzlq2b',
   throne: '1281txq',
-  thronegold: '1hxptws',
+  thronegold: '175ntdd',
   throneblood: 'bdsd48',
   throneblocks: 'jubq4a',
 };

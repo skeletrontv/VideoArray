@@ -23,12 +23,12 @@
 /* the order is the shaders' pattern number: add new ones at the end */
 const GEN_ANGELS = { throne: 'Throne' };
 /* how it's drawn; the order is the shaders' uInk */
-const GEN_ANGEL_INKS = { dither: 'Dither', engraved: 'Engraved', smooth: 'Smooth' };
+const GEN_ANGEL_INKS = { dither: 'Dither', engraved: 'Etched', smooth: 'Smooth' };
 /* what the sound does, each by a GEN_SOURCES name */
 const GEN_ANGEL_SOUND = {
   strikeOn: 'Strikes on',
   turnOn: 'Turns on',
-  gazeOn: 'Eyes jump on',
+  gazeOn: 'Looks on',
   tenseOn: 'Tenses with',
 };
 
@@ -47,7 +47,7 @@ Object.assign(GEN_LOOK_BASE, GEN_ANGEL_DEFAULTS);
 Object.assign(GEN_LOOKS, {
   throne: ['Throne', { style: 'angels', colour: '#f0f0ec' }],
   thronegold: [
-    'Throne, engraved',
+    'Throne, etched',
     {
       style: 'angels',
       ink: 'engraved',

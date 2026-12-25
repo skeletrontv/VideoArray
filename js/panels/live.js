@@ -502,7 +502,7 @@ Object.assign(UI, {
         this.toggleRow(
           'Ink',
           controls.ink,
-          'Dither: black and one colour, in dots. Engraved: lines that swell where it is bright. Smooth: all the shades between. Finish on Pixels or ASCII draws it in those instead.'
+          'Dither: black and one colour, in dots. Etched: lines that swell where it is bright. Smooth: all the shades between. Finish on Pixels or ASCII draws it in those instead.'
         ),
         (controls.grainRow = this.row(
           'Grain',
