@@ -87,7 +87,16 @@ const GenCopies = {
     const size = this.size(rect, rects, cell, wide);
     const w = clamp(Math.ceil(size.w * scale - 1e-6), 1, 4096);
     const h = clamp(Math.ceil(size.h * scale - 1e-6), 1, 4096);
-    const key = JSON.stringify([gen.id, !!cell.synced, wide, w, h, GenScreens.flat, moment]);
+    const key = JSON.stringify([
+      gen.id,
+      !!cell.synced,
+      wide,
+      w,
+      h,
+      GenScreens.flat,
+      GenWeave.wall && GenWeave.wall.key,
+      moment,
+    ]);
     let canvas = frame.made.get(key);
     if (!canvas) {
       const own = (this.canvases[frame.used] ||= new OffscreenCanvas(w, h).getContext('2d'));

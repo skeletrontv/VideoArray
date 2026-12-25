@@ -267,7 +267,8 @@ const GenAngels = {
     u.uStare = ages.length && strong > 0 ? ages[0] : 9;
     u.uInk = Object.keys(GEN_ANGEL_INKS).indexOf(gen.ink);
     u.uClose = 0.55 + gen.zoom;
-    u.angel = this[gen.angel.toUpperCase()](gen, u, {
+    const drawn = GenWeave.on(gen) ? GenWeave : this;
+    u.angel = drawn[drawn === this ? gen.angel.toUpperCase() : 'state'](gen, u, {
       ages,
       kinds: strikes.map(({ index }) => this.strikeOf(gen, index)),
       settled: gen.rest === 'strike' ? hits(gen.strikeOn, 6, 3600) : [],
@@ -836,12 +837,19 @@ const GenAngels = {
      each way: whole ones, so the dots never beat against the screen's. 1 for the other inks. */
   dots(rect, gen, scale) {
     if (gen.ink !== 'dither') return 1;
-    const dot = (Math.min(rect.w, rect.h) / 1080) * (1 + 5 * gen.grain);
+    const dot = (Math.min(rect.w, rect.h) / 1080 / this.high(gen, rect)) * (1 + 5 * gen.grain);
     return Math.max(1, Math.round(Math.max(1, dot) * scale));
   },
 
-  // (level lines have smooth edges of their own)
-  finer: (gen) => (gen.ink === 'dither' || (gen.angel === 'land' && gen.ink === 'engraved') ? 1 : 1.5),
+  high: (gen, rect) => (GenWeave.on(gen) ? GenWeave.high(rect) : 1), // (over a wall: as big as on one screen)
+
+  // (level lines have smooth edges of their own, and so have a weave's pieces)
+  finer: (gen) =>
+    gen.ink === 'dither' ||
+    (gen.ink === 'smooth' && GenWeave.on(gen)) ||
+    (gen.angel === 'land' && gen.ink === 'engraved')
+      ? 1
+      : 1.5,
 
   /* the uniforms that are lists of four numbers, and what `state.angel` has for each */
   LISTS: {
@@ -860,8 +868,9 @@ const GenAngels = {
     uEnd: 'ends',
     uEndAt: 'at',
   },
-  bind(gl, u, gen, state) {
+  bind(gl, u, gen, state, w, h) {
     const { angel } = state;
+    if (angel.wall !== undefined) GenWeave.bind(gl, u, gen, w, h);
     if (angel.turns) gl.uniformMatrix3fv(u.uTurn, false, angel.turns.flat());
     for (const [name, key] of Object.entries(this.LISTS))
       if (angel[key]) gl.uniform4fv(u[name], angel[key].flat());

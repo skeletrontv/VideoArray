@@ -718,7 +718,7 @@ Object.assign(UI, {
     const paint = (rect, cell) =>
       Generators.paint(ctx, rect, gen, project, now, { t: now, cell, strict: true });
     if (box) {
-      paint({ x: 0, y: 0, w: W, h: H }, null);
+      GenWeave.over(screens, box, W / H, () => paint({ x: 0, y: 0, w: W, h: H }, null));
       // only the screens show it; a trace of the rest, to see how it runs on behind the bezels
       const rects = screens.map((s) => [
         ((s.x - box.x) / box.w) * W,

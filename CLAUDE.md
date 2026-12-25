@@ -294,6 +294,13 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `GEN_ANGELS`, a method of its name in capitals like `THRONE`, a shader from `EYES` and `INK`. Eyelids must get thinner as an eye opens (`LID`): the
   user asked for that on all of them. Dither is one drawn pixel a dot (`GenAngels.dots`, whole screen pixels, so it's also the
   lightest); the other inks are drawn 1.5 times as big and brought down.
+  The Feather iris over a wall (`js/genweave.js` → `GenWeave`, `gen.weave`; 'one' is the old iris, untouched): the one live source made of pieces
+  instead of a shader over the whole picture. `plan` is worked out once per recipe and wall (`seededRandom`: reordering `arrange`
+  changes saved looks) and kept as a texture of pieces; a frame sends only the ropes' points (`ways`), the rings and the back-to-front
+  `order` (new only while a turn twists the ropes). `VERTEX` has a branch for each kind of piece: its list and `grow` go together. The picture
+  that makes is inked by the shape `woven` (`GenShapes.WITH`: it needs `wovenMesh`). Whatever draws a picture for a wall's screens says so with
+  `GenWeave.over` (drawMatrix, the Live view); a cell alone gets a small wall made up. Nothing here may count up or
+  use whole points of a rope where it meets an eye (`detour`, `edge`): it twitches. `tools/angels-test.js` checks that no rope lies over an eye.
 - Nothing to listen to (`Generators.silent`: no track, BPM or live input): `beatAt` still counts 120 a minute for what
   changes, but nothing may pulse or be thrown about with it. `state.silent` has `uPulse` 0, no lift, scan or jolt, `hops` that
   climb evenly along a smooth `MapMotion.curve`, and of the Sound triggers only `GEN_UNHEARD`; `gen.even` (set in `paintNow`)
