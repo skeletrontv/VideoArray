@@ -124,6 +124,10 @@ Object.assign(UI, {
     box.append(tools, el('div.seq-main', {}, body, side));
     Object.assign(this.seq, { ruler, corner, rulerSlot, lanes, playhead, body, grid, scroll, thumb, snap });
     Object.assign(this.seq, { zoom: null, zoomLabel, removeLayer });
+    new ResizeObserver(() => {
+      this.seq.width = body.clientWidth;
+      this.refreshSequenceNow();
+    }).observe(body);
 
     // the wheel scrolls sideways (when zoomed in), Alt + wheel (or a pinch) zooms around the pointer
     box.addEventListener(
@@ -933,6 +937,8 @@ Object.assign(UI, {
     }
     const share = (t - win.start) / win.length;
     this.seq.playhead.hidden = share < -1e-6 || share > 1 + 1e-6;
-    this.seq.playhead.style.left = `calc(${this.SEQ_LABEL}px + (100% - ${this.SEQ_LABEL}px) * ${clamp(share, 0, 1)})`;
+    // (a transform, from the width as last measured: `left` would lay out the page every frame)
+    const x = this.SEQ_LABEL + ((this.seq.width || 0) - this.SEQ_LABEL) * clamp(share, 0, 1);
+    this.seq.playhead.style.transform = `translateX(${x}px)`;
   },
 });

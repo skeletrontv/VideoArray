@@ -56,7 +56,7 @@ Object.assign(UI, {
     this.playback.onclick = () => this.setPlayback(Project.data.playback === 'show' ? 'clip' : 'show');
     this.stopRender = $('#stop-render');
     this.stopRender.onclick = () => Exporter.cancel();
-    this.timeLabel = $('#time');
+    this.timeLabel = $('#time span');
     this.lengthLabel = $('#length');
     this.status = $('#transport-status');
     this.buildGauges();
@@ -141,13 +141,15 @@ Object.assign(UI, {
       document.body.classList.toggle('playing', Clock.playing);
     }
     const frame = Math.floor(time * fps + 1e-6);
-    if (frame !== this.shownFrame || length !== this.shownLength) {
-      this.shownFrame = frame;
-      this.shownLength = length;
-      this.timeLabel.textContent = Effects.timecode(frame, fps);
-      this.lengthLabel.textContent = Number.isFinite(length)
-        ? Effects.timecode(Math.round(length * fps), fps)
-        : 'no end';
+    const now = Effects.timecode(frame, fps);
+    if (now !== this.shownTimecode) {
+      this.shownTimecode = now;
+      this.timeLabel.firstChild.data = now; // (the same text node: a new one would be more to lay out)
+    }
+    const long = Number.isFinite(length) ? Effects.timecode(Math.round(length * fps), fps) : 'no end';
+    if (long !== this.shownLength) {
+      this.shownLength = long;
+      this.lengthLabel.textContent = long;
       this.lengthLabel.classList.toggle('endless', !Number.isFinite(length)); // (else css puts "duration" before it)
     }
     this.placePlayhead(time, length, !!view, view ? view.from || 0 : 0);

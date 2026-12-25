@@ -636,12 +636,14 @@ body[data-view='sequencer'] #right {
 }
 .seq-playhead {
   position: absolute;
+  left: 0;
   top: 35px;
   z-index: 1;
   bottom: 0;
   width: 1px;
   background: var(--danger);
   pointer-events: none;
+  will-change: transform;
 }
 input.seed {
   width: 9em;
@@ -1690,6 +1692,7 @@ body:not(.playing) .cell-label {
     padding: 0 6px;
   }
   .transport-row #time {
+    width: calc(11ch + 11 * 0.02em);
     font-size: 16px;
     letter-spacing: 0.02em;
   }
@@ -1749,11 +1752,21 @@ body.exporting #playback {
   white-space: nowrap;
 }
 #time {
+  width: calc(11ch + 11 * 0.04em);
+  height: 21px;
   font-size: 20px;
   line-height: 21px;
   letter-spacing: 0.04em;
   color: var(--fg);
   text-shadow: var(--glow);
+}
+/* a new time every frame lays out this box alone, not the whole page (Chrome does that for a box with its own size and
+   layer, but not for a flex item: hence the one inside) */
+#time span {
+  display: block;
+  position: relative;
+  contain: size layout;
+  height: 100%;
 }
 #length {
   font-size: 10px;
