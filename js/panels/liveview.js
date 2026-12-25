@@ -73,8 +73,8 @@ Object.assign(UI, {
       }),
       middle: this.toggles(
         [
-          ['composition', 'Composition'],
           ['live', 'Preview'],
+          ['composition', 'Composition'],
         ],
         (value) => this.showMiddle(value)
       ),

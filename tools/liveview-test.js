@@ -199,7 +199,7 @@ function check(ok, message) {
     return { words, composition, group, live, four: rects.join(' ') === four };
   });
   check(
-    views.words === 'Composition,Preview,1x1,2x2,Wall' &&
+    views.words === 'Preview,Composition,1x1,2x2,Wall' &&
       views.composition === '111' &&
       !views.group &&
       views.live === '001' &&
