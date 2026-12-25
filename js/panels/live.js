@@ -228,7 +228,14 @@ Object.assign(UI, {
       ),
       floats: this.toggles(Object.entries(GEN_STATUE_FLOATS), (value) => set((gen) => (gen.floats = value))),
       detail: this.select(Object.entries(GEN_STATUE_DETAILS), (value) => set((gen) => (gen.detail = value))),
-      statueZoom: this.amount((value) => set((gen) => (gen.zoom = value))),
+      statueZoom: this.range(
+        0,
+        GenStatues.CLOSEST * 100,
+        1,
+        (value) =>
+          set((gen) => (gen.zoom = Math.min(value / 100, gen.style === 'statues' ? GenStatues.CLOSEST : 1))),
+        (value) => String(value).padStart(3, ' ')
+      ),
       statuePunch: this.amount((value) => set((gen) => (gen.punch = value))),
       crucifix: this.select(
         [['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_CRUCIFIXES)],
@@ -1096,6 +1103,7 @@ Object.assign(UI, {
     } else {
       if (value === 'maps' && gen.style === 'maps' && gen.play === 'city') gen.play = 'survey';
       gen.style = value;
+      if (value !== 'statues') gen.zoom = Math.min(gen.zoom, 1); // (only theirs goes further)
       // (what breaks out of the stone needs a colour of its own)
       if (['statues', 'crucifix'].includes(value) && gen.palette === 'one') gen.palette = 'two';
     }
@@ -1604,7 +1612,7 @@ Object.assign(UI, {
     controls.stagger.readout.textContent = String(Math.round(gen.stagger * 1000));
     controls.ink.show(gen.ink);
     controls.weaveRow.hidden = gen.angel !== 'iris';
-    controls.statueZoom.show(gen.zoom);
+    controls.statueZoom.show(Math.round(gen.zoom * 100));
     controls.statuePunch.show(gen.punch);
     controls.crucifixPunch.show(gen.punch);
     for (const [key, pick] of controls.crucifixSound) pick.value = gen[key];

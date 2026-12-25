@@ -663,7 +663,11 @@ const Generators = {
           'traffic',
           'closer',
         ])
-          out[key] = clamp(Number(out[key]) || 0, 0, 1);
+          out[key] = clamp(
+            Number(out[key]) || 0,
+            0,
+            key === 'zoom' && out.style === 'statues' ? GenStatues.CLOSEST : 1
+          );
         out.speed = clamp(Number(out.speed) || 1, 0.05, 5);
         return out;
       });

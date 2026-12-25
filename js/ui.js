@@ -201,6 +201,7 @@ const UI = {
     this.buildLiveView();
     this.buildCountdown();
     this.buildNewYear();
+    this.buildEdge();
     this.buildGothic();
     this.buildCell();
     this.buildExport();
@@ -296,6 +297,7 @@ const UI = {
     this.refreshCameras();
     this.refreshCountdown();
     this.refreshNewYear();
+    this.refreshEdge();
     this.refreshGothic();
     this.refreshMosh();
     this.refreshScenes();

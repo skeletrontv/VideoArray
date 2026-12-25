@@ -347,7 +347,9 @@ const OutlineCard = {
       (recipe.scaleX ?? 100) / 100,
       (recipe.scaleY ?? 100) / 100,
     ]);
-    const style = recipe.style in OUTLINE_STYLES ? recipe.style : 'chase';
+    const style = recipe.style in OUTLINE_STYLES || recipe.style === 'steady' ? recipe.style : 'chase';
+    // (recipe.colours: one for each depth in turn, for the Wall edge: edge.js)
+    const tone = (z) => (recipe.colours ? recipe.colours[Math.floor(z) % recipe.colours.length] : colour);
     const copies = clamp(Math.round(recipe.copies || 0), 0, 50);
     const gapX = clamp(recipe.gap ?? 15, 1, 200) / 100;
     const gapY = clamp(recipe.gapY ?? recipe.gap ?? 15, 1, 200) / 100;
@@ -390,7 +392,7 @@ const OutlineCard = {
           h,
           t,
           style,
-          colour,
+          tone(z),
           this.shift(inner, offset[0] * w * f, offset[1] * h * f),
           width,
           screen
@@ -411,7 +413,7 @@ const OutlineCard = {
         h,
         t,
         style,
-        colour,
+        tone(z),
         this.toward(paths, outline, w, h, scale, offset),
         width * mean,
         screen * mean
@@ -562,6 +564,9 @@ const OutlineCard = {
       ctx.drawImage(scratch, 0, 0);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
+    } else if (style === 'steady') {
+      this.whole(ctx, paths);
+      this.glow(ctx, colour, width, 1);
     } else if (style === 'flicker') {
       // per frame, from the frame's place in the loop: steady most of the time, a stutter now and then
       const step = Math.floor(t * 600);

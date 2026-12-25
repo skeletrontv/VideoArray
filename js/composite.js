@@ -619,6 +619,7 @@ const Compositor = {
       !Sound.reacting(project) &&
       !project.logos.on &&
       !project.countdown.on &&
+      !WallEdge.on(project) &&
       !Gothic.on(project) &&
       !layout.bezels.length &&
       !Bulge.any(project) &&
@@ -848,6 +849,7 @@ const Compositor = {
       );
       Effects.frame(ctx, project, time);
     }
+    WallEdge.draw(ctx, project, layout, time);
     Logos.draw(ctx, project, layout, time, 'over');
     if (layout.bezels.length) {
       ctx.globalAlpha = 1;

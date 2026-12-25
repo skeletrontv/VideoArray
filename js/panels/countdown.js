@@ -105,6 +105,13 @@ Object.assign(UI, {
       }),
       scene: this.select([['', 'What was playing']], (value) => set((c) => (c.scene = value))),
       buildup: minutes('buildup', [0.5, 1, 2, 5, 10, 20, 30, 60]),
+      checksFor: this.toggles(
+        [
+          ['0', 'All evening'],
+          ['60', 'Last hour'],
+        ],
+        (value) => set((c) => (c.checksFor = Number(value)), { apart: true })
+      ),
       hold: minutes('hold', [0.5, 1, 2, 5, 10, 30, 60, 600]),
       glitches: this.amount((value) => set((c) => (c.glitches = value))),
       backdrop: this.amount((value) => set((c) => (c.backdrop = value))),
@@ -269,6 +276,7 @@ Object.assign(UI, {
         'Time check every 10 min',
         'Every ten minutes the time left flashes on its screens for ten seconds, clear of glitches. Then the screens go back to what they were doing. The last one is ten minutes before midnight.'
       ),
+      (controls.checksRow = this.toggleRow('Checks', controls.checksFor)),
       this.row(
         'Midnight',
         controls.at,
@@ -327,6 +335,8 @@ Object.assign(UI, {
     ui.on.checked = c.on;
     ui.meta.textContent = c.on ? 'on' : 'off';
     ui.checks.checked = c.checks;
+    ui.checksFor.show(c.checksFor > 0 ? '60' : '0');
+    ui.checksRow.hidden = !c.checks;
     ui.appear.checked = c.appear;
     ui.over.show(c.over);
     const scenes = Project.data.scenes.map((scene) => [scene.id, scene.name]);

@@ -135,6 +135,18 @@ const check = (name, ok, more = '') => {
   });
   check('digits that are always on flash too', String(always) === 'true,true,false,true', always);
 
+  const last = await page.evaluate(() => {
+    const own = { ...Project.data.countdown, checksFor: 60 };
+    const checks = [120, 70, 60, 50, 10].map((min) => !!Countdown.check(own, at(min * 60000 - 2000)));
+    const next = [125, 61, 55].map((min) => Math.round(Countdown.nextCheck(own, at(min * 60000)) / 60000));
+    return { checks, next };
+  });
+  check(
+    'checks in the last hour only: from an hour left on, and it sleeps till then',
+    String(last.checks) === 'false,false,true,true,true' && String(last.next) === '65,1,5',
+    last
+  );
+
   /* ── colours, see-through, the sound ── */
   const colours = await page.evaluate(() => {
     const P = Project.data;

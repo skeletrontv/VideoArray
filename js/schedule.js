@@ -70,7 +70,10 @@ const Schedule = {
   /* Fill's Start: Synced with nothing but live sources to play: all such cells show the same at the same moment, so what they
      pick at random (a shuffled order, swaps) comes from one seed. Clips keep their own. */
   synced(cell) {
-    if (!cell.synced || !cell.source) return false;
+    return !!cell.synced && !!cell.source && this.allLive(cell);
+  },
+  /* nothing but live sources to play */
+  allLive(cell) {
     const key = `synced|${cell.source.kind}:${cell.source.id}`;
     let live = this.cache.get(key);
     if (live === undefined) {
@@ -108,6 +111,17 @@ const Schedule = {
     };
   },
 
+  /* A live input has no beats to list ahead, so swaps couldn't land on them. Cells that swap every so many beats and play
+     nothing but live sources (which go by the composition time, whatever the schedule's) are scheduled in heard beats
+     instead, BEAT seconds each: they swap on the beats as they come, and stay as they are when the music stops. */
+  BEAT: 0.5,
+  heard(cell, project) {
+    return project.swaps.when === 'beats' && Sound.liveBeats(project) && this.allLive(cell);
+  },
+  heardTime(project, time) {
+    return Generators.flowAt(project, time, Sound.lastBeat(project, time)) * this.BEAT;
+  },
+
   stateAt(cell, time, project) {
     // image cells and live sources draw themselves: see Logos.drawCell, Generators.drawCell
     if (!cell.source || Logos.isImageSource(cell.source) || Generators.isSource(cell.source)) return null;
@@ -115,7 +129,7 @@ const Schedule = {
     const plain = (moment) =>
       this.liveNow(
         this.swapsOn(cell, project)
-          ? this.swapAt(cell, moment, project)
+          ? this.swapAt(cell, this.heard(cell, project) ? this.heardTime(project, moment) : moment, project)
           : this.playlistAt(cell, moment, skip),
         moment
       );
@@ -343,7 +357,8 @@ const Schedule = {
     const wall = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // leave wall clips to the lead
     const show = showing(project);
     const rules = this.rules(project);
-    const key = `${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${seed}|${loop}|${rules}`;
+    const heard = this.heard(cell, project);
+    const key = `${heard ? 'heard|' : ''}${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${seed}|${loop}|${rules}`;
     let line = this.swapCache.get(key);
     let base = 0;
     if (show) {
@@ -361,6 +376,7 @@ const Schedule = {
         pool,
         settings,
         from: base,
+        heard,
         count: 0,
         random: seededRandom((seed ^ settings.seed ^ base) >>> 0),
         effectRandom: seededRandom((seed ^ settings.seed ^ base ^ 0x2545f491) >>> 0), // swaps.clipEffects' picks
@@ -381,7 +397,7 @@ const Schedule = {
       if (this.swapCache.size > 500) this.swapCache.clear();
       this.swapCache.set(key, line);
     }
-    if (beats && Sound.tempoOn(project) && line.horizon !== Sound.horizon(project)) {
+    if (beats && !heard && Sound.tempoOn(project) && line.horizon !== Sound.horizon(project)) {
       line.horizon = Sound.horizon(project);
       line.beats = Sound.syncTimes(project, sync || 'beat', settings.syncSteps);
     }
@@ -513,6 +529,8 @@ const Schedule = {
     if (roll < settings.jitter / 2) count = Math.max(1, Math.round(count / 2));
     else if (roll > 1 - settings.jitter / 2) count *= 2;
     const half = Math.max(0, settings.transition) / 2;
+    if (line.heard)
+      return (Math.ceil((start + half * 2 + 0.05) / this.BEAT) + count - 1) * this.BEAT + half - start;
     const beats = line.beats;
     if (!beats || !beats.length) return count * 0.5;
     // the first beat clearly after this segment's own transition in

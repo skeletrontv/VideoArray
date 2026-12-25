@@ -72,6 +72,7 @@ const Countdown = {
       glitch: 'mix', //  a TRANSITIONS name, or 'mix': a different one each time (GLITCHES)
       appear: true, //   the digits show more and more often across the build-up, always from midnight
       checks: false, //  the time left for ten seconds, every ten minutes (check)
+      checksFor: 0, //   …only in the last so many minutes (0: all evening)
       fourThree: false, // keep the digits inside the middle 4:3 of each screen (for 4:3 monitors)
       backdrop: 0.6, //  0–1: darkens each screen behind its digits
       colour: '#ffffff',
@@ -349,6 +350,7 @@ const Countdown = {
     if (!c.checks || s.since >= 0) return null;
     const n = Math.ceil(s.left / this.EVERY);
     const t = n * this.EVERY - s.left;
+    if (c.checksFor > 0 && n * this.EVERY > c.checksFor * 60000) return null;
     return n > 0 && t < this.CHECK && s.left > this.EVERY - this.CHECK
       ? { n, t, lit: t % 1000 < this.LIT }
       : null;
@@ -358,6 +360,8 @@ const Countdown = {
   nextCheck(c, s) {
     if (!c.checks || s.since >= 0) return Infinity;
     if (this.check(c, s)) return 0;
+    const first = c.checksFor > 0 ? s.left - Math.floor((c.checksFor * 60000) / this.EVERY) * this.EVERY : 0;
+    if (first > 0) return first;
     return s.left >= this.EVERY ? s.left % this.EVERY : Infinity;
   },
 
