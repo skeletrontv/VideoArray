@@ -474,7 +474,7 @@ Object.assign(UI, {
   /* ── the Quality and FPS boxes ── */
 
   /* Two small boxes that say how the preview is set and how it's doing. A click opens the choices (a drop-down lies
-     over each box, unseen); pointing at one shows the rest: dropped frames, and the step Quality Auto is on. */
+     over each box, unseen); pointing at one shows the rest: the step Quality Auto is on, and for FPS its details. */
   buildGauges() {
     const gauge = (box, select, label) => {
       const tip = el('span.gauge-tip');
@@ -487,6 +487,7 @@ Object.assign(UI, {
       quality: gauge($('#quality'), this.qualitySelect(), 'Preview quality'),
       fps: gauge($('#fps'), this.capSelect(), 'Most frames a second'),
     };
+    this.bindFpsDetails();
   },
 
   /* What they're set to (Preview.settings) and what the last second was like. */
@@ -517,11 +518,12 @@ Object.assign(UI, {
     return Preview.power ? `Auto −${Preview.power}: ${Preview.POWER_STEPS[Preview.power]}` : '';
   },
 
-  /* The FPS box: frames drawn a second, in red when the preview can't keep up (Preview.measure, once a second).
-     While rendering: how many frames a second the render gets through. */
+  /* The FPS box: frames drawn a second, in red when the preview can't keep up (Preview.measure, once a second; in the
+     Live view liveJudge). While rendering: how many frames a second the render gets through. Pointed at, the tip says
+     more (panels/fpsdetails.js). */
   refreshFps() {
     const { box, value, tip } = this.gauges.fps;
-    const stats = !Exporter.running && Preview.stats && Preview.stats.live ? Preview.stats : null;
+    const pace = this.pace();
     const lines = [];
     let shown = '–';
     let warn = false;
@@ -529,20 +531,19 @@ Object.assign(UI, {
       const speed = this.renderSpeed;
       if (speed) shown = speed.toFixed(speed < 99.95 ? 1 : 0);
       lines.push('Frames rendered a second');
-    } else if (stats) {
-      shown = String(Math.round(stats.fps));
-      warn = stats.fps < stats.target * 0.9 || stats.dropped > 0.05;
-      lines.push(
-        `${stats.fps.toFixed(1)} of ${stats.target} frames a second drawn`,
-        `${(stats.dropped * 100).toFixed(1)}% of the clips' frames dropped`,
-        this.autoStep(),
-        warn && !this.autoStep() && 'Too much for this computer: try a lower Quality'
-      );
+    } else if (pace) {
+      shown = String(Math.round(pace.fps));
+      warn = pace.fps < pace.target * 0.9 || pace.dropped > 0.05;
+      if (this.fpsPointed) lines.push(...this.fpsDetails(pace));
+      if (warn && !Preview.power) lines.push('Too much here: try a lower Quality');
     } else lines.push('Frames a second, shown while playing');
     if (!Exporter.running) lines.push('Click: the most it draws');
-    value.textContent = shown;
+    if (value.textContent !== shown) value.textContent = shown;
     box.classList.toggle('warn', warn);
-    tip.replaceChildren(...lines.filter(Boolean).map((line) => el('span', {}, line)));
+    if (this.fpsPointed)
+      tip.replaceChildren(
+        ...lines.filter(Boolean).map((line) => (line instanceof Node ? line : el('span', {}, line)))
+      );
   },
 
   /* ── while rendering ── */

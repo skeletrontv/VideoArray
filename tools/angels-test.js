@@ -146,7 +146,7 @@ function check(ok, message) {
     const canvas = new OffscreenCanvas(960, 540);
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.scale(960 / project.width, 540 / project.height);
-    Compositor.cells(ctx, project, Layout.compute(project), () => null, 0, 2);
+    Compositor.cells(ctx, project, Layout.compute(project), () => [], true, 2);
     Generators.drawCell = real;
     if (told !== 7) wrong.push(`the group's picture isn't told its screens (${told})`);
     if (GenWeave.wall) wrong.push('the wall is still set afterwards');

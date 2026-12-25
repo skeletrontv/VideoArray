@@ -54,6 +54,7 @@ Object.assign(UI, {
     since: 0, //  the second being counted (liveJudge): when it began, frames drawn and animation frames in it
     frames: 0,
     loops: 0,
+    fps: 0, //    and what the last whole one came to (the play bar's FPS box)
   },
 
   buildLiveView() {
@@ -195,6 +196,7 @@ Object.assign(UI, {
     Preview.dirty = true;
     this.moveTransport(true); // (the sound's bars go by what is on screen)
     this.refreshLiveView();
+    this.refreshFps();
   },
 
   /* is the live preview on screen? */
@@ -573,6 +575,7 @@ Object.assign(UI, {
     stage.steady = moving;
     if (whole && moving) {
       const [fps, loops] = [stage.frames / seconds, stage.loops / seconds];
+      stage.fps = fps;
       if (!stage.waiting && now - Generators.waited > 1000)
         Preview.adapt(now, fps, Math.min(60, Preview.rate()), loops);
     }

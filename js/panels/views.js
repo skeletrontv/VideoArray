@@ -131,6 +131,7 @@ Object.assign(UI, {
     const home = view.sequencer && this.seq ? this.seq.rulerSlot : $('#transport');
     if (ruler.parentNode !== home) home.append(ruler);
     this.drawRuler(); // (for its new place)
+    this.refreshGauges(); // (the Live view has its own frames)
     for (const tab of this.viewTabs) tab.classList.toggle('on', tab.dataset.view === key);
 
     if (side !== 'wall' && this.wallEdit && !this.wallEdit.box.hidden) this.closeWallEditor();
