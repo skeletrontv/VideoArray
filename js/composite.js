@@ -620,6 +620,7 @@ const Compositor = {
       !project.logos.on &&
       !project.countdown.on &&
       !WallEdge.on(project) &&
+      !Gothic.on(project) &&
       !layout.bezels.length &&
       !Bulge.any(project) &&
       !Effects.any(project) &&
@@ -856,6 +857,7 @@ const Compositor = {
       ctx.fillStyle = project.background || '#000';
       for (const bezel of layout.bezels) ctx.fillRect(bezel.x, bezel.y, bezel.w, bezel.h);
     }
+    Gothic.draw(ctx, project, layout, time); // stone, thorns and red signs round the screens' edges
     Scenes.drawTransition(ctx, project, time); // the timeline's scene changes, over everything
     Countdown.draw(ctx, project, layout, time); // the New Year countdown on screens 1–4, over even that
     this.colourOver(ctx, project, layout); // the filters that colour all of it
