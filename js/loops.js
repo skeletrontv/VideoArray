@@ -75,10 +75,7 @@ const LoopFinder = {
 
   async openTrack(clip) {
     const file = this.fileFor(clip);
-    const input = new Mediabunny.Input({
-      source: new Mediabunny.BlobSource(file.file),
-      formats: Mediabunny.ALL_FORMATS,
-    });
+    const input = openVideo(file.file);
     const track = await input.getPrimaryVideoTrack();
     if (!track) throw new Error('No video in this file');
     return { input, track, file };
@@ -918,7 +915,6 @@ const LoopFinder = {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     const dims = analysis.dims;
-    const gridDims = this.GRID_W * this.GRID_H * 3;
     const view = (index, crop) => {
       const bitmap = frames.get(index);
       if (!bitmap) return null;

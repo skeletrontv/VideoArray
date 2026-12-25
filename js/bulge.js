@@ -152,10 +152,7 @@ const Bulge = {
     const { gl, u } = this;
     const { canvas } = ctx;
     const { width, height } = canvas;
-    if (gl.canvas.width !== width || gl.canvas.height !== height) {
-      gl.canvas.width = width;
-      gl.canvas.height = height;
-    }
+    sizeCanvas(gl.canvas, width, height);
     const t = ctx.getTransform();
     const rects = this.screens(project, layout).map((rect) => {
       const x = Math.round(rect.x * t.a + t.e);

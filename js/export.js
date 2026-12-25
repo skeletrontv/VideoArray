@@ -36,10 +36,7 @@ class ClipReader {
   sinkFor(clip) {
     let entry = this.inputs.get(clip.id);
     if (!entry) {
-      const input = new Mediabunny.Input({
-        source: new Mediabunny.BlobSource(clip.file),
-        formats: Mediabunny.ALL_FORMATS,
-      });
+      const input = openVideo(clip.file);
       entry = {
         input,
         sink: input.getPrimaryVideoTrack().then(async (track) => {
@@ -207,7 +204,7 @@ class Mp4Output {
     if (this.audio) this.audio.close();
     this.source.close();
     await this.output.finalize();
-    if (this.target instanceof Mediabunny.BufferTarget) Exporter.download(this.target.buffer, this.name);
+    if (this.target instanceof Mediabunny.BufferTarget) saveAs(this.target.buffer, this.name);
     const sound = this.audioCodec
       ? ` + ${this.audioCodec.toUpperCase()} sound`
       : Sound.exporting(this.project)
@@ -386,7 +383,7 @@ class StillOutput {
       await writable.write(this.blob);
       await writable.close();
     } else {
-      Exporter.download(this.blob, this.name);
+      saveAs(this.blob, this.name);
     }
     return `${this.name} (${this.canvas.width}×${this.canvas.height} PNG)`;
   }
@@ -756,17 +753,8 @@ const Exporter = {
 
   /* a decoded frame as a picture for Compositor.cells */
   picture(layer, sample) {
-    return {
-      width: sample.displayWidth,
-      height: sample.displayHeight,
-      paint: (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh),
-      alpha: layer.alpha,
-      blend: layer.blend,
-      overlay: layer.overlay,
-      id: layer.key,
-      wall: !!layer.wall,
-      transition: !!layer.transition,
-    };
+    const { displayWidth, displayHeight } = sample;
+    return Compositor.picture(layer, displayWidth, displayHeight, (...place) => sample.draw(...place));
   },
 
   /* the progress line: frames done, speed and time left */
@@ -784,15 +772,5 @@ const Exporter = {
       left,
       message: `Frame ${frame + 1} / ${frames} · ${speed.toFixed(1)} fps · ${left} left`,
     });
-  },
-
-  /* Save `data` (bytes or a Blob) through the browser's downloads. */
-  download(data, name, type = 'video/mp4') {
-    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
-    const link = el('a', { href: url, download: name });
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
   },
 };

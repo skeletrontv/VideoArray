@@ -111,11 +111,6 @@ const GenLens = {
   STOPS: ['1.4', '2', '2.8', '4', '5.6', '8', '11', '16', '22'],
   LONGER: { triple: 2.6, iris: 1.7, scan: 1.6 }, // how much longer than the others these take
 
-  smooth(k) {
-    const p = clamp(k, 0, 1);
-    return p * p * p * (p * (p * 6 - 15) + 10);
-  },
-
   /* a recipe's settings, tidied (Generators.normalise) */
   normalise(gen, pick) {
     for (const [key, list] of [
@@ -225,8 +220,8 @@ const GenLens = {
       return [p, p];
     }
     // (first across, and only then in: what it goes to is in the middle all the way)
-    if (move === 'whip') return [this.smooth((k - 0.4) / 0.6), this.smooth(k / 0.4)];
-    return [this.smooth(k), this.smooth(k)];
+    if (move === 'whip') return [GenShow.smooth((k - 0.4) / 0.6), GenShow.smooth(k / 0.4)];
+    return [GenShow.smooth(k), GenShow.smooth(k)];
   },
 
   /* a triple zoom `k` of the way: which of its three it is, and how far that is (1: the pause after it) */
@@ -247,13 +242,13 @@ const GenLens = {
 
   /* All levels `b` beats into a transition → { shot, b, times, grain (how broken up), rush (how fast it goes), iris (1: shut),
      light, soft, scan (how far over the picture) }, 0–1 each. */
-  at(b, times, shot, gen) {
+  at(b, times, shot) {
     const out = { shot, b, times, grain: 0, rush: 0, iris: 0, light: 0, soft: 0, scan: 0 };
     const { move, sharpen, soft } = times;
     const clear = move + sharpen;
     const end = clear + soft;
     if (b <= 0 || b >= end) return out;
-    const ease = (k) => this.smooth(k);
+    const ease = (k) => GenShow.smooth(k);
     if (shot.breaks !== 'none') out.grain = Math.min(this.cover(b, 0, times, shot)[0], this.cover(b, 1, times, shot)[1]); // prettier-ignore
     const k = clamp(b / move, 0, 1);
     const go = shot.move === 'triple' ? this.burst(k)[1] : k;
@@ -291,13 +286,13 @@ const GenLens = {
       if (b >= move) return [0, 0];
       const p = ((b / move) * 3) % 1;
       const later = wipes ? late * 0.25 : 0;
-      return [this.smooth((p - later) / 0.2), 1 - clamp((p - 0.45 - later) / 0.3, 0, 1)];
+      return [GenShow.smooth((p - later) / 0.2), 1 - clamp((p - 0.45 - later) / 0.3, 0, 1)];
     }
     const rise = move * (wipes ? 0.25 : 0.35);
     const begin = wipes ? late * move * 0.45 : 0;
     const back = move * 0.75 + (wipes ? late * sharpen * 0.65 : 0);
     const fall = move * 0.25 + sharpen * (wipes ? 0.35 : 1);
-    return [this.smooth((b - begin) / rise), 1 - clamp((b - back) / fall, 0, 1)];
+    return [GenShow.smooth((b - begin) / rise), 1 - clamp((b - back) / fall, 0, 1)];
   },
 
   /* the strips, rings or tiles a break-up goes over a picture in → [{ late, path(ctx) }, …] */
@@ -371,7 +366,7 @@ const GenLens = {
     const ctx = (this.canvases[name] ||= new OffscreenCanvas(1, 1).getContext('2d'));
     const { canvas } = ctx;
     Compositor.use(canvas);
-    if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+    sizeCanvas(canvas, w, h);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -655,7 +650,7 @@ const GenLens = {
     const back = ['left', 'up'].includes(shot.from);
     const long = flat ? box.w : box.h;
     // what is covered: from the second curtain's edge to the first's
-    let [a, b] = [this.smooth((light - 0.45) / 0.55), this.smooth(light / 0.55)].map((k) => k * long);
+    let [a, b] = [GenShow.smooth((light - 0.45) / 0.55), GenShow.smooth(light / 0.55)].map((k) => k * long);
     if (back) [a, b] = [long - b, long - a];
     if (b - a < 0.5) return;
     ctx.fillStyle = pen.paper;

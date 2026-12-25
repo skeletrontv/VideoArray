@@ -128,7 +128,7 @@ const NewYear = {
   drawOut(ctx, project, { rect, digit, n }, s, phase, m, scale, skin) {
     const c = project.countdown;
     const seed = c.seed >>> 0;
-    const from = Countdown.copy(ctx, rect, m, 3);
+    const from = Compositor.copyOf(ctx, rect, 3);
     const own = { ...c, paint: skin.paints[digit], solid: skin.solid };
     if (digit >= 0) Countdown.screen(from.getContext('2d'), rect, scale, own, '00', true);
     const black = Compositor.scratch(4, rect, scale);
@@ -220,10 +220,7 @@ const NewYear = {
       const w = Math.ceil((h * 16) / 9);
       if (!this.skies[sky]) this.skies[sky] = new OffscreenCanvas(w, h);
       const canvas = Compositor.use(this.skies[sky]);
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
+      sizeCanvas(canvas, w, h);
       const x = canvas.getContext('2d');
       x.globalCompositeOperation = 'source-over';
       x.globalAlpha = 1;

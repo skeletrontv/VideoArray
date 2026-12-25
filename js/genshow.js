@@ -69,6 +69,11 @@ const GenShow = {
   },
   ease: (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2),
   out: (p) => 1 - (1 - clamp(p, 0, 1)) ** 3,
+  /* 0–1, starting and stopping without a jerk */
+  smooth(k) {
+    const p = clamp(k, 0, 1);
+    return p * p * p * (p * (p * 6 - 15) + 10);
+  },
   /* how far in the camera is, `k` (0–1) of the way through zooming in: four jumps on the beats, each settling; one even
      move where there is nothing to listen to (gen.even: Generators.silent) */
   closer(k, gen) {
@@ -607,7 +612,7 @@ const GenShow = {
       else GenJourney.over(pen, plan.map, m, s, size);
       ctx.restore();
     }
-    this.around(pen, plan, s, rect);
+    this.around(pen, plan, s);
   },
 
   /* Where things go: `map` (null: only data), `racks` ([box, display name] each), `head`, `foot`. */
@@ -1182,7 +1187,7 @@ const GenShow = {
 
   /* ── round the map ── */
 
-  around(pen, plan, s, rect) {
+  around(pen, plan, s) {
     const { t } = pen;
     if (plan.head) {
       const { x, y, w, h } = plan.head;

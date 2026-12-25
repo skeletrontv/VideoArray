@@ -884,14 +884,7 @@ const Preview = {
      the monitors. The frame and its text are squeezed too, as they will be. `scale`: canvas pixels per output
      pixel. */
   squeezeToMonitors(ctx, layout, scale) {
-    const canvas = ctx.canvas;
-    const copy = (this.monitorCopy ||= document.createElement('canvas'));
-    if (copy.width !== canvas.width || copy.height !== canvas.height) {
-      copy.width = canvas.width;
-      copy.height = canvas.height;
-    }
-    const copyCtx = Compositor.use(copy).getContext('2d', { alpha: false });
-    copyCtx.drawImage(canvas, 0, 0);
+    const copy = Compositor.wholeCopy(ctx.canvas);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;

@@ -194,6 +194,38 @@ const Compositor = {
     }
   },
 
+  /* A layer (Schedule.at) with its picture, as cells() takes them: `paint(ctx, source rect, destination rect)` draws the
+     picture of width × height. */
+  picture(layer, width, height, paint) {
+    const { alpha, blend, overlay, key, wall, transition } = layer;
+    return { width, height, paint, alpha, blend, overlay, id: key, wall: !!wall, transition: !!transition };
+  },
+
+  /* `rect` of what's on ctx so far, copied into scratch canvas `which` (from its top left, in canvas pixels) */
+  copyOf(ctx, rect, which) {
+    const m = ctx.getTransform();
+    const scale = Math.abs(m.a) || 1;
+    const canvas = this.scratch(which, rect, scale);
+    const c = canvas.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'copy';
+    c.filter = 'none';
+    const [w, h] = [rect.w * scale, rect.h * scale];
+    c.drawImage(ctx.canvas, rect.x * m.a + m.e, rect.y * m.d + m.f, w, h, 0, 0, w, h);
+    c.globalCompositeOperation = 'source-over';
+    return canvas;
+  },
+
+  /* a copy of the whole of `canvas`, to draw it back another way (the preview's monitor and wall views) */
+  viewCopy: null,
+  wholeCopy(canvas) {
+    const copy = (this.viewCopy ||= document.createElement('canvas'));
+    sizeCanvas(copy, canvas.width, canvas.height);
+    this.use(copy).getContext('2d', { alpha: false }).drawImage(canvas, 0, 0);
+    return copy;
+  },
+
   fourThreeOn(cell, project) {
     return cell.fourThree === 'on' || (cell.fourThree !== 'off' && project.fourThree);
   },
@@ -371,10 +403,7 @@ const Compositor = {
     let canvas = this.matrixCanvases[g];
     if (layers === 'keep') return this.copyMatrix(ctx, group, canvas, layout, pass);
     if (!canvas) canvas = this.matrixCanvases[g] = new OffscreenCanvas(width, height);
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
+    sizeCanvas(canvas, width, height);
     const gctx = canvas.getContext('2d', { alpha: false });
     gctx.setTransform(1, 0, 0, 1, 0, 0);
     gctx.imageSmoothingQuality = this.smoothing();
@@ -555,10 +584,7 @@ const Compositor = {
       this.filteredCopies.set(source, copy);
     }
     this.use(copy);
-    if (copy.width !== source.width || copy.height !== source.height) {
-      copy.width = source.width;
-      copy.height = source.height;
-    }
+    sizeCanvas(copy, source.width, source.height);
     this.paintCells(copy.getContext('2d', { alpha: false }), source);
     return copy;
   },

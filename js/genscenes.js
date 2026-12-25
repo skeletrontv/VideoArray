@@ -261,7 +261,7 @@ const GenScenes = {
   },
   clean(ctx, w, h, scale, back, like) {
     const canvas = Compositor.use(ctx.canvas);
-    if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+    sizeCanvas(canvas, w, h);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';

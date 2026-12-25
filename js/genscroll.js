@@ -203,7 +203,7 @@ const GenScroll = {
 
   /* brackets that close on each; the middle one in the other colour, with lines to the edges */
   locks(pen, map, list, size) {
-    const { t, ctx } = pen;
+    const { t } = pen;
     const most = { full: 9, some: 4, little: 2 }[size];
     list.slice(0, most).forEach(({ px, py, left }, i) => {
       if (!pen.flash(left, 0.7)) return;
@@ -212,18 +212,7 @@ const GenScroll = {
         pen.dashes(map.x, py, px - r, py);
         pen.dashes(px, map.y, px, py - r);
       }
-      ctx.beginPath();
-      for (const [a, b] of [
-        [1, 1],
-        [-1, 1],
-        [-1, -1],
-        [1, -1],
-      ]) {
-        // prettier-ignore
-        ctx.moveTo(px + a * r, py + b * r * 0.45);
-        ctx.lineTo(px + a * r, py + b * r);
-        ctx.lineTo(px + a * r * 0.45, py + b * r);
-      }
+      pen.brackets(px, py, r, 0.45);
       pen.stroke(0.3, pen.paper);
       pen.stroke(0.14, i ? pen.ink : pen.accent);
     });

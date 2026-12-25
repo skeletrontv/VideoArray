@@ -567,10 +567,7 @@ const Transitions = {
           : el('canvas', { width: w, height: h });
       buffer = this.buffers[name] = { canvas, ctx: canvas.getContext('2d', { willReadFrequently: read }) };
     }
-    if (buffer.canvas.width !== w || buffer.canvas.height !== h) {
-      buffer.canvas.width = w;
-      buffer.canvas.height = h;
-    }
+    sizeCanvas(buffer.canvas, w, h);
     Compositor.use(buffer.canvas);
     const c = buffer.ctx;
     c.setTransform(1, 0, 0, 1, 0, 0);

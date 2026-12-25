@@ -334,17 +334,7 @@ Object.assign(Wall, {
     const hw = ((x1 - x0) / 2) * (1 + room * 2);
     const hh = ((y1 - y0) / 2) * (1 + room * 2);
     // turn (radians), top-vs-bottom width (kx) and left-vs-right height (ky) → the quad in the photo
-    const quadFor = ([turn, kx, ky]) => {
-      const raw = [
-        [-hw * (1 + kx), -hh * (1 + ky)],
-        [hw * (1 + kx), -hh * (1 - ky)],
-        [hw * (1 - kx), hh * (1 - ky)],
-        [-hw * (1 - kx), hh * (1 + ky)],
-      ];
-      const cos = Math.cos(turn);
-      const sin = Math.sin(turn);
-      return raw.map(([x, y]) => [cx + x * cos - y * sin, cy + x * sin + y * cos]);
-    };
+    const quadFor = (params) => this.keystone(params, cx, cy, hw, hh);
     const square = [
       [0, 0],
       [1, 0],
@@ -364,9 +354,31 @@ Object.assign(Wall, {
       }
       return sum;
     };
-    let best = [0, 0, 0];
+    const steps = [0.08, 0.04, 0.02, 0.01, 0.005, 0.0025, 0.001];
+    const best = this.descend([0, 0, 0], cost, steps, [0.5, 0.5, 0.5], 1e-12);
+    // the screens found may not be all of them: take in the whole photo, so the rest can be found or drawn
+    return this.coverPhoto(quadFor(best), photoW, photoH);
+  },
+
+  /* A rectangle round (cx, cy), hw and hh to either side, as a photo taken at an angle shows it: turned (`turn`,
+     radians), its top wider than its bottom by kx, its left side taller than its right by ky. → its corners */
+  keystone([turn, kx, ky], cx, cy, hw, hh) {
+    const raw = [
+      [-hw * (1 + kx), -hh * (1 + ky)],
+      [hw * (1 + kx), -hh * (1 - ky)],
+      [hw * (1 - kx), hh * (1 - ky)],
+      [-hw * (1 - kx), hh * (1 + ky)],
+    ];
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
+    return raw.map(([x, y]) => [cx + x * cos - y * sin, cy + x * sin + y * cos]);
+  },
+
+  /* The lowest `cost` near `best` ([turn, kx, ky]): each number up or down by a step while that helps (by more than
+     `least`) and stays within its limit, then the next smaller step. */
+  descend(best, cost, steps, limits, least) {
     let bestCost = cost(best);
-    for (const step of [0.08, 0.04, 0.02, 0.01, 0.005, 0.0025, 0.001]) {
+    for (const step of steps) {
       let improved = true;
       while (improved) {
         improved = false;
@@ -374,9 +386,9 @@ Object.assign(Wall, {
           for (const sign of [-1, 1]) {
             const next = [...best];
             next[k] += sign * step;
-            if (Math.abs(next[1]) > 0.5 || Math.abs(next[2]) > 0.5 || Math.abs(next[0]) > 0.5) continue;
+            if (next.some((value, i) => Math.abs(value) > limits[i])) continue;
             const value = cost(next);
-            if (value < bestCost - 1e-12) {
+            if (value < bestCost - least) {
               best = next;
               bestCost = value;
               improved = true;
@@ -384,8 +396,7 @@ Object.assign(Wall, {
           }
       }
     }
-    // the screens found may not be all of them: take in the whole photo, so the rest can be found or drawn
-    return this.coverPhoto(quadFor(best), photoW, photoH);
+    return best;
   },
 
   /* Corners for the wall (fractions of the photo) from `quad`, a straightened rectangle in photo pixels, widened
@@ -580,17 +591,7 @@ Object.assign(Wall, {
     const cy = photoH / 2;
     const hw = photoW / 2;
     const hh = photoH / 2;
-    const quadFor = ([turn, kx, ky]) => {
-      const raw = [
-        [-hw * (1 + kx), -hh * (1 + ky)],
-        [hw * (1 + kx), -hh * (1 - ky)],
-        [hw * (1 - kx), hh * (1 - ky)],
-        [-hw * (1 - kx), hh * (1 + ky)],
-      ];
-      const cos = Math.cos(turn);
-      const sin = Math.sin(turn);
-      return raw.map(([x, y]) => [cx + x * cos - y * sin, cy + x * sin + y * cos]);
-    };
+    const quadFor = (params) => this.keystone(params, cx, cy, hw, hh);
     const square = [
       [0, 0],
       [photoW, 0],
@@ -625,24 +626,7 @@ Object.assign(Wall, {
             bestCost = value;
           }
         }
-    for (const step of [0.04, 0.02, 0.01, 0.005, 0.0025, 0.001]) {
-      let improved = true;
-      while (improved) {
-        improved = false;
-        for (let k = 0; k < 3; k++)
-          for (const sign of [-1, 1]) {
-            const next = [...best];
-            next[k] += sign * step;
-            if (Math.abs(next[0]) > 0.5 || Math.abs(next[1]) > 0.6 || Math.abs(next[2]) > 0.6) continue;
-            const value = cost(next);
-            if (value < bestCost - 1e-9) {
-              best = next;
-              bestCost = value;
-              improved = true;
-            }
-          }
-      }
-    }
+    best = this.descend(best, cost, [0.04, 0.02, 0.01, 0.005, 0.0025, 0.001], [0.5, 0.6, 0.6], 1e-9);
     return this.coverPhoto(quadFor(best), photoW, photoH);
   },
 

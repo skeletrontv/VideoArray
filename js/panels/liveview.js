@@ -668,7 +668,7 @@ Object.assign(UI, {
     if (!fitted) return;
     const { W, H, scale, screens, box } = fitted;
     const [cw, ch] = [Math.max(1, Math.round(W * scale)), Math.max(1, Math.round(H * scale))];
-    if (canvas.width !== cw || canvas.height !== ch) [canvas.width, canvas.height] = [cw, ch];
+    sizeCanvas(canvas, cw, ch);
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;

@@ -1,6 +1,6 @@
 /* core.js: shared helpers, the project (what the composition is) and the media library (the clips loaded).
  *
- * Defines: $, el, clamp, mod, showing, looping, plural, errorText, BIN_COLOURS, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
+ * Defines: $, el, clamp, mod, sizeCanvas, saveAs, openVideo, showing, looping, plural, errorText, BIN_COLOURS, fmtTime, uid, seededRandom, newSeed, shuffled, Bus,
  *          VIDEO_EXTENSIONS, Project, newCell, Media
  *
  * Nothing here draws or plays video: the schedule (schedule.js) and the compositor (composite.js) read these
@@ -32,6 +32,29 @@ function el(tagAndClasses, attributes = {}, ...children) {
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 /* the remainder, never negative */
 const mod = (value, by) => ((value % by) + by) % by;
+
+/* `canvas` (or a WebGL context's) at w × h pixels: setting a canvas's size empties it, even to the size it has.
+   → whether it changed */
+function sizeCanvas(canvas, w, h) {
+  if (canvas.width === w && canvas.height === h) return false;
+  canvas.width = w;
+  canvas.height = h;
+  return true;
+}
+
+/* Give the user `data` (bytes or a Blob) as the file `name`, through the browser's downloads. */
+function saveAs(data, name, type = 'video/mp4') {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+  const link = el('a', { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/* a video file (a File or Blob) opened with Mediabunny; dispose() of it when done */
+const openVideo = (file) =>
+  new Mediabunny.Input({ source: new Mediabunny.BlobSource(file), formats: Mediabunny.ALL_FORMATS });
 
 /* Is it a Show now: no length, the time just counts up (project.playback)? A render is always of a Clip; only Save still
    in a Show draws what's on screen (Exporter.asShown). */

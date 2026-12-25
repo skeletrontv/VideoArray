@@ -113,13 +113,18 @@ const Scenes = {
     return found;
   },
 
+  /* which time round the sequence is at `time`: how long one is, the pass's number and the time in it */
+  passAt(project, time) {
+    const total = this.total(project);
+    const cycle = Math.floor(time / total + 1e-9);
+    return { total, cycle, t: time - cycle * total };
+  },
+
   /* The stretch of the base layer around `time`, in the project's time → { bar (or null), index (its place in
      the base layer, -1 for a gap), start, end, cycle, count }, or null with the sequence off. */
   span(project, time) {
     if (!this.on(project)) return null;
-    const total = this.total(project);
-    const cycle = Math.floor(time / total + 1e-9);
-    const t = time - cycle * total;
+    const { total, cycle, t } = this.passAt(project, time);
     const base = this.baseBars(project);
     const bar = this.baseAt(project, t);
     let start = 0;
@@ -217,9 +222,7 @@ const Scenes = {
       cache.stamp = this.stamp;
       cache.items = new Map();
     }
-    const total = this.total(project);
-    const cycle = Math.floor(time / total + 1e-9);
-    const t = time - cycle * total;
+    const { total, cycle, t } = this.passAt(project, time);
     const pass = this.pass(project, cycle, lap);
     const now = this.playing(project, t, pass);
     const bars = project.timeline.bars;
@@ -340,9 +343,7 @@ const Scenes = {
     const timeline = project.timeline;
     if (!timeline || timeline.transition === 'cut' || !(timeline.length > 0) || !this.on(project))
       return null;
-    const total = this.total(project);
-    const cycle = Math.floor(time / total + 1e-9);
-    const t = time - cycle * total;
+    const { total, cycle, t } = this.passAt(project, time);
     const loop = looping(project);
     // the edges of every scene bar, on any layer (random takeovers cut in and out)
     const edges = new Set([0, total]);

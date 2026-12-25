@@ -537,12 +537,7 @@ const Wall = {
     const picture = this.picture(wall);
     if (!picture && !wall.screens.length) return false;
     const canvas = ctx.canvas;
-    const copy = (this.viewCopy ||= document.createElement('canvas'));
-    if (copy.width !== canvas.width || copy.height !== canvas.height) {
-      copy.width = canvas.width;
-      copy.height = canvas.height;
-    }
-    Compositor.use(copy).getContext('2d', { alpha: false }).drawImage(canvas, 0, 0);
+    const copy = Compositor.wholeCopy(canvas);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;

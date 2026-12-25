@@ -244,10 +244,7 @@ const Moments = {
   async analyse(clip) {
     const proxy = Media.proxyFor(clip);
     const pictureFile = proxy || clip;
-    const input = new Mediabunny.Input({
-      source: new Mediabunny.BlobSource(pictureFile.file),
-      formats: Mediabunny.ALL_FORMATS,
-    });
+    const input = openVideo(pictureFile.file);
     try {
       const track = await input.getPrimaryVideoTrack();
       if (!track) throw new Error('No video in this file');
@@ -341,9 +338,7 @@ const Moments = {
 
   /* loudness per sample: RMS over [k × step, (k + 1) × step) from the clip's first video frame */
   async readSound(clip, open, step, count) {
-    const input =
-      open ||
-      new Mediabunny.Input({ source: new Mediabunny.BlobSource(clip.file), formats: Mediabunny.ALL_FORMATS });
+    const input = open || openVideo(clip.file);
     try {
       const audio = await input.getPrimaryAudioTrack();
       if (!audio || !(await audio.canDecode())) return null;

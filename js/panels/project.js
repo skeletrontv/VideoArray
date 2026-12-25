@@ -2,7 +2,7 @@
  * open one or a recent one, save it alone as .json or with its clips as .zip), undo and redo. The line under them says what's going on; what
  * doesn't fit on it drops down under it for a while (#project-note), and again when it's pointed at.
  *
- * Adds to UI: buildProject, bindFileMenu, showFileMenu, projectStatus, showProjectNote, nameList, downloadFile, saveProjectFile, saveWithClips, pickProject, projectFileName,
+ * Adds to UI: buildProject, bindFileMenu, showFileMenu, projectStatus, showProjectNote, nameList, saveProjectFile, saveWithClips, pickProject, projectFileName,
  *             openProjectFile, refreshMissing, refreshUndo
  *
  * The project itself is Project's (core.js): kept in this browser after every change, with its undo history. The
@@ -143,16 +143,6 @@ Object.assign(UI, {
     return names.slice(0, 4).join(', ') + (more > 0 ? ` and ${more} more` : '');
   },
 
-  /* Give the user a file through the browser's downloads. */
-  downloadFile(blob, name) {
-    const url = URL.createObjectURL(blob);
-    const link = el('a', { href: url, download: name });
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  },
-
   /* a file name from the project's name, or `other` when it has none */
   projectFileName(other) {
     const name = Project.data.name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim();
@@ -162,7 +152,7 @@ Object.assign(UI, {
   /* Download the project as <its name>.json. */
   saveProjectFile() {
     const json = JSON.stringify(Project.data, null, 2);
-    this.downloadFile(
+    saveAs(
       new Blob([json], { type: 'application/json' }),
       `${this.projectFileName('videoarray-project')}.json`
     );
@@ -216,7 +206,7 @@ Object.assign(UI, {
         (done, total) =>
           this.projectStatus(`${this.asciiBar(total ? done / total : 1, 6)} ${gb(done)} of ${gb(total)}`)
       );
-      if (blob) this.downloadFile(blob, name);
+      if (blob) saveAs(blob, name);
       const missing = [...new Set([...left, ...(absent ? [absent] : [])])];
       const lacks = missing.length ? `. Left out: ${this.nameList(missing)}` : '';
       this.projectStatus(`Saved with ${plural(clips, 'clip')}${lacks}`, missing.length > 0);

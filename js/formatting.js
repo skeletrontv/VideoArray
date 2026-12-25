@@ -126,10 +126,7 @@ const Formatter = {
   },
 
   async openVideo(file) {
-    const input = new Mediabunny.Input({
-      source: new Mediabunny.BlobSource(file),
-      formats: Mediabunny.ALL_FORMATS,
-    });
+    const input = openVideo(file);
     try {
       const track = await input.getPrimaryVideoTrack();
       if (!track) throw new Error('No video in this file');

@@ -369,10 +369,7 @@ Object.assign(UI, {
     const cssW = canvas.clientWidth;
     const cssH = canvas.clientHeight;
     if (!cssW || !cssH) return;
-    if (canvas.width !== Math.round(cssW * ratio) || canvas.height !== Math.round(cssH * ratio)) {
-      canvas.width = Math.round(cssW * ratio);
-      canvas.height = Math.round(cssH * ratio);
-    }
+    sizeCanvas(canvas, Math.round(cssW * ratio), Math.round(cssH * ratio));
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.globalAlpha = 1;

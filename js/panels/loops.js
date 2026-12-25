@@ -502,11 +502,7 @@ Object.assign(UI, {
     const height = canvas.clientHeight;
     if (!width || !height) return;
     const ratio = window.devicePixelRatio || 1;
-    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
-      edit.drawn = null;
-    }
+    if (sizeCanvas(canvas, Math.round(width * ratio), Math.round(height * ratio))) edit.drawn = null;
     const ctx = canvas.getContext('2d');
     const colours = this.loopColours();
     if (!analysis || !pick) {
@@ -700,10 +696,7 @@ Object.assign(UI, {
     const canvas = edit.pair;
     const w = 256;
     const h = 72;
-    if (canvas.width !== w) {
-      canvas.width = w;
-      canvas.height = h;
-    }
+    sizeCanvas(canvas, w, h);
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, w, h);

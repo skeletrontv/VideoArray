@@ -211,7 +211,7 @@ const CameraMemory = {
         this.copies = new OffscreenCanvas(width, height);
       }
     const canvas = this.copies;
-    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+    sizeCanvas(canvas, width, height);
     canvas.getContext('2d', { alpha: false }).drawImage(frame, x, y, width, height, 0, 0, width, height);
     return new VideoFrame(canvas, { timestamp });
   },

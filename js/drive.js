@@ -63,8 +63,8 @@ const Drive = {
     try {
       const body = await response.json();
       message = (body.error && body.error.message) || '';
-    } catch (error) {
-      message = '';
+    } catch {
+      // (nothing readable in it)
     }
     if (response.status === 404) return 'folder not found: is it shared with "anyone with the link"?';
     if (/API key not valid/i.test(message)) return 'that API key is not valid';
