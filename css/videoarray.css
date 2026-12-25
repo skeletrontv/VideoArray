@@ -1487,7 +1487,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -2485,11 +2486,10 @@ body.tabbing .sound-bar:focus-visible {
 }
 /* the views without a ruler here: the Sequencer has it over its lanes, Library and Live none */
 body[data-view='sequencer'] #sound,
-body[data-view='library']:not(.loop-editing) #sound,
-body[data-view='sources']:not(.live-slim) #sound {
+body[data-view='library']:not(.loop-editing) #sound {
   grid-row: 1;
 }
-/* the Live view's slim bar needs all the width it can get */
+/* the Live view's bar needs all the width it can get */
 @media (max-width: 1720px) {
   body[data-view='sources'] #sound {
     grid-row: 1;
@@ -3791,7 +3791,7 @@ body[data-view='sources'] #preview-area {
   position: relative;
   flex: 1;
   min-height: 0;
-  margin: 12px 12px 0;
+  margin: 7px; /* (with the canvas's 1px outline, the picture's place in Scenes) */
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -3824,53 +3824,15 @@ body[data-view='sources'] #preview-area {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.live-speed {
-  align-self: center;
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.live-bar {
-  display: flex;
-  gap: 8px;
-  padding: 8px 12px;
-}
-.live-bar .toggles {
-  flex: 1 1 auto;
-}
-.live-bar .toggles button {
-  flex: 1 1 auto;
-  padding: 3px 6px;
-}
-.live-bar .toggles button,
-.live-groups .toggles button {
-  text-align: center;
-  height: var(--control);
-}
-.live-gallery {
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 auto;
-  height: clamp(172px, 32%, 330px);
-  min-height: 0;
-  border-top: 1px solid var(--line);
-}
-.live-groups {
-  display: flex;
-  padding: 8px 12px;
-}
 .live-cards {
+  display: flex;
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  align-content: start;
-  gap: 8px;
-  padding: 0 12px 12px;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  user-select: none;
 }
 button.live-card {
   display: block;
@@ -3966,9 +3928,6 @@ button.live-item.on .live-mark {
 body[data-view='sources'] .not-in-live {
   display: none !important;
 }
-.live-bar .toggles button:disabled {
-  opacity: 0.35;
-}
 #send button:disabled {
   opacity: 0.45;
 }
@@ -3996,21 +3955,14 @@ body[data-view='sources'] #ruler {
   position: relative;
   z-index: 4;
 }
-.view-moving #live-view {
-  overflow: hidden; /* (the gallery comes up from behind the transport) */
-}
 .view-moving #live-stage {
   overflow: visible; /* (the picture starts bigger than its place there) */
-}
-.view-moving :is(.live-bar, .live-gallery) {
-  position: relative;
-  background: var(--bg);
 }
 .view-moving :is(#preview-stack, #live-canvas) {
   transform-origin: 0 0;
 }
 /* a bar that has left the view, on its way down */
-.view-moving :is(#sequencer, #browser, #live-view).leaving {
+.view-moving :is(#sequencer, #browser).leaving {
   position: fixed;
   z-index: 3;
   pointer-events: none;
@@ -4023,12 +3975,6 @@ body[data-view='sources'] #ruler {
 }
 .view-moving #sequencer.leaving .seq-slot {
   min-height: 34px; /* (the ruler has gone back up) */
-}
-.view-moving #live-view.leaving {
-  display: flex;
-}
-.view-moving #live-view.leaving #live-stage {
-  visibility: hidden;
 }
 /* the picture is in front of the bars that sink, and the bars of the view in front of it */
 .view-moving #preview-stack {
@@ -4075,36 +4021,29 @@ body[data-view='sources'] #ruler {
   image-rendering: pixelated;
 }
 
-/* ── the Live view's slim bar (panels/liveview.js): the ruler's place and height, options | the gallery, sideways ── */
+/* ── the Live view's bar (panels/liveview.js): the ruler's place and height, options | the gallery, sideways ── */
 #live-strip {
   display: none;
   height: 62px; /* (#ruler's) */
   gap: 12px;
   background: var(--panel);
 }
-body[data-view='sources'].live-slim #live-strip {
+body[data-view='sources'] #live-strip {
   display: flex;
-}
-.live-slim :is(.live-bar, .live-gallery) {
-  display: none;
-}
-/* (with the canvas's 1px outline, the picture's place in Scenes) */
-.live-slim #live-stage {
-  margin: 7px;
 }
 .live-options {
   display: flex;
   flex-direction: column;
   flex: none;
   justify-content: space-between;
-  width: 392px;
+  width: 264px;
 }
 .live-options > div {
   display: flex;
   gap: 8px;
 }
 .live-options .toggles {
-  flex: 1 0 auto;
+  flex: 1 1 0;
 }
 .live-options select {
   flex: 1 1 0;
@@ -4114,27 +4053,12 @@ body[data-view='sources'].live-slim #live-strip {
   height: var(--control);
 }
 .live-options .toggles button {
-  flex: 1 1 auto;
-  padding: 0 6px;
+  flex: 1 1 0;
+  padding: 0 4px;
   text-align: center;
 }
-.live-options button.icon {
-  flex: none;
-  width: var(--control);
-  padding: 0;
-}
-:is(.live-options, .live-bar) button:disabled {
+.live-options button:disabled {
   opacity: 0.35;
-}
-#live-strip .live-cards {
-  display: flex;
-  gap: 4px;
-  min-width: 0;
-  padding: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  touch-action: pan-x;
-  user-select: none;
 }
 #live-strip .live-card {
   position: relative;
@@ -4166,9 +4090,6 @@ body[data-view='sources'].live-composition #preview-area {
 }
 .live-composition #live-view {
   flex: none;
-}
-.live-composition .live-gallery {
-  height: clamp(172px, calc((100vh - 126px) * 0.32), 330px); /* (as beside the live preview) */
 }
 .view-moving #transport {
   overflow: hidden; /* (the strip comes up from under its edge) */

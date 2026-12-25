@@ -766,7 +766,7 @@ const Generators = {
     return { index, time: index / 2 };
   },
 
-  /* Nothing to listen to: no track, no BPM, no live input, no test beat. The beats still count the changes then (beatAt), but no
+  /* Nothing to listen to: no track, no BPM, no live input. The beats still count the changes then (beatAt), but no
      picture may pulse with them: what moves goes by evenly, and of the Sound triggers only GEN_UNHEARD go on. Glitch, Hits and
      Highlights go on too (they are what the patterns are made of), but not on maps. */
   silent(project, look = {}) {
@@ -833,7 +833,7 @@ const Generators = {
     return list;
   },
 
-  /* A made-up beat, so a source can be seen reacting with nothing playing (the Live view's Test beat). */
+  /* A made-up beat, so a source can be seen reacting with nothing playing (the gallery's pictures). */
   testSound(now, beat) {
     const since = beat.index < 0 ? 9 : now - beat.time;
     return {
