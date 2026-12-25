@@ -408,34 +408,35 @@ vec3 shape(vec2 q, float t){
   for (int i = 0; i < 7; i++) {
     vec4 e = uRow[6 - i], p = uPlumes[6 - i], s = uRowEyes[6 - i];
     float which = 6. - float(i), tip = e.x - e.y * 1.35;
-    if (r < tip - .02) continue;
-    if (s.x > .5) {
-      float part = 2. * PI / s.x, n = floor((a - e.z * 1.5) / part), c = (n + .5) * part + e.z * 1.5, far = e.x - .9 * e.y;
-      vec2 on = vec2(-sin(c), cos(c)) * (sin(c) > 0. ? -1. : 1.), d = (q - vec2(cos(c), sin(c)) * far) / s.y;
-      d = vec2(dot(d, on), dot(d, vec2(-on.y, on.x)));
-      float who = mod(n, s.x) + which * 40. + 100., pit = length(d * vec2(1., 1.3));
-      if (pit < 1.5) {
-        if (seen(d, min(blink(who, t), s.z))) { kind = 2.; f = d; at = on; id = who; row = which; break; }
-        shadow *= smoothstep(.8, 1.5, pit);
-      }
-    }
-    if (r < e.x) {
-      // each feather is a straight one from its root, leaning off the middle: which root lies in line with this?
-      float side = e.x * sin(e.w), along = e.x * cos(e.w) - sqrt(max(0., r * r - side * side));
-      if (r > abs(side) && along > 0. && along < e.y * 1.35) {
-        float k = (a - e.z + asin(clamp(along * sin(e.w) / r, -1., 1.))) / (2. * PI) * p.y, first = floor(k + .5);
-        for (int j = 0; j < 3; j++) {
-          float n = first + 1. - float(j), who = mod(n, p.y) + 100. * which, c = n / p.y * 2. * PI + e.z;
-          float lean = c + PI + e.w + (hash(vec2(who, 71.)) - .5) * .08 + .022 * sin(t * 57. + who) * p.w;
-          vec2 d = q - vec2(cos(c), sin(c)) * e.x, way = vec2(cos(lean), sin(lean));
-          d = vec2(dot(d, vec2(-way.y, way.x)) / p.x, dot(d, way) / (e.y * (1.05 + .3 * hash(vec2(who, 72.)))));
-          if (plumed(d, who)) {
-            kind = 1.; f = d; id = who; row = which;
-            gain = p.z * (.5 + .55 * hash(vec2(who, 73.))) * (.85 - .3 * sin(c + .7));
-            break;
-          }
+    if (r >= tip - .02) {
+      if (s.x > .5) {
+        float part = 2. * PI / s.x, n = floor((a - e.z * 1.5) / part), c = (n + .5) * part + e.z * 1.5, far = e.x - .9 * e.y;
+        vec2 on = vec2(-sin(c), cos(c)) * (sin(c) > 0. ? -1. : 1.), d = (q - vec2(cos(c), sin(c)) * far) / s.y;
+        d = vec2(dot(d, on), dot(d, vec2(-on.y, on.x)));
+        float who = mod(n, s.x) + which * 40. + 100., pit = length(d * vec2(1., 1.3));
+        if (pit < 1.5) {
+          if (seen(d, min(blink(who, t), s.z))) { kind = 2.; f = d; at = on; id = who; row = which; break; }
+          shadow *= smoothstep(.8, 1.5, pit);
         }
-        if (kind > .5) break;
+      }
+      if (r < e.x) {
+        // each feather is a straight one from its root, leaning off the middle: which root lies in line with this?
+        float side = e.x * sin(e.w), along = e.x * cos(e.w) - sqrt(max(0., r * r - side * side));
+        if (r > abs(side) && along > 0. && along < e.y * 1.35) {
+          float k = (a - e.z + asin(clamp(along * sin(e.w) / r, -1., 1.))) / (2. * PI) * p.y, first = floor(k + .5);
+          for (int j = 0; j < 3; j++) {
+            float n = first + 1. - float(j), who = mod(n, p.y) + 100. * which, c = n / p.y * 2. * PI + e.z;
+            float lean = c + PI + e.w + (hash(vec2(who, 71.)) - .5) * .08 + .022 * sin(t * 57. + who) * p.w;
+            vec2 d = q - vec2(cos(c), sin(c)) * e.x, way = vec2(cos(lean), sin(lean));
+            d = vec2(dot(d, vec2(-way.y, way.x)) / p.x, dot(d, way) / (e.y * (1.05 + .3 * hash(vec2(who, 72.)))));
+            if (plumed(d, who)) {
+              kind = 1.; f = d; id = who; row = which;
+              gain = p.z * (.5 + .55 * hash(vec2(who, 73.))) * (.85 - .3 * sin(c + .7));
+              break;
+            }
+          }
+          if (kind > .5) break;
+        }
       }
     }
   }
@@ -480,12 +481,14 @@ float height(vec2 q, float t){
     vec4 w = uWing[i];
     vec2 p = vec2((q.x - w.y * .139) * w.y, q.y);
     float r = length(p);
-    if (p.x < -.02 || r > w.z * 1.1) continue;
-    float th = atan(p.y, p.x) - r / w.z * .16 * (w.x < -.2 ? 1. : w.x > .2 ? -1. : .2) + .03 * sin(r * 19. - t * 1.6 + w.x), u = (th - w.x) / w.w;
-    if (abs(u) >= 1.) continue;
-    float f = (u + 1.) * 4.5, k = floor(f), e = 2. * (f - k) - 1.; // nine feathers
-    float z = (w.z * (.72 + .34 * hash(vec2(k + w.y * 20., w.x * 9.))) * (1. - .12 * u * u) - r) / (.081 + r * .05);
-    if (z > 0.) h += (.55 + .45 * smoothstep(.09, .335, w.w)) * sqrt(1. - e * e) * min(1., sqrt(z)) * ease(r / .26) * (.2 + .22 * r / w.z);
+    if (p.x >= -.02 && r <= w.z * 1.1) {
+      float th = atan(p.y, p.x) - r / w.z * .16 * (w.x < -.2 ? 1. : w.x > .2 ? -1. : .2) + .03 * sin(r * 19. - t * 1.6 + w.x), u = (th - w.x) / w.w;
+      if (abs(u) < 1.) {
+        float f = (u + 1.) * 4.5, k = floor(f), e = 2. * (f - k) - 1.; // nine feathers
+        float z = (w.z * (.72 + .34 * hash(vec2(k + w.y * 20., w.x * 9.))) * (1. - .12 * u * u) - r) / (.081 + r * .05);
+        if (z > 0.) h += (.55 + .45 * smoothstep(.09, .335, w.w)) * sqrt(1. - e * e) * min(1., sqrt(z)) * ease(r / .26) * (.2 + .22 * r / w.z);
+      }
+    }
   }
   for (int i = 0; i < 13; i++) {
     vec4 l = uHill[i], w = uWake[i];
@@ -493,21 +496,22 @@ float height(vec2 q, float t){
     vec2 p = (q - l.xy) / l.z + rough * (i == 0 ? vec2(.1, .16) : vec2(.2, .3));
     p = vec2(p.x * c + p.y * s, -p.x * s + p.y * c);
     float rr = p.x * p.x * .42 + p.y * p.y * .8;
-    if (rr > 1.2) continue;
-    float here = ease(1.25 - rr * 1.05) * w.x, low = lower(p.x, 1.15), top = min(upper(p.x, w.y, 1.15), low);
-    float lid = mix(1.15, .3, smoothstep(.3, 1.05, w.y)), dome = .55 * max(0., 1. - p.x * p.x * .6 - p.y * p.y * .9);
-    float out_ = max(top - p.y, p.y - low), corner = length(vec2(abs(p.x) - 1., p.y));
-    out_ = abs(p.x) < 1. ? min(out_, corner) : corner;
-    float one = (out_ - .09 * lid) / (.07 * lid), two = (out_ - .3 * lid) / (.05 * lid + .01);
-    float skin = .5 + dome * .75 + .2 * exp(-one * one) - .09 * exp(-two * two) + .4 * rough, to = skin;
-    if (out_ < 0.) {
-      vec2 g = gaze(float(i) + 70., t).xy, b = vec2(p.x - g.x * .55, p.y - .02 - g.y * .36);
-      float R = length(b) / .42, ball = .4 + dome * .6;
-      if (R < 1.) ball += .26 * ease((1. - R) * 7.) - (R < .97 ? .13 * noise(vec2(atan(b.y, b.x) * (i == 0 ? 11. : 4.) + 40., R * 2.)) * ease((1. - R) * 4.) * ease((R - w.z) * 6.) : 0.);
-      ball = mix(ball, .02, ease((w.z - R) * 9. + .5)); // the pupil is a pit
-      to = mix(skin, ball, ease(-out_ * 22.));
+    if (rr <= 1.2) {
+      float here = ease(1.25 - rr * 1.05) * w.x, low = lower(p.x, 1.15), top = min(upper(p.x, w.y, 1.15), low);
+      float lid = mix(1.15, .3, smoothstep(.3, 1.05, w.y)), dome = .55 * max(0., 1. - p.x * p.x * .6 - p.y * p.y * .9);
+      float out_ = max(top - p.y, p.y - low), corner = length(vec2(abs(p.x) - 1., p.y));
+      out_ = abs(p.x) < 1. ? min(out_, corner) : corner;
+      float one = (out_ - .09 * lid) / (.07 * lid), two = (out_ - .3 * lid) / (.05 * lid + .01);
+      float skin = .5 + dome * .75 + .2 * exp(-one * one) - .09 * exp(-two * two) + .4 * rough, to = skin;
+      if (out_ < 0.) {
+        vec2 g = gaze(float(i) + 70., t).xy, b = vec2(p.x - g.x * .55, p.y - .02 - g.y * .36);
+        float R = length(b) / .42, ball = .4 + dome * .6;
+        if (R < 1.) ball += .26 * ease((1. - R) * 7.) - (R < .97 ? .13 * noise(vec2(atan(b.y, b.x) * (i == 0 ? 11. : 4.) + 40., R * 2.)) * ease((1. - R) * 4.) * ease((R - w.z) * 6.) : 0.);
+        ball = mix(ball, .02, ease((w.z - R) * 9. + .5)); // the pupil is a pit
+        to = mix(skin, ball, ease(-out_ * 22.));
+      }
+      h = mix(h, to, here);
     }
-    h = mix(h, to, here);
   }
   return h;
 }
@@ -571,31 +575,36 @@ vec3 shape(vec2 q, float t){
         if (far < 1.25) { kind = 1.; break; } // black round it
       }
       float u = (r - ROOT) / s.y;
-      if (u < -.02 || u > 1.15) continue;
-      if (abs(mod(a - s.x + PI, 2. * PI) - PI) > 1.02 + .13 / max(r, .02)) continue; // (it never swings that far)
-      u = clamp(u, 0., 1.);
-      float here = swung(s, w, z.w, u), turned = (swung(s, w, z.w, u + .02) - here) / .02, away = mod(a - here + PI, 2. * PI) - PI;
-      vec2 slope = vec2(-turned / s.y, 1. / max(r, .02)); // out, round
-      float steep = length(slope);
-      if (abs(away) > .13 * steep || abs(away) > 1.2) continue;
-      // the point of the strand nearest to here
-      float shift = away * r * slope.x / steep;
-      u = clamp(u - shift * slope.y / steep / s.y, 0., 1.);
-      vec2 p = there(s, w, z.w, u), way = normalize(there(s, w, z.w, u + .02) - p), rest = q - p;
-      float stretch = sqrt(1. + pow(slope.x / slope.y, 2.)), y = dot(rest, vec2(-way.y, way.x)), out_ = abs(y);
-      if (u > .999 && dot(rest, way) > 0.) continue; // (past its end)
-      if (out_ < ink * 1.7) { kind = 1.; light = .95 * z.z; break; }
-      if (out_ < ink * 3.2) { kind = 1.; light = 0.; break; }
-      // hairs off both sides, leaning out and bending on, straighter up as it is whipped
-      float whip = max(w.y, w.z), along = u * s.y * stretch + dot(rest, way) - out_ * (.72 + .7 * whip) - out_ * out_ * (5. - 3. * whip);
-      float gap = max(.0155, ink * 7.), n = floor(along / gap + .5), one = n + 200. * who + (y > 0. ? 90. : 0.), from = n * gap / (s.y * stretch);
-      float length_ = (.062 * sin(PI * pow(clamp(from, 0., 1.), .8)) + .013) * (.55 + .65 * hash(vec2(one, 31.))) * uLong;
-      along += .0035 * sin(t * 2.1 + n * .5 + who) * out_ / .08 + .004 * uTense * sin(t * 49. + one) * out_ / .08;
-      if (n < 1.5 || from > .97 || out_ > length_) continue;
-      if (abs(along - n * gap) * .8 < ink * (1.7 - 1.1 * out_ / length_)) {
-        kind = 1.; light = (.45 + .55 * hash(vec2(one, 32.))) * mix(1.1, .55, out_ / length_) * z.z; tone = .1 + .3 * hash(vec2(one, 33.)); break;
+      if (u > -.02 && u < 1.15) {
+        if (abs(mod(a - s.x + PI, 2. * PI) - PI) < 1.02 + .13 / max(r, .02)) {
+          u = clamp(u, 0., 1.);
+          float here = swung(s, w, z.w, u), turned = (swung(s, w, z.w, u + .02) - here) / .02, away = mod(a - here + PI, 2. * PI) - PI;
+          vec2 slope = vec2(-turned / s.y, 1. / max(r, .02)); // out, round
+          float steep = length(slope);
+          if (abs(away) < .13 * steep && abs(away) < 1.2) {
+            // the point of the strand nearest to here
+            float shift = away * r * slope.x / steep;
+            u = clamp(u - shift * slope.y / steep / s.y, 0., 1.);
+            vec2 p = there(s, w, z.w, u), way = normalize(there(s, w, z.w, u + .02) - p), rest = q - p;
+            float stretch = sqrt(1. + pow(slope.x / slope.y, 2.)), y = dot(rest, vec2(-way.y, way.x)), out_ = abs(y);
+            if (u < .999 || dot(rest, way) < 0.) {
+              if (out_ < ink * 1.7) { kind = 1.; light = .95 * z.z; break; }
+              if (out_ < ink * 3.2) { kind = 1.; light = 0.; break; }
+              // hairs off both sides, leaning out and bending on, straighter up as it is whipped
+              float whip = max(w.y, w.z), along = u * s.y * stretch + dot(rest, way) - out_ * (.72 + .7 * whip) - out_ * out_ * (5. - 3. * whip);
+              float gap = max(.0155, ink * 7.), n = floor(along / gap + .5), one = n + 200. * who + (y > 0. ? 90. : 0.), from = n * gap / (s.y * stretch);
+              float length_ = (.062 * sin(PI * pow(clamp(from, 0., 1.), .8)) + .013) * (.55 + .65 * hash(vec2(one, 31.))) * uLong;
+              along += .0035 * sin(t * 2.1 + n * .5 + who) * out_ / .08 + .004 * uTense * sin(t * 49. + one) * out_ / .08;
+              if (n > 1.5 && from < .97 && out_ < length_) {
+                if (abs(along - n * gap) * .8 < ink * (1.7 - 1.1 * out_ / length_)) {
+                  kind = 1.; light = (.45 + .55 * hash(vec2(one, 32.))) * mix(1.1, .55, out_ / length_) * z.z; tone = .1 + .3 * hash(vec2(one, 33.)); break;
+                }
+                if (out_ < .75 * length_) { kind = 1.; break; } // what lies behind doesn't show through
+              }
+            }
+          }
+        }
       }
-      if (out_ < .75 * length_) { kind = 1.; break; } // what lies behind doesn't show through
     }
     if (kind > 1.5) {
       light = eye(e, open, gaze(id, t).xy, .56 - .32 * uWoken, 0., id + uOwn, 0.) * dim * 1.1;
