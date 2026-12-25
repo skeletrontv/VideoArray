@@ -48,7 +48,7 @@ Object.assign(UI, {
     for (const name of ['diagnostics', 'stats', 'livegl', 'preview-settings'])
       Bus.on(
         name,
-        () => Diagnostics.watching && this.nextFrame('diagnostics', () => this.refreshDiagnostics())
+        () => this.diagnosticsShown() && this.nextFrame('diagnostics', () => this.refreshDiagnostics())
       );
     // (opened, or another view's: there may be nothing moving to show it again)
     new ResizeObserver(() => this.refreshDiagnostics()).observe($('#diagnostics'));
@@ -59,8 +59,8 @@ Object.assign(UI, {
   },
 
   refreshDiagnostics() {
-    Diagnostics.watching = this.diagnosticsShown();
-    if (!Diagnostics.watching) return;
+    Diagnostics.watch('panel', this.diagnosticsShown());
+    if (!this.diagnosticsShown()) return;
     const shown = this.diagUi;
     const say = (node, text, wrong = false, title = '') => {
       if (node.textContent !== text) node.textContent = text;

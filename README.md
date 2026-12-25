@@ -356,8 +356,13 @@ don't act while you type in a field (except `Ctrl+S`), and while a render runs o
 
 **Quality and FPS** are two small boxes at the end of the transport bar. _FPS_ shows how many frames a second the
 preview draws while playing (while rendering, how many the render makes), in red when the preview can't keep up. Click
-it to choose the most it may draw. _Quality_ shows how big the preview is drawn; click it to choose. Hover either for
-the rest: the share of the clips' frames that came too late to show, and the step Quality Auto is on. When it's red:
+it to choose the most it may draw. _Quality_ shows how big the preview is drawn; click it to choose, hover it for the step
+Quality Auto is on.
+
+Hover _FPS_ while it plays for the details, over the last three seconds: what holds the number where it is (_Limit_), a
+bar for each frame with a line where it should be, how many came late, the time a frame takes in the app's own code and
+on the graphics card (live sources only), how many live pictures and clips it's drawing, the size it draws at, and about
+how often your screen refreshes. When it's red:
 pick a lower _Quality_ (`Q` for 50%), make proxies, try the other _Decode_ (left panel), use fewer cells or fewer
 blends at once.
 
@@ -801,6 +806,7 @@ js/gentargets.js      GenTargets: the windows at the corners
 js/genwar.js          GenWar: colours firing missiles at each other
 js/panels/field.js    the panel rows for those
 js/panels/lens.js     the panel rows for the zoom-in map's transitions
+js/panels/fpsdetails.js  what hovering the FPS box shows
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
 js/genloop.js         GEN_AT_LOOP, GenLoop: live sources at the loop point of a Clip, and in a long Show
 js/gencopies.js       GenCopies: Synced live sources (and Cells: Same), drawn once a frame and copied to every cell
