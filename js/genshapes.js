@@ -1110,11 +1110,13 @@ vec3 shape(vec2 q, float t){
     return slopes + this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
   },
 
+  WITH: {}, //     name → another program it can't do without
+
   /* the recipe's shapes: { name: label } */
   of(gen) {
     const { style } = gen;
     if (style === 'bio') return GEN_BIO;
-    if (style === 'angels') return GEN_ANGELS;
+    if (style === 'angels') return GenWeave.on(gen) ? { woven: '' } : GEN_ANGELS;
     if (style === 'statues') return GEN_STATUES;
     return (
       { lines: GEN_LINEWORK, maps: GEN_MAPS, dots: GEN_DOTS, vectors: GEN_VECTORS, screens: GEN_DESKS }[
@@ -1125,7 +1127,7 @@ vec3 shape(vec2 q, float t){
   /* which one it's set to ('auto', or a name) */
   picked(gen) {
     if (gen.style === 'bio') return gen.bio;
-    if (gen.style === 'angels') return gen.angel;
+    if (gen.style === 'angels') return GenWeave.on(gen) ? 'woven' : gen.angel;
     if (gen.style === 'statues') return gen.statue;
     return (
       { lines: gen.line, maps: gen.map, dots: gen.dots, vectors: gen.vector, screens: gen.desk }[gen.style] ||
@@ -1255,11 +1257,12 @@ vec3 shape(vec2 q, float t){
 
   failed(name) {
     const made = this.programs.get(name);
-    return (!!made && made.failed) || this.skips(name);
+    return (!!made && made.failed) || this.skips(name) || (!!this.WITH[name] && this.failed(this.WITH[name]));
   },
 
   /* → the program, or null: it doesn't compile here, or (unless `wait`) it isn't done yet */
   program(gl, name, wait) {
+    if (this.WITH[name] && !this.program(gl, this.WITH[name], wait)) return null;
     const made = this.begin(gl, name, wait);
     if (!made) return null;
     if (made.ready) return made;
@@ -1269,7 +1272,10 @@ vec3 shape(vec2 q, float t){
     if (!gl.getProgramParameter(made.p, gl.LINK_STATUS)) {
       made.failed = !gl.isContextLost();
       if (made.failed) {
-        console.warn(`Live source ${name}:`, gl.getShaderInfoLog(made.shaders[1]));
+        console.warn(
+          `Live source ${name}:`,
+          made.shaders.map((shader) => gl.getShaderInfoLog(shader)).join('') || gl.getProgramInfoLog(made.p)
+        );
         Diagnostics.note('shader refused', { shader: name });
       }
       return null;

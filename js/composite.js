@@ -420,18 +420,31 @@ const Compositor = {
       const filter = later ? 'none' : Effects.cssFilter(cell, project, this.partNow(cell, project, time));
       if (this.drawsItself(cell.source)) {
         gctx.filter = filter;
-        this.drawSelf(gctx, rect, cell, group.lead, project, time);
+        GenWeave.over(
+          group.members.map((m) => m.screen),
+          group.box,
+          group.aspect,
+          () => this.drawSelf(gctx, rect, cell, group.lead, project, time)
+        );
         gctx.filter = 'none';
-      } else
-        this.drawCell(
-          gctx,
-          layers,
-          rect,
-          cell,
-          group.lead,
-          project,
-          frameNo,
-          later ? null : pass ? 'wall' : 'clips'
+      }
+      // (a live source among its clips may grow over the group's screens)
+      else
+        GenWeave.over(
+          group.members.map((m) => m.screen),
+          group.box,
+          group.aspect,
+          () =>
+            this.drawCell(
+              gctx,
+              layers,
+              rect,
+              cell,
+              group.lead,
+              project,
+              frameNo,
+              later ? null : pass ? 'wall' : 'clips'
+            )
         );
     }
     this.copyMatrix(ctx, group, canvas, layout, pass);

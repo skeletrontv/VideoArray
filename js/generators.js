@@ -491,6 +491,7 @@ const Generators = {
       crt: 0.4, //          0–1: Screens: the bulge, lines and colour fringes of an old monitor
       mirror: 'off', //     folds a line, 3D, pixel or vector shape: a GEN_MIRRORS name
       ...GEN_BIO_DEFAULTS, // Biology: what, how it's lit, what the sound does (genbio.js)
+      ...GEN_WEAVE_DEFAULTS, // the Feather iris over a wall (genweave.js)
       ...GEN_ANGEL_DEFAULTS, // Angels: which, its ink, what the sound does (genangels.js)
       ...GEN_STATUE_DEFAULTS, // Statues: which, what breaks out of them, how much work (genstatues.js)
       ...MAP_DEFAULTS, //   Maps: how they move, their readouts (mapmotion.js)
@@ -635,6 +636,7 @@ const Generators = {
         MapMotion.normalise(out);
         GenBio.normalise(out, pick);
         GenAngels.normalise(out, pick);
+        GenWeave.normalise(out, pick);
         GenStatues.normalise(out, pick);
         GenField.normalise(out, pick);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
@@ -1425,7 +1427,7 @@ const Generators = {
     const angels = plain && gen.style === 'angels';
     if (angels) scale *= GenAngels.finer(gen); // (what isn't dots is drawn bigger and brought down: smooth edges)
     if (plain && live && !(state.block > 1)) {
-      const light = GenMaps.flat(gen, state) || statues ? 4 : 1; // (a flat map is a few look-ups a pixel; a statue, triangles)
+      const light = GenMaps.flat(gen, state) || statues ? 4 : GenWeave.on(gen) ? 3 : 1; // (a flat map is a few look-ups a pixel; a statue, triangles)
       const most = (this.MOST[Math.min(Preview.power, this.MOST.length - 1)] * light) / this.lastShapes;
       scale *= Math.min(1, Math.sqrt(most / Math.max(1, rect.w * rect.h * scale * scale)));
     }
@@ -1507,6 +1509,7 @@ const Generators = {
   /* A line or 3D shape, one value for each of cols × rows pixels of a w × h picture; into `target` (pass 1's texture:
      values for the glyph pass, `n` characters to pick from) or, with null, the canvas. */
   drawShape(gl, shape, gen, state, target, cols, rows, w, h, n = 0, dot = 1) {
+    if (GenWeave.on(gen)) GenWeave.render(gl, gen, state, ...(target ? [cols * 2, rows * 2] : [w, h]));
     // (a statue is a picture of its own first; a character is made from four of its pixels)
     const scene =
       gen.style === 'statues' &&
@@ -1528,7 +1531,7 @@ const Generators = {
     this.setColours(gl, u, gen);
     if (gen.style === 'maps') GenMaps.bind(gl, u, gen, state, w, h, dot);
     else if (gen.style === 'bio') GenBio.bind(gl, u, shape.name, gen, state, w, h);
-    else if (gen.style === 'angels') GenAngels.bind(gl, u, gen, state);
+    else if (gen.style === 'angels') GenAngels.bind(gl, u, gen, state, w, h);
     else if (scene) GenStatues.bind(gl, shape, gen, state, w, h, scene);
     else GenArt.bind(gl, u, shape.name, gen, state, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

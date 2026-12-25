@@ -294,6 +294,13 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `GEN_ANGELS`, a method of its name in capitals like `THRONE`, a shader from `EYES` and `INK`. Eyelids must get thinner as an eye opens (`LID`): the
   user asked for that on all of them. Dither is one drawn pixel a dot (`GenAngels.dots`, whole screen pixels, so it's also the
   lightest); the other inks are drawn 1.5 times as big and brought down.
+  The Feather iris over a wall (`js/genweave.js` → `GenWeave`, `gen.weave`; 'one' is the old iris, untouched): the one live source made of pieces
+  instead of a shader over the whole picture. `plan` is worked out once per recipe and wall (`seededRandom`: reordering `arrange`
+  changes saved looks) and kept as a texture of pieces; a frame sends only the ropes' points (`ways`), the rings and the back-to-front
+  `order` (new only while a turn twists the ropes). `VERTEX` has a branch for each kind of piece: its list and `grow` go together. The picture
+  that makes is inked by the shape `woven` (`GenShapes.WITH`: it needs `wovenMesh`). Whatever draws a picture for a wall's screens says so with
+  `GenWeave.over` (drawMatrix, the Live view); a cell alone gets a small wall made up. Nothing here may count up or
+  use whole points of a rope where it meets an eye (`detour`, `edge`): it twitches. `tools/angels-test.js` checks that no rope lies over an eye.
   'statues' (`js/genstatues.js` → `GenStatues`, shaders in `js/genstatueshaders.js`, scans in `js/statues.js` → `Statues`): the one style
   that draws triangles. `GenStatues.scene` draws stone, blocks (instanced cubes) and wires into a picture with a depth buffer,
   before `drawShape` lays the `statue` shader over it; all of `PROGRAMS` must be made first (`GenShapes.VERTEX` has their vertex shaders,

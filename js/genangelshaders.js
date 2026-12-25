@@ -108,7 +108,8 @@ float plume(vec2 f, float n){
   /* a brightness as ink: dots (one a pixel: the picture is drawn that much smaller), or lines that swell */
   INK: `
 float spread(vec2 a){ a = floor(a); return fract(a.x * .5 + a.y * a.y * .75); }
-float inked(float v, vec2 q){
+// (px: a pixel's size, in q's lengths)
+float inkedAt(float v, vec2 q, float size){
   if (uField > 0. || uInk > 1.5) return v;
   if (uInk < .5) {
     vec2 c = floor(gl_FragCoord.xy);
@@ -117,9 +118,10 @@ float inked(float v, vec2 q){
   }
   // engraved: lines across, bent by what is lit
   float gap = mix(.0045, .013, uGrain), y = (q.y + .012 * sin(q.x * 5.) + .012 * v) / gap;
-  float px = uPx / gap, half_ = .5 * sqrt(clamp(v, 0., 1.)) * 1.02, d = abs(fract(y) - .5);
+  float px = size / gap, half_ = .5 * sqrt(clamp(v, 0., 1.)) * 1.02, d = abs(fract(y) - .5);
   return v < .02 ? 0. : clamp((half_ - d) / max(px, .02) + .5, 0., 1.);
 }
+float inked(float v, vec2 q){ return inkedAt(v, q, uPx); }
 `,
 });
 
