@@ -23,7 +23,7 @@
  * built from what plays then, cached until the project changes. Clips keep counting the project's time, so a
  * scene that comes back carries on where its clips would be. Base scene changes get a whole-frame transition (a
  * cut, a dip to black or white, or a TV transition, drawn by Compositor.finish through Scenes.drawTransition);
- * takeovers cut in and out.
+ * takeovers cut in and out. Past midnight the countdown's own scene plays instead (Countdown.nightScene).
  */
 'use strict';
 
@@ -215,12 +215,24 @@ const Scenes = {
 
   /* the project to draw at `time` (`lap`: the preview's count of laps, for live rolls) */
   at(project, time, lap = 0) {
-    if (project.sceneItem !== undefined || !this.on(project)) return project;
+    if (project.sceneItem !== undefined) return project;
+    const night = Countdown.nightScene(project, time);
+    if (!night && !this.on(project)) return project;
     const cache = this.cache;
     if (cache.base !== project || cache.stamp !== this.stamp) {
       cache.base = project;
       cache.stamp = this.stamp;
       cache.items = new Map();
+    }
+    if (night) {
+      const key = `midnight ${night.id}`;
+      let made = cache.items.get(key);
+      if (!made) {
+        made = this.build(project, { base: { scene: night.id }, over: [] }, 0);
+        made.timeline.on = false; // (no scene changes of the sequence's over it)
+        cache.items.set(key, made);
+      }
+      return made;
     }
     const { cycle, t } = this.passAt(project, time);
     const pass = this.pass(project, cycle, lap);

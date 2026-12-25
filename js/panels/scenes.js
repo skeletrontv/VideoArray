@@ -130,7 +130,10 @@ Object.assign(UI, {
     const project = Project.data;
     const on = Scenes.on(project);
     controls.now.hidden = !on;
-    if (on) controls.now.textContent = `▶ ${Scenes.at(project, Clock.time, Clock.lap).sceneName}`;
+    if (on) {
+      const shown = Preview.shown && Preview.shown.sceneName; // (the preview knows whether it's past midnight)
+      controls.now.textContent = `▶ ${shown || Scenes.at(project, Clock.time, Clock.lap).sceneName}`;
+    }
     if (this.refreshSequenceNow) this.refreshSequenceNow();
   },
 });
