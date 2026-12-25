@@ -220,7 +220,7 @@ const TestTracks = {
   async load(name) {
     await Sound.loadFile(this.make(name));
     const { bpm } = TEST_TRACKS[name];
-    Object.assign(Project.data.audio, { bpm, bpmOn: true, beatSource: 'grid', downbeat: 0, offset: 0 });
+    Object.assign(Project.data.audio, { track: { bpm, downbeat: 0 }, beatSource: 'grid', offset: 0 });
     Schedule.mediaChanged();
     Project.changed('audio');
   },

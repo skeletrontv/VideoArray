@@ -92,9 +92,18 @@ const Sound = {
     return this.ctx;
   },
 
+  /* What the project listens to, one thing at a time: 'file' (the track), 'bpm' or 'none'. A live input stands in front
+     of it while it's open (`live`); a render can't hear that, and goes by this. */
+  input(project = Project.data) {
+    const { input, name, bpm, bpmOn } = project.audio;
+    if (input) return input;
+    if (name) return 'file'; // (a project from before there was a choice)
+    return bpm > 0 && bpmOn !== false ? 'bpm' : this.loaded ? 'file' : 'none';
+  },
+
   /* the project uses a track that's loaded */
   active(project = Project.data) {
-    return !!(project.audio.on && this.loaded);
+    return !!(project.audio.on && this.loaded && this.input(project) === 'file');
   },
 
   /* A track is loaded. `buffer`, its decoded sound, may still be null: it is only kept while something can play
@@ -105,7 +114,7 @@ const Sound = {
 
   /* can something play the decoded track now? */
   wanted(project = Project.data) {
-    return this.rendering || (project.audio.on && project.audio.monitor);
+    return this.rendering || (this.active(project) && project.audio.monitor);
   },
 
   /* After the sound settings changed: decode the track if it can be played now, or let it go a little later. */
@@ -175,8 +184,8 @@ const Sound = {
     Schedule.mediaChanged(); // swaps timed to beats
     if (turnOn) {
       const audio = Project.data.audio;
-      audio.name = name;
-      audio.on = true;
+      if (audio.name !== name) audio.track = { bpm: 0, downbeat: null };
+      Object.assign(audio, { name, on: true, input: 'file' });
       Project.changed('audio');
     }
     Bus.emit('sound');
@@ -192,7 +201,7 @@ const Sound = {
     this.version++;
     this.beatCache = null;
     Schedule.mediaChanged();
-    Project.data.audio.name = '';
+    Object.assign(Project.data.audio, { name: '', track: { bpm: 0, downbeat: null } });
     Project.changed('audio');
     Bus.emit('sound');
   },
@@ -332,14 +341,21 @@ const Sound = {
 
   /* ── reading: beats and levels at composition time ── */
 
-  /* the typed, picked or tapped BPM while it's switched on (audio.bpmOn), else 0: the track's or the live
-     input's own beats, or none */
+  /* the BPM that's set: the BPM input's, or the track's own where it's known (a test track's, or one typed for it in an
+     older project); else 0: the tempo detected, or none */
   typedBpm(project) {
-    const audio = project.audio;
-    return audio.bpmOn === false ? 0 : audio.bpm > 0 ? audio.bpm : 0;
+    const { bpm, track } = project.audio;
+    const input = this.input(project);
+    return Math.max(0, (input === 'bpm' ? bpm : input === 'file' && track ? track.bpm : 0) || 0);
   },
 
-  /* there are beats: a loaded track, or a typed / tapped BPM (the BPM mode, or a track not loaded yet) */
+  /* the composition time of the beat counted as the 1 (the BPM's or the track's), or null */
+  downbeat(project) {
+    const { downbeat, track } = project.audio;
+    return (this.input(project) === 'file' ? track && track.downbeat : downbeat) ?? null;
+  },
+
+  /* there are beats: a loaded track, or a BPM that's set (the input, or of a track not loaded yet) */
   tempoOn(project = Project.data) {
     return !!(project.audio.on && (this.active(project) || this.typedBpm(project) > 0));
   },
@@ -353,8 +369,8 @@ const Sound = {
     const bpm = this.typedBpm(project) > 0 ? this.typedBpm(project) : track ? this.analysis.bpm : 0;
     if (!(bpm > 0)) return null;
     const period = 60 / bpm;
-    if (this.typedBpm(project) > 0 && audio.downbeat !== null && audio.downbeat !== undefined)
-      return { period, anchor: audio.downbeat };
+    const downbeat = this.downbeat(project);
+    if (this.typedBpm(project) > 0 && downbeat !== null) return { period, anchor: downbeat };
     const a = this.analysis;
     if (!track) return { period, anchor: 0 };
     return { period, anchor: (this.typedBpm(project) > 0 ? a.phase % period : a.phase) - audio.offset };
@@ -389,16 +405,13 @@ const Sound = {
     if (!this.tempoOn(project)) return [];
     const audio = project.audio;
     const track = this.active(project);
-    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${this.typedBpm(project)}|${audio.sensitivity}|${audio.downbeat}|${project.exportDuration}|${this.horizon(project)}`;
+    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${this.typedBpm(project)}|${audio.sensitivity}|${this.downbeat(project)}|${project.exportDuration}|${this.horizon(project)}`;
     if (this.beatCache && this.beatCache.key === key) return this.beatCache.times;
     const a = this.analysis;
     let times = [];
     if (track && audio.beatSource === 'hits') {
       times = this.peaks(a.onset, audio.sensitivity, audio.offset);
-    } else if (
-      track &&
-      !(this.typedBpm(project) > 0 && audio.downbeat !== null && audio.downbeat !== undefined)
-    ) {
+    } else if (track && !(this.typedBpm(project) > 0 && this.downbeat(project) !== null)) {
       // (as it always was: the swaps of saved projects time themselves on these)
       const bpm = this.typedBpm(project) > 0 ? this.typedBpm(project) : a.bpm;
       const period = 60 / bpm;
@@ -591,25 +604,20 @@ const Sound = {
   position(project, times, index) {
     if (times.lap) index %= times.lap; // (a Show's track, starting again: the count too)
     const count = this.count(project);
-    const audio = project.audio;
-    const hasDown = audio.downbeat !== null && audio.downbeat !== undefined;
+    const downbeat = this.downbeat(project);
+    const hasDown = downbeat !== null;
     const grid = this.grid(project);
     if (grid && hasDown) {
-      const k = Math.round((times[index] - audio.downbeat) / grid.period);
+      const k = Math.round((times[index] - downbeat) / grid.period);
       return ((k % count) + count) % count;
     }
-    const one = hasDown ? Math.max(0, this.beatBefore(times, audio.downbeat + 0.05)) : 0;
+    const one = hasDown ? Math.max(0, this.beatBefore(times, downbeat + 0.05)) : 0;
     return (((index - one) % count) + count) % count;
   },
 
-  /* the live input's own beats count (BPM 0 or Detected hits); otherwise the grid does, live or not */
-  liveBeats(project) {
-    const audio = project.audio;
-    return (
-      this.liveOn() &&
-      !!this.live.beats.length &&
-      !(audio.beatSource === 'grid' && this.typedBpm(project) > 0 && audio.on)
-    );
+  /* a live input is on and has heard beats: they are the ones that count */
+  liveBeats() {
+    return this.liveOn() && !!this.live.beats.length;
   },
 
   /* the latest beat at or before `time` → { index, time }, or null */
@@ -679,11 +687,10 @@ const Sound = {
     return !!((mask >> count.position) & 1);
   },
 
-  /* the tempo shown: the typed or tapped BPM, the live input's (from its last beats), or the track's */
+  /* the tempo shown: the live input's (from its last beats), the BPM that's set, or the track's */
   bpmNow(project) {
-    const audio = project.audio;
-    if (this.liveBeats(project) || (this.liveOn() && !(this.typedBpm(project) > 0))) return this.liveBpm();
-    if (!audio.on) return 0;
+    if (this.liveOn()) return this.liveBpm();
+    if (!project.audio.on) return 0;
     if (this.typedBpm(project) > 0) return this.typedBpm(project);
     return this.active(project) ? this.analysis.bpm : 0;
   },
@@ -702,8 +709,10 @@ const Sound = {
   },
 
   /* Tap tempo: each tap is a beat; from the second one on, the BPM is the taps' average and the first tap of the
-     run is the 1. A pause of TAP_RESET seconds starts a new run. It turns the sound on. */
+     run is the 1. A pause of TAP_RESET seconds starts a new run. It turns the sound on. Only for the BPM input, or with
+     none picked (then it's picked): a T pressed by mistake never takes the place of a track or a live input. */
   tap() {
+    if (this.live || this.input() === 'file') return 0;
     const wall = performance.now() / 1000;
     const last = this.taps[this.taps.length - 1];
     if (!last || wall - last.wall > this.TAP_RESET) this.taps = [];
@@ -716,9 +725,8 @@ const Sound = {
     const bpm = Math.round(clamp(60 / period, 30, 300) * 10) / 10;
     const audio = Project.data.audio;
     audio.on = true;
+    audio.input = 'bpm';
     audio.bpm = bpm;
-    audio.bpmOn = true;
-    audio.beatSource = 'grid';
     // the last tap is a beat, n − 1 beats after the 1
     audio.downbeat = Math.round((this.taps[n - 1].clock - (n - 1) * (60 / bpm)) * 1000) / 1000;
     this.beatCache = null;
@@ -736,7 +744,9 @@ const Sound = {
     }
     const beat = this.lastBeat(project, Clock.time);
     if (!beat) return;
-    project.audio.downbeat = Math.round(beat.time * 1000) / 1000;
+    const downbeat = Math.round(beat.time * 1000) / 1000;
+    if (this.input(project) === 'file') project.audio.track = { ...project.audio.track, downbeat };
+    else project.audio.downbeat = downbeat;
     this.beatCache = null;
     Schedule.mediaChanged();
     Project.changed('audio', { apart: true });
@@ -1038,9 +1048,9 @@ const Sound = {
     }
   },
 
-  /* device: a deviceId, '' for the default input, or 'screen' for a tab's or the screen's sound */
+  /* device: a deviceId, '' for the default input, or 'screen' for a tab's or the screen's sound. The one that was open
+     goes once this one is there. */
   async openInput(device) {
-    this.closeInput();
     let stream;
     if (device === 'screen') {
       // Chrome only shares sound along with a picture; the picture is stopped at once. systemAudio asks it to offer
@@ -1065,6 +1075,7 @@ const Sound = {
         },
       });
     }
+    this.closeInput();
     const ctx = this.context();
     if (ctx.state === 'suspended') await ctx.resume();
     const analyser = ctx.createAnalyser();
@@ -1094,10 +1105,10 @@ const Sound = {
       recording: false,
     };
     for (const track of stream.getAudioTracks()) track.onended = () => this.closeInput();
-    if (!Project.data.audio.on) {
-      Project.data.audio.on = true; // listening is for reacting
-      Project.changed('audio');
-    }
+    // one input at a time: the BPM is off (a loaded track is what a render goes by, and what's back when this closes)
+    Object.assign(Project.data.audio, { on: true, input: Project.data.audio.name ? 'file' : 'none' });
+    Schedule.mediaChanged();
+    Project.changed('audio');
     Bus.emit('sound');
   },
 

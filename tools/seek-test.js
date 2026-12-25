@@ -83,7 +83,7 @@ const { chromium } = require('playwright');
     const { beats, grid, liveBeats, lastBeat, countAt } = Sound;
     const kept = { beats, grid, liveBeats, lastBeat, countAt };
     const times = Array.from({ length: 60 }, (_, i) => i * 0.7 + 0.25 * Math.sin(i * 5));
-    Object.assign(Project.data.audio, { on: true, bpm: 55, bpmOn: true, downbeat: null });
+    Object.assign(Project.data.audio, { on: true, input: 'bpm', bpm: 55, downbeat: null });
     const kinds = {
       off: {},
       bpm: {},

@@ -91,13 +91,13 @@ function makeMedia() {
     Project.changed('audio');
     const beats = Sound.beats(p);
     return {
-      lit: ['#sound-on', '#beat', '#sound-input'].map((id) => $(id).classList.contains('on')).join(),
+      lit: ['#sound-on', '#sound-input'].map((id) => $(id).classList.contains('on')).join(),
       first: beats.slice(0, 3),
       positions: [0.3, 0.8, 3.76, 4.26].map((t) => Sound.countAt(p, t).position),
       bpm: Sound.bpmNow(p),
     };
   });
-  check(grid.lit === 'true,true,false', `typing a BPM turns the sound on, with BPM lit (${grid.lit})`);
+  check(grid.lit === 'true,true', `typing a BPM turns the sound on, with Input lit (${grid.lit})`);
   check(
     JSON.stringify(grid.first) === '[0.25,0.75,1.25]' && grid.bpm === 120,
     `a BPM with no track is a grid from the downbeat (${grid.first})`
@@ -210,13 +210,13 @@ function makeMedia() {
   const beats = await page.evaluate(() => ({ bpm: Sound.analysis.bpm, beats: Sound.beats(Project.data) }));
   const offTrack = await page.evaluate(() => {
     const p = JSON.parse(JSON.stringify(Project.data));
-    Object.assign(p.audio, { bpm: 90, bpmOn: false, downbeat: null, offset: 0 });
+    Object.assign(p.audio, { bpm: 90, downbeat: 0.1, offset: 0 });
     const times = Sound.beats(p);
     return { gap: times[5] - times[4], shown: Sound.bpmNow(p) };
   });
   check(
     Math.abs(offTrack.gap - 0.5) < 0.01 && Math.abs(offTrack.shown - 120) < 1,
-    `with a track, a BPM switched off gives the track's beats back (${offTrack.shown} BPM)`
+    `with a music file as the input, the BPM typed for the other one isn't used (${offTrack.shown} BPM)`
   );
   check(Math.abs(beats.bpm - 120) < 1, `the track is 120 BPM (${beats.bpm})`);
   const onGrid = (times, step, from) =>
@@ -339,7 +339,7 @@ function makeMedia() {
       out.push({
         name,
         file: Sound.name,
-        on: p.audio.on && UI.soundSource() === 'track' && Sound.bpmNow(p) === bpm,
+        on: p.audio.on && UI.inputKind() === 'file' && Sound.bpmNow(p) === bpm,
         one: Sound.countAt(p, 0.01).position === 0,
         long: Math.abs(Sound.duration - (bars * 240) / bpm) < 0.01,
         same: a.length === b.length && a.every((v, i) => v === b[i]),
@@ -420,31 +420,108 @@ function makeMedia() {
   check(undone === null, 'a double click puts it back');
   await page.click('#sound-input');
   const input = await page.locator('#input-pop').isVisible();
-  await page.click('#beat');
-  const swapped = [await page.locator('#input-pop').isVisible(), await page.locator('#bpm-pop').isVisible()];
+  const plain = await page.evaluate(() => {
+    const before = JSON.stringify(Project.data.audio);
+    $('#beat').click();
+    $('#bpm').click();
+    return JSON.stringify(Project.data.audio) === before && !$('#beat').matches('button, [role]');
+  });
+  check(plain, 'the BPM beside it only reads out: a click does nothing');
   const places = await page.evaluate(async () => {
     const wrong = [];
     for (const view of Object.keys(UI.VIEWS)) {
       UI.setView(view);
-      for (const name of ['input', 'bpm']) {
-        UI.showSoundPop(name, true); // (while the view is still on its way)
-        ViewMotion.stop();
-        const pop = $(`#${name}-pop`).getBoundingClientRect();
-        const bar = $('#transport').getBoundingClientRect();
-        const rests = Math.abs(pop.bottom - bar.top) < 1 && Math.abs(pop.left - bar.left) < 1;
-        if (!rests || pop.top < $('#views').getBoundingClientRect().bottom - 1) wrong.push(`${view} ${name}`);
-      }
+      UI.showSoundPop(true); // (while the view is still on its way)
+      ViewMotion.stop();
+      const pop = $('#input-pop').getBoundingClientRect();
+      const bar = $('#transport').getBoundingClientRect();
+      const rests = Math.abs(pop.bottom - bar.top) < 1 && Math.abs(pop.left - bar.left) < 1;
+      if (!rests || pop.top < $('#views').getBoundingClientRect().bottom - 1) wrong.push(view);
     }
     UI.setView('scenes');
     ViewMotion.stop();
     return wrong;
   });
   await page.keyboard.press('Escape');
-  const closed = !(await page.locator('#bpm-pop').isVisible());
-  check(input && swapped.join() === 'false,true', 'Input and BPM open their pop-ups, one at a time');
+  const closed = !(await page.locator('#input-pop').isVisible());
+  check(input, 'Input opens its pop-up');
   check(
     !places.length && closed,
-    `they stand on the block in every view, and Escape closes them (${places.join() || 'all'})`
+    `it stands on the block in every view, and Escape closes it (${places.join() || 'all'})`
+  );
+
+  // one input at a time: each box takes the place of the one before, and only it is used
+  const inputs = await page.evaluate(async () => {
+    const p = Project.data;
+    const ctx = Sound.context();
+    navigator.mediaDevices.getUserMedia = async () => ctx.createMediaStreamDestination().stream;
+    const { kinds } = UI.soundUi;
+    const state = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100)); // (the readout catches up)
+      const list = Object.keys(kinds).filter((key) => kinds[key].box.checked);
+      const shown = Object.keys(kinds).filter((key) => !kinds[key].rest.hidden);
+      return `${list}/${shown}/${Sound.active(p)}/${!!Sound.live}/${$('#bpm').textContent}`;
+    };
+    const pick = async (key) => {
+      kinds[key].box.click();
+      return state();
+    };
+    await UI.loadTest('tech');
+    const out = { file: await state() };
+    UI.setBpm(97);
+    out.bpm = await state();
+    out.playing = Sound.wanted(p) || Sound.exporting(p);
+    out.device = await pick('device');
+    out.under = kinds.device.rest.contains(UI.soundUi.liveBox);
+    // T does nothing while something else is listened to
+    Sound.taps = [];
+    Sound.tap();
+    Sound.tap();
+    out.tapped = await state();
+    out.back = await pick('file');
+    Sound.tap();
+    Sound.tap();
+    out.tappedFile = await state();
+    out.again = await pick('bpm');
+    out.none = await pick('bpm');
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException('no', 'NotAllowedError');
+    };
+    await pick('bpm');
+    out.refused = await pick('device');
+    // projects from before BPM was an input
+    const older = (audio) => {
+      const project = Project.normalise({ audio: { on: true, ...audio } });
+      return [Sound.input(project), Sound.typedBpm(project), Sound.downbeat(project)].join();
+    };
+    out.older = [
+      older({ name: 'a.wav', bpm: 90, downbeat: 0.5 }),
+      older({ name: 'a.wav', bpm: 90, bpmOn: false }),
+      older({ bpm: 90, bpmOn: true, downbeat: 1 }),
+    ].join(' ');
+    return out;
+  });
+  check(
+    inputs.file === 'file/file/true/false/128' && inputs.back === inputs.file,
+    `Music file: the track alone, at its own tempo (${inputs.file})`
+  );
+  check(
+    inputs.bpm === 'bpm/bpm/false/false/97' && inputs.again === inputs.bpm && !inputs.playing,
+    `BPM: only the BPM; the track neither plays nor renders, and the number is kept (${inputs.bpm})`
+  );
+  check(
+    inputs.device === 'device/device/true/true/–' && inputs.under,
+    `Device: what it hears, no typed BPM (${inputs.device})`
+  );
+  check(
+    inputs.tapped === inputs.device && inputs.tappedFile === inputs.file,
+    'T leaves a device and a track alone'
+  );
+  check(inputs.none === '//false/false/–', `unchecking it leaves none (${inputs.none})`);
+  check(inputs.refused === inputs.bpm, `a device Chrome refuses leaves the BPM in use (${inputs.refused})`);
+  check(
+    inputs.older === 'file,90,0.5 file,0, bpm,90,1',
+    `older projects: a track keeps the BPM typed beside it, a BPM alone is the input (${inputs.older})`
   );
 
   // only a BPM: low and mid take turns, high on the half beats, the same in effects and bars

@@ -76,16 +76,20 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   timing read that, never the live analyser, so renders match the preview. Live input only drives the preview.
   Anything that depends on beats goes into the swap cache key (`Sound.version` + `project.audio`).
 - Test tracks (`testtracks.js`): made from numbers and fixed seeds, so the same everywhere; `TestTracks.load` hands Sound
-  a WAV like any file and sets the BPM. `Sound.wavFile` writes every WAV.
-- Beats and the count (`sound.js`): `Sound.beats` comes from the track, or from a typed / tapped BPM with no
-  track (`tempoOn`; anchored on `audio.downbeat`, the beat counted as 1). `Sound.countAt` places a time in the
+  a WAV like any file and sets the track's own tempo (`audio.track`). `Sound.wavFile` writes every WAV.
+- One input at a time (`Sound.input(project)`: 'file' | 'bpm' | 'none', from `audio.input`; an open live input stands in front of it, so
+  `UI.inputKind()` is what's in use). `Sound.active` is false for a loaded track while BPM is the input: ask it, not `Sound.loaded`,
+  whether the track counts. `audio.bpm` / `downbeat` are the BPM input's; the track's are `audio.track` (0: as detected; an older
+  project's BPM typed beside its track moves there in `normalise`). `Sound.typedBpm` / `Sound.downbeat` pick the right ones.
+- Beats and the count (`sound.js`): `Sound.beats` comes from the track, or from a typed / tapped BPM
+  (`tempoOn`; anchored on `Sound.downbeat`, the beat counted as 1). `Sound.countAt` places a time in the
   count (`audio.count`); a reaction's `steps` and `swaps.syncSteps` are 16-bit masks of count positions
   (`stepOn`, `mask`). `swaps.sync` ('beat' | 'bass' | 'mid' | 'high') makes `Schedule.snapLength` move each swap
   onto `Sound.syncTimes` without drawing random numbers (unset = as before). The glitch reactions
   (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
 - The sound's block (`js/panels/soundblock.js`, `#sound` in `#transport`, left of the ruler in every view; `js/panels/audio.js` is only
-  Sound effects): On / Off is `audio.on` (an input stays open while off; `Sound.liveOn` asks for both), Input and BPM open
-  pop-ups above the block (`showSoundPop`), the bars show `Sound.values` from the transport's own loop (`followSound`). Trigger lines:
+  Sound effects): On / Off is `audio.on` (an input stays open while off; `Sound.liveOn` asks for both), Input opens a
+  pop-up above the block (`showSoundPop`) with a check box per kind (`setInput`), `#beat` only reads out, the bars show `Sound.values` from the transport's own loop (`followSound`). Trigger lines:
   `audio.lines[band]`, null until placed, when `AUDIO_LINES` only draws it. A band's hits (`Sound.hitTimes`) come from the line only
   once it's placed, so older projects keep theirs; an effect with `how: 'trigger'` always goes by the line (`Sound.fired`,
   `crossTimes`: once a crossing, again below `REARM` of the line). Live levels are measured against `tops`, which fade slowly

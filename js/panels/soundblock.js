@@ -1,15 +1,16 @@
-/* panels/soundblock.js: the block left of the timeline, in every view: the sound's On / Off, Input and BPM, and a bar
- * each for its high, mid and low, with the trigger lines.
+/* panels/soundblock.js: the block left of the timeline, in every view: the sound's On / Off, its Input, the BPM (a
+ * readout), and a bar each for its high, mid and low, with the trigger lines.
  *
- * Adds to UI: buildSoundBlock, buildInputPop, buildBpmPop, setSound, showSoundPop, loadTrack, loadTest, readTrack, openInput,
- *             stopRecording, refreshDevices, soundMessage, setBpm, setBeats, refreshSoundBlock, refreshInputPop,
- *             refreshBpmPop, soundSource, trackText, bindSoundBar, followSound, BPM_PRESETS
+ * Adds to UI: buildSoundBlock, buildInputPop, setSound, showSoundPop, inputKind, setInput, loadTrack, loadTest, readTrack, openInput,
+ *             stopRecording, refreshDevices, soundMessage, setBpm, refreshSoundBlock, refreshInputPop,
+ *             trackText, bindSoundBar, followSound, BPM_PRESETS
  *
  * - On / Off is the project's audio.on. An open input stays open while it's off, so it's back at once.
- * - Input opens a pop-up above the block: a device, a tab's or the screen's sound (Chrome's own window picks which),
- *   or a music file, with what belongs to the one in use. It is lit while there's a sound to hear.
- * - BPM shows the tempo over the count, the beat playing now lit; its pop-up types, picks or taps one. It is lit while the
- *   BPM is a manual one. With no input that is all there is, and a plain drum pattern moves the bars (Sound.made).
+ * - Input opens a pop-up above the block with a check box for each kind of input: a device, a tab's or the screen's sound
+ *   (Chrome's own window picks which), a music file, or a BPM. One is checked at a time (Sound.input, or the live input
+ *   that's open), it alone is used, and its settings show under it.
+ * - BPM only reads out: the tempo of the input in use over the count, the beat playing now lit. With a BPM as the input
+ *   there's no sound, and a plain drum pattern moves the bars (Sound.made).
  * - The bars show what the effects get (Sound.values), from the transport's own loop (followSound): only transforms, and
  *   only when they change. Click or drag places a band's line (Sound.setLine), a double click puts it back; what is over
  *   the line lights up, and the letter lights as it fires.
@@ -30,14 +31,12 @@ Object.assign(UI, {
     const ui = (this.soundUi = {
       on: $('#sound-on'),
       input: $('#sound-input'),
-      beat: $('#beat'),
       bars: {},
       shown: {}, // what the bars show, to touch only what changes
-      open: '', //  the pop-up that's open: 'input' | 'bpm'
+      open: false, // the Input pop-up
     });
     ui.on.onclick = () => this.setSound(!Project.data.audio.on);
-    ui.input.onclick = () => this.showSoundPop('input');
-    ui.beat.onclick = (event) => (event.shiftKey ? Sound.setOne() : this.showSoundPop('bpm'));
+    ui.input.onclick = () => this.showSoundPop(!ui.open);
     for (const [band, letter, name] of [
       ['high', 'H', 'High'],
       ['mid', 'M', 'Mid'],
@@ -66,9 +65,8 @@ Object.assign(UI, {
       $('#sound-bars').append(bar);
     }
     this.buildInputPop();
-    this.buildBpmPop();
     window.addEventListener('pointerdown', (event) => {
-      if (ui.open && !event.target.closest('.sound-pop, #sound-input, #beat, #tip')) this.showSoundPop('');
+      if (ui.open && !event.target.closest('.sound-pop, #sound-input, #tip')) this.showSoundPop(false);
     });
     window.addEventListener(
       'keydown',
@@ -76,14 +74,14 @@ Object.assign(UI, {
         if (event.key !== 'Escape' || !ui.open) return;
         event.preventDefault();
         event.stopPropagation(); // (it does other things elsewhere)
-        this.showSoundPop('');
+        this.showSoundPop(false);
       },
       true
     );
-    window.addEventListener('resize', () => ui.open && this.showSoundPop(ui.open, true));
+    window.addEventListener('resize', () => ui.open && this.showSoundPop(true));
     Bus.on('sound', () => this.refreshSoundBlock());
     Bus.on('project', () => this.refreshSoundBlock());
-    Bus.on('export', ({ state }) => state === 'running' && this.showSoundPop(''));
+    Bus.on('export', ({ state }) => state === 'running' && this.showSoundPop(false));
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener)
       navigator.mediaDevices.addEventListener('devicechange', () => this.refreshDevices());
     this.refreshDevices();
@@ -95,25 +93,19 @@ Object.assign(UI, {
     if (Exporter.running) return;
     Project.data.audio.on = on;
     Project.changed('audio', { apart: true });
-    if (on && !Sound.reacting(Project.data)) this.showSoundPop('input', true);
+    if (on && !Sound.reacting(Project.data)) this.showSoundPop(true);
   },
 
-  /* ── the pop-ups ── */
+  /* ── the pop-up ── */
 
-  /* Open 'input' or 'bpm' above the block, resting on the bar's top edge ('' closes it; so does asking for the one that's
-     open, unless `stay`: then it only finds its place again). */
-  showSoundPop(name, stay = false) {
+  /* Open it above the block, resting on the bar's top edge (or find its place again), or close it. */
+  showSoundPop(open) {
     const ui = this.soundUi;
-    if (Exporter.running) name = '';
-    if (name === ui.open && !stay) name = '';
-    ui.open = name;
-    for (const [key, node, button] of [
-      ['input', ui.inputPop, ui.input],
-      ['bpm', ui.bpmPop, ui.beat],
-    ]) {
-      node.hidden = key !== name;
-      button.setAttribute('aria-expanded', String(key === name));
-      if (key !== name) continue;
+    const node = ui.inputPop;
+    ui.open = open && !Exporter.running;
+    node.hidden = !ui.open;
+    ui.input.setAttribute('aria-expanded', String(ui.open));
+    if (ui.open) {
       // (as laid out: while the view changes, the bar is seen somewhere on the way there)
       let [left, top] = [0, 0];
       for (let one = $('#transport'); one; one = one.offsetParent) {
@@ -123,8 +115,8 @@ Object.assign(UI, {
       node.style.left = `${left}px`;
       node.style.bottom = `${innerHeight - top}px`;
       node.style.maxHeight = `${top - $('#views').getBoundingClientRect().bottom}px`;
+      this.refreshDevices(); // (names may be known by now)
     }
-    if (name === 'input') this.refreshDevices(); // (names may be known by now)
     ScrollHints.scan();
   },
 
@@ -151,11 +143,9 @@ Object.assign(UI, {
       },
     });
     ui.devices = el('div.sound-list');
-    ui.screen = this.button('Share a tab’s sound…', () => this.openInput('screen'));
-    ui.screen.title = 'In Chrome’s window pick the tab that plays, or Entire screen, and tick Share audio';
+    ui.screen = this.button('Share another…', () => this.openInput('screen'));
     ui.record = this.button('● Record', () => Sound.startRecording());
     ui.stop = this.button('■ Stop recording', () => this.stopRecording());
-    ui.close = this.button('Stop listening', () => Sound.closeInput());
     ui.load = this.button('Load a file…', () => ui.file.click());
     ui.clear = this.button('Remove', () => Sound.clear(), '.quiet');
     ui.test = this.select(
@@ -171,9 +161,15 @@ Object.assign(UI, {
     ui.monitor = checkbox('monitor');
     ui.export = checkbox('export');
     ui.message = el('div.note');
+    ui.ownTempo = this.button('', () => {
+      set((audio) => (audio.track = { ...audio.track, bpm: 0 }), true);
+    });
+    ui.beats = this.select([], (value) => set((audio) => (audio.beatSource = value), true));
     ui.trackBox = el(
       'div',
       {},
+      el('div.buttons', {}, ui.ownTempo),
+      this.row('Beats', ui.beats),
       this.row('Offset', ui.offset, el('span.unit', {}, 's')),
       this.row('Volume', ui.volume, ui.volume.readout),
       el(
@@ -183,50 +179,7 @@ Object.assign(UI, {
         el('label.check', {}, ui.export, el('span', {}, 'Put in render'))
       )
     );
-    ui.liveBox = el('div.buttons', {}, ui.record, ui.stop, ui.close);
-    const tests = Object.values(TEST_TRACKS).map(
-      ({ label, bpm, about }) => `${label} (${bpm} BPM): ${about}`
-    );
-    ui.inputPop = el(
-      'div.panel.sound-pop',
-      { id: 'input-pop', role: 'dialog', 'aria-label': 'Input', hidden: true },
-      el(
-        'h2',
-        {},
-        'Input',
-        this.info(
-          "What the picture reacts to.\n\nA device: a microphone, a line in, or on Windows a loopback input such as Stereo Mix, which hears what the computer plays. Opened from a folder, Chrome may not tell the app their names: then it asks you which.\n\nA tab or the screen: in Chrome's window pick the tab that plays (a YouTube tab) or Entire screen, and tick Share audio. Headphones are fine: the app hears the sound before it reaches them.\n\nThese only move the preview. Renders use a track: load a file, or Record what comes in.\n\nThe track is analysed once, and the preview and the render read the same analysis, so they match. Only Save with clips keeps the track: otherwise load it again after reopening."
-        )
-      ),
-      el('div.sound-head', {}, 'Device'),
-      ui.devices,
-      el('div.sound-head', {}, 'Tab or screen'),
-      el('div.buttons', {}, ui.screen),
-      ui.liveBox,
-      el('div.sound-head', {}, 'Music file'),
-      el('div.buttons', {}, ui.file, ui.load, ui.clear),
-      this.row(
-        'Test track',
-        ui.test,
-        this.info(
-          `Five tracks made in the app, about a minute each, to see what reacts to what. Picking one sets its BPM, with the 1 on its first beat.\n\n${tests.join('\n')}`
-        )
-      ),
-      ui.track,
-      ui.trackBox,
-      ui.message
-    );
-    document.body.append(ui.inputPop);
-  },
-
-  buildBpmPop() {
-    const ui = this.soundUi;
-    const set = (change) => {
-      change(Project.data.audio);
-      Schedule.mediaChanged();
-      Project.changed('audio');
-    };
-    ui.bpm = this.number({ min: 0, max: 400, step: 0.1 }, (value) => this.setBpm(value));
+    ui.bpm = this.number({ min: 0, max: 400, step: 0.1 }, (value) => value > 0 && this.setBpm(value));
     ui.bpm.setAttribute('aria-label', 'BPM');
     ui.bpmPick = this.select(
       [['', 'Pick…'], ...this.BPM_PRESETS.map((bpm) => [String(bpm), String(bpm)])],
@@ -238,50 +191,106 @@ Object.assign(UI, {
     ui.setOne.title = 'The beat playing now is the 1 (Shift+T)';
     ui.count = this.toggles(
       Sound.COUNTS.map((n) => [String(n), String(n)]),
-      (value) => set((audio) => (audio.count = Number(value)))
+      (value) => set((audio) => (audio.count = Number(value)), true)
     );
     ui.count.classList.add('tight');
-    ui.beats = this.select([], (value) => this.setBeats(value));
-    ui.beatsRow = this.row('Beats', ui.beats);
-    ui.sensitivity = this.amount((value) => set((audio) => (audio.sensitivity = value)));
+    ui.sensitivity = this.amount((value) => set((audio) => (audio.sensitivity = value), true));
     ui.sensitivityRow = this.row('Sensitivity', ui.sensitivity, ui.sensitivity.readout);
-    ui.bpmPop = el(
+    ui.countBox = el(
+      'div.sound-count',
+      {},
+      this.toggleRow('Count', ui.count),
+      el('div.buttons', {}, ui.setOne)
+    );
+    ui.liveBox = el('div.buttons', {}, ui.record, ui.stop);
+    const tests = Object.values(TEST_TRACKS).map(
+      ({ label, bpm, about }) => `${label} (${bpm} BPM): ${about}`
+    );
+    // a check box for each kind, its settings under it while it's the one
+    ui.kinds = {};
+    const kind = (key, name, title, ...body) => {
+      const box = el('input', {
+        type: 'checkbox',
+        onchange: (event) => this.setInput(key, event.target.checked),
+      });
+      const rest = el('div.kind-body', {}, ...body);
+      ui.kinds[key] = { box, rest };
+      return el('div.sound-kind', { title }, el('label.check', {}, box, el('span', {}, name)), rest);
+    };
+    ui.inputPop = el(
       'div.panel.sound-pop',
-      { id: 'bpm-pop', role: 'dialog', 'aria-label': 'BPM', hidden: true },
+      { id: 'input-pop', role: 'dialog', 'aria-label': 'Input', hidden: true },
       el(
         'h2',
         {},
-        'BPM',
+        'Input',
         this.info(
-          "The tempo: type it, pick one, or tap along (Tap, or T). From the second tap on, the BPM is your taps' average and the first tap is the 1.\n\nIt's a steady grid of beats, with an input or without one. Without one, a plain drum pattern moves the bars: low and mid take turns, high on the half beats.\n\nBeats: Manual uses this BPM. The others go back to the beats of the input or the track. Detected hits are its own, uneven ones; Sensitivity finds more or fewer, for the swaps and live sources too, until you place a band's line.\n\nCount: the beats are counted 1 to 4, 8 or 16. The boxes under each effect are its beats."
+          "What the picture reacts to. One at a time: checking one takes the place of the other.\n\nDevice: a microphone, a line in, or on Windows a loopback input such as Stereo Mix, which hears what the computer plays. Opened from a folder, Chrome may not tell the app their names: then it asks you which.\n\nTab or screen: in Chrome's window pick the tab that plays (a YouTube tab) or Entire screen, and tick Share audio. Headphones are fine: the app hears the sound before it reaches them.\n\nThese two only move the preview. Renders use a track: load a music file, or Record what comes in.\n\nMusic file: analysed once, and the preview and the render read the same analysis, so they match. It goes by its own tempo. Only Save with clips keeps the track: otherwise load it again after reopening.\n\nBPM: a steady beat and no sound; a loaded track isn't played or rendered then. Type the tempo, pick one, or tap along (Tap, or T): from the second tap on it's your taps' average, and the first tap is the 1. A plain drum pattern moves the bars: low and mid take turns, high on the half beats.\n\nCount: beats are counted 1 to 4, 8 or 16. The boxes under each effect are its beats. Sensitivity finds more or fewer hits, for the swaps and live sources too, until you place a band's line."
         )
       ),
-      this.row('BPM', ui.bpm, ui.bpmPick),
-      el('div.buttons', {}, ui.tap, ui.setOne),
-      this.toggleRow('Count', ui.count),
-      ui.beatsRow,
-      ui.sensitivityRow
+      kind('device', 'Device', 'A microphone, a line in or a loopback input', ui.devices),
+      kind(
+        'tab',
+        'Tab or screen',
+        'In Chrome’s window pick what plays, and tick Share audio',
+        el('div.buttons', {}, ui.screen)
+      ),
+      kind(
+        'file',
+        'Music file',
+        '',
+        el('div.buttons', {}, ui.file, ui.load, ui.clear),
+        this.row(
+          'Test track',
+          ui.test,
+          this.info(
+            `Five tracks made in the app, about a minute each, to see what reacts to what. Each has its BPM, with the 1 on its first beat.\n\n${tests.join('\n')}`
+          )
+        ),
+        ui.track,
+        ui.trackBox
+      ),
+      kind(
+        'bpm',
+        'BPM',
+        'A steady beat, no sound',
+        this.row('Tempo', ui.bpm, ui.bpmPick),
+        el('div.buttons', {}, ui.tap)
+      ),
+      ui.countBox,
+      ui.sensitivityRow,
+      ui.message
     );
-    document.body.append(ui.bpmPop);
+    document.body.append(ui.inputPop);
   },
 
-  /* ── the tempo ── */
+  /* ── which input ── */
 
-  /* Use this BPM (0: the track's or the input's own again). */
-  setBpm(value) {
+  /* the one in use: 'device', 'tab', 'file', 'bpm' or 'none' */
+  inputKind() {
+    if (Sound.live) return Sound.live.device === 'screen' ? 'tab' : 'device';
+    return Sound.input(Project.data);
+  },
+
+  /* A kind's box, checked (in the other's place) or not. */
+  setInput(kind, on) {
+    if (Exporter.running || (Sound.live && Sound.live.recording)) return this.refreshInputPop();
+    this.soundMessage('');
+    if (on && kind === 'device') return this.openInput('');
+    if (on && kind === 'tab') return this.openInput('screen');
     const { audio } = Project.data;
-    audio.bpm = clamp(value || 0, 0, 400);
-    if (audio.bpm > 0) Object.assign(audio, { bpmOn: true, beatSource: 'grid', on: true });
+    audio.input = on ? kind : 'none';
+    if (on) audio.on = true;
+    if (audio.input === 'bpm' && !(audio.bpm > 0)) audio.bpm = 120;
+    Sound.closeInput();
     Schedule.mediaChanged();
-    Project.changed('audio');
+    Project.changed('audio', { apart: true });
   },
 
-  /* 'manual' (the BPM), 'grid' (a steady grid at the track's tempo) or 'hits' (the ones heard) */
-  setBeats(from) {
-    const { audio } = Project.data;
-    if (from === 'manual') return this.setBpm(audio.bpm || Math.round(Sound.bpmNow(Project.data)) || 120);
-    audio.bpmOn = false; // (the number is kept)
-    audio.beatSource = from;
+  /* Listen to this BPM. */
+  setBpm(value) {
+    Sound.closeInput();
+    Object.assign(Project.data.audio, { bpm: clamp(value, 1, 400), input: 'bpm', on: true });
     Schedule.mediaChanged();
     Project.changed('audio');
   },
@@ -311,7 +320,9 @@ Object.assign(UI, {
 
   /* `device`: a deviceId, '' for the default (or the one Chrome asks for), or 'screen' */
   async openInput(device) {
+    if (Sound.live && Sound.live.recording) return;
     this.soundMessage('');
+    this.refreshInputPop(); // (the box is checked once it's open)
     try {
       await Sound.openInput(device);
       this.refreshDevices(); // names appear once the browser has permission
@@ -343,7 +354,7 @@ Object.assign(UI, {
     const own = inputs.filter(({ deviceId }) => !['default', 'communications'].includes(deviceId));
     const list = inputs.length
       ? [['', 'Default microphone'], ...own.map(({ deviceId, label }) => [deviceId, label])]
-      : [['', 'Microphone or line in…']];
+      : [['', 'Pick another…']];
     this.soundUi.devices.replaceChildren(
       ...list.map(([id, label]) => {
         const button = this.button(label, () => this.openInput(id));
@@ -355,7 +366,7 @@ Object.assign(UI, {
     this.refreshInputPop();
   },
 
-  /* The line at the foot of the Input pop-up: what's happening, or (in red) what went wrong. */
+  /* The line at the foot of the pop-up: what's happening, or (in red) what went wrong. */
   soundMessage(text, error = false) {
     const { message } = this.soundUi;
     message.textContent = text;
@@ -364,37 +375,36 @@ Object.assign(UI, {
 
   /* ── what it all shows ── */
 
-  /* what's heard: 'live', 'track', 'lost' (a reopened project's track, to load again) or '' */
-  soundSource() {
-    if (Sound.live) return 'live';
-    if (Sound.loaded) return 'track';
-    return Project.data.audio.name ? 'lost' : '';
-  },
-
   refreshSoundBlock() {
     const ui = this.soundUi;
     if (!ui) return;
     const project = Project.data;
     const { on } = project.audio;
-    const source = this.soundSource();
+    const kind = this.inputKind();
     ui.on.textContent = on ? '● On' : '○ Off';
     ui.on.classList.toggle('on', on);
     ui.on.setAttribute('aria-pressed', String(on));
     ui.on.title = on ? 'The picture reacts to the sound. Click to stop it' : 'Click to react to the sound';
-    const name = {
-      live: Sound.live && (Sound.live.recording ? '● Rec' : Sound.live.name),
-      track: Sound.name,
-      lost: 'Load again',
-      '': 'None',
-    }[source];
+    const lost = kind === 'file' && (!Sound.loaded || Sound.unreadable);
+    const name = Sound.live
+      ? Sound.live.recording
+        ? '● Rec'
+        : Sound.live.name
+      : kind === 'file'
+        ? Sound.loaded
+          ? Sound.name
+          : project.audio.name
+            ? 'Load again'
+            : 'No file yet'
+        : kind === 'bpm'
+          ? 'BPM'
+          : 'None';
     $('b', ui.input).textContent = name;
-    ui.input.title = `Input: ${source === 'lost' ? `${project.audio.name} isn't loaded` : name}. Click to pick a device, a tab or a music file`;
-    ui.input.classList.toggle('on', on && ['live', 'track'].includes(source));
-    ui.input.classList.toggle('warn', source === 'lost' || (source === 'track' && Sound.unreadable));
-    const manual = Sound.typedBpm(project) > 0 && project.audio.beatSource === 'grid';
-    ui.beat.classList.toggle('on', on && manual);
+    ui.input.title = `Input: ${lost && project.audio.name ? `${project.audio.name} isn't loaded` : name}. Click to pick a device, a tab, a music file or a BPM`;
+    ui.input.classList.toggle('on', on && kind !== 'none' && !lost);
+    ui.input.classList.toggle('warn', lost);
     $('#sound').classList.toggle('off', !on);
-    $('#sound').classList.toggle('made', on && !['live', 'track'].includes(source));
+    $('#sound').classList.toggle('made', on && kind === 'bpm');
     for (const [band, { bar, top, line }] of Object.entries(ui.bars)) {
       const place = Sound.line(project, band);
       line.style.left = top.style.left = `${place * 100}%`;
@@ -402,64 +412,66 @@ Object.assign(UI, {
     }
     ui.shown = {};
     this.refreshInputPop();
-    this.refreshBpmPop();
     this.moveTransport(true); // (the bars)
   },
 
   refreshInputPop() {
     const ui = this.soundUi;
-    const { audio } = Project.data;
+    const project = Project.data;
+    const { audio } = project;
     const { live } = Sound;
-    for (const button of ui.devices.children)
+    const kind = this.inputKind();
+    const recording = !!live && live.recording;
+    for (const [key, { box, rest }] of Object.entries(ui.kinds)) {
+      box.checked = key === kind;
+      box.disabled = recording;
+      rest.hidden = key !== kind;
+    }
+    for (const button of ui.devices.children) {
       button.classList.toggle('on', !!live && live.device === button.dataset.device);
-    ui.screen.classList.toggle('on', !!live && live.device === 'screen');
+      button.disabled = recording;
+    }
+    ui.screen.disabled = recording;
     ui.liveBox.hidden = !live;
-    ui.record.hidden = ui.close.hidden = !live || live.recording;
-    ui.stop.hidden = !live || !live.recording;
-    ui.load.classList.toggle('on', !live && Sound.loaded);
+    if (live) ui.kinds[kind].rest.append(ui.liveBox);
+    ui.record.hidden = recording;
+    ui.stop.hidden = !recording;
     ui.clear.hidden = !Sound.loaded;
     ui.trackBox.hidden = !Sound.loaded;
     ui.test.value = '';
     ui.track.textContent = this.trackText(audio);
     ui.track.hidden = !ui.track.textContent;
     ui.track.classList.toggle('error', !Sound.loaded && !!audio.name);
+    if (Sound.loaded) {
+      const own = Sound.analysis.bpm;
+      const from = [
+        ['grid', `Steady (${audio.track.bpm || own})`],
+        ['hits', 'Detected hits'],
+      ];
+      if (this.whenChanged('beats-from', from))
+        ui.beats.replaceChildren(...from.map(([value, label]) => el('option', { value }, label)));
+      ui.beats.value = audio.beatSource;
+      // (a tempo typed for it in an older project)
+      ui.ownTempo.hidden = !(audio.track.bpm > 0 && Math.abs(audio.track.bpm - own) > 0.5);
+      ui.ownTempo.textContent = `Use the detected tempo (${own})`;
+    }
     if (document.activeElement !== ui.offset) ui.offset.value = audio.offset;
     ui.volume.show(audio.volume);
     ui.monitor.checked = audio.monitor;
     ui.export.checked = audio.export;
-  },
-
-  refreshBpmPop() {
-    const ui = this.soundUi;
-    const project = Project.data;
-    const { audio } = project;
-    const track = Sound.loaded && !Sound.live;
     if (document.activeElement !== ui.bpm) ui.bpm.value = audio.bpm;
     ui.bpmPick.value = this.BPM_PRESETS.includes(audio.bpm) ? String(audio.bpm) : '';
     ui.count.show(String(Sound.count(project)));
-    ui.beatsRow.hidden = ui.sensitivityRow.hidden = !track && !Sound.live;
-    const from = track
-      ? [
-          ['manual', 'Manual'],
-          ['grid', `Steady (${Sound.analysis.bpm})`],
-          ['hits', 'Detected hits'],
-        ]
-      : [
-          ['manual', 'Manual'],
-          ['hits', 'What it hears'],
-        ];
-    if (this.whenChanged('beats-from', from))
-      ui.beats.replaceChildren(...from.map(([value, label]) => el('option', { value }, label)));
-    const manual = Sound.typedBpm(project) > 0;
-    ui.beats.value =
-      track && audio.beatSource === 'hits' ? 'hits' : manual ? 'manual' : track ? 'grid' : 'hits';
+    ui.countBox.hidden = kind === 'none';
+    ui.sensitivityRow.hidden = !live && !(kind === 'file' && Sound.loaded);
     ui.sensitivity.show(audio.sensitivity);
   },
 
   /* "name · 3:12 · 120 BPM", or why there's no track. */
   trackText(audio) {
     if (Sound.loaded && Sound.unreadable) return Sound.LOST;
-    if (Sound.loaded) return `${Sound.name} · ${fmtTime(Sound.duration, 0)} · ${Sound.analysis.bpm} BPM`;
+    if (Sound.loaded)
+      return `${Sound.name} · ${fmtTime(Sound.duration, 0)} · ${audio.track.bpm || Sound.analysis.bpm} BPM`;
     return audio.name ? `${audio.name} isn't loaded: load it again` : '';
   },
 
