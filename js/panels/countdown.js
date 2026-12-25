@@ -172,7 +172,7 @@ Object.assign(UI, {
         (controls.followNote = el(
           'div.note',
           {},
-          'Nothing to follow yet: pick an input or a BPM beside the timeline.'
+          'Nothing to follow yet: pick an input beside the timeline.'
         ))
       )
     );

@@ -223,18 +223,22 @@ and write video, which other browsers don't fully support yet.
     the span, as the bezels between real monitors would. _Split_ undoes it.
 13. **Sound:** a block left of the timeline, in every view: _On / Off_, _Input_, _BPM_, and a bar each for the sound's
     high, mid and low. What the picture does with it is under **Sound effects** in the right panel.
-    - _Input_ opens a pop-up above the block. A device: a microphone or a line in (on Windows, a loopback input such as _Stereo Mix_ hears
-      what the computer plays). A tab or the screen: choose the tab that plays, or _Entire screen_, and tick _Share
-      audio_ in Chrome's dialog; with headphones too. Or a music file (MP3, WAV, M4A, OGG, FLAC…). An input only moves the
-      preview; renders use a track, so _● Record_ what comes in to render with it (it starts the preview from the top, so
-      what you record lines up with the picture).
-    - _Test track_: five tracks made in the app, a minute each, to try the effects with (Clicks 120, Layers 100, Deep
-      bass 140, Tech 128, Rush 174 BPM). Picking one sets its BPM, with the 1 on its first beat.
-    - _BPM_ shows the tempo over the count, the beat playing now lit. Its pop-up picks a tempo from the list, takes one
-      typed, or taps along (_Tap_, or **T**): from the second tap the BPM is the taps' average and the first tap is the 1.
-      It's a steady grid, with an input or without one; without one a plain drum pattern moves the bars. _Beats_ goes back
-      to the track's own tempo, or the hits detected. _Count_: 4, 8 or 16. _This is the 1_ (or **Shift+T**, or Shift+click
-      the box) makes the beat playing now the 1.
+    - _Input_ opens a pop-up above the block with a check box for each kind of input. One is checked at a time, and only
+      that one is used:
+      - _Device_: a microphone or a line in (on Windows, a loopback input such as _Stereo Mix_ hears what the computer
+        plays).
+      - _Tab or screen_: choose the tab that plays, or _Entire screen_, and tick _Share audio_ in Chrome's dialog; with
+        headphones too.
+      - _Music file_ (MP3, WAV, M4A, OGG, FLAC…), at its own tempo; _Beats_ picks between a steady grid and the hits
+        detected. _Test track_ makes one of five in the app, a minute each, to try the effects with (Clicks 120, Layers
+        100, Deep bass 140, Tech 128, Rush 174 BPM).
+      - _BPM_: a steady beat with no sound; a plain drum pattern moves the bars. Type the tempo, pick one from the list, or
+        tap along (_Tap_, or **T**): from the second tap it's the taps' average, and the first tap is the 1. A music file
+        that's loaded neither plays nor renders meanwhile.
+    - A device or a tab only moves the preview; renders use a track, so _● Record_ what comes in to render with it (it
+      starts the preview from the top, so what you record lines up with the picture).
+    - _Count_: 4, 8 or 16 beats. _This is the 1_ (or **Shift+T**) makes the beat playing now the 1.
+    - _BPM_ beside the Input button only shows the tempo of the input in use, over the count, the beat playing now lit.
     - _Trigger lines_: click or drag on a bar to place its line; a double click puts it back. The line fires once as
       the sound crosses it, and again only after dropping a little below. The letter lights as it fires. Once you've placed
       one, swaps and live sources set to that band's hits use it too.
@@ -638,7 +642,7 @@ there a change shows in the cells at once.
 - _Folder_ puts it in one of your folders next to clips (or drag it there in the Library view). Swaps and playlists then pick it like a clip, so one folder can mix clips and live sources; as a clip it
   lasts 30 s in a playlist, and transitions, blends and matrix groups work on it as on any clip.
 
-They react to the track's analysis (bass, mid, high and the beats), or to a typed BPM; with neither nothing
+They react to the track's analysis (bass, mid, high and the beats), or to a BPM as the input; with neither nothing
 pulses: movement goes on evenly, and only what changes from time to time (another pattern, a survey's steps, _Glitch_, _Hits_
 and _Highlights_, the first two not on maps) keeps to a steady 120 BPM. **Test beat** in the Live view shows how one reacts. In a grid full of plain line or 3D shapes the preview works them out a little smaller to stay
 smooth, and smaller still when Quality Auto steps down; the render draws every pixel. Nothing is decoded, so a live cell costs the graphics card no video decoding, and the render

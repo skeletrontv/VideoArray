@@ -249,15 +249,17 @@ const Project = {
   audioDefaults() {
     return {
       on: false,
+      input: null, //       what it listens to: 'file' | 'bpm' | 'none', one at a time; null: whichever there is (Sound.input)
       name: '', //          the loaded track's name (reload it after reopening the project)
       offset: 0, //         seconds into the track at composition time 0
       volume: 1,
       monitor: true, //     play it with the preview
       export: true, //      put it in the render
       beatSource: 'grid', // 'grid' (steady beats at the BPM) | 'hits' (detected hits)
-      bpm: 0, //            0 = the detected tempo (typed or tapped: a steady grid, with or without a track)
-      bpmOn: true, //       the BPM above is used (off: the track's or the input's own beats; none in the BPM mode)
-      downbeat: null, //    composition time of a beat counted as 1 (Tap, Set 1); with a BPM it places the grid
+      bpm: 0, //            the BPM input's: typed, picked or tapped
+      bpmOn: true, //       (older projects: the BPM above is used)
+      downbeat: null, //    composition time of its beat counted as 1 (Tap, Set 1): it places the grid
+      track: { bpm: 0, downbeat: null }, // the track's own: its tempo where it's known (0: as detected), and its 1
       count: 8, //          beats in the count (4, 8 or 16): the step boxes of reactions and swaps
       lines: { bass: null, mid: null, high: null }, // trigger lines, 0–1; null: not placed (AUDIO_LINES, Sound.line)
       sensitivity: 0.5, //  0–1: more hits / live beats
@@ -466,6 +468,14 @@ const Project = {
     );
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
+    const sound = data && data.audio;
+    project.audio.track = { ...this.audioDefaults().track, ...project.audio.track };
+    // before BPM was an input of its own, a track went by the BPM typed beside it: it keeps that as its tempo
+    if (sound && !sound.input && !sound.track && sound.name)
+      project.audio.track = {
+        bpm: sound.bpmOn === false ? 0 : sound.bpm || 0,
+        downbeat: sound.downbeat ?? null,
+      };
     project.audio.lines = { ...this.audioDefaults().lines, ...project.audio.lines };
     // every reaction an object with its defaults filled in: a project saved before a reaction was added lacks it
     // (the Object.assign above has already put the saved reactions in place of the defaults)

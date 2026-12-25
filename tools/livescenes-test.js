@@ -223,7 +223,7 @@ const names = (list) => (list.length ? `: ${list.join(', ')}` : '');
     const project = Project.data;
     const out = {};
     const gen = make({ style: 'maps', sequence: 'enhance' });
-    Object.assign(project.audio, { on: true, bpm: 100 });
+    Object.assign(project.audio, { on: true, input: 'bpm', bpm: 100 });
     out.bpm = found(gen, 8).map(({ time }) => time.toFixed(2)).join(); // prettier-ignore
     project.audio.on = false;
     const real = { liveBeats: Sound.liveBeats, live: Sound.live, liveOn: Sound.liveOn };

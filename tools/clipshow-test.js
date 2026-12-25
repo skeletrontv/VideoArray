@@ -107,7 +107,7 @@ const check = (name, ok, more = '') => {
       Clock.time = time;
       return Sound.lastBeat(project, time);
     };
-    show.audio = { ...show.audio, on: true, bpm: 120, bpmOn: true, beatSource: 'grid', downbeat: 0 };
+    show.audio = { ...show.audio, on: true, input: 'bpm', bpm: 120, beatSource: 'grid', downbeat: 0 };
     out.grid = beatsAt(show, 36000.1);
     out.count = Sound.countAt(show, 36001.1).position;
     out.cost = (() => {

@@ -2220,7 +2220,7 @@ button.pos.on {
   gap: 8px;
   height: var(--bar);
 }
-.sound-buttons button {
+.sound-buttons > * {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -2241,7 +2241,7 @@ button.pos.on {
   text-overflow: ellipsis;
   font-weight: normal;
 }
-#bpm.known::after {
+#bpm::after {
   content: ' BPM';
 }
 .sound-buttons small {
@@ -2263,15 +2263,11 @@ button.pos.on {
   border-color: var(--danger);
   color: var(--danger);
 }
-#beat {
+/* (a readout: nothing to press) */
+.sound-buttons > #beat {
   gap: 3px;
-}
-#beat.on #count i {
-  background: color-mix(in srgb, var(--ink) 30%, transparent);
-}
-#beat.on #count i.now {
-  background: var(--ink);
-  box-shadow: none;
+  border-color: transparent;
+  background: none;
 }
 #sound-bars {
   flex: 1;
@@ -2355,7 +2351,7 @@ body.tabbing .sound-bar:focus-visible {
   #count.small {
     gap: 1px;
   }
-  .sound-buttons button {
+  .sound-buttons > * {
     padding: 0 3px;
     font-size: 11px;
   }
@@ -2372,7 +2368,7 @@ body.tabbing .sound-bar:focus-visible {
     height: 28px;
     gap: 4px;
   }
-  .sound-buttons button {
+  .sound-buttons > * {
     padding: 0 3px;
     line-height: 12px;
     font-size: 10px;
@@ -2380,7 +2376,7 @@ body.tabbing .sound-bar:focus-visible {
   .sound-buttons small {
     line-height: 9px;
   }
-  #beat {
+  .sound-buttons > #beat {
     gap: 2px;
   }
   #sound-bars {
@@ -2416,7 +2412,7 @@ body.tabbing .sound-bar:focus-visible {
   #bpm {
     font-size: 11px;
   }
-  #bpm.known::after {
+  #bpm::after {
     content: none;
   }
 }
@@ -2466,7 +2462,7 @@ body.exporting #sound {
   opacity: 0.2;
   pointer-events: none;
 }
-/* the Input and BPM pop-ups: above the block, as wide as it is in a wide window, standing on the bar's edge */
+/* the Input pop-up: above the block, as wide as it is in a wide window, standing on the bar's edge */
 .sound-pop {
   position: fixed;
   z-index: 40;
@@ -2494,14 +2490,26 @@ body.exporting #sound {
 .sound-pop h2::before {
   content: none; /* (nothing folds here) */
 }
-.sound-head {
-  margin: 12px 0 4px;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
+.sound-kind,
+.sound-count {
+  padding: 4px 0;
+  border-top: 1px dashed var(--line);
 }
-.sound-pop .buttons + .buttons {
+.sound-pop h2 + .sound-kind {
+  border-top: 0;
+}
+.sound-kind > .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control);
+  color: var(--text);
+  cursor: pointer;
+}
+.kind-body {
+  padding-bottom: 4px;
+}
+.sound-count .buttons {
   margin-top: 4px;
 }
 .sound-list {
