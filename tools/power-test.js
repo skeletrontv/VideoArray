@@ -210,9 +210,12 @@ const check = (ok, name) => {
     await wait(1500);
     const paused = Preview.power;
     Clock.play();
-    await wait(9000);
+    await wait(8000);
+    $('#fps').dispatchEvent(new PointerEvent('pointerenter')); // (its details are only made then)
+    await wait(1100);
     const eased = { power: Preview.power, fps: Preview.stats.fps, label: $('#fps b').textContent };
-    const readout = $('#fps .gauge-tip').textContent.match(/dropped.*Auto −\d/);
+    const readout = $('#fps .gauge-tip').textContent.match(/Drawn.*Late.*Auto −\d/);
+    $('#fps').dispatchEvent(new PointerEvent('pointerleave'));
     load = 0;
     let back = Preview.power;
     for (let i = 0; i < 90 && Preview.power; i++) await wait(500);

@@ -67,11 +67,13 @@ const ANGEL_INFO = (key) =>
 const STATUE_INFO = (key) =>
   UI.info(
     {
-      burstOn: 'Each hit throws the blocks out of the stone. Wings beat, a halo swells.',
+      burstOn: 'Each hit throws the blocks out of the stone. A halo swells.',
       flareOn: 'Wires, level lines and characters flare up on each hit.',
       jumpOn:
         'Each hit moves both parts somewhere else on the statue. Off: they wander over it by themselves, the way Parts go says.',
       snapOn: 'Each hit turns the statue an eighth of the way round, on top of its slow turning.',
+      wingsOn:
+        "Each hit throws Satan's wings open until they stretch, then they fold again. Off, or with nothing to hear: they open and close slowly.",
     }[key]
   );
 
@@ -171,6 +173,8 @@ Object.assign(UI, {
       ),
       bioPunch: this.amount((value) => set((gen) => (gen.punch = value))),
       angel: this.select(Object.entries(GEN_ANGELS), (value) => set((gen) => (gen.angel = value))),
+      strike: this.select(Object.entries(GEN_STRIKES), (value) => set((gen) => (gen.strike = value))),
+      rest: this.select(Object.entries(GEN_RESTS), (value) => set((gen) => (gen.rest = value))),
       ink: this.toggles(Object.entries(GEN_ANGEL_INKS), (value) => set((gen) => (gen.ink = value))),
       grain: this.amount((value) => set((gen) => (gen.grain = value))),
       angelZoom: this.amount((value) => set((gen) => (gen.zoom = value))),
@@ -203,13 +207,7 @@ Object.assign(UI, {
         ],
         (value) => set((gen) => (gen.worn = value === 'on'))
       ),
-      floor: this.toggles(
-        [
-          ['on', 'On'],
-          ['off', 'Off'],
-        ],
-        (value) => set((gen) => (gen.floor = value === 'on'))
-      ),
+      floats: this.toggles(Object.entries(GEN_STATUE_FLOATS), (value) => set((gen) => (gen.floats = value))),
       detail: this.select(Object.entries(GEN_STATUE_DETAILS), (value) => set((gen) => (gen.detail = value))),
       statueZoom: this.amount((value) => set((gen) => (gen.zoom = value))),
       statuePunch: this.amount((value) => set((gen) => (gen.punch = value))),
@@ -560,6 +558,20 @@ Object.assign(UI, {
           el(
             'div.fold-body',
             {},
+            (controls.strikeRow = this.row(
+              'Strike',
+              controls.strike,
+              this.info(
+                'What a strike does. Burst: the wheels are thrown out past the picture. Clench: they slam shut round the eye, every eye closed, then spring open. Lunge: the eye comes at you. Tumble: each wheel is flung right over. Halo: they lock flat, facing you, and hold still. Slash: they turn on edge and sweep across like blades. Bristle: the feathers shoot out as spines. Judder: out in three jerks. Another each hit: all of them, in a shuffled order. In each the outer wheel goes first (Stagger).'
+              )
+            )),
+            (controls.restRow = this.row(
+              'Rings rest',
+              controls.rest,
+              this.info(
+                'The angles the wheels stand at between strikes. Always the same: as Throne first had them. Its own: another for each source (and each cell, with Cells on Own). New after each strike: every strike leaves the wheels at new angles; with nothing to listen to they drift slowly from one to the next.'
+              )
+            )),
             controls.angelSound.map(([key, pick]) => this.row(GEN_ANGEL_SOUND[key], pick, ANGEL_INFO(key))),
             this.row(
               'Stagger',
@@ -591,7 +603,7 @@ Object.assign(UI, {
           'Detail',
           controls.detail,
           this.info(
-            'How much work a statue is: its triangles, its shadows, how smooth its edges are. Low is for slow computers and grids full of statues: 4,000 triangles, no shadows. Medium: 10,000. High: 32,000. Full: up to 100,000. Auto goes by how big the statue is on the screen, and lower when Quality on Auto finds the computer falling behind. A render on Auto goes by size alone.'
+            'How much work a statue is: its triangles, how fine the marble is, how smooth its edges are. Low is for slow computers and grids full of statues: 4,000 triangles. Medium: 10,000. High: 32,000. Full: up to 100,000. Auto goes by how big the statue is on the screen, and lower when Quality on Auto finds the computer falling behind. A render on Auto goes by size alone.'
           )
         ),
         this.row(
@@ -603,9 +615,13 @@ Object.assign(UI, {
         ),
         this.row('Second part', controls.partB),
         this.toggleRow('Parts go', controls.wander, 'Which way the parts wander over the statue.'),
+        this.toggleRow(
+          'Turning',
+          controls.floats,
+          'Upright: round its own height. Float: that, swaying and bobbing in space. Tumble: every way round. Speed says how fast.'
+        ),
         this.row('Stone', controls.stone),
         this.toggleRow('Wears', controls.worn, "Mary's halo, Satan's wings and horns."),
-        this.toggleRow('Ground', controls.floor, 'The ground it stands on, with its shadow.'),
         this.row('Zoom', controls.statueZoom, controls.statueZoom.readout),
         el(
           'div.fold.starts-open',
@@ -1470,6 +1486,8 @@ Object.assign(UI, {
       'partB',
       'stone',
       'detail',
+      'strike',
+      'rest',
       'scope',
       'land',
       'pattern',
@@ -1515,8 +1533,10 @@ Object.assign(UI, {
     controls.statueZoom.show(gen.zoom);
     controls.statuePunch.show(gen.punch);
     controls.wander.show(gen.wander);
-    for (const key of ['worn', 'floor']) controls[key].show(gen[key] ? 'on' : 'off');
+    controls.floats.show(gen.floats);
+    controls.worn.show(gen.worn ? 'on' : 'off');
     for (const [key, pick] of controls.statueSound) pick.value = gen[key];
+    controls.strikeRow.hidden = controls.restRow.hidden = gen.angel !== 'throne';
     for (const [key, pick] of controls.angelSound) pick.value = gen[key];
     controls.bioPace.show(String(gen.pace));
     for (const [key, pick] of controls.bioSound) pick.value = gen[key];

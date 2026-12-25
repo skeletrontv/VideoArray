@@ -2,7 +2,7 @@
  *
  * Defines: nothing (it adds to GenShapes.CODE and GenShapes.VERTEX)
  *
- * Unlike the other styles these draw triangles: a scene of its own (stone, blocks, wires, over the ground) into a texture,
+ * Unlike the other styles these draw triangles: a scene of its own (stone, blocks, wires) into a texture,
  * then `statue`, a picture-sized pass like the other styles' shapes, that adds the glow, the characters, torn rows and hits.
  * The scene's colours are light, not screen values, kept as the root of an eighth, so 0–8 fits in 8 bits; alpha 0 is
  * where characters go.
@@ -47,7 +47,7 @@ float parted(vec3 p){
 
   /* where a figure stands, and the camera */
   const PLACED = `
-uniform mat4 uView, uSun;
+uniform mat4 uView;
 uniform mat3 uTurned;
 uniform vec3 uStands;
 uniform float uTall;
@@ -58,28 +58,16 @@ uniform float uScale;
   /* the light: a warm one high on the left, a coloured one behind on the right, a little from all round */
   const LIGHT = `
 uniform vec3 uEye, uKey, uRim, uRimColour, uAccent, uStone;
-uniform float uMetal, uShade;
+uniform float uMetal;
 uniform vec4 uHit; // blocks burst, lines flare
 uniform float uGlow;
-uniform sampler2D uShadow;
 vec4 light(vec3 c, float a){ return vec4(sqrt(clamp(c, 0., 8.) / 8.), a); }
-float unpacked(vec4 c){ return dot(c, vec4(1., 1. / 255., 1. / 65025., 1. / 16581375.)); }
-// how much of the first light gets to a place (its place in the light's own picture)
-float sunny(vec3 p, float lean){
-  if (uShade <= 0.) return 1.;
-  float s = 0., far = p.z - .0022 - .004 * lean;
-  for (int i = 0; i < 9; i++) {
-    vec2 at = p.xy + (vec2(mod(float(i), 3.), floor(float(i) / 3.)) - 1.) * uShade;
-    s += step(far, unpacked(LOOK(uShadow, at)));
-  }
-  return s / 9.;
-}
-vec3 shaded(vec3 stone, vec3 n, vec3 v, float open, float thin, float s){
+vec3 shaded(vec3 stone, vec3 n, vec3 v, float open, float thin){
   float nl = dot(n, uKey), nr = max(dot(n, uRim), 0.), nv = max(dot(n, v), 0.);
   vec3 sun = vec3(1.25, 1.16, 1.04);
   // light goes into marble and comes out again a little further on; into metal it doesn't
   vec3 soft = mix(smoothstep(vec3(-.30, -.17, -.11), vec3(1.05), vec3(nl)), vec3(max(nl, 0.)) * .5, uMetal);
-  vec3 c = stone * sun * soft * mix(s, 1., .1) * mix(1., open, .55);
+  vec3 c = stone * sun * soft * mix(1., open, .8);
   c += stone * vec3(1., .5, .26) * exp(-thin * 13.) * (.1 + .6 * pow(max(dot(-v, uRim), 0.), 2.)) * 1.1 * open * (1. - uMetal);
   c += stone * uRimColour * nr * open * 1.1;
   c += stone * (vec3(.030, .037, .052) * (.6 + .4 * n.y) + vec3(.030, .020, .014) * max(-n.y, 0.)) * open;
@@ -87,7 +75,7 @@ vec3 shaded(vec3 stone, vec3 n, vec3 v, float open, float thin, float s){
   vec3 shine = mix(vec3(1.), stone * 5., uMetal);
   float a = mix(.035, .09, uMetal), k = mix(.045, .22, uMetal);
   float h = max(dot(n, normalize(uKey + v)), 0.), d = h * h * (a - 1.) + 1.;
-  c += shine * sun * a / (3.14 * d * d) * k * max(nl, 0.) * s;
+  c += shine * sun * a / (3.14 * d * d) * k * max(nl, 0.) * open;
   h = max(dot(n, normalize(uRim + v)), 0.); d = h * h * (a - 1.) + 1.;
   c += shine * uRimColour * a / (3.14 * d * d) * k * nr * open;
   c += (.04 + .96 * pow(1. - nv, 5.)) * mix(vec3(.10, .12, .16), stone * 1.6 + uRimColour * stone, uMetal) * open;
@@ -96,7 +84,7 @@ vec3 shaded(vec3 stone, vec3 n, vec3 v, float open, float thin, float s){
 `;
 
   const STONE_IN = `
-varying vec3 vPlace, vNormal, vWorld, vSun;
+varying vec3 vPlace, vNormal, vWorld;
 varying vec2 vLight;
 `;
 
@@ -112,19 +100,7 @@ void main(){
   vPlace = p; vNormal = aNormal; vLight = aLight;
   vec4 w = vec4(uTurned * p * uTall + uStands, 1.);
   vWorld = w.xyz;
-  vSun = (uSun * w).xyz * .5 + .5;
   gl_Position = uView * w;
-}`,
-    },
-    statueShadow: {
-      at: ['aPlace'],
-      source: `
-attribute vec3 aPlace;
-${PLACED}
-varying float vFar;
-void main(){
-  gl_Position = uSun * vec4(uTurned * (aPlace * uScale + uFrom) * uTall + uStands, 1.);
-  vFar = gl_Position.z * .5 + .5;
 }`,
     },
     /* a cube a time: aCorner is one of its corners on the three faces turned to the eye, aFace which face */
@@ -138,13 +114,13 @@ ${PLACED}${PARTS}
 uniform vec3 uEyeIn;
 uniform vec4 uHit;
 uniform float uBlock;
-varying vec3 vCorner, vNormal, vWorld, vSun;
+varying vec3 vCorner, vNormal, vWorld;
 varying vec2 vLight;
 varying float vChance;
 void main(){
   float inside = parted(aMiddle);
   if (inside <= 0. || gPart != 2.) { // (not in a part of blocks: nowhere)
-    vCorner = vNormal = vWorld = vSun = vec3(0.); vLight = vec2(0.); vChance = 0.;
+    vCorner = vNormal = vWorld = vec3(0.); vLight = vec2(0.); vChance = 0.;
     gl_Position = vec4(2., 2., 2., 1.);
   } else {
     float h = chance(floor(aMiddle / uBlock) + 3.);
@@ -156,23 +132,26 @@ void main(){
     vec3 p = c + corner * uBlock * .5 * (.93 - .3 * uHit.z * step(.6, fract(h * 7.)));
     vec4 w = vec4(uTurned * p * uTall + uStands, 1.);
     vWorld = w.xyz;
-    vSun = (uSun * w).xyz * .5 + .5;
     gl_Position = uView * w;
   }
 }`,
     },
     statueWire: {
-      at: ['aPlace', 'aNormal', 'aCorner'],
+      at: ['aPlace', 'aNormal', 'aCorner', 'aFolded'],
       source: `
 precision highp float;
-attribute vec3 aPlace, aNormal;
+attribute vec3 aPlace, aNormal, aFolded;
 attribute float aCorner;
 ${PLACED}
 uniform vec4 uHit;
-uniform float uLift;
+uniform float uLift, uOpen; // (uOpen: of wings, 0 folded, 1 open, above that stretched; below 0: not wings)
 varying vec3 vPlace, vEdge;
 void main(){
   vPlace = aPlace + aNormal * (uLift + uLift * 4. * uHit.y);
+  if (uOpen >= 0.) { // three poses: aFolded, half way (aNormal), open; a curve through them
+    float s = uOpen;
+    vPlace = aFolded * (1. - s) * (1. - 2. * s) + aNormal * 4. * s * (1. - s) + aPlace * s * (2. * s - 1.);
+  }
   vEdge = vec3(aCorner < .5, aCorner > .5 && aCorner < 1.5, aCorner > 1.5);
   gl_Position = uView * vec4(uTurned * vPlace * uTall + uStands, 1.);
 }`,
@@ -180,32 +159,13 @@ void main(){
   });
 
   Object.assign(GenShapes.CODE, {
-    statueShadow: `${START}
-varying float vFar;
-void main(){
-  vec4 c = fract(clamp(vFar, 0., .9999) * vec4(1., 255., 65025., 16581375.));
-  gl_FragColor = c - c.yzww * vec4(1. / 255., 1. / 255., 1. / 255., 0.);
-}`,
-
-    /* the background, and the ground a statue stands on: only its shadow, and a little light round its feet */
-    statueGround: `#extension GL_EXT_shader_texture_lod : enable
-${START}${LIGHT}
-uniform mat4 uSun;
+    /* the background, a little of the statue's colour in the middle */
+    statueBack: `${START}${LIGHT}
 uniform vec2 uSize;
-uniform vec3 uAhead, uRight, uUp, uBackLight;
-uniform float uFloor;
+uniform vec3 uBackLight;
 void main(){
   vec2 at = gl_FragCoord.xy / uSize * 2. - 1.;
-  vec3 ray = normalize(uAhead + uRight * at.x + uUp * at.y);
-  vec3 c = uBackLight + uRimColour * .012 * uGlow * exp(-dot(at, at) * 1.6);
-  if (uFloor > 0. && ray.y < -.001) {
-    vec3 p = uEye - ray * uEye.y / ray.y;
-    float r = dot(p.xz, p.xz), near = exp(-r * .16) * uFloor;
-    vec3 there = (uSun * vec4(p, 1.)).xyz * .5 + .5;
-    float s = uShade > 0. ? sunny(there, 0.) : smoothstep(.05, .9, r);
-    c = c * (1. - .6 * (1. - s) * near) + (vec3(.022, .023, .026) * s + .002) * near;
-  }
-  gl_FragColor = light(c, 1.);
+  gl_FragColor = light(uBackLight + uRimColour * .012 * uGlow * exp(-dot(at, at) * 1.6), 1.);
 }`,
 
     statueStone: `#extension GL_EXT_shader_texture_lod : enable
@@ -238,7 +198,7 @@ void main(){
   }
   // what lies deep is darker, and warmer; on bronze, green
   stone *= mix(mix(vec3(.8, .7, .58), vec3(.45, 1.1, .85), uMetal), vec3(1.), smoothstep(.1, .6, open));
-  vec3 c = shaded(stone, n, v, open, vLight.y, sunny(vSun, 1. - max(dot(n, uKey), 0.)));
+  vec3 c = shaded(stone, n, v, open, vLight.y);
   float a = 1.;
   if (part == 1.) c = c * .045 + uAccent * .012;
   if (part == 3.) {
@@ -259,12 +219,12 @@ void main(){
 ${START}${LIGHT}
 uniform mat3 uTurned;
 uniform float uTime, uWidth;
-varying vec3 vCorner, vNormal, vWorld, vSun;
+varying vec3 vCorner, vNormal, vWorld;
 varying vec2 vLight;
 varying float vChance;
 void main(){
   vec3 v = normalize(uEye - vWorld), n = normalize(uTurned * vNormal);
-  vec3 c = shaded(uStone * .86, n, v, pow(vLight.x, 1.5), 1., sunny(vSun, 1.));
+  vec3 c = shaded(uStone * .86, n, v, pow(vLight.x, 1.5), 1.);
   // a face's outline: the bigger of its two places that aren't the face's own
   vec3 a = abs(vCorner) * (1. - abs(vNormal));
   float edge = max(a.x, max(a.y, a.z)), w = fwidth(edge), from = .94 - .16 * uWidth;

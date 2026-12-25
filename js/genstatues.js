@@ -1,21 +1,22 @@
 /* genstatues.js: the live sources' Statues style: scanned sculptures turning in the light, parts of them in blocks,
  * wireframe, level lines or characters that jump to the sound.
  *
- * Defines: GEN_STATUES, GEN_STATUE_PARTS, GEN_STATUE_WAYS, GEN_STATUE_STONES, GEN_STATUE_DETAILS, GEN_STATUE_SOUND,
+ * Defines: GEN_STATUES, GEN_STATUE_PARTS, GEN_STATUE_FLOATS, GEN_STATUE_WAYS, GEN_STATUE_STONES, GEN_STATUE_DETAILS, GEN_STATUE_SOUND,
  *          GEN_STATUE_DEFAULTS, GenStatues (and adds its ready-made looks to GEN_LOOKS; the shaders are in
  *          genstatueshaders.js, the scans in statues.js)
  *
  * It is played by the sound's hits, each by a setting that says which (GEN_SOURCES):
- *   burstOn  the blocks are thrown out of the stone, wings beat, a halo swells
+ *   burstOn  the blocks are thrown out of the stone, a halo swells
  *   flareOn  the wires, lines and characters flare up
  *   jumpOn   the parts jump somewhere else on the statue (else they wander by themselves)
  *   snapOn   the statue turns a notch
+ *   wingsOn  wings are thrown open and stretch, then fold again
  * All of it is a function of the latest hits' ages and the time, so a render matches the preview. With nothing to listen
  * to it turns and the parts wander; nothing jumps.
  *
  * It is the one style that draws triangles. `scene` draws a picture of its own (a colour and a depth buffer), then
  * Generators.drawShape lays the `statue` shader over it like any other shape's. How much work that is, is Detail:
- * how many triangles, whether they cast shadows, how fine the marble, how smooth the edges (LEVELS). Auto goes by how
+ * how many triangles, how fine the marble, how smooth the edges (LEVELS). Auto goes by how
  * tall the statue is on the screen, and lower while Quality Auto has taken steps. What changes the look (how big the blocks
  * are, how close the wires) is never Detail's business.
  */
@@ -38,6 +39,8 @@ const GEN_STATUE_PARTS = {
   lines: 'Level lines',
   chars: 'Characters',
 };
+/* how it turns: about its own height, swaying as it goes, or every way round */
+const GEN_STATUE_FLOATS = { upright: 'Upright', float: 'Float', tumble: 'Tumble' };
 const GEN_STATUE_WAYS = { up: 'Up', down: 'Down', stay: 'Stay' };
 /* name → [label, how much of the colour, how much of its veins, their colour, metal] */
 const GEN_STATUE_STONES = {
@@ -53,6 +56,7 @@ const GEN_STATUE_SOUND = {
   flareOn: 'Flares on',
   jumpOn: 'Parts jump on',
   snapOn: 'Turns on',
+  wingsOn: 'Wings open on',
 };
 
 const GEN_STATUE_DEFAULTS = {
@@ -62,12 +66,13 @@ const GEN_STATUE_DEFAULTS = {
   wander: 'up', //      where the parts go by themselves: a GEN_STATUE_WAYS name
   stone: 'marble', //   a GEN_STATUE_STONES name
   worn: true, //        a halo, wings, horns
-  floor: true, //       the ground it stands on
+  floats: 'float', //   how it turns: a GEN_STATUE_FLOATS name
   detail: 'auto', //    a GEN_STATUE_DETAILS name
   burstOn: 'bass',
   flareOn: 'high',
   jumpOn: 'off',
   snapOn: 'off',
+  wingsOn: 'bass',
 };
 
 Object.assign(
@@ -154,7 +159,7 @@ const GenStatues = {
     out.detail = pick(out.detail, GEN_STATUE_DETAILS, 'auto');
     for (const key of Object.keys(GEN_STATUE_SOUND)) out[key] = pick(out[key], GEN_SOURCES, 'off');
     out.worn = out.worn !== false;
-    out.floor = out.floor !== false;
+    out.floats = pick(out.floats, GEN_STATUE_FLOATS, 'float');
   },
 
   /* ── what is where: a function of the time and the hits ── */
@@ -241,32 +246,58 @@ const GenStatues = {
           way: [lean / long, 1 / long, 0],
         };
       });
-      return { scan, at: [x, 0, z], size, angle: angle % (2 * Math.PI), wears: gen.worn ? wears : '', parts };
+      const wave = (rate, from) => Math.sin(t * rate + from + who * 2.1);
+      const lean = { upright: [0, 0], float: [0.16 * wave(0.43, 0.6), 0.1 * wave(0.31, 2)], tumble: [t * 0.37 + who, t * 0.23] }[gen.floats]; // prettier-ignore
+      const turned = this.turn(angle, ...lean);
+      const bob = gen.floats === 'upright' ? 0 : 0.045 * wave(0.7, 0);
+      // (it turns about its middle, one high)
+      const at = [x, size + bob, z].map((v, k) => v - turned[3 + k] * size);
+      return { scan, at, size, turned, angle: angle % (2 * Math.PI), wears: gen.worn ? wears : '', parts };
     });
+    // how far open wings are: thrown open in a fifth of a second, a little past open, and slowly folded again
+    const thrown = GenAngels.opened(hits(gen.wingsOn).map(({ since }) => since), 0, 0.2, 0.35); // prettier-ignore
+    const open =
+      gen.wingsOn === 'off' || u.silent
+        ? 0.56 + 0.5 * Math.sin(t * 0.8)
+        : 0.26 + 0.06 * Math.sin(t * 1.3) + 0.84 * GenAngels.ease(thrown) * Math.min(1, strong * 1.5);
     u.statue = {
       name,
+      open,
       figures,
       burst,
       flare,
       t: t % 7200,
       stone: gen.stone,
-      floor: gen.floor,
       detail: gen.detail,
       zoom: gen.zoom,
       level: 0, // (Generators.paintPicture: `level`)
     };
   },
 
+  /* turned `y` about its height, then leaning `x` to us and `z` to the side → a 3 × 3 matrix, a column after another */
+  turn(y, x, z) {
+    const [a, b, c, d, e, f] = [y, x, z].flatMap((v) => [Math.cos(v), Math.sin(v)]);
+    return [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ].flatMap(([p, q, r]) => {
+      [p, r] = [p * a + r * b, r * a - p * b];
+      [q, r] = [q * c - r * d, q * d + r * c];
+      return [p * e - q * f, p * f + q * e, r];
+    });
+  },
+
   /* ── how much work ── */
 
-  /* a level of detail each: [shadows' picture across (0: none), fine marble?, times the picture's size, so edges come out
+  /* a level of detail each: [fine marble?, times the picture's size, so edges come out
      smooth]; its number is the scan's level: 1,500, 4,000, 10,000, 32,000 and 100,000 triangles at most */
   LEVELS: [
-    [0, 0, 1],
-    [0, 0, 1],
-    [512, 1, 1],
-    [1024, 1, 1.25],
-    [2048, 1, 1.5],
+    [0, 1],
+    [0, 1],
+    [1, 1],
+    [1, 1.25],
+    [1, 1.5],
   ],
   TALL: [100, 240, 520, 1100], // pixels a statue is high, up to which Auto takes level 0, 1, 2, 3
 
@@ -281,15 +312,7 @@ const GenStatues = {
 
   /* ── on the graphics card ── */
 
-  PROGRAMS: [
-    'statueStone',
-    'statueGround',
-    'statueBlocks',
-    'statueWire',
-    'statueShadow',
-    'statueBlur',
-    'statue',
-  ],
+  PROGRAMS: ['statueStone', 'statueBack', 'statueBlocks', 'statueWire', 'statueBlur', 'statue'],
 
   /* are the shaders made? (asks for those that aren't; `wait`: makes them now) */
   made(gl, wait) {
@@ -349,7 +372,7 @@ const GenStatues = {
   wiresOf(gl, scan, level) {
     return this.thing(gl, `${scan} wires ${level}`, () => {
       const data = level === 'worn' ? this.wear(scan) : Statues.wires(scan, level);
-      return { buffer: this.buffer(gl, data), count: data.length / 7 };
+      return { buffer: this.buffer(gl, data), count: data.length / (level === 'worn' ? 10 : 7) };
     });
   },
   blocksOf(gl, scan, many) {
@@ -453,7 +476,7 @@ const GenStatues = {
   scene(gl, gen, state, w, h, characters) {
     const { statue } = state;
     const { figures, burst, flare, t } = statue;
-    const [shadows, fine, finer] = this.LEVELS[statue.level];
+    const [fine, finer] = this.LEVELS[statue.level];
     const times = characters ? 1 : Math.min(finer, 4096 / Math.max(w, h));
     const [sw, sh] = [Math.max(1, Math.round(w * times)), Math.max(1, Math.round(h * times))];
     const program = (name) => {
@@ -461,22 +484,18 @@ const GenStatues = {
       gl.useProgram(made.p);
       return made;
     };
-    const { eye, view, ahead, right, up } = this.camera(statue, w / h);
-    const far = figures.length > 1 ? 2.7 : 1.35;
-    const sun = this.times(this.flat(far, 0.1, 14), this.facing(this.KEY.map((v, i) => v * 7 + (i === 1 ? 1 : 0)), [0, 1, 0]).view); // prettier-ignore
+    const { eye, view } = this.camera(statue, w / h);
     const [, share, veins, veinColour, metal] = GEN_STATUE_STONES[statue.stone];
     const { stone, accents, back } = this.colours(gen);
     const rim = accents[0].map((v, i) => 0.55 * v + 0.45 * [0.55, 0.7, 1][i]);
     const shared = {
       uView: view,
-      uSun: sun,
       uEye: eye,
       uKey: this.KEY,
       uRim: this.RIM,
       uStone: stone.map((v) => v * share),
       uVein: [...veinColour, veins],
       uMetal: metal,
-      uShade: shadows ? 1.4 / shadows : 0,
       uHit: [burst, flare, flare, 0],
       uGlow: gen.glow,
       uWidth: gen.width,
@@ -487,15 +506,16 @@ const GenStatues = {
     const placed = (figure, i) => {
       const [a, b] = figure.parts;
       const part = ({ made, middle, half, seed }) => [made, middle, half, seed];
-      const { angle, size, at } = figure;
-      const [c, s] = [Math.cos(angle), Math.sin(angle)];
+      const { size, at, turned } = figure;
       const eyeIn = eye.map((v, k) => (v - at[k]) / size);
       const accent = accents[i % accents.length];
       return {
-        uTurned: [c, 0, -s, 0, 1, 0, s, 0, c],
+        uTurned: turned,
         uStands: at,
         uTall: size,
-        uEyeIn: [eyeIn[0] * c - eyeIn[2] * s, eyeIn[1], eyeIn[0] * s + eyeIn[2] * c],
+        uEyeIn: [0, 3, 6].map(
+          (i) => eyeIn[0] * turned[i] + eyeIn[1] * turned[i + 1] + eyeIn[2] * turned[i + 2]
+        ),
         uPartA: part(a),
         uPartB: part(b),
         uWayA: a.way,
@@ -510,53 +530,24 @@ const GenStatues = {
     };
     const { STRIDE } = Statues;
     const stones = figures.map(({ scan }) => this.stoneOf(gl, scan, Math.max(0, statue.level - (figures.length > 1 ? 1 : 0)))); // prettier-ignore
-    const solid = (thing, all) => {
-      const list = [
+    const solid = (thing) => {
+      this.points(gl, thing.buffer, STRIDE, [
         [3, gl.UNSIGNED_SHORT, 0],
         [2, gl.UNSIGNED_BYTE, 6],
         [3, gl.SHORT, 8],
-      ];
-      this.points(gl, thing.buffer, STRIDE, all ? list : list.slice(0, 1));
+      ]);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, thing.index);
       gl.drawElements(gl.TRIANGLES, thing.count, gl.UNSIGNED_SHORT, 0);
     };
     this.grain(gl); // (made now: making it binds it, where another belongs later)
     gl.enable(gl.DEPTH_TEST);
 
-    // what the light sees
-    let shadow = null;
-    if (shadows) {
-      shadow = this.picture(gl, 'shadow', shadows, shadows, { deep: true, sharp: true });
-      gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.frame);
-      gl.viewport(0, 0, shadows, shadows);
-      gl.clearColor(1, 1, 1, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const made = program('statueShadow');
-      this.set(gl, made, shared);
-      figures.forEach((figure, i) => {
-        this.set(gl, made, { ...placed(figure, i), uScale: stones[i].scale, uFrom: stones[i].from });
-        solid(stones[i], false);
-      });
-    }
-
-    // the ground
     const picture = this.picture(gl, 'scene', sw, sh, { deep: true });
     gl.bindFramebuffer(gl.FRAMEBUFFER, picture.frame);
     gl.viewport(0, 0, sw, sh);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    const shade = (made) => this.look(gl, made, 'uShadow', 0, (shadow || this.grain(gl)).texture); // (never the one drawn into)
-    let made = program('statueGround');
-    shade(made);
-    this.set(gl, made, {
-      ...shared,
-      uSize: [sw, sh],
-      uAhead: ahead,
-      uRight: right,
-      uUp: up,
-      uBackLight: back,
-      uFloor: statue.floor ? 1 : 0,
-      uRimColour: rim,
-    });
+    let made = program('statueBack');
+    this.set(gl, made, { ...shared, uSize: [sw, sh], uBackLight: back, uRimColour: rim });
     gl.depthMask(false);
     gl.disable(gl.DEPTH_TEST);
     Generators.wholePicture(gl);
@@ -566,19 +557,17 @@ const GenStatues = {
 
     // the stone
     made = program('statueStone');
-    shade(made);
     this.look(gl, made, 'uGrain', 1, this.grain(gl).texture);
     this.set(gl, made, shared);
     figures.forEach((figure, i) => {
       this.set(gl, made, { ...placed(figure, i), uScale: stones[i].scale, uFrom: stones[i].from });
-      solid(stones[i], true);
+      solid(stones[i]);
     });
 
     // the blocks
     const has = (figure, kind) => figure.parts.some((part) => part.made === kind);
     if (figures.some((figure) => has(figure, 2))) {
       made = program('statueBlocks');
-      shade(made);
       this.set(gl, made, shared);
       const cube = this.cube(gl);
       const card = this.instanced(gl);
@@ -598,20 +587,27 @@ const GenStatues = {
     // the wires
     made = program('statueWire');
     this.set(gl, made, shared);
-    const wired = (thing) => {
+    const wired = (thing, worn) => {
       const number = gl.FLOAT;
-      this.points(gl, thing.buffer, 28, [[3, number, 0], [3, number, 12], [1, number, 24]]); // prettier-ignore
+      const list = [[3, number, 0], [3, number, 12], [1, number, 24], [3, number, 28]]; // prettier-ignore
+      gl.disableVertexAttribArray(3);
+      this.points(gl, thing.buffer, worn ? 40 : 28, worn ? list : list.slice(0, 3));
       gl.drawArrays(gl.TRIANGLES, 0, thing.count);
     };
     figures.forEach((figure, i) => {
       const its = placed(figure, i);
       if (has(figure, 1)) {
-        this.set(gl, made, { ...its, uAll: 0, uLift: 0.003 });
+        this.set(gl, made, { ...its, uAll: 0, uLift: 0.003, uOpen: -1 });
         wired(this.wiresOf(gl, figure.scan, gen.density < 0.4 ? 0 : gen.density < 0.8 ? 1 : 2));
       }
       for (const wear of figure.wears.split('+').filter(Boolean)) {
-        this.set(gl, made, { ...its, uLift: 0, ...this.worn(wear, figure, burst, flare) });
-        wired(this.wiresOf(gl, wear, 'worn'));
+        this.set(gl, made, {
+          ...its,
+          uLift: 0,
+          uOpen: -1,
+          ...this.worn(wear, figure, burst, flare, statue.open),
+        });
+        wired(this.wiresOf(gl, wear, 'worn'), true);
       }
     });
     gl.disable(gl.DEPTH_TEST);
@@ -747,27 +743,24 @@ const GenStatues = {
   /* ── what they wear: made of lines only ── */
 
   /* where it sits on a figure, and how it moves */
-  worn(name, { at, size, angle }, burst, flare) {
-    const turned = ([x, y, z]) => [
-      at[0] + size * (x * Math.cos(angle) + z * Math.sin(angle)),
-      at[1] + size * y,
-      at[2] + size * (z * Math.cos(angle) - x * Math.sin(angle)),
-    ];
+  worn(name, { at, size, turned }, burst, flare, open) {
+    const moved = ([x, y, z]) =>
+      at.map((v, k) => v + size * (x * turned[k] + y * turned[3 + k] + z * turned[6 + k]));
     if (name === 'halo') {
-      const [x, , z] = turned([-0.1, 0, 0.18]); // (it stays behind her head and faces us)
+      const [x, y, z] = moved([-0.1, 1.8, 0.18]); // (it stays behind her head and faces us)
       return {
         uTurned: [1, 0, 0, 0, 1, 0, 0, 0, 1],
-        uStands: [x, at[1] + size * 1.8, z - 0.42 * size],
+        uStands: [x, y, z - 0.42 * size],
         uTall: size * (0.92 + 0.16 * Math.min(2, burst)),
         uAll: 0.75,
       };
     }
-    if (name === 'horns') return { uStands: turned([0, 1.94, 0.1]), uAll: 0.9 };
-    const beat = 0.93 + 0.13 * Math.min(2, burst) + 0.1 * Math.min(2, flare);
-    return { uStands: turned([0, (1 - beat) * 1.42, 0]), uTall: size * beat, uAll: 0.4 };
+    if (name === 'horns') return { uStands: moved([0, 1.94, 0.1]), uAll: 0.9 };
+    return { uOpen: open, uAll: 0.55 + 0.1 * Math.min(2, flare) };
   },
 
-  /* → numbers for each corner: place, normal, which corner (as Statues.wires) */
+  /* → numbers for each corner: place, normal, which corner (as Statues.wires), and for wings two more poses: half open in the normal's
+     place, folded last */
   wear(name) {
     const faces = [];
     const mix = (a, b, s) => a.map((v, k) => v * (1 - s) + b[k] * s);
@@ -825,46 +818,58 @@ const GenStatues = {
       for (const s of [1, -1])
         tube(bend([[0.05 * s, 0, 0], [0.17 * s, 0.1, 0.02], [0.13 * s, 0.3, -0.05]], 9), (x) => 0.03 - 0.028 * x, 6); // prettier-ignore
     if (name === 'wings') {
-      // a bat's: shoulder, elbow, wrist, then fingers with skin hung between them
-      const [shoulder, elbow, wrist] = [[0.1, 1.42, -0.14], [0.52, 1.78, -0.34], [0.92, 2.18, -0.3]]; // prettier-ignore
-      const fingers = [
-        [[1.45, 2.52, -0.2], [1.78, 2.3, -0.18]],
-        [[1.6, 2.02, -0.28], [1.95, 1.52, -0.3]],
-        [[1.32, 1.55, -0.4], [1.62, 0.92, -0.42]],
-        [[0.98, 1.35, -0.44], [1.06, 0.62, -0.46]],
-      ].map(([middle, tip]) => bend([wrist, middle, tip], 11)); // prettier-ignore
-      const side = [
-        ...bend([wrist, elbow, shoulder], 6),
-        ...bend([shoulder, [0.12, 1.1, -0.2], [0.16, 0.8, -0.24]], 6).slice(1),
-      ];
-      const hub = mix(wrist, shoulder, 0.5);
-      [...fingers, side].forEach((edge, n, all) => {
-        if (!n) return;
-        const skin = edge.map((p, i) =>
-          Array.from({ length: 7 }, (_, j) => {
-            const s = j / 6;
-            const sag = 4 * s * (1 - s) * (i / 10);
-            const q = mix(mix(all[n - 1][i], p, s), hub, 0.2 * sag);
-            return [q[0], q[1], q[2] - 0.1 * sag];
-          })
-        );
-        for (let i = 1; i < 11; i++)
-          for (let j = 1; j < 7; j++)
-            faces.push(
-              [skin[i - 1][j - 1], skin[i][j - 1], skin[i][j]],
-              [skin[i - 1][j - 1], skin[i][j], skin[i - 1][j]]
-            );
+      const poses = this.WINGS.map((pose) => {
+        faces.length = 0;
+        this.wing(pose, { faces, mix, bend, tube });
+        return [...faces, ...faces.map((face) => face.map(([x, y, z]) => [-x, y, z]))];
       });
-      fingers.forEach((line, i) =>
-        tube(line, (x) => [0.018, 0.014, 0.012, 0.012][i] * (1 - x) + 0.004 * x, 4)
+      const [folded, half, open] = poses;
+      return Float32Array.from(
+        open.flatMap((face, i) => face.flatMap((p, k) => [...p, ...half[i][k], k, ...folded[i][k]]))
       );
-      const arm = [
-        ...bend([shoulder, [0.3, 1.66, -0.3], elbow], 5),
-        ...bend([elbow, [0.75, 1.9, -0.34], wrist], 5).slice(1),
-      ];
-      tube(arm, () => 0.026, 5);
-      for (const face of [...faces]) faces.push(face.map(([x, y, z]) => [-x, y, z]));
     }
-    return Float32Array.from(faces.flatMap((face) => face.flatMap((p, corner) => [...p, 0, 0, 1, corner])));
+    return Float32Array.from(
+      faces.flatMap((face) => face.flatMap((p, corner) => [...p, 0, 0, 1, corner, 0, 0, 0]))
+    );
+  },
+
+  /* a bat's wing, folded, half open and open: [elbow, wrist, the fingers: how each bends, its tip]; the shoulder stays */
+  WINGS: [
+    [[0.3, 1.66, -0.44], [0.3, 2.24, -0.5], [[[0.46, 1.6, -0.64], [0.34, 0.6, -0.62]], [[0.4, 1.5, -0.62], [0.3, 0.68, -0.6]], [[0.33, 1.45, -0.6], [0.26, 0.74, -0.57]], [[0.26, 1.4, -0.54], [0.22, 0.8, -0.52]]]], // prettier-ignore
+    [[0.42, 1.74, -0.44], [0.64, 2.24, -0.48], [[[1.0, 2.3, -0.5], [1.22, 1.88, -0.5]], [[1.04, 1.86, -0.54], [1.16, 1.22, -0.56]], [[0.88, 1.5, -0.58], [0.94, 0.8, -0.6]], [[0.62, 1.35, -0.56], [0.64, 0.62, -0.54]]]], // prettier-ignore
+    [[0.52, 1.78, -0.34], [0.92, 2.18, -0.3], [[[1.45, 2.52, -0.2], [1.78, 2.3, -0.18]], [[1.6, 2.02, -0.28], [1.95, 1.52, -0.3]], [[1.32, 1.55, -0.4], [1.62, 0.92, -0.42]], [[0.98, 1.35, -0.44], [1.06, 0.62, -0.46]]]], // prettier-ignore
+  ],
+  wing([elbow, wrist, tips], { faces, mix, bend, tube }) {
+    const shoulder = [0.1, 1.42, -0.14];
+    const fingers = tips.map(([middle, tip]) => bend([wrist, middle, tip], 11));
+    const side = [
+      ...bend([wrist, elbow, shoulder], 6),
+      ...bend([shoulder, [0.12, 1.1, -0.2], [0.16, 0.8, -0.24]], 6).slice(1),
+    ];
+    // the skin hung between them
+    const hub = mix(wrist, shoulder, 0.5);
+    [...fingers, side].forEach((edge, n, all) => {
+      if (!n) return;
+      const skin = edge.map((p, i) =>
+        Array.from({ length: 7 }, (_, j) => {
+          const s = j / 6;
+          const sag = 4 * s * (1 - s) * (i / 10);
+          const q = mix(mix(all[n - 1][i], p, s), hub, 0.2 * sag);
+          return [q[0], q[1], q[2] - 0.1 * sag];
+        })
+      );
+      for (let i = 1; i < 11; i++)
+        for (let j = 1; j < 7; j++)
+          faces.push(
+            [skin[i - 1][j - 1], skin[i][j - 1], skin[i][j]],
+            [skin[i - 1][j - 1], skin[i][j], skin[i - 1][j]]
+          );
+    });
+    fingers.forEach((line, i) => tube(line, (x) => [0.018, 0.014, 0.012, 0.012][i] * (1 - x) + 0.004 * x, 4));
+    const arm = [
+      ...bend([shoulder, mix(shoulder, elbow, 0.5).map((v, k) => v + [0, 0.05, -0.05][k]), elbow], 5),
+      ...bend([elbow, mix(elbow, wrist, 0.5).map((v, k) => v + [0.02, -0.08, -0.03][k]), wrist], 5).slice(1),
+    ];
+    tube(arm, () => 0.026, 5);
   },
 };

@@ -5,13 +5,13 @@
  *   land    a map whose hills are eyes and wings
  *   strands bare shafts with loose hairs from behind one eye, an eye at the end of each
  *
- * Defines: GEN_ANGELS, GEN_ANGEL_INKS, GEN_ANGEL_SOUND, GEN_ANGEL_DEFAULTS, GenAngels (and adds its ready-made looks to
+ * Defines: GEN_ANGELS, GEN_ANGEL_INKS, GEN_STRIKES, GEN_RESTS, GEN_ANGEL_SOUND, GEN_ANGEL_DEFAULTS, GenAngels (and adds its ready-made looks to
  *          GEN_LOOKS; the shaders are in genangelshaders.js)
  *
  * It is played by the sound's hits, each by a setting that says which (GEN_SOURCES):
  *   strikeOn  the wheels are thrown out past the picture, the outer first, then the middle, then the inner
  *             (`stagger` seconds apart), and snap back tight round the eye, trembling. All eyes open wide and turn to
- *             the viewer, one of them late.
+ *             the viewer, one of them late. That is the Burst; `strike` picks others (GEN_STRIKES, STRIKES).
  *             Reach: the limbs lash in at the eye, one after another within `stagger`, tear it open and recoil.
  *             The Feather iris bursts open; Under the land throws its wings open and ripples; Strands are whipped straight.
  *   turnOn    the wheels turn a notch, each its own way; the limbs and strands swing over to the other side,
@@ -37,6 +37,20 @@ const GEN_ANGELS = {
 };
 /* how it's drawn; the order is the shaders' uInk */
 const GEN_ANGEL_INKS = { dither: 'Dither', engraved: 'Etched', smooth: 'Smooth' };
+/* what a strike does to the Throne (GenAngels.STRIKES); 'mix' shuffles all the others */
+const GEN_STRIKES = {
+  burst: 'Burst',
+  clench: 'Clench',
+  lunge: 'Lunge',
+  tumble: 'Tumble',
+  halo: 'Halo',
+  slash: 'Slash',
+  bristle: 'Bristle',
+  judder: 'Judder',
+  mix: 'Another each hit',
+};
+/* the angles the Throne's wheels stand at between strikes (GenAngels.stands) */
+const GEN_RESTS = { fixed: 'Always the same', own: 'Its own', strike: 'New after each strike' };
 /* what the sound does, each by a GEN_SOURCES name */
 const GEN_ANGEL_SOUND = {
   strikeOn: 'Strikes on',
@@ -49,6 +63,8 @@ const GEN_ANGEL_DEFAULTS = {
   angel: 'throne', // a GEN_ANGELS name
   ink: 'dither', //   a GEN_ANGEL_INKS name
   grain: 0.4, //      0–1: how big the dots are, or how far apart the lines
+  strike: 'burst', // a GEN_STRIKES name (Throne)
+  rest: 'fixed', //   a GEN_RESTS name (Throne)
   strikeOn: 'bass',
   turnOn: 'mid',
   gazeOn: 'high',
@@ -58,11 +74,12 @@ const GEN_ANGEL_DEFAULTS = {
 Object.assign(GEN_LOOK_BASE, GEN_ANGEL_DEFAULTS);
 
 Object.assign(GEN_LOOKS, {
-  throne: ['Throne', { style: 'angels', colour: '#f0f0ec' }],
+  throne: ['Throne', { style: 'angels', rest: 'strike', colour: '#f0f0ec' }],
   thronegold: [
     'Throne, etched',
     {
       style: 'angels',
+      rest: 'strike',
       ink: 'engraved',
       palette: 'two',
       colour: '#a8864a',
@@ -72,11 +89,23 @@ Object.assign(GEN_LOOKS, {
   ],
   throneblood: [
     'Throne, blood',
-    { style: 'angels', palette: 'two', colour: '#a3101c', colour2: '#ffd9c8', back: '#050001', glow: 0.6 },
+    {
+      style: 'angels',
+      rest: 'strike',
+      palette: 'two',
+      colour: '#a3101c',
+      colour2: '#ffd9c8',
+      back: '#050001',
+      glow: 0.6,
+    },
+  ],
+  thronemix: [
+    'Throne, restless',
+    { style: 'angels', rest: 'strike', strike: 'mix', ink: 'smooth', colour: '#d8d8d2', back: '#030303' },
   ],
   throneblocks: [
     'Throne in blocks',
-    { style: 'angels', finish: 'ascii', chars: 'blocks', rows: 90, colour: '#e8ece4' },
+    { style: 'angels', rest: 'strike', finish: 'ascii', chars: 'blocks', rows: 90, colour: '#e8ece4' },
   ],
   reach: ['Reach', { style: 'angels', angel: 'reach', colour: '#f0f0ec' }],
   reachpale: [
@@ -142,6 +171,8 @@ const GenAngels = {
   normalise(out, pick) {
     out.angel = pick(out.angel, GEN_ANGELS, 'throne');
     out.ink = pick(out.ink, GEN_ANGEL_INKS, 'dither');
+    out.strike = pick(out.strike, GEN_STRIKES, 'burst');
+    out.rest = pick(out.rest, GEN_RESTS, 'fixed');
     for (const key of Object.keys(GEN_ANGEL_SOUND)) out[key] = pick(out[key], GEN_SOURCES, 'off');
     out.grain = clamp(Number(out.grain) || 0, 0, 1);
     out.stagger = clamp(Number(out.stagger) || 0, 0, 0.3);
@@ -210,15 +241,16 @@ const GenAngels = {
   /* ── what the style adds to Generators.state ── */
 
   state(gen, project, now, time, beat, vary, u) {
-    const hits = (source, count) =>
+    const hits = (source, count, within = 12) =>
       source === 'off' || u.silent
         ? []
-        : Generators.recent(project, now, source, beat, count, 12).map(({ index, since }) => ({
+        : Generators.recent(project, now, source, beat, count, within).map(({ index, since }) => ({
             index: (index + vary.beats) % 9973,
             since,
           }));
     const strong = u.silent ? 0 : gen.punch / 0.6;
-    const ages = hits(gen.strikeOn, 3).map(({ since }) => since);
+    const strikes = hits(gen.strikeOn, 3);
+    const ages = strikes.map(({ since }) => since);
     // (a turn is held till the next, however long ago)
     const last = gen.turnOn === 'off' || u.silent ? null : Sound.lastHit(project, now, gen.turnOn, beat);
     const notch = last && { index: last.index + vary.beats, since: Math.max(0, now - last.time) };
@@ -237,6 +269,9 @@ const GenAngels = {
     u.uClose = 0.55 + gen.zoom;
     u.angel = this[gen.angel.toUpperCase()](gen, u, {
       ages,
+      kinds: strikes.map(({ index }) => this.strikeOf(gen, index)),
+      settled: gen.rest === 'strike' ? hits(gen.strikeOn, 6, 3600) : [],
+      unhit: gen.rest === 'strike' ? (vary.beats % 9973) - 1 : 0, // (the pose before the first of them)
       notch,
       woke: hits(gen.turnOn, 3),
       strong,
@@ -256,27 +291,278 @@ const GenAngels = {
     { r: 0.324, wide: 0.0722, deep: 0.0667, eyes: 26, plumes: 0.0889, far: 0.72, notch: -0.26 },
     { r: 0.209, wide: 0.0556, deep: 0.0537, eyes: 20, plumes: 0.0407, far: 0.85, notch: 0.36 },
   ],
-  THRONE(gen, u, { ages, notch, strong, tense, t, own }) {
+
+  /* Which strike a hit is: with 'mix' all of them in a shuffled order, then in another, never the same twice running */
+  strikeOf(gen, index) {
+    if (gen.strike !== 'mix') return gen.strike;
+    const all = Object.keys(this.STRIKES);
+    const round = Math.floor(index / all.length);
+    const inRound = (n) => shuffled(all, (gen.seed * 31 + n * 7919) >>> 0);
+    const order = inRound(round);
+    if (inRound(round - 1).at(-1) === order[0]) [order[0], order[1]] = [order[1], order[0]];
+    return order[index - round * all.length];
+  },
+
+  /* up to 1 in `up` seconds, held for `held`, back past 0 by `past` in `back`, which lets go slowly */
+  thrown(s, up, held, back, past = 0) {
+    if (!(s > 0)) return 0;
+    if (s < up) return 1 - (1 - s / up) ** 3;
+    s -= up + held;
+    if (s < 0) return 1;
+    return s < back ? 1 - (1 + past) * this.ease(s / back) : -past * Math.exp(-(s - back) * 3.2);
+  },
+
+  /* The Throne's strikes: what each does to wheel k (0 the outer), s seconds after it reached it. What it gives is added to
+     the wheel at rest (all 0 before the hit and long after it):
+       blow    how far it is thrown out (`blow`: what the Burst is made of; below 0 drawn in tight)
+       size    its radius, plumes the feathers' length, fat its band: shares more
+       tilt    [x, y] turns, on top of how it stands; face: 0–1, how far it is turned flat to the viewer (`edge`: to
+               stand on edge instead, as a line at that angle, moving on by `sweep`)
+       spin    round its own axis
+       shut    0–1, its eyes closed
+       puff, lids   (the inner wheel's count) the big eye: how much bigger, how far shut
+     `wait` is how long after the hit the eyes are torn open. */
+  STRIKES: {
+    // out past the picture and back in tight
+    burst: { wait: 0, move: (at, s) => ({ blow: at.blow(s) }) },
+    // slammed shut round the eye like a cage, bristling, every eye closed; then sprung open
+    clench: {
+      wait: 0.3,
+      move(at, s, k) {
+        const e = at.thrown(s, 0.06, 0.26, 0.13, 0.42);
+        return {
+          size: -[0.5, 0.42, 0.26][k] * e,
+          plumes: 1.1 * Math.max(0, e),
+          fat: 0.12 * Math.max(0, e),
+          shut: at.thrown(s, 0.05, 0.24, 0.05),
+          puff: -0.22 * e,
+          lids: at.thrown(s, 0.05, 0.22, 0.05),
+        };
+      },
+    },
+    // the eye comes at you, the wheels swelling past on all sides
+    lunge: {
+      wait: 0,
+      move(at, s, k) {
+        const e = at.thrown(s, 0.09, 0.14, 0.5, 0.12);
+        return {
+          size: [1.25, 1.2, 1.5][k] * e,
+          fat: 0.9 * e,
+          plumes: 0.9 * e,
+          face: 0.75 * Math.max(0, e),
+          puff: 2.4 * e,
+        };
+      },
+    },
+    // each flung right over, a whole turn or two, about an axis of its own
+    tumble: {
+      wait: 0.05,
+      move(at, s, k) {
+        const left = s > 0 ? -2 * Math.PI * Math.max(0, 1 - s / (0.8 + 0.15 * k)) ** 2.6 : 0;
+        const e = at.thrown(s, 0.07, 0.12, 0.55, 0.1);
+        return {
+          tilt: [
+            [left, 0],
+            [0, -left],
+            [-2 * left, left],
+          ][k],
+          size: [0.22, 0.2, 0.24][k] * e,
+          plumes: 0.5 * e,
+        };
+      },
+    },
+    // locked flat to the viewer, one in the other, and held there without a tremble; then let fall
+    halo: {
+      wait: 0.02,
+      move(at, s, k) {
+        const e = at.thrown(s, 0.07, 0.42, 0.45, 0.06);
+        return {
+          face: clamp(e, 0, 1),
+          size: [-0.2, -0.17, -0.06][k] * e,
+          plumes: [0.1, -0.1, 0.1][k] * e,
+          spin: [0.5, -0.7, 0.9][k] * at.thrown(s, 0.05, 0.44, 0.5),
+          puff: 0.12 * e,
+        };
+      },
+    },
+    // on edge, blades across the picture that sweep over the eye
+    slash: {
+      wait: 0.04,
+      move(at, s, k) {
+        const e = at.thrown(s, 0.055, 0.2, 0.4, 0.1);
+        return {
+          face: clamp(e, 0, 1),
+          edge: [0.62, -0.7, 1.75][k],
+          sweep: [-0.5, 0.55, 0.6][k] * at.ease(s / 0.42),
+          size: [0.75, 0.95, 1.3][k] * e,
+          plumes: 0.5 * Math.max(0, e),
+        };
+      },
+    },
+    // the feathers shoot out as spines, the wheels stay where they are, eyes narrowed; then all of them open
+    bristle: {
+      wait: 0.36,
+      move(at, s, k) {
+        const e = at.thrown(s, 0.05, 0.32, 0.35, 0.25);
+        return {
+          plumes: [2.6, 2.9, 4.2][k] * e,
+          size: -0.1 * e,
+          fat: -0.18 * e,
+          shut: 0.75 * at.thrown(s, 0.05, 0.3, 0.06),
+          puff: -0.1 * e,
+          lids: 0.7 * at.thrown(s, 0.05, 0.28, 0.06),
+        };
+      },
+    },
+    // out in three jerks, a notch round with each, and dropped back
+    judder: {
+      wait: 0.02,
+      move(at, s, k) {
+        const jerk = (n) => at.thrown(s - n * 0.11, 0.028, 0.34 - n * 0.11, 0.22, 0.1);
+        const e = (jerk(0) + jerk(1) + jerk(2)) / 3;
+        const way = k % 2 ? -1 : 1;
+        return {
+          size: [0.62, 0.7, 0.8][k] * e,
+          tilt: [0.5 * way * (jerk(0) - jerk(1) + 0.6 * jerk(2)), 0.55 * way * (jerk(1) - jerk(2))],
+          spin: 0.5 * way * e,
+          plumes: 0.6 * e,
+          fat: 0.2 * e,
+          puff: 0.25 * e,
+        };
+      },
+    },
+  },
+
+  /* The nth way the wheels can stand: [x, y] turns each. They lean 35° to 70° from facing the viewer, each to another
+     side, so none hides the eye for long and no two lie in one plane. */
+  pose(own, n) {
+    const chance = (salt) => {
+      const x = Math.sin((n + 1) * 12.9898 + salt * 78.233 + own * 3.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    const first = chance(1) * 2 * Math.PI;
+    const way = chance(2) < 0.5 ? -1 : 1;
+    return this.WHEELS.map((_, k) => {
+      const side = first + way * (k * 2.1 + 0.8 * (chance(3 + k) - 0.5));
+      const lean = [0.62, 0.78, 0.6][k] + 0.44 * chance(6 + k);
+      return [
+        Math.asin(-Math.sin(lean) * Math.sin(side)),
+        Math.atan2(Math.sin(lean) * Math.cos(side), Math.cos(lean)),
+      ];
+    });
+  },
+  /* How the wheels stand between strikes, [x, y] turns each, or null for the way they always did. Each strike that reaches a
+     wheel sends it on to its next pose while it is thrown about (`settled`: the latest strikes, the newest first). */
+  SETTLE: 0.6,
+  stands(gen, { settled, unhit, t, own }, silent) {
+    if (gen.rest === 'fixed') return null;
+    const sway = (stand, k) => [
+      stand[0] + 0.08 * Math.sin(t * 0.32 + k * 2),
+      stand[1] + 0.08 * Math.sin(t * 0.26 + k * 3 + own),
+    ];
+    const between = (a, b, part) => a.map((value, i) => value + (b[i] - value) * part);
+    if (gen.rest === 'strike' && silent) {
+      // (nothing to listen to: slowly from one to the next)
+      const at = t / 14;
+      const n = Math.floor(at);
+      const [a, b] = [this.pose(own, n), this.pose(own, n + 1)];
+      return a.map((stand, k) => sway(between(stand, b[k], this.ease((at - n) * 2 - 1)), k));
+    }
+    if (gen.rest === 'own' || !settled.length) return this.pose(own, unhit).map(sway);
+    return this.pose(own, settled.at(-1).index - 1).map((stand, k) => {
+      for (const { index, since } of [...settled].reverse()) {
+        const part = this.ease((since - k * gen.stagger) / this.SETTLE);
+        if (part > 0) stand = between(stand, this.pose(own, index)[k], part);
+      }
+      return sway(stand, k);
+    });
+  },
+
+  /* What the latest strikes do to wheel k, which stands at `rest` (its turns about x and y): as `strike`, a new one takes
+     over from where the last had it. `held`: how it stood before each of them, if that changes */
+  struck(ages, kinds, k, stagger, strong, rest, held = []) {
+    const hit = ages.map((age, i) => ({ s: age - k * stagger, i })).filter(({ s }) => s >= 0);
+    if (!hit.length || !strong) return null;
+    // what the ith of them does s seconds after it reached the wheel
+    const moved = (i, s) => {
+      const move = this.STRIKES[kinds[i]].move(this, s, k);
+      const { face = 0, edge, sweep = 0, tilt = [0, 0] } = move;
+      const from = held[i] || rest; // (how it stood as it was hit, so the way round is settled then)
+      // (the nearest way round to flat; on edge it lies along the line of sight)
+      const to = (angle, aim) => angle + Math.PI * Math.round((aim - angle) / Math.PI);
+      const aims =
+        edge === undefined
+          ? [to(0, from[0]), to(0, from[1])]
+          : [to(edge, from[0]) + sweep, to(Math.PI / 2, from[1])];
+      const amount = face * Math.min(1, strong * 1.5);
+      return {
+        ...this.STILL,
+        ...move,
+        x: tilt[0] + amount * (aims[0] - rest[0]),
+        y: tilt[1] + amount * (aims[1] - rest[1]),
+      };
+    };
+    const [{ s, i }, before] = hit;
+    const now = moved(i, s);
+    if (!before || s >= 0.05) return now;
+    const old = moved(before.i, before.s);
+    const [now0, old0] = [moved(i, 1e-6), moved(before.i, before.s - s)]; // as the new one came
+    const mixed = {};
+    for (const key of Object.keys(this.STILL)) {
+      // (a turn: the way round that was nearest then)
+      const round = key === 'x' || key === 'y' ? 2 * Math.PI : 0;
+      const last = old[key] + round * Math.round((now0[key] - old0[key]) / (2 * Math.PI));
+      mixed[key] = last + (now[key] - last) * (s / 0.05);
+    }
+    return mixed;
+  },
+
+  STILL: { blow: 0, size: 0, plumes: 0, fat: 0, spin: 0, shut: 0, puff: 0, lids: 0, x: 0, y: 0 },
+
+  THRONE(gen, u, { ages, kinds, settled = [], unhit = -1, notch, strong, tense, t, own }) {
     const slow = t * 0.16 + own;
     // (nothing to listen to: it breathes, very slowly)
     const breath = u.silent ? 0.06 * Math.sin(t * 0.5) : 0;
     const lids = u.silent ? 0.35 + 0.15 * Math.sin(t * 0.31 + own) : 0.2;
-    const struck = this.WHEELS.map((_, k) => this.strike(ages, k * gen.stagger) * strong + breath);
-    const [a, b, c] = struck;
     const wave = Math.sin;
-    const turns = [
-      this.turned(
-        0.66 + 0.1 * wave(slow * 2) - 0.42 * a,
-        0.42 + 0.06 * wave(slow) - 0.3 * a,
-        0.4 + 0.05 * wave(own)
-      ),
-      this.turned(
-        1.02 + 0.1 * wave(slow * 1.7) - 0.6 * b,
-        0.5 + 0.1 * wave(slow * 2.4) - 0.35 * b,
-        -0.5 + slow * 0.5
-      ),
-      this.turned(-0.36 - 0.14 * wave(slow * 2) + 0.3 * c, 0.78 + slow * 0.4 - 0.6 * c, 0),
+    const standing = (slow) => [
+      [0.66 + 0.1 * wave(slow * 2), 0.42 + 0.06 * wave(slow), 0.4 + 0.05 * wave(own)],
+      [1.02 + 0.1 * wave(slow * 1.7), 0.5 + 0.1 * wave(slow * 2.4), -0.5 + slow * 0.5],
+      [-0.36 - 0.14 * wave(slow * 2), 0.78 + slow * 0.4, 0],
     ];
+    const stands = standing(slow);
+    const posed = this.stands(gen, { settled, unhit, t, own }, u.silent);
+    if (posed) posed.forEach((stand, k) => stands[k].splice(0, 2, ...stand));
+    // how they stood before each strike
+    const before = ages.map((age, i) =>
+      settled && settled[i]
+        ? this.pose(own, settled[i].index - 1)
+        : posed || standing(slow - age * 0.16 * gen.speed)
+    );
+    const moves = stands.map(
+      (rest, k) =>
+        this.struck(
+          ages,
+          kinds,
+          k,
+          gen.stagger,
+          strong,
+          rest.slice(0, 2),
+          before.map((pose) => pose[k])
+        ) || this.STILL
+    );
+    const struck = moves.map(({ blow }) => blow * strong + breath);
+    const leans = [
+      [-0.42, -0.3],
+      [-0.6, -0.35],
+      [0.3, -0.6],
+    ];
+    const turns = stands.map(([x, y, z], k) =>
+      this.turned(x + leans[k][0] * struck[k] + moves[k].x, y + leans[k][1] * struck[k] + moves[k].y, z)
+    );
+    const [a, , c] = struck;
+    // the hits as the eyes have them, which some strikes keep shut a while
+    const seen = ages.map((age, i) => age - this.STRIKES[kinds[i]].wait);
     const spins = [slow, -slow, slow * 1.6];
     const many = 0.55 + 0.9 * gen.density;
     const thick = 0.7 + 1.2 * gen.width;
@@ -285,15 +571,19 @@ const GenAngels = {
     const more = [];
     this.WHEELS.forEach((wheel, k) => {
       const s = struck[k];
+      const move = moves[k];
+      const extra = (key) => move[key] * strong;
       const out = Math.max(0, s);
       const tremble = 1 + 0.006 * wave(t * 61 + k * 2) * clamp(-s * 4 + 0.35 * tense, 0, 1.5);
-      const size = (1 + wheel.far * (s > 0 ? s : Math.max(-1, s) * 0.42)) * tremble;
-      const fat = (1 + 0.35 * out) * thick;
-      const plumes = wheel.plumes * long * Math.max(0.2, s > 0 ? 1 + 1.1 * s : 1 + 0.9 * s);
+      const size =
+        (1 + wheel.far * (s > 0 ? s : Math.max(-1, s) * 0.42) + Math.max(-0.55, extra('size'))) * tremble;
+      const fat = (1 + 0.35 * out + extra('fat')) * thick;
+      const plumes =
+        wheel.plumes * long * Math.max(0.2, (s > 0 ? 1 + 1.1 * s : 1 + 0.9 * s) + extra('plumes'));
       rings.push([wheel.r * size, wheel.wide * fat, wheel.deep * fat, plumes]);
-      const spin = spins[k] + this.notch(notch, k * 0.04) * wheel.notch;
-      const wide = this.opened(ages, k * gen.stagger, 0.05, 0.9) * Math.min(1, strong * 1.5);
-      const open = 0.5 + 0.18 * Math.min(1, tense) + 0.5 * wide;
+      const spin = spins[k] + this.notch(notch, k * 0.04) * wheel.notch + extra('spin');
+      const wide = this.opened(seen, k * gen.stagger, 0.05, 0.9) * Math.min(1, strong * 1.5);
+      const open = (0.5 + 0.18 * Math.min(1, tense) + 0.5 * wide) * (1 - clamp(extra('shut'), 0, 1));
       const count = Math.max(8, Math.round(wheel.eyes * many));
       more.push([count, spin % (2 * Math.PI), open, 0.56 - 0.3 * wide]);
     });
@@ -303,9 +593,11 @@ const GenAngels = {
       turns,
       rings,
       more,
-      puff: 1 + 0.28 * Math.max(0, c) - 0.1 * Math.max(0, -c),
-      opened: lids + 0.12 * tense + 0.9 * hit * this.opened(ages, late, 0.06, 0.8),
-      woken: hit * this.opened(ages, late, 0.05, 0.8),
+      puff: 1 + 0.28 * Math.max(0, c) - 0.1 * Math.max(0, -c) + Math.max(-0.5, moves[2].puff * strong),
+      opened:
+        (lids + 0.12 * tense + 0.9 * hit * this.opened(seen, late, 0.06, 0.8)) *
+        (1 - clamp(moves[2].lids * strong, 0, 1)),
+      woken: hit * this.opened(seen, late, 0.05, 0.8),
       near: 0.96 + 0.05 * Math.max(0, a),
     };
   },

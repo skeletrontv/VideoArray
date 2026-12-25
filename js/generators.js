@@ -1248,7 +1248,11 @@ const Generators = {
   MOST: [900000, 450000, 200000],
   shapes: 0, //     drawn this frame
   lastShapes: 1, // and the frame before
+  work: { count: 0, pixels: 0 }, // pictures drawn this frame (copies aren't), and the pixels the card worked out for them
+  lastWork: { count: 0, pixels: 0 }, // and the frame before (the FPS box's details)
   newFrame() {
+    this.lastWork = this.work;
+    this.work = { count: 0, pixels: 0 };
     if (this.shapes) this.lastShapes = this.shapes;
     this.shapes = 0;
   },
@@ -1257,6 +1261,7 @@ const Generators = {
 
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
+    this.work.count++;
     if (gen.scenes === 'project' || gen.scenes === 'cut') GenScenes.paint(ctx, rect, gen, project, now, look);
     else this.paintNow(ctx, rect, gen, project, now, look);
   },
@@ -1456,6 +1461,7 @@ const Generators = {
     ]);
     if (!this.warmUp(gl) || key !== this.drawn) {
       this.fit(canvas, w, h);
+      this.work.pixels += w * h;
       this.drawn = '';
       if (plain) {
         if (live) this.shapes++; // (a render's would leave the next preview frame coarse)

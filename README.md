@@ -356,8 +356,13 @@ don't act while you type in a field (except `Ctrl+S`), and while a render runs o
 
 **Quality and FPS** are two small boxes at the end of the transport bar. _FPS_ shows how many frames a second the
 preview draws while playing (while rendering, how many the render makes), in red when the preview can't keep up. Click
-it to choose the most it may draw. _Quality_ shows how big the preview is drawn; click it to choose. Hover either for
-the rest: the share of the clips' frames that came too late to show, and the step Quality Auto is on. When it's red:
+it to choose the most it may draw. _Quality_ shows how big the preview is drawn; click it to choose, hover it for the step
+Quality Auto is on.
+
+Hover _FPS_ while it plays for the details, over the last three seconds: what holds the number where it is (_Limit_), a
+bar for each frame with a line where it should be, how many came late, the time a frame takes in the app's own code and
+on the graphics card (live sources only), how many live pictures and clips it's drawing, the size it draws at, and about
+how often your screen refreshes. When it's red:
 pick a lower _Quality_ (`Q` for 50%), make proxies, try the other _Decode_ (left panel), use fewer cells or fewer
 blends at once.
 
@@ -502,6 +507,12 @@ there a change shows in the cells at once.
     inner (_Stagger_: how far apart), and they snap back tight while every eye opens wide and turns to you. _Turns on_ turns
     the wheels a notch, _Looks on_ makes the eyes jump to look somewhere else, _Tenses with_ opens them further and shivers the
     feathers the louder it is. Each follows the beats or bass, mid or high, or nothing. _Strength_: how far they're thrown.
+  - _Strike_ (Throne): what a strike does. **Burst** is the one above. **Clench**: the wheels slam shut round the eye, every
+    eye closed, then spring open. **Lunge**: the eye comes at you. **Tumble**: each wheel is flung right over. **Halo**: they
+    lock flat, facing you, and hold still. **Slash**: they turn on edge and sweep across like blades. **Bristle**: the feathers
+    shoot out as spines. **Judder**: out in three jerks. **Another each hit** plays all of them in a shuffled order.
+  - _Rings rest_ (Throne): the angles the wheels stand at between strikes. **Always the same**, **Its own** (each source or
+    cell another) or **New after each strike** (every strike leaves them at new angles).
   - In **Reach** a strike makes the limbs lash in at the eye and tear it open, then recoil; a turn swings them over to the
     other side. _Density_ is how many limbs, _Amount_ how long their spikes, _Thickness_ how broad they are.
   - The other three: a strike bursts the **Feather iris** open, throws the wings open in **Under the land** and whips the
@@ -512,7 +523,7 @@ there a change shows in the cells at once.
 - _Style_ **Statues**: scans of real sculptures, turning in the light: **Mary** (a mourning Penelope, with a halo), a **Shepherd**, an
   **Altar** with Anne, Mary and the child Jesus, **Eve**, **Satan** (the god Pan, with wings and horns) and **All together**. Two parts of
   a statue turn into blocks, wireframe, level lines or characters and wander over it, or jump on a hit; the blocks burst out on the bass.
-  _Stone_: white or black marble, bronze, plaster. _Detail_ is how much work it is: **Low** (4,000 triangles, no shadows) for slow
+  _Turning_: **Upright**, **Float** or **Tumble**. Satan's wings fold, open and stretch on the bass. _Stone_: white or black marble, bronze, plaster. _Detail_ is how much work it is: **Low** (4,000 triangles) for slow
   computers, up to **Full** (100,000); **Auto** goes by its size on the screen, and lower when _Quality_ Auto steps down. The scans are
   from [Three D Scans](https://threedscans.com) (`statues/LICENSE.md`).
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
@@ -785,7 +796,7 @@ js/genangels.js       GEN_ANGELS, GenAngels: their angels: how they strike, turn
 js/genangelshaders.js (its shaders: eyes, feathers, the Throne, Reach, Feather iris, Under the land, Strands, dither and engraving)
 js/statues.js         STATUES, Statues: the scanned statues (statues/<id>.js, by tools/statues/pack.py), their wires and blocks
 js/genstatues.js      GEN_STATUES, GenStatues: the live sources' statues: how they turn and break up, how much detail
-js/genstatueshaders.js (its shaders: marble, blocks, wires, level lines, ground, glow)
+js/genstatueshaders.js (its shaders: marble, blocks, wires, level lines, glow)
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
@@ -810,6 +821,7 @@ js/gentargets.js      GenTargets: the windows at the corners
 js/genwar.js          GenWar: colours firing missiles at each other
 js/panels/field.js    the panel rows for those
 js/panels/lens.js     the panel rows for the zoom-in map's transitions
+js/panels/fpsdetails.js  what hovering the FPS box shows
 js/genlink.js         GenLink: live sources that share a place and the spot picked in it
 js/genloop.js         GEN_AT_LOOP, GenLoop: live sources at the loop point of a Clip, and in a long Show
 js/gencopies.js       GenCopies: Synced live sources (and Cells: Same), drawn once a frame and copied to every cell

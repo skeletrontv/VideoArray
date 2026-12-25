@@ -1881,6 +1881,41 @@ body.tabbing .transport-row > .gauge:focus-within {
   display: flex;
   flex-direction: column;
 }
+/* pointed at while playing, FPS tells more (panels/fpsdetails.js): a name and a figure a line, and a bar a frame */
+#fps .gauge-tip:has(.gauge-row) {
+  width: 300px;
+  box-sizing: border-box;
+  white-space: normal;
+  text-align: left;
+}
+.gauge-tip .gauge-row {
+  display: flex;
+  gap: 8px;
+}
+.gauge-tip .gauge-row small {
+  flex: 0 0 52px;
+  font-size: 10px;
+  line-height: 17px;
+}
+.gauge-tip .gauge-row.warn {
+  color: var(--danger);
+}
+.gauge-graph {
+  flex: none;
+  width: 100%;
+  height: 30px;
+  margin: 4px 0;
+  fill: var(--line-strong);
+}
+.gauge-graph .late {
+  fill: var(--danger);
+}
+.gauge-graph .due {
+  fill: none;
+  stroke: var(--fg);
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}
 #rec {
   display: inline-flex; /* (the narrow bar hides it) */
   align-items: center;

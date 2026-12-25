@@ -100,7 +100,8 @@ const check = (ok, what, more) => {
       ...Object.keys(GEN_STATUE_STONES).map((stone) => ({ stone, partB: 'chars' })),
       { finish: 'pixels' },
       { finish: 'ascii' },
-      { floor: false, worn: false, partB: 'lines' },
+      { worn: false, partB: 'lines' },
+      { floats: 'tumble', worn: false, partB: 'lines' },
     ];
     for (const statue of Object.keys(GEN_STATUES))
       for (const way of statue === 'mary' || statue === 'satan' ? ways : ways.slice(1, 4)) {
@@ -198,8 +199,8 @@ const check = (ok, what, more) => {
     });
     Generators.recent = (project, now, source) => [{ index: 5, since: source === hit ? 0.02 : 3, flow: 0 }];
     const says = (gen) => {
-      const { figures, burst, flare } = Generators.state(gen, Project.data, 7.3).statue;
-      return JSON.stringify([figures, burst.toFixed(2), flare.toFixed(2)]);
+      const { figures, burst, flare, open } = Generators.state(gen, Project.data, 7.3).statue;
+      return JSON.stringify([figures, open.toFixed(2), burst.toFixed(2), flare.toFixed(2)]);
     };
     for (const key of Object.keys(GEN_STATUE_SOUND))
       for (const band of ['bass', 'mid', 'high']) {
