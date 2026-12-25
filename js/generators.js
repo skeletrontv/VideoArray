@@ -841,7 +841,7 @@ const Generators = {
   },
 
   /* a moment that shows a recipe of `style` well, with the test beat, for its small pictures (seconds) */
-  cardTime: (style) => ({ bio: 6.4, angels: 3.36, statues: 5.55 })[style] || 3.1,
+  cardTime: (style) => ({ bio: 6.4, angels: 3.36, statues: 9.55 })[style] || 3.1,
 
   /* How one cell differs from the others playing `gen` (gen.vary), from a hash of its seed (`cellSeed`; null:
      none) → { time (s added), beats (added to the beat's number), phase (beats the auto changes move by), seed }. */

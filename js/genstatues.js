@@ -66,6 +66,7 @@ const GEN_STATUE_DEFAULTS = {
   wander: 'up', //      where the parts go by themselves: a GEN_STATUE_WAYS name
   stone: 'marble', //   a GEN_STATUE_STONES name
   worn: true, //        a halo, wings, horns
+  spin: 6, //           turns a minute
   floats: 'float', //   how it turns: a GEN_STATUE_FLOATS name
   detail: 'auto', //    a GEN_STATUE_DETAILS name
   burstOn: 'bass',
@@ -116,6 +117,19 @@ Object.assign(
         'Mary, bronze',
         { stone: 'bronze', colour: '#d89a5a', colour2: '#7dffd0', partA: 'lines', partB: 'blocks' },
       ],
+      marywhite: [
+        'Mary, white',
+        {
+          stone: 'plaster',
+          partA: 'none',
+          partB: 'none',
+          back: '#ffffff',
+          worn: false,
+          glow: 0,
+          spin: 15,
+          colour2: '#c8ccd2',
+        },
+      ],
       eveascii: [
         'Eve in characters',
         {
@@ -155,6 +169,7 @@ const GenStatues = {
     ])
       if (out[key] !== 'auto') out[key] = pick(out[key], GEN_STATUE_PARTS, usual);
     out.wander = pick(out.wander, GEN_STATUE_WAYS, 'up');
+    out.spin = Number.isFinite(Number(out.spin)) ? clamp(Number(out.spin), 0, 40) : 6;
     out.stone = pick(out.stone, GEN_STATUE_STONES, 'marble');
     out.detail = pick(out.detail, GEN_STATUE_DETAILS, 'auto');
     for (const key of Object.keys(GEN_STATUE_SOUND)) out[key] = pick(out[key], GEN_SOURCES, 'off');
@@ -164,18 +179,18 @@ const GenStatues = {
 
   /* ── what is where: a function of the time and the hits ── */
 
-  /* who stands where: [scan, x, z, size, angle it starts at, turns a second (radians), wears] */
+  /* who stands where: [scan, x, z, size, angle it starts at, which way it turns (0: it can't, it sways), wears] */
   SCENES: {
-    mary: [['mary', 0, 0, 1, -1, 0.24, 'halo']],
-    shepherd: [['shepherd', 0, 0, 1, -1.6, 0.4, '']],
+    mary: [['mary', 0, 0, 1, 0.4, 1, 'halo']],
+    shepherd: [['shepherd', 0, 0, 1, 0.7, 1, '']],
     altar: [['altar', 0, 0, 1, 0, 0, '']], // (carved on one side only: it sways)
-    eve: [['eve', 0, 0, 1, -1.9, 0.36, '']],
-    satan: [['satan', 0, 0, 1, -1.5, 0.26, 'wings+horns']],
+    eve: [['eve', 0, 0, 1, 0.3, 1, '']],
+    satan: [['satan', 0, 0, 1, 0.15, 1, 'wings+horns']],
     gathering: [
-      ['satan', 0, -1, 1.22, 0, 0, 'wings+horns'],
-      ['mary', -1.5, 0.55, 0.86, -0.3, 0.24, 'halo'],
-      ['shepherd', 2.0, 0.25, 0.72, 0.3, -0.24, ''],
-      ['eve', 0.95, 0.95, 0.66, -0.2, 0.3, ''],
+      ['satan', 0, -1, 1.22, 0, 1, 'wings+horns'],
+      ['mary', -1.5, 0.55, 0.86, -0.3, 1, 'halo'],
+      ['shepherd', 2.0, 0.25, 0.72, 0.3, -1, ''],
+      ['eve', 0.95, 0.95, 0.66, -0.2, 1, ''],
     ],
   },
   /* what the camera has to have in the picture: [half its width, its height, where the face is] */
@@ -209,15 +224,16 @@ const GenStatues = {
     const [jump, snap] = [latest(gen.jumpOn), latest(gen.snapOn)];
     const chance = (n, salt) => seededRandom((vary.seed + n * 7919 + salt * 104729) >>> 0)();
     const t = time * gen.speed + vary.time;
+    const spun = (((time + vary.time) * gen.spin) / 60) * 2 * Math.PI; // (its own speed, whatever Speed says)
     const turn = Math.floor((Math.max(0, beat.index) + vary.phase) / gen.every);
     const kinds = Object.keys(GEN_STATUE_PARTS);
     const name = Object.keys(GEN_STATUES)[u.uPattern];
 
-    const figures = this.SCENES[name].map(([scan, x, z, size, from, rate, wears], who) => {
+    const figures = this.SCENES[name].map(([scan, x, z, size, from, way, wears], who) => {
       const angle =
         from +
-        (rate ? t * rate : 0.5 * Math.sin(t * 0.35)) +
-        (snap ? GenAngels.notch(snap, who * 0.05) * (Math.PI / 4) * (rate < 0 ? -1 : 1) : 0);
+        (way ? way * spun : 0.5 * Math.sin(spun * 0.55)) +
+        (snap ? GenAngels.notch(snap, who * 0.05) * (Math.PI / 4) * (way < 0 ? -1 : 1) : 0);
       // the two parts
       const first = 1 + Math.floor(chance(turn, 11 + who) * 4);
       const second = 1 + ((first + Math.floor(chance(turn, 31 + who) * 3)) % 4); // (never the same as the first)
@@ -247,7 +263,7 @@ const GenStatues = {
         };
       });
       const wave = (rate, from) => Math.sin(t * rate + from + who * 2.1);
-      const lean = { upright: [0, 0], float: [0.16 * wave(0.43, 0.6), 0.1 * wave(0.31, 2)], tumble: [t * 0.37 + who, t * 0.23] }[gen.floats]; // prettier-ignore
+      const lean = { upright: [0, 0], float: [0.09 * wave(0.43, 0.6), 0.06 * wave(0.31, 2)], tumble: [t * 0.37 + who, t * 0.23] }[gen.floats]; // prettier-ignore
       const turned = this.turn(angle, ...lean);
       const bob = gen.floats === 'upright' ? 0 : 0.045 * wave(0.7, 0);
       // (it turns about its middle, one high)

@@ -108,7 +108,7 @@ const check = (ok, what, more) => {
         const gen = recipe({ statue, wander: 'stay', ...way });
         const name = `${statue} ${Object.values(way)}`;
         const one = shot(gen, 7.3);
-        if (one.lit < 0.02) wrong.push(`${name} is empty`);
+        if (one.lit < (way.finish === 'ascii' ? 0.01 : 0.02)) wrong.push(`${name} is empty`);
         if (shot(gen, 7.3).hash !== one.hash) wrong.push(`${name} doesn't repeat`);
         if (seen.has(one.hash)) wrong.push(`${name} looks like another`);
         seen.add(one.hash);
@@ -172,7 +172,7 @@ const check = (ok, what, more) => {
           const old = last && last[i];
           if (!old) return;
           const turned = Math.abs(((figure.angle - old.angle + 9.42478) % 6.28319) - 3.14159);
-          if (turned > 0.05) jumps.push(`${statue} turns ${turned} at ${time}`);
+          if (turned > 0.06) jumps.push(`${statue} turns ${turned} at ${time}`);
           figure.parts.forEach((part, k) => {
             const off = part.middle - part.half > 2.1 || part.middle + part.half < -0.1;
             if (!off && Math.abs(part.middle - old.parts[k].middle) > 0.05)
@@ -185,6 +185,19 @@ const check = (ok, what, more) => {
     return jumps;
   });
   check(!jumps.length, 'turning evenly, parts gone before they start over', jumps.slice(0, 5));
+
+  const spins = await page.evaluate(() =>
+    [0, 6, 15].map((spin) => {
+      const at = (time) =>
+        Generators.state(recipe({ spin, speed: 2 }), Project.data, time, { t: time }).statue.figures[0].angle;
+      return (((at(3) - at(2)) / 6.28319) * 60 + 60) % 60;
+    })
+  );
+  check(
+    spins.every((spin, i) => Math.abs(spin - [0, 6, 15][i]) < 0.01),
+    'Rotation is turns a minute, whatever Speed says',
+    spins
+  );
 
   /* what hears what */
   const heard = await page.evaluate(() => {

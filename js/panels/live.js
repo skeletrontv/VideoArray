@@ -207,6 +207,13 @@ Object.assign(UI, {
         ],
         (value) => set((gen) => (gen.worn = value === 'on'))
       ),
+      spin: this.range(
+        0,
+        40,
+        0.5,
+        (value) => set((gen) => (gen.spin = value)),
+        (value) => (value ? `${(60 / value).toFixed(value > 6 ? 1 : 0)} s` : 'Off')
+      ),
       floats: this.toggles(Object.entries(GEN_STATUE_FLOATS), (value) => set((gen) => (gen.floats = value))),
       detail: this.select(Object.entries(GEN_STATUE_DETAILS), (value) => set((gen) => (gen.detail = value))),
       statueZoom: this.amount((value) => set((gen) => (gen.zoom = value))),
@@ -615,10 +622,18 @@ Object.assign(UI, {
         ),
         this.row('Second part', controls.partB),
         this.toggleRow('Parts go', controls.wander, 'Which way the parts wander over the statue.'),
+        this.row(
+          'Rotation',
+          controls.spin,
+          controls.spin.readout,
+          this.info(
+            'How fast it turns: the seconds a whole turn takes. The altar is carved on one side only, so it sways instead. Speed is for everything else: the parts, the floating, the wings.'
+          )
+        ),
         this.toggleRow(
           'Turning',
           controls.floats,
-          'Upright: round its own height. Float: that, swaying and bobbing in space. Tumble: every way round. Speed says how fast.'
+          'Upright: round its own height. Float: that, swaying and bobbing in space. Tumble: every way round.'
         ),
         this.row('Stone', controls.stone),
         this.toggleRow('Wears', controls.worn, "Mary's halo, Satan's wings and horns."),
@@ -1534,6 +1549,7 @@ Object.assign(UI, {
     controls.statuePunch.show(gen.punch);
     controls.wander.show(gen.wander);
     controls.floats.show(gen.floats);
+    controls.spin.show(gen.spin);
     controls.worn.show(gen.worn ? 'on' : 'off');
     for (const [key, pick] of controls.statueSound) pick.value = gen[key];
     controls.strikeRow.hidden = controls.restRow.hidden = gen.angel !== 'throne';
