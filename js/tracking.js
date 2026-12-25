@@ -69,6 +69,9 @@ const Tracking = {
   REST_AFTER: 60000,
   STUCK: 20000, //          ms without an answer: the thread is started again
   EASE_IN: 80, //           ms a box takes to move most of the way to where a face was last seen
+  QUICK: { most: 30, ease: 35 }, // …and looks a second, where something is worn on the face (camera.wear)
+  AHEAD: 140, //            ms, at most, that what is worn is moved on the way the face was going
+  PLACES: ['x', 'y', 'w', 'h', 'lx', 'ly', 'rx', 'ry'], // a face's box and eyes
   STALE: 4000, //           ms marks stay without a new look
 
   on: 'cpu',
@@ -211,11 +214,13 @@ const Tracking = {
       const { camera, since } = this.busy || {};
       this.busy = null;
       this.nextAt =
-        now + Math.max(data.took * (1 / this.DUTY[this.level()] - 1), 1000 / this.MOST - data.took);
+        now + Math.max(data.took * (1 / this.DUTY[this.level()] - 1), 1000 / this.most() - data.took);
       const kept = this.seen.get(camera);
       if (!kept) return;
       const { faces, signs, bodies, hands, took } = data;
-      Object.assign(kept, { faces: this.follow(kept.faces, faces), signs, bodies, hands, took, at: now });
+      const passed = since - (kept.since || 0);
+      Object.assign(kept, { faces: this.follow(kept.faces, faces, passed), signs, bodies, hands, took });
+      Object.assign(kept, { at: now, since });
       kept.times = [...kept.times.filter((time) => now - time < 2000), now];
       if (faces.length) kept.faceAt = since;
       this.remember(Cameras.find(Project.data, camera), kept, since);
@@ -227,9 +232,10 @@ const Tracking = {
     if (!camera) return;
     const seconds = Math.max(camera.delay, camera.keep ? FaceClips.settings.length + 4 : 0);
     const { faces, signs } = seen;
-    if (seconds) seen.past.push({ at, faces: faces.map(({ drawn, ...face }) => face), signs });
+    if (seconds) seen.past.push({ at, faces: faces.map(({ drawn, speed, ...face }) => face), signs });
     while (seen.past.length && seen.past[0].at < at - (seconds + 4) * 1000) seen.past.shift();
     FaceClips.saw(camera, faces, at);
+    FaceTricks.saw(camera, signs, at);
   },
 
   /* the marks for the picture taken at `at`: between the looks before and after it */
@@ -242,20 +248,33 @@ const Tracking = {
       const next = after && after.faces.find(({ id }) => id === face.id);
       const share = next ? (at - before.at) / (after.at - before.at) : 0;
       const drawn = {};
-      for (const key of ['x', 'y', 'w', 'h'])
+      for (const key of this.PLACES)
         drawn[key] = next ? face[key] + (next[key] - face[key]) * share : face[key];
       return { ...face, drawn };
     });
     return { faces, signs: before.signs };
   },
 
-  /* the new boxes, setting out from where the same faces' are drawn now */
-  follow(before, faces) {
+  /* The new boxes, setting out from where the same faces' are drawn now. `passed`: ms between the two looks; how fast
+     each goes is kept with it (speed: shares a ms, steadied). */
+  follow(before, faces, passed) {
     return faces.map((face) => {
       const old = before.find(({ id }) => id === face.id);
-      const { x, y, w, h } = old ? old.drawn : face;
-      return { ...face, drawn: { x, y, w, h } };
+      const drawn = {};
+      const speed = {};
+      for (const key of this.PLACES) {
+        drawn[key] = old && Number.isFinite(old.drawn[key]) ? old.drawn[key] : face[key];
+        const now = old && passed > 0 && passed < 400 ? (face[key] - old[key]) / passed : 0;
+        speed[key] = old ? ((old.speed || {})[key] || 0) * 0.4 + now * 0.6 || 0 : 0;
+      }
+      return { ...face, drawn, speed };
     });
+  },
+
+  /* looks a second, at most */
+  most() {
+    const quick = this.shown.some((id) => (Cameras.find(Project.data, id) || {}).wear !== 'none');
+    return quick ? this.QUICK.most : this.MOST;
   },
 
   /* ── when to look ── */
@@ -276,10 +295,14 @@ const Tracking = {
       const seen = this.seen.get(camera);
       if (!seen || (Cameras.find(project, camera) || {}).input !== id) continue;
       if (now - seen.at > this.STALE) seen.faces = seen.signs = [];
-      const step = 1 - Math.exp(-(now - (seen.movedAt || now)) / this.EASE_IN);
+      const worn = Cameras.find(project, camera).wear !== 'none';
+      const ease = worn ? this.QUICK.ease : this.EASE_IN;
+      const step = 1 - Math.exp(-(now - (seen.movedAt || now)) / ease);
       seen.movedAt = now;
-      for (const face of seen.faces)
-        for (const key of ['x', 'y', 'w', 'h']) face.drawn[key] += (face[key] - face.drawn[key]) * step;
+      // (what was seen is a little old by now: what's worn goes on the way the face was going)
+      const ahead = worn ? Math.min(this.AHEAD, now - (seen.since || now)) : 0;
+      for (const { drawn, speed, ...face } of seen.faces)
+        for (const key of this.PLACES) drawn[key] += (face[key] + speed[key] * ahead - drawn[key]) * step;
     }
     if (this.state !== 'ready') return;
     if (this.busy) {
@@ -363,12 +386,17 @@ const Tracking = {
 
   /* ── drawing ── */
 
+  /* what is seen on `camera`'s picture now, or on the one taken at `at` (null: nothing yet) */
+  now(camera, at) {
+    const seen = this.seen.get(camera.id);
+    return seen && at ? this.marksAt(seen, at) : seen || null;
+  },
+
   /* The marks of `camera` over its picture (width × height), of which the rectangle sx, sy, sw, sh is drawn at dx, dy,
      dw, dh: as Cameras.view's draw is called. `at`: when the picture was taken, if it's shown late. White on black,
      so they show on any picture. */
   paint(ctx, camera, { width, height, at }, sx, sy, sw, sh, dx, dy, dw, dh) {
-    const now = camera.track && camera.marks && this.seen.get(camera.id);
-    const seen = now && at ? this.marksAt(now, at) : now;
+    const seen = camera.track && camera.marks ? this.now(camera, at) : null;
     if (!seen || (!seen.faces.length && !seen.signs.length)) return;
     const place = ({ x, y, w, h }) => ({
       x: dx + (((camera.mirror ? 1 - x - w : x) * width - sx) / sw) * dw,

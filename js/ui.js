@@ -266,7 +266,12 @@ const UI = {
     });
     // a clip or folder dropped on cells of the preview
     Bus.on('assign', ({ cells, source }) => {
-      for (const index of cells) Project.data.cells[index].source = source;
+      const { face, ...plays } = source; // (a face of a camera: this cell's while it's there)
+      for (const index of cells) {
+        Project.data.cells[index].source = plays;
+        if (face) FaceFocus.pin(index, plays.id, face);
+        else FaceFocus.pins.delete(index);
+      }
       Project.changed('cells', { apart: true });
     });
     Bus.on('swapcells', ({ from, to }) => this.swapCells(from, to)); // a cell dragged onto another

@@ -3,7 +3,7 @@
  * Defines: CAMERA_SIZES, Cameras
  *
  * An input (project.inputs: { id, name, size, split }) is one device. Its cameras (project.cameras: { id, name,
- * input, part, mirror, trim, track, marks, delay, keep }) are what cells show: the whole picture, or, for a capture
+ * input, part, mirror, trim, track, marks, delay, keep, and LOOKS }) are what cells show: the whole picture, or, for a capture
  * card carrying four cameras in a 2×2 grid, a quarter each. A cell plays one as a source { kind: 'camera', id }; the
  * schedule gets a stand-in clip for it (clipFor: `live` like a live source's, and `camera`), so cameras work
  * wherever clips do: spans, matrix groups, your folders, swaps and transitions, 4:3, filters, the wall.
@@ -23,6 +23,9 @@
  * to nothing and it's back at once. Feeds are live only: outside the preview's own drawing (`live`, set by
  * Preview.draw) a camera draws black, so renders and stills show black there.
  *
+ * A camera's own look (LOOKS) is a filter and an effect (camerafx.js), and what it does with the faces and hand signs that
+ * tracking finds: zoom in on them, 2027 glasses (facetricks.js).
+ *
  * With `track` on, faces and hand signs are marked on the camera's picture (tracking.js);
  * with a `delay` it is shown that many seconds late, and with `keep` clips of faces are saved (cameradelay.js,
  * faceclips.js). Several cameras can show the same part of an input: one live and one late, say (copy).
@@ -40,6 +43,21 @@ const Cameras = {
   clips: new Map(), // camera id → its stand-in clip (kept, so caches keyed by the object hold)
   live: false,
   LEAD: 2.5, // seconds before a camera comes in that its video starts playing
+  /* a camera's look, as a new one has it: nothing done to the picture */
+  LOOKS: {
+    filter: 'none', //    a CAMERA_FILTERS name
+    effect: 'none', //    a CAMERA_EFFECTS name,
+    effectSize: 1, //     0.4–3: how big its dots, letters or lines are
+    onPulse: 'off', //    what the sound does (CAMERA_SOUNDS names): the effect swells,
+    onGlitch: 'off', //   the picture tears,
+    onPixels: 'off', //   it turns into blocks,
+    onFace: 'off', //     the next face
+    focus: 'off', //      a CAMERA_FOCUS name
+    faceSize: 0.55, //    0.2–0.9: a face's share of the height when zoomed in
+    faceEvery: 4, //      seconds a face, One by one
+    wear: 'none', //      a CAMERA_WEAR name
+    signs: false, //      hand signs set something off (SIGN_TRICKS)
+  },
   TRIM: [-0.2, 0.45], // how far an edge can be moved out or in, as a share of the camera's part
 
   /* ── the project's side ── */
@@ -71,6 +89,7 @@ const Cameras = {
         marks: camera.marks !== false, // tracking's marks are shown
         delay: clamp(Number(camera.delay) || 0, 0, CameraMemory.MOST),
         keep: !!camera.keep,
+        ...this.looks(camera),
         // each edge moved in (or out, below 0), as a share of the part's width or height
         trim: Object.fromEntries(
           ['left', 'right', 'top', 'bottom'].map((side) => [
@@ -79,6 +98,20 @@ const Cameras = {
           ])
         ),
       }));
+  },
+
+  /* the camera's LOOKS, each something it can be */
+  looks(camera) {
+    const out = { ...this.LOOKS };
+    const lists = { filter: CAMERA_FILTERS, effect: CAMERA_EFFECTS, focus: CAMERA_FOCUS, wear: CAMERA_WEAR };
+    for (const key of ['onPulse', 'onGlitch', 'onPixels', 'onFace']) lists[key] = CAMERA_SOUNDS;
+    for (const [key, list] of Object.entries(lists))
+      if (Object.hasOwn(list, camera[key])) out[key] = camera[key];
+    out.effectSize = clamp(Number(camera.effectSize) || 1, 0.4, 3);
+    out.faceSize = clamp(Number(camera.faceSize) || this.LOOKS.faceSize, 0.2, 0.9);
+    out.faceEvery = clamp(Number(camera.faceEvery) || 4, 1, 60);
+    out.signs = !!camera.signs;
+    return out;
   },
 
   find(project, id) {
@@ -98,7 +131,15 @@ const Cameras = {
     while (taken.has(`CAM ${n}`)) n++;
     const trim = { left: 0, right: 0, top: 0, bottom: 0 };
     const camera = { id: this.newId('camera'), name: `CAM ${n}`, input: input.id, part };
-    Object.assign(camera, { mirror: false, track: false, marks: true, delay: 0, keep: false, trim });
+    Object.assign(camera, {
+      mirror: false,
+      track: false,
+      marks: true,
+      delay: 0,
+      keep: false,
+      trim,
+      ...this.LOOKS,
+    });
     Project.data.cameras.push(camera);
     return camera;
   },
@@ -225,21 +266,25 @@ const Cameras = {
   },
 
   /* The picture a camera takes its part of → { image, width, height, area: what of the input it is, at }: the
-     video, or what it was `delay` seconds ago (null while there's nothing yet). */
+     video, or what it was `delay` seconds ago (null while there's nothing yet). `whose` and `key` name it (CameraFx). */
   source(camera, feed) {
     const late = camera.delay > 0 ? CameraMemory.source(camera) : undefined;
-    if (late !== undefined) return late;
+    if (late) return { ...late, whose: camera.id, key: `${camera.id}:${late.at}` };
+    if (late === null) return null;
     const { video } = feed;
     const area = { x: 0, y: 0, w: 1, h: 1 };
-    return { image: video, width: video.videoWidth, height: video.videoHeight, area };
+    const [width, height] = [video.videoWidth, video.videoHeight];
+    return { image: video, width, height, area, whose: camera.input, key: `${feed.asked}:${feed.frame}` };
   },
 
-  /* a layer showing a camera → a picture for Compositor.cells: its part of the video, or black without a feed */
-  picture(layer, project) {
+  /* a layer showing a camera → a picture for Compositor.cells: its part of the video, or black without a feed. `cell`:
+     the one it's in (each can be on a face of its own). */
+  picture(layer, project, cell = null) {
     const camera = this.find(project, layer.clip.live);
     const feed = this.live ? this.feedOf(camera) : null;
     const source = feed && this.source(camera, feed);
-    const { width, height, draw } = source ? this.view(camera, source) : { width: 1920, height: 1080 };
+    const index = cell ? project.cells.indexOf(cell) : -1;
+    const { width, height, draw } = source ? this.view(camera, source, index) : { width: 1920, height: 1080 };
     const black = (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
       ctx.fillStyle = '#000';
       ctx.fillRect(dx, dy, dw, dh);
@@ -247,9 +292,11 @@ const Cameras = {
     return Compositor.picture(layer, width, height, draw || black);
   },
 
-  /* a camera's part of a source (above) as a picture of its own, with what tracking marks on it
-     → { width, height, draw(ctx, source rect, destination rect) } */
-  view(camera, { image, width: across, height: down, area, at }) {
+  /* A camera's part of a source (above) as a picture of its own, with its look and what tracking marks on it
+     → { width, height, draw(ctx, source rect, destination rect) }. `index`: the cell it's for (-1: none, its tile). It is
+     always as big as the camera's whole part: zoomed in on a face, that part of it fills it. */
+  view(camera, source, index = -1) {
+    const { image, width: across, height: down, area, at } = source;
     const box = this.box(camera);
     const left = ((box.x - area.x) / area.w) * across;
     const top = ((box.y - area.y) / area.h) * down;
@@ -266,9 +313,55 @@ const Cameras = {
       ctx.drawImage(image, left + width - sx - sw, top + sy, sw, sh, dx, dy, dw, dh);
       ctx.restore();
     };
-    const draw = (ctx, ...rects) => {
-      picture(ctx, ...rects);
-      Tracking.paint(ctx, camera, { width, height, at }, ...rects);
+    const moment = at || performance.now();
+    const focus = index < 0 ? null : FaceFocus.view(camera, index);
+    const { glitch, punch } = FaceTricks.strength(camera, moment);
+    const effect = CameraFx.state(camera, { glitch });
+    const draw = (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
+      // closer: the same rectangle, within the part that fills the picture now
+      let part = focus || FaceFocus.WHOLE;
+      const pushed = 1 - 0.16 * punch;
+      if (pushed < 1) {
+        const [w, h] = [part.w * pushed, part.h * pushed];
+        part = { x: part.x + (part.w - w) / 2, y: part.y + (part.h - h) / 2, w, h };
+      }
+      const from = camera.mirror ? 1 - part.x - part.w : part.x;
+      const [x, y, w, h] = [
+        from * width + sx * part.w,
+        part.y * height + sy * part.h,
+        sw * part.w,
+        sh * part.h,
+      ];
+      const seen = camera.track ? Tracking.now(camera, at) : null;
+      const faces = seen ? seen.faces : [];
+      // a point of the camera's part, as shares of it → where it is drawn
+      const place = (px, py) => ({
+        x: dx + (((camera.mirror ? 1 - px : px) * width - x) / w) * dw,
+        y: dy + ((py * height - y) / h) * dh,
+      });
+      let drawn = false;
+      if (effect) {
+        const shares = camera.mirror
+          ? { x: (left + width - x) / across, w: -w / across }
+          : { x: (left + x) / across, w: w / across };
+        const bumps = CameraFx.DEEP.includes(camera.effect)
+          ? faces.map(({ drawn: face }) => {
+              const middle = place(face.x + face.w / 2, face.y + face.h / 2);
+              const half = [((face.w / 2) * width) / w, ((face.h / 2) * height) / h];
+              return [(middle.x - dx) / dw, (middle.y - dy) / dh, ...half];
+            })
+          : [];
+        const share = { ...shares, y: (top + y) / down, h: h / down };
+        drawn = CameraFx.draw(ctx, source, share, effect, bumps, dx, dy, dw, dh);
+      }
+      if (!drawn) picture(ctx, x, y, w, h, dx, dy, dw, dh);
+      if (drawn && camera.effect === 'mirrors') return; // (nothing is where it was)
+      const tall = (height / h) * dh;
+      // (a piece of what was just drawn, for a hand in blocks)
+      const piece = (c, px, py, pw, ph, ...to) =>
+        picture(c, x + ((px - dx) / dw) * w, y + ((py - dy) / dh) * h, (pw / dw) * w, (ph / dh) * h, ...to);
+      FaceTricks.over(ctx, camera, faces, moment, place, tall, piece, dx, dy, dw, dh);
+      Tracking.paint(ctx, camera, { width, height, at }, x, y, w, h, dx, dy, dw, dh);
     };
     return { width, height, draw };
   },
@@ -490,6 +583,7 @@ const Cameras = {
       video.requestVideoFrameCallback(next);
       CameraMemory.frame(id, feed);
       Tracking.frame(id, feed);
+      FaceFocus.frame(id);
       Preview.cameraFrame();
       UI.drawCameraTiles();
     };

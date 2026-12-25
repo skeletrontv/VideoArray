@@ -721,6 +721,7 @@ const Preview = {
     Mosh.release(this.mosh, this.UNUSED_AFTER);
     Combined.release(this.UNUSED_AFTER);
     Bulge.release(this.shown || Project.data);
+    CameraFx.release();
   },
 
   /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
