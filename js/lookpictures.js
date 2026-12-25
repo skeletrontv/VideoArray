@@ -121,4 +121,8 @@ const LOOK_PICTURES = {
   pietawhite: 'xjt4oc',
   marywhite: '1ubsru6',
   eveascii: '10u1vua',
+  crucifixengraved: '1o12fxb',
+  crucifixxray: 'tk91jw',
+  crucifixmoon: 'uc4p5y',
+  crucifixeyes: '1bvono9',
 };

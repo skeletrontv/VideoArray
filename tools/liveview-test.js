@@ -55,13 +55,13 @@ function check(ok, message) {
       ])[0];
     return Object.entries(GEN_LOOKS)
       .filter(([, [, look]]) =>
-        ['dots', 'vectors', 'screens', 'bio', 'angels', 'statues'].includes(look.style)
+        ['dots', 'vectors', 'screens', 'bio', 'angels', 'statues', 'crucifix'].includes(look.style)
       )
       .map(([key]) => key);
   });
   check(
     keys.length >= 38,
-    `there are ${keys.length} ready-made pixel, vector, screen, biology, angel and statue sources`
+    `there are ${keys.length} ready-made pixel, vector, screen, biology, angel, statue and crucifix sources`
   );
   const wrong = await page.evaluate(async (keys) => {
     const wrong = [];

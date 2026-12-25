@@ -115,6 +115,7 @@ function check(ok, message) {
       scenes: GEN_SCENES,
       atLoop: GEN_AT_LOOP,
       statue: auto(GEN_STATUES),
+      crucifix: auto(GEN_CRUCIFIXES),
       partA: auto(GEN_STATUE_PARTS),
       partB: auto(GEN_STATUE_PARTS),
       wander: GEN_STATUE_WAYS,
@@ -124,7 +125,13 @@ function check(ok, message) {
       spin: { 0: 1, 12.5: 1, 40: 1 },
       loopEffect: { ...BLEND_MODES, ...TRANSITIONS },
     };
-    for (const triggers of [GEN_TRIGGERS, GEN_BIO_SOUND, GEN_ANGEL_SOUND, GEN_STATUE_SOUND])
+    for (const triggers of [
+      GEN_TRIGGERS,
+      GEN_BIO_SOUND,
+      GEN_ANGEL_SOUND,
+      GEN_STATUE_SOUND,
+      GEN_CRUCIFIX_SOUND,
+    ])
       for (const key of Object.keys(triggers)) tables[key] = GEN_SOURCES;
     const lost = [];
     let tried = 0;
