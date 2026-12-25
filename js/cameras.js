@@ -16,6 +16,9 @@
  * without id or name (`hidden`), and asks again for each getUserMedia. The question has its own list to pick from, and
  * the camera it opens does tell its id and name, which work from then on: so there `devices` is those met before.
  *
+ * No input is on until the user switches it on, each time the app opens: loading the app or a project never asks for a
+ * camera. `feeds` has the inputs that are on.
+ *
  * An input that nothing on screen shows keeps its device open but pauses its video (tend), so its frames cost next
  * to nothing and it's back at once. Feeds are live only: outside the preview's own drawing (`live`, set by
  * Preview.draw) a camera draws black, so renders and stills show black there.
@@ -29,7 +32,7 @@
 const CAMERA_SIZES = { 360: [640, 360], 720: [1280, 720], 1080: [1920, 1080] };
 
 const Cameras = {
-  KEY: 'videoarray.cameras', // localStorage: { input id: { deviceId, label, on, picture: { setting: value } } }
+  KEY: 'videoarray.cameras', // localStorage: { input id: { deviceId, label, picture: { setting: value } } }
   kept: {},
   devices: [], //  the video inputs Chrome lists: { deviceId, label } (while `hidden`: the ones met before)
   hidden: false, // Chrome keeps its list to itself
@@ -284,17 +287,16 @@ const Cameras = {
 
   init() {
     this.kept = Saved.read(this.KEY, {});
-    Bus.on('project', (what) => {
+    Bus.on('project', () => {
       for (const id of [...this.feeds.keys()]) if (!this.input(id)) this.close(id); // removed, or another project
-      if (what === 'all') this.startKept(false);
     });
     document.addEventListener('visibilitychange', () => this.tend());
     if (navigator.mediaDevices)
       navigator.mediaDevices.addEventListener('devicechange', async () => {
         await this.list();
-        this.startKept(true); // one that was unplugged is back
+        this.restart(); // one that was unplugged is back
       });
-    this.startKept(false);
+    this.list().catch(() => {}); // (their names, where Chrome tells them: it asks nothing)
   },
 
   keep(id, values) {
@@ -303,15 +305,12 @@ const Cameras = {
   },
 
   isOn(id) {
-    return !!(this.kept[id] && this.kept[id].on);
+    return this.feeds.has(id);
   },
 
-  /* start the inputs that were on; `again`: also those that couldn't start, or stopped */
-  startKept(again) {
-    for (const { id } of Project.data.inputs) {
-      const feed = this.feeds.get(id);
-      if (this.isOn(id) && (!feed || (again && !['live', 'starting'].includes(feed.state)))) this.start(id);
-    }
+  /* try the inputs that are on but couldn't start, or stopped, once more */
+  restart() {
+    for (const [id, { state }] of [...this.feeds]) if (!['live', 'starting'].includes(state)) this.start(id);
   },
 
   /* read the list of devices */
@@ -391,7 +390,6 @@ const Cameras = {
     this.close(id);
     const feed = { state: 'starting', problem: '', frame: 0, asked: newSeed(), deviceId: '', playing: false };
     this.feeds.set(id, feed);
-    this.keep(id, { on: true });
     Bus.emit('cameras');
     const stale = () => this.feeds.get(id) !== feed; // stopped, or started again, meanwhile
     let stream = null;
@@ -469,10 +467,9 @@ const Cameras = {
     }
   },
 
-  /* switch input `id` off (it stays off next time) */
+  /* switch input `id` off */
   stop(id) {
     this.close(id);
-    if (this.kept[id]) this.keep(id, { on: false });
     Bus.emit('cameras');
   },
 

@@ -393,14 +393,16 @@ _Device_ (with only one connected it's picked for you) and allow the camera when
 press **Use in selected cells**, drag a camera's picture onto a cell, press **Fill the grid** (each cell gets a camera
 in turn), or pick it in a cell's source picker.
 
-- Opened from a folder, Chrome doesn't tell the app which cameras there are. It asks each time one is switched on (and
-  each time the app opens with one on): pick the camera in that question, then Allow. To change it later, pick
+- Opened from a folder, Chrome doesn't tell the app which cameras there are. It asks each time one is switched on:
+  pick the camera in that question, then Allow. To change it later, pick
   _Ask Chrome…_ as the _Device_.
 - _Carries_: **2×2 grid** makes four cameras of one capture card that carries four in a 2×2 grid. Give it
   1920 × 1080, so each gets 960 × 540. _Left, right, top, bottom_ trim a camera's edges, to lose the lines between the
   pictures.
 - Cameras work wherever clips do: spans, video matrix groups, the wall, 4:3 mode, filters, transitions, scenes, and in
   your folders, where swaps mix them with clips.
+- Cameras are off each time the app opens, and the app never asks for one until you switch its _Feed_ on (or add an
+  input). Until then their cells are black, marked _(off)_.
 - They stay live while the app is paused; then only their cells are drawn again. Each device is opened once however
   many cells show it, and its video rests while none does.
 - _Tracking_ (off by default, per camera) marks what it finds on the camera's picture: a box round each face, and the
@@ -419,8 +421,8 @@ in turn), or pick it in a cell's source picker.
   on this computer; the oldest go past the number you _Keep_, and **Delete all** removes them. They're recordings of
   people: tell the people you film.
 - The cameras themselves are live only: renders and stills show those cells black.
-- The project keeps the inputs, their names and trims. This browser remembers which device each one is, whether it was
-  on, and its exposure and focus. An input finds its device again by itself, also after it was unplugged; with two of
+- The project keeps the inputs, their names and trims. This browser remembers which device each one is, and its
+  exposure and focus. An input finds its device again by itself, also after it was unplugged; with two of
   the same name it asks you.
 
 ### New Year's countdown

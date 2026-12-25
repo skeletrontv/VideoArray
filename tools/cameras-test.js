@@ -57,12 +57,23 @@ const open = async (args, before) => {
   });
   const context = await browser.newContext({ viewport: { width: 1500, height: 1000 } });
   const errors = [];
+  await context.addInitScript(() => {
+    window.media = []; // what was asked for
+    const { mediaDevices } = navigator;
+    for (const name of ['getUserMedia', 'getDisplayMedia']) {
+      const ask = mediaDevices[name].bind(mediaDevices);
+      mediaDevices[name] = (wanted) => {
+        media.push(['video', 'audio'].filter((kind) => wanted[kind]).join());
+        return ask(wanted);
+      };
+    }
+  });
   if (before) await context.addInitScript(before);
-  const load = async () => {
+  const load = async (hash = '#continue') => {
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
-    await page.goto('file://' + path.join(root, 'index.html') + '#continue');
+    await page.goto('file://' + path.join(root, 'index.html') + hash);
     await page.evaluate(() => {
       window.wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       window.until = async (test, ms = 8000) => {
@@ -359,16 +370,35 @@ const asFromFolder = () => {
   check(render.frames > 0 && render.seen === '0,0,0', `renders show black (${JSON.stringify(render)})`);
   check(render.back === 'red', 'and the preview shows the camera again afterwards');
 
-  // the page opened again: it starts by itself, unless it was switched off
+  // the page opened again: every camera is off, and nothing asks for one until it's switched on
   await page.evaluate(() => Project.save && Project.save());
   await page.waitForTimeout(700);
   await page.close();
-  page = await grid.load();
+  page = await grid.load('');
+  await page.waitForFunction(() => UI.launching() && Library.restored);
+  await page.waitForTimeout(500);
+  const launch = await page.evaluate(() => [media.length, Cameras.feeds.size].join());
+  await page.keyboard.press('Enter'); // Continue
+  await page.waitForFunction(() => !UI.launching());
+  check(launch === '0,0', `the launch window asks for no camera or microphone (${launch})`);
   const again = await page.evaluate(async () => {
-    const live = await until(() => [...Cameras.feeds.values()].some((feed) => feed.state === 'live'));
-    await wait(300);
-    const out = { live, shows: at(0) };
+    await wait(500);
+    const label = () => Preview.overlay.children[0].textContent;
     const { id } = Project.data.inputs[0];
+    const feed = () => document.querySelector('#cameras .toggles button[data-value="on"]');
+    const out = { before: [media.length, Cameras.feeds.size, at(0), label()].join() };
+    UI.setView('cameras');
+    // another project (this one, opened again), an undo, a device plugged in
+    Project.data.look.filter = 'bw';
+    Project.changed('look', { apart: true });
+    Project.undo();
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+    await wait(500);
+    out.after = [media.length, Cameras.feeds.size, UI.camerasUi.status.textContent].join();
+    feed().click();
+    await until(() => (Cameras.feeds.get(id) || {}).state === 'live');
+    await wait(300);
+    out.on = [media.join('+'), at(0), label()].join();
     const { track } = Cameras.feeds.get(id);
     Cameras.stop(id);
     await wait(100);
@@ -377,7 +407,12 @@ const asFromFolder = () => {
     out.removed = [Project.data.cameras.length, Media.sourceExists(Project.data.cells[0].source)].join();
     return out;
   });
-  check(again.live && again.shows === 'red', 'opened again, a camera that was on starts by itself');
+  check(
+    again.before === '0,0,black,1 · ◉ CAM 1 (off)',
+    `opened again, no camera or microphone is asked for (${again.before})`
+  );
+  check(again.after === '0,0,Off', `nor in the Cameras view, by an undo or a new device (${again.after})`);
+  check(again.on === 'video,red,1 · ◉ CAM 1', `switched on, it asks and shows (${again.on})`);
   check(again.off === 'ended,0,false,black', `Off lets go of the device (${again.off})`);
   check(again.removed === '0,false', 'an input deleted takes its cameras along');
   check(!grid.errors.length, `no page errors ${grid.errors.join('; ')}`);
@@ -494,11 +529,17 @@ const asFromFolder = () => {
   page = await folder.load();
   const reopened = await page.evaluate(async () => {
     const [{ id }] = Project.data.inputs;
+    await wait(500);
+    const before = asked.length;
+    await Cameras.start(id);
     await until(() => (Cameras.feeds.get(id) || {}).state === 'live');
     const feed = Cameras.feeds.get(id);
-    return [feed.state, asked.join(), feed.track && feed.track.label].join();
+    return [before, feed.state, asked.join(), feed.track && feed.track.label].join();
   });
-  check(reopened === 'live,id,fake_device_1', `opened again, the same camera starts (${reopened})`);
+  check(
+    reopened === '0,live,id,fake_device_1',
+    `opened again, it asks once switched on, for the same camera (${reopened})`
+  );
   check(!folder.errors.length, `no page errors ${folder.errors.join('; ')}`);
   await folder.browser.close();
 

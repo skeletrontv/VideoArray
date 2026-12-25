@@ -966,7 +966,8 @@ const Preview = {
     this.drawOverlayLabels();
   },
 
-  /* The label over each cell: its number and what it plays; marked when selected, empty or "not loaded". */
+  /* The label over each cell: its number and what it plays; marked when selected, empty or "not loaded", and
+     saying so when its camera is off. */
   drawOverlayLabels() {
     const cells = Project.data.cells;
     for (const node of this.overlay.children) {
@@ -976,6 +977,9 @@ const Preview = {
       const missing = cell.source && !Media.sourceExists(cell.source);
       node.classList.toggle('missing', !!missing);
       node.classList.toggle('empty', !cell.source);
+      const camera =
+        cell.source && cell.source.kind === 'camera' && Cameras.find(Project.data, cell.source.id);
+      const off = camera && !Cameras.isOn(camera.input);
       const label = node.firstChild;
       // a video matrix member other than its lead shows the lead's picture, not its own source
       // (in wall clips mode every member plays its own until the lead plays a wall clip)
@@ -988,7 +992,7 @@ const Preview = {
             ? ' · ' + Media.sourceName(cell.source)
             : '';
       label.textContent = `${index + 1}${cell.matrix ? ` ▦${cell.matrix}` : ''}${what}${
-        missing && !(group && group.lead !== index) ? ' (not loaded)' : ''
+        group && group.lead !== index ? '' : missing ? ' (not loaded)' : off ? ' (off)' : ''
       }`;
     }
   },

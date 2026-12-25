@@ -21,7 +21,7 @@
     () => UI.openLaunch(true), // the launch window, over the project from last time
     () => Tracking.init(),
     () => FaceClips.init(),
-    () => Cameras.init(), // the camera inputs that were on last time
+    () => Cameras.init(), // (opens no camera: each is off until it's switched on)
     () => ProxyMaker.init(),
     () => Moments.init(),
     () => (Library.restored = Library.restoreFolders()), // the folders and saved zips added last time, where Chrome still allows reading them
