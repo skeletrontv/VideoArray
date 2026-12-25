@@ -173,6 +173,7 @@ Object.assign(UI, {
       ),
       bioPunch: this.amount((value) => set((gen) => (gen.punch = value))),
       angel: this.select(Object.entries(GEN_ANGELS), (value) => set((gen) => (gen.angel = value))),
+      weave: this.select(Object.entries(GEN_WEAVES), (value) => set((gen) => (gen.weave = value))),
       strike: this.select(Object.entries(GEN_STRIKES), (value) => set((gen) => (gen.strike = value))),
       rest: this.select(Object.entries(GEN_RESTS), (value) => set((gen) => (gen.rest = value))),
       ink: this.toggles(Object.entries(GEN_ANGEL_INKS), (value) => set((gen) => (gen.ink = value))),
@@ -546,6 +547,13 @@ Object.assign(UI, {
       only(
         'angels',
         this.row('Angel', controls.angel),
+        (controls.weaveRow = this.row(
+          'Grows as',
+          controls.weave,
+          this.info(
+            'One eye: the Feather iris by itself. The others grow over a whole wall: eyes of different sizes on some of its monitors, joined by feathers that run on behind the bezels.\n\nPlait: rings of broad feathers, joined by thick plaits. Plumage: feathers over everything, small eyes among the big ones. One body: one huge eye, its limbs reaching down every arm. Threads: ropes of thin strands with black around them.\n\nTo put it on the wall, send it to Whole wall. Wall, under the preview, shows it there first. Reroll grows another one. Zoom makes the eyes and ropes bigger or smaller, Density sets how many feathers.'
+          )
+        )),
         this.toggleRow(
           'Ink',
           controls.ink,
@@ -1496,6 +1504,7 @@ Object.assign(UI, {
       'desk',
       'bio',
       'angel',
+      'weave',
       'statue',
       'partA',
       'partB',
@@ -1545,6 +1554,7 @@ Object.assign(UI, {
     controls.stagger.show(gen.stagger / 0.3);
     controls.stagger.readout.textContent = String(Math.round(gen.stagger * 1000));
     controls.ink.show(gen.ink);
+    controls.weaveRow.hidden = gen.angel !== 'iris';
     controls.statueZoom.show(gen.zoom);
     controls.statuePunch.show(gen.punch);
     controls.wander.show(gen.wander);

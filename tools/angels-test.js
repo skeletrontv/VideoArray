@@ -29,10 +29,10 @@ function check(ok, message) {
       Generators.normalise([
         { ...Generators.defaults(), ...GEN_LOOK_BASE, style: 'angels', seed: 77, id: 'test', ...more },
       ])[0];
-    window.shot = (gen, time, w = 240, h = 135, look = {}) => {
+    window.shot = (gen, time, w = 240, h = 135, look = {}, afresh = true) => {
       const canvas = new OffscreenCanvas(w, h);
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      Generators.drawn = '';
+      if (afresh) Generators.drawn = '';
       Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, Project.data, time, { t: time, ...look });
       const { data } = ctx.getImageData(0, 0, w, h);
       let hash = 0;
@@ -49,10 +49,13 @@ function check(ok, message) {
   const wrong = await page.evaluate(() => {
     const wrong = [];
     const seen = new Set();
-    for (const angel of Object.keys(GEN_ANGELS)) {
+    const kinds = Object.keys(GEN_ANGELS).map((angel) => ({ angel }));
+    for (const weave of ['plait', 'plumage', 'body', 'threads']) kinds.push({ angel: 'iris', weave });
+    for (const kind of kinds) {
+      const angel = Object.values(kind).join(' ');
       const ways = Object.keys(GEN_ANGEL_INKS).map((ink) => ({ ink }));
       for (const way of [...ways, { finish: 'pixels' }, { finish: 'ascii' }]) {
-        const gen = recipe({ angel, ...way });
+        const gen = recipe({ ...kind, ...way });
         const name = `${angel} ${Object.values(way)}`;
         const one = shot(gen, 7.3);
         if (one.lit < 0.04) wrong.push(`${name} is empty`);
@@ -65,11 +68,109 @@ function check(ok, message) {
         [600, 120],
         [60, 34],
       ])
-        if (shot(recipe({ angel }), 7.3, w, h).lit < 0.02) wrong.push(`${angel} is empty at ${w} × ${h}`);
+        if (shot(recipe(kind), 7.3, w, h).lit < 0.02) wrong.push(`${angel} is empty at ${w} × ${h}`);
     }
     return wrong;
   });
   check(!wrong.length, `it draws in every ink, finish and shape ${wrong.join('; ')}`);
+
+  // the Feather iris over a wall
+  const woven = await page.evaluate(() => {
+    const wrong = [];
+    const whole = { x: 0, y: 0, w: 1, h: 1 };
+    const over = (wall, draw) => GenWeave.over(wall.screens, whole, wall.aspect, draw);
+    const cross = Wall.plan('cross', 9);
+    for (const wall of [cross, Wall.plan('grid', 12, { cols: 4, rows: 3 }), Wall.plan('row', 9)])
+      for (const weave of ['plait', 'plumage', 'body', 'threads'])
+        for (let seed = 1; seed <= 12; seed++)
+          over(wall, () => {
+            const name = `${weave} ${seed} on ${wall.screens.length}`;
+            const plan = GenWeave.grow(recipe({ angel: 'iris', weave }), wall.aspect, seed);
+            const { screens, eyes, ropes } = plan;
+            const on = eyes.map((E) =>
+              screens.findIndex((s) => E.x > s.x && E.x < s.x + s.w && E.y > s.y && E.y < s.y + s.h)
+            );
+            if (on.includes(-1)) wrong.push(`${name}: an eye behind a bezel`);
+            if (plan.count >= GenWeave.MOST && wall === cross) wrong.push(`${name}: too many pieces`);
+            if (weave !== 'body') {
+              const sizes = eyes.map((E) => E.s);
+              if (Math.max(...sizes) < 1.3 * Math.min(...sizes)) wrong.push(`${name}: eyes all alike`);
+              const joined = new Set([0]);
+              for (const { a, b } of ropes) if (joined.has(a) && typeof b === 'number') joined.add(b);
+              if (joined.size < eyes.length) wrong.push(`${name}: an eye nothing leads to`);
+            }
+            // no rope over an eye it only passes
+            const at = new Float32Array(plan.rows * GenWeave.POINTS * 4);
+            GenWeave.ways(plan, { t: seed, tense: 0, twist: ropes.map(() => seed * 0.7) }, at);
+            if (weave !== 'body')
+              for (const { a, b, first, strands } of ropes)
+                for (let i = first * GenWeave.POINTS; i < (first + strands) * GenWeave.POINTS; i++)
+                  if (
+                    eyes.some(
+                      (E, e) =>
+                        e !== a &&
+                        e !== b &&
+                        Math.hypot(at[i * 4] - E.x, (at[i * 4 + 1] - E.y) * 1.4) < E.s * 0.6
+                    )
+                  ) {
+                    wrong.push(`${name}: a rope over an eye`);
+                    i = Infinity;
+                  }
+            // from the back to the front, every piece once
+            GenWeave.order(
+              plan,
+              ropes.map(() => 0.3)
+            );
+            const pieces = new Set();
+            for (let i = 0; i < plan.count; i++) {
+              pieces.add(plan.sorted[i * 2]);
+              if (i && plan.sorted[i * 2 + 1] < plan.sorted[i * 2 - 1] - 2e-5)
+                wrong.push(`${name}: out of order`);
+            }
+            if (pieces.size !== plan.count) wrong.push(`${name}: pieces lost`);
+          });
+    // a matrix group's cells show their own monitor's part of one picture; another seed grows another
+    const project = JSON.parse(JSON.stringify(Project.data));
+    project.wall = cross;
+    project.generators = [recipe({ angel: 'iris', weave: 'threads', ink: 'smooth' })];
+    project.cells.forEach((cell) => Object.assign(cell, { source: null, matrix: '' }));
+    for (const { cell } of cross.screens) project.cells[cell].matrix = 'A';
+    const lead = Math.min(...cross.screens.map((s) => s.cell));
+    project.cells[lead].source = { kind: 'gen', id: 'test' };
+    let told = null;
+    const real = Generators.drawCell;
+    Generators.drawCell = function (...args) {
+      told = GenWeave.wall && GenWeave.wall.screens.length;
+      return real.apply(this, args);
+    };
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.scale(960 / project.width, 540 / project.height);
+    Compositor.cells(ctx, project, Layout.compute(project), () => [], true, 2);
+    Generators.drawCell = real;
+    if (told !== 7) wrong.push(`the group's picture isn't told its screens (${told})`);
+    if (GenWeave.wall) wrong.push('the wall is still set afterwards');
+    const looks = [1, 2].map((seed) => shot(recipe({ angel: 'iris', weave: 'plait', seed }), 3).hash);
+    if (looks[0] === looks[1]) wrong.push('another seed looks the same');
+    // each setting shows at once (nothing of it is missing from what says that a picture is still the same)
+    const base = { angel: 'iris', weave: 'plait', ink: 'engraved' };
+    for (const [key, value] of Object.entries({
+      weave: 'body',
+      seed: 3,
+      zoom: 0.9,
+      amount: 0.1,
+      density: 0.9,
+      width: 0.7,
+      grain: 0.9,
+    })) {
+      const [a, b] = [{}, { [key]: value }].map(
+        (more) => shot(recipe({ ...base, ...more }), 3, 240, 135, {}, false).hash
+      );
+      if (a === b) wrong.push(`${key} doesn't show`);
+    }
+    return wrong;
+  });
+  check(!woven.length, `woven, it fits any wall ${woven.slice(0, 6).join('; ')}`);
 
   // with the test beat: bass on every other beat, so a strike at 4 s
   const strike = await page.evaluate(() => {
@@ -266,8 +367,9 @@ function check(ok, message) {
       return { index: hit ? 5 : 4, time };
     };
     const off = Object.fromEntries(Object.keys(GEN_ANGEL_SOUND).map((key) => [key, 'off']));
-    for (const angel of Object.keys(GEN_ANGELS))
+    for (const angel of [...Object.keys(GEN_ANGELS), 'woven'])
       for (const key of Object.keys(GEN_ANGEL_SOUND)) {
+        const kind = angel === 'woven' ? { angel: 'iris', weave: 'threads' } : { angel };
         for (const band of ['bass', 'mid', 'high', 'beat']) {
           const both = (listens) =>
             [null, band].map((one) => {
@@ -278,7 +380,7 @@ function check(ok, message) {
                 uJump,
                 uJumped,
                 uStare,
-              } = Generators.state(recipe({ angel, ...off, [key]: listens }), Project.data, 7.3);
+              } = Generators.state(recipe({ ...kind, ...off, [key]: listens }), Project.data, 7.3);
               return JSON.stringify([made, uTense, uJump, uJumped, uStare]);
             });
           const [quiet, hit] = both(band);
@@ -286,7 +388,7 @@ function check(ok, message) {
           const [x, y] = both('off');
           if (x !== y) wrong.push(`${angel}'s ${key} hears ${band} when off`);
         }
-        const gen = recipe({ angel, ...off, [key]: 'high' });
+        const gen = recipe({ ...kind, ...off, [key]: 'high' });
         const [quiet, hit] = [null, 'high'].map((one) => {
           loud = one;
           return shot(gen, 7.3, 960, 540).hash;

@@ -517,6 +517,11 @@ there a change shows in the cells at once.
     other side. _Density_ is how many limbs, _Amount_ how long their spikes, _Thickness_ how broad they are.
   - The other three: a strike bursts the **Feather iris** open, throws the wings open in **Under the land** and whips the
     **Strands** straight; a turn twists the rings, wakes three buried eyes, or swings the strands over.
+  - The Feather iris can also grow over a whole wall (**Grows as**): eyes of different sizes on some of the monitors,
+    joined by feathers that run on behind the bezels. **Plait**, **Plumage** (feathers everywhere), **One body** (one
+    huge eye and its limbs) or **Threads**. It fits any wall set up in Scenes; send it to Whole wall. Reroll
+    grows another. A low hit opens the eyes from the heart of the wall outwards and pulls the ropes taut, a mid one
+    twists them, a high one makes the eyes jump.
   - _Ink_: **Dither** (dots; _Grain_ is their size), **Etched** (lines that swell) or **Smooth**; _Finish_ still does Pixels
     and ASCII. _Density_ is how many eyes, _Amount_ how long the feathers, _Thickness_ how broad the wheels.
   - With no track, BPM or live input the wheels only turn and the eyes look about: nothing strikes.
@@ -795,6 +800,7 @@ js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel an
 js/genbio.js          GEN_BIO, GEN_SCOPES, GenBio: their biology: colonies, dishes, branches, the sound, the readouts
 js/genbioshaders.js   (its shaders, one per specimen, and the microscopes)
 js/genangels.js       GEN_ANGELS, GenAngels: their angels: how they strike, turn and look on the sound
+js/genweave.js        GEN_WEAVES, GenWeave: the Feather iris grown over a whole wall, and its shaders
 js/genangelshaders.js (its shaders: eyes, feathers, the Throne, Reach, Feather iris, Under the land, Strands, dither and engraving)
 js/statues.js         STATUES, Statues: the scanned statues (statues/<id>.js, by tools/statues/pack.py), their wires and blocks
 js/genstatues.js      GEN_STATUES, GenStatues: the live sources' statues: how they turn and break up, how much detail
