@@ -259,6 +259,7 @@ const Project = {
       bpmOn: true, //       the BPM above is used (off: the track's or the input's own beats; none in the BPM mode)
       downbeat: null, //    composition time of a beat counted as 1 (Tap, Set 1); with a BPM it places the grid
       count: 8, //          beats in the count (4, 8 or 16): the step boxes of reactions and swaps
+      lines: { bass: null, mid: null, high: null }, // trigger lines, 0–1; null: not placed (AUDIO_LINES, Sound.line)
       sensitivity: 0.5, //  0–1: more hits / live beats
       spread: 'all', //     reactions on 'all' cells | 'one' random cell per beat
       flashColour: '#ffffff',
@@ -277,7 +278,8 @@ const Project = {
         invert: { amount: 0, input: 'beat' },
         countColour: { amount: 0, input: 'beat' }, // these two also in the countdown's own panel
         countClear: { amount: 0, input: 'beat' },
-      }, // each may also have steps: a bit per count position it fires on (unset = every beat; Sound.STEPS_ALL)
+      }, // each may also have steps: a bit per count position it fires on (unset = every beat; Sound.STEPS_ALL),
+      // and how: 'trigger' (once each time its band crosses its line; unset = it follows the band's level)
     };
   },
 
@@ -464,6 +466,7 @@ const Project = {
     );
     const audio = this.audioDefaults();
     project.audio = Object.assign(audio, data && data.audio);
+    project.audio.lines = { ...this.audioDefaults().lines, ...project.audio.lines };
     // every reaction an object with its defaults filled in: a project saved before a reaction was added lacks it
     // (the Object.assign above has already put the saved reactions in place of the defaults)
     const saved = (data && data.audio && data.audio.react) || {};

@@ -11,8 +11,9 @@
  *   Library view:  browser.js in the middle; on the right generate.js (test cards), formatting.js, drive.js
  *                  (Google Drive), loops.js (the loop finder)
  *   other views:   sequencer.js, cameras.js, countdown.js, newyear.js (Scenes, Overlays)
- *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view)
- *   Global group:  composition.js (with Fill), swaps.js (Transitions), logos.js, audio.js, mosh.js,
+ *   under the preview: transport.js (the transport bar: ruler, range, readouts, REC, full screen, monitor view),
+ *                  soundblock.js (the sound's input, BPM and trigger lines, left of the ruler)
+ *   Global group:  composition.js (with Fill), swaps.js (Transitions), logos.js, audio.js (Sound effects), mosh.js,
  *                  look.js (with Frame), live.js
  *   Cell group:    cell.js
  *   Output group:  export.js (with batch renders)
@@ -206,6 +207,7 @@ const UI = {
     this.buildPreviewSettings();
     this.buildDiagnostics();
     this.buildTransport();
+    this.buildSoundBlock();
     this.bindDropZone();
     this.bindKeys();
     this.buildShortcutSheet();

@@ -1156,7 +1156,7 @@ button.small {
   background: var(--fg);
   border-color: var(--fg);
 }
-/* four short toggles (Audio: Off File Input BPM): less padding so the words fit */
+/* short toggles in a narrow row (Sound effects): less padding so the words fit */
 .toggles.tight button {
   padding: 3px 2px;
   text-align: center;
@@ -1196,22 +1196,7 @@ button.small {
 .steps button.step.on.now {
   background: var(--fg);
 }
-/* the beat readout in the transport: the BPM over the count; a button (click = tap the tempo) */
-.transport-row > #beat {
-  min-width: 58px;
-  padding: 0 6px;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 3px;
-  font-variant-numeric: tabular-nums;
-}
-#bpm {
-  line-height: 14px;
-  text-align: center;
-  color: var(--text);
-}
+/* the count in the BPM button (the sound's block): a box a beat, the one playing now lit */
 #count {
   display: flex;
   gap: 2px;
@@ -1618,12 +1603,13 @@ body:not(.playing) .cell-label {
   height: 2px;
 }
 
-/* ── transport: buttons and readouts over the ruler ── */
+/* ── transport: the sound's block | buttons and readouts over the ruler ── */
 #transport {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 9px 14px 12px;
+  --sound: 276px;
+  display: grid;
+  grid-template-columns: var(--sound) minmax(0, 1fr);
+  gap: 8px 14px;
+  padding: 9px 14px 12px 0;
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
@@ -1661,7 +1647,7 @@ body:not(.playing) .cell-label {
   border-color: var(--fg);
   color: var(--fg);
 }
-@container transport (max-width: 1000px) {
+@container transport (max-width: 870px) {
   .transport-row > button .word {
     display: none;
   }
@@ -1672,11 +1658,11 @@ body:not(.playing) .cell-label {
     display: none;
   }
   /* a render: its progress needs the room */
-  body.exporting .transport-row > :is(#monitor-view, #wall-view, #beat, #quality) {
+  body.exporting .transport-row > :is(#monitor-view, #wall-view, #quality) {
     display: none;
   }
 }
-@container transport (max-width: 860px) {
+@container transport (max-width: 690px) {
   #rec .word {
     display: none;
   }
@@ -1684,30 +1670,43 @@ body:not(.playing) .cell-label {
     margin-left: 0;
   }
 }
-@container transport (max-width: 730px) {
-  .transport-row > :is(#to-start, #to-end, #rec) {
-    display: none;
+@container transport (max-width: 650px) {
+  .transport-row > :not(:first-child) {
+    margin-left: -4px; /* (a gap of 4) */
   }
-  .transport-row #time {
-    font-size: 16px;
+  .transport-row > #readout {
+    margin-left: 4px;
   }
-}
-@container transport (max-width: 570px) {
-  .transport-row > :is(button, #readout, .gauge:not(#fps)) {
-    margin-right: -3px;
+  .transport-row > #quality {
+    width: 48px;
   }
-  .transport-row > button,
+  .transport-row > #fps {
+    width: 42px;
+  }
+  .transport-row > :is(button, #rec),
   .transport-row > button#play {
     min-width: 32px;
     padding: 0 6px;
   }
-  .transport-row > :is(#monitor-view, #beat) {
+  .transport-row #time {
+    font-size: 16px;
+    letter-spacing: 0.02em;
+  }
+  #readout #length::before {
+    content: none;
+  }
+}
+@container transport (max-width: 500px) {
+  .transport-row > :is(#quality, #rec) {
     display: none;
   }
 }
-@container transport (max-width: 420px) {
-  .transport-row > :is(#fullscreen, #wall-view) {
+@container transport (max-width: 440px) {
+  .transport-row > :is(#to-start, #to-end, #monitor-view) {
     display: none;
+  }
+  .transport-row > #play {
+    margin-left: 0;
   }
 }
 .transport-row > #play {
@@ -1759,6 +1758,9 @@ body.exporting #playback {
   font-size: 10px;
   line-height: 12px;
   color: var(--muted);
+}
+#length:not(.endless)::before {
+  content: 'duration ';
 }
 #transport-status {
   flex: 1;
@@ -2193,20 +2195,353 @@ button.pos.on {
   padding-left: 18px;
 }
 
-/* ── audio ── */
-.meter {
-  margin: 6px 0;
-  color: var(--fg);
+/* ── the sound's block, left of the ruler (panels/soundblock.js), its pop-ups, and Sound effects ── */
+#sound {
+  grid-area: 1 / 1 / span 2;
+  margin: -9px 0 -12px;
+  padding: 9px 12px 12px;
+  border-right: 1px solid var(--line);
+  container: sound / size; /* (as tall as what's beside it) */
+}
+.transport-row,
+#ruler,
+#live-strip {
+  grid-column: 2;
+}
+.sound-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+.sound-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  height: var(--bar);
+}
+.sound-buttons button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--ink);
+  color: var(--muted);
   font-size: 11.5px;
-  white-space: pre;
-  text-shadow: var(--glow);
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sound-buttons :is(b, #bpm) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: normal;
+}
+#bpm.known::after {
+  content: ' BPM';
+}
+.sound-buttons small {
+  font-size: 9px;
+  line-height: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sound-buttons button:is(:hover, [aria-expanded='true']) {
+  border-color: var(--fg);
+  color: var(--fg);
+}
+.sound-buttons button.on {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--ink);
+}
+.sound-buttons button.warn {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+#beat {
+  gap: 3px;
+}
+#beat.on #count i {
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+#beat.on #count i.now {
+  background: var(--ink);
+  box-shadow: none;
+}
+#sound-bars {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.sound-bar {
+  display: flex;
+  min-height: 0;
+  border: 1px solid var(--line);
+  background: var(--ink);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.sound-bar:hover {
+  border-color: var(--line-strong);
+}
+body.tabbing .sound-bar:focus-visible {
+  outline: 1px solid var(--fg);
+}
+.sound-bar .letter {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  border-right: 1px solid var(--line);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--muted);
+}
+.sound-bar.fires .letter {
+  background: var(--fg);
+  color: var(--ink);
+}
+.level {
+  position: relative;
+  flex: 1;
+  margin: 0 3px;
+}
+.level i {
+  position: absolute;
+  inset: 4px 0;
+  background: var(--faint);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+/* from the line on */
+.level .over {
+  position: absolute;
+  inset: 0;
+}
+.level .over i {
+  background: var(--fg);
+}
+.level b {
+  position: absolute;
+  inset: 0 auto;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fg);
+}
+.level b::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -3px;
+  border: 4px solid transparent;
+  border-top: 5px solid var(--fg);
+}
+/* no input, only a BPM: a made-up pattern, dotted */
+#sound.made .level i {
+  background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 4px);
+}
+#sound.off #sound-bars {
+  opacity: 0.4;
+}
+@container sound (max-width: 200px) {
+  #count.small {
+    gap: 1px;
+  }
+  .sound-buttons button {
+    padding: 0 3px;
+    font-size: 11px;
+  }
+  #bpm {
+    font-size: 10px;
+  }
+}
+/* beside a narrow window's ruler, under the play bar */
+@container sound (max-height: 80px) {
+  .sound-box {
+    gap: 5px;
+  }
+  .sound-buttons {
+    height: 28px;
+    gap: 4px;
+  }
+  .sound-buttons button {
+    padding: 0 3px;
+    line-height: 12px;
+    font-size: 10px;
+  }
+  .sound-buttons small {
+    line-height: 9px;
+  }
+  #beat {
+    gap: 2px;
+  }
+  #sound-bars {
+    gap: 1px;
+  }
+  .sound-bar .letter {
+    font-size: 8px;
+  }
+  .level i {
+    inset: 2px 0;
+  }
+  .level b::before {
+    content: none;
+  }
+}
+/* where there's no ruler beside it: the bars next to the buttons, as tall as they are */
+@container sound (max-height: 45px) {
+  .sound-box {
+    flex-direction: row;
+  }
+  .sound-buttons {
+    flex: 0 0 66%;
+    height: 100%;
+  }
+  #sound-bars {
+    min-width: 0;
+  }
+  .sound-bar .letter {
+    width: 11px;
+  }
+}
+@container sound (max-width: 200px) and (max-height: 45px) {
+  #bpm {
+    font-size: 11px;
+  }
+  #bpm.known::after {
+    content: none;
+  }
+}
+/* the views without a ruler here: the Sequencer has it over its lanes, Library and Live none */
+body[data-view='sequencer'] #sound,
+body[data-view='library']:not(.loop-editing) #sound,
+body[data-view='sources']:not(.live-slim) #sound {
+  grid-row: 1;
+}
+/* the Live view's slim bar needs all the width it can get */
+@media (max-width: 1720px) {
+  body[data-view='sources'] #sound {
+    grid-row: 1;
+  }
+  #live-strip {
+    grid-column: 1 / -1;
+    margin-left: 14px;
+  }
+}
+@media (max-width: 1480px) {
+  #transport {
+    --sound: 212px;
+  }
+}
+/* too narrow for both: the play bar over the block and the ruler */
+@media (max-width: 1340px) {
+  #transport {
+    --sound: 190px;
+  }
+  .transport-row {
+    grid-column: 1 / -1;
+    margin-left: 14px;
+  }
+  #transport > #sound {
+    grid-area: 2 / 1;
+    margin-top: 0;
+    padding-top: 0;
+  }
+  body:is([data-view='sequencer'], [data-view='sources']) #transport > #sound,
+  body[data-view='library']:not(.loop-editing) #transport > #sound {
+    grid-column: 1 / -1;
+    height: calc(var(--bar) + 12px);
+    border-right: 0;
+  }
+}
+body.exporting #sound {
+  opacity: 0.2;
+  pointer-events: none;
+}
+/* the Input and BPM pop-ups: over the left panel, their foot level with the block's */
+.sound-pop {
+  position: fixed;
+  z-index: 40;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--side);
+  padding: 0 12px 12px;
+  border: 1px solid var(--line-strong);
+  border-left: 0;
+}
+.sound-pop h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -12px 8px;
+  padding: 8px 12px;
+  background: var(--raised);
+}
+.sound-pop h2::before {
+  content: none; /* (nothing folds here) */
+}
+.sound-head {
+  margin: 12px 0 4px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sound-pop .buttons + .buttons {
+  margin-top: 4px;
+}
+.sound-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sound-list button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  white-space: nowrap;
+}
+.sound-pop button.on {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--ink);
+}
+.track {
+  margin: 4px 0;
 }
 select.react-input {
   flex: 0 0 76px;
   width: 76px;
 }
-.track {
-  margin-top: 4px;
+/* one of the Sound effects */
+.sound-effect {
+  padding: 4px 0 8px;
+  border-top: 1px dashed var(--line);
+}
+.effect-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--control);
+  margin-bottom: 4px;
+}
+.effect-line > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.sound-effect .step-row .row-label {
+  display: none;
 }
 
 /* ── scenes ── */
@@ -3768,6 +4103,7 @@ body[data-view='sources'].live-composition #preview-area {
   z-index: 1; /* (over the ruler as it was) */
 }
 .view-moving #live-strip.leaving {
+  grid-area: auto; /* (placed by the bar's own edge) */
   display: flex;
   position: absolute;
   z-index: 1;

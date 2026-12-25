@@ -1,5 +1,5 @@
 /* panels/transport.js: the transport under the preview: back to the start, play, near the end, full screen, the monitor view, the
- * time, the beat readout (BPM over the count; click to tap the tempo), the Quality and FPS boxes, the REC box, and the
+ * time, the beat readout (BPM over the count, in the sound's block), the Quality and FPS boxes, the REC box, and the
  * ruler: a measuring-tape timeline over the render length. Click or drag the ruler to move the playhead; a
  * marked range (I and O) is shaded between brackets. It looks the same in every view that has it.
  *
@@ -66,7 +66,6 @@ Object.assign(UI, {
     this.rulerFill = $('#ruler-fill');
     this.bpmLabel = $('#bpm');
     this.countBoxes = $('#count');
-    $('#beat').onclick = (event) => (event.shiftKey ? Sound.setOne() : Sound.tap());
     this.bindRuler();
     this.bindFullscreen();
     new ResizeObserver(() => this.drawRuler()).observe(this.ruler);
@@ -118,6 +117,7 @@ Object.assign(UI, {
     const view = Exporter.running ? Exporter.view : null;
     const time = view ? view.time : Clock.time;
     this.refreshBeat(time);
+    this.followSound(time);
     if (time === this.shownTime && !this.transportDirty) return;
     this.shownTime = time;
     this.transportDirty = false;
@@ -146,8 +146,9 @@ Object.assign(UI, {
       this.shownLength = length;
       this.timeLabel.textContent = Effects.timecode(frame, fps);
       this.lengthLabel.textContent = Number.isFinite(length)
-        ? `duration ${Effects.timecode(Math.round(length * fps), fps)}`
+        ? Effects.timecode(Math.round(length * fps), fps)
         : 'no end';
+      this.lengthLabel.classList.toggle('endless', !Number.isFinite(length)); // (else css puts "duration" before it)
     }
     this.placePlayhead(time, length, !!view, view ? view.from || 0 : 0);
   },
@@ -433,7 +434,7 @@ Object.assign(UI, {
     Project.changed('export', { apart: true });
   },
 
-  /* ── the beat readout: the tempo over the count (the beat playing now lit); clicking it taps the tempo ── */
+  /* ── the beat readout: the tempo over the count (the beat playing now lit); a button of the sound's block, panels/soundblock.js ── */
 
   /* Every frame: the BPM and the count at `time`, touching the DOM only when they change; the step boxes in the
      panels follow the same count. */
@@ -447,7 +448,8 @@ Object.assign(UI, {
     const key = `${bpm}|${size}|${count ? count.position : -1}`;
     if (key === this.beatShown) return;
     this.beatShown = key;
-    this.bpmLabel.textContent = bpm > 0 ? `${Math.round(bpm)} BPM` : 'TAP'; // (exact in Audio → BPM)
+    this.bpmLabel.textContent = bpm > 0 ? String(Math.round(bpm)) : 'BPM'; // (exact in its pop-up)
+    this.bpmLabel.classList.toggle('known', bpm > 0); // (css puts "BPM" after it where there's room)
     if (this.countBoxes.children.length !== size) {
       this.countBoxes.textContent = '';
       this.countBoxes.append(...[...Array(size)].map(() => el('i')));

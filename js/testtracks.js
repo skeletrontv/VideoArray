@@ -1,4 +1,4 @@
-/* testtracks.js: five tracks to test the sound with, made in the app (Audio → File → Test track).
+/* testtracks.js: five tracks to test the sound with, made in the app (the Input pop-up → Test track).
  *
  * Defines: TEST_TRACKS, TestTracks
  *

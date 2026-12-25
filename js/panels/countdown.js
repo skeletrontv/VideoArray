@@ -128,7 +128,7 @@ Object.assign(UI, {
       meta: el('span.fold-meta'), // on the head: "on" or "off"
       status: el('div.note.countdown-status'),
     });
-    // the digits' reactions, kept with the Audio section's (project.audio.react): which input each follows, and how much
+    // the digits' reactions, kept with the Sound effects' (project.audio.react): which input each follows, and how much
     const follow = (name, label, tip) => {
       const change = (edit) => {
         edit(Project.data.audio.react[name]);
@@ -172,7 +172,7 @@ Object.assign(UI, {
         (controls.followNote = el(
           'div.note',
           {},
-          'Nothing to follow yet: pick a track, an input or a BPM in Audio.'
+          'Nothing to follow yet: pick an input or a BPM beside the timeline.'
         ))
       )
     );

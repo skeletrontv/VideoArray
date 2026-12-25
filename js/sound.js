@@ -1,7 +1,7 @@
 /* sound.js: the soundtrack: loading or recording it, analysing it, playing it with the preview, and what the
  * picture does with it.
  *
- * Defines: Sound, REACT_TARGETS, REACT_ELSEWHERE, AUDIO_INPUTS
+ * Defines: Sound, REACT_TARGETS, REACT_ELSEWHERE, AUDIO_INPUTS, AUDIO_LINES
  *
  * A track comes from an audio file, or is recorded from a microphone, a sound device (a loopback input such as
  * "Stereo Mix"), or the sound of a tab or the whole screen (Chrome's share dialog: tick "Share audio").
@@ -9,8 +9,14 @@
  * detected hits, or a steady grid at the detected or a typed BPM). Everything the picture does with the sound
  * reads those arrays at the composition time (`Sound.values`, `Sound.beats`), so the render matches the preview.
  *
- * Live mode: while recording, or with "React to live input" on (it is, once an input opens), the preview reacts
- * to what the input hears right now. A render always uses the analysed track (record first).
+ * Live mode: while recording, or while an input is open and the sound is on, the preview reacts to what the input
+ * hears right now. A render always uses the analysed track (record first).
+ *
+ * Trigger lines: bass, mid and high each have a line (`Sound.line`: `audio.lines`, else AUDIO_LINES). A reaction with
+ * `how: 'trigger'` fires once as its band comes up over the line, and again only after the band has dropped a
+ * way below it (REARM); one without follows the level, as reactions always did. The crossings are worked out from the
+ * analysis (`Sound.crossTimes`), so a render has the preview's. A line the user has placed also decides the hits that
+ * swaps and live sources ask for (`hitTimes`, `updateLive`); until then the detector does, as before there were lines.
  *
  * Tempo and count: a typed or tapped BPM (`Sound.tap`) is a steady grid of beats, with a track or without one
  * (the BPM mode: no sound at all, just beats), anchored on `audio.downbeat` (a beat counted as 1). Beats are
@@ -55,12 +61,18 @@ const REACT_PAINTERS = {
   pixelate: 'pixelate',
   static: 'storm',
 };
+/* the bands with a trigger line, and where it is until the user moves it (0–1) */
+const AUDIO_LINES = { bass: 0.75, mid: 0.8, high: 0.6 };
 const AUDIO_INPUTS = { beat: 'Beat', bass: 'Bass', mid: 'Mid', high: 'High', level: 'Level' };
 
 const Sound = {
   RATE: 100, // analysis values per second
   STEPS_ALL: 0xffff, // every count position on
   COUNTS: [4, 8, 16],
+  REARM: 0.87, //  a trigger fires again once its band has been under this share of its line…
+  LINE_GAP: 0.12, // …and this many seconds after the last time
+  TOP_HALF: 60, //  a live input: seconds until the loudest moment counts for half (what its levels are measured by)
+  TOP_FLOOR: 3e-5, // and nothing quieter than this fills a bar: a silent room's noise
   TAP_RESET: 2, // seconds without a tap start a new tempo
   taps: [], //     { wall, clock } of the taps so far
   ctx: null,
@@ -444,6 +456,7 @@ const Sound = {
   /* bass, mid or high hits: peaks in that band's onsets, in composition seconds (a loaded track only) */
   hitTimes(project, band) {
     if (!this.active(project) || !this.analysis.bandOnset) return [];
+    if (this.placed(project, band)) return this.crossTimes(project, band);
     const audio = project.audio;
     const key = `${this.version}|${band}|${audio.offset}|${audio.sensitivity}|${this.horizon(project)}`;
     this.hitCache ||= new Map();
@@ -459,6 +472,82 @@ const Sound = {
       this.hitCache.set(key, times);
     }
     return times;
+  },
+
+  /* has the user placed this band's trigger line? */
+  placed(project, band) {
+    const { lines } = project.audio;
+    return !!lines && lines[band] > 0;
+  },
+  line(project, band) {
+    return this.placed(project, band) ? project.audio.lines[band] : AUDIO_LINES[band];
+  },
+  /* Place a band's line, 0–1 (null: back where it was at first, and the hits are the detector's again). */
+  setLine(band, place) {
+    const { audio } = Project.data;
+    audio.lines = { ...audio.lines, [band]: place === null ? null : clamp(place, 0.05, 0.98) };
+    if (Project.data.swaps.sync === band) Schedule.mediaChanged();
+    Project.changed('audio');
+  },
+
+  /* Does `band` fire now? `state`: { armed, at } of that band, `at` the last time it did, in the same seconds as `now`. */
+  crossed(state, value, line, now) {
+    if (value < line * this.REARM) state.armed = true;
+    if (!state.armed || value < line || now - state.at < this.LINE_GAP) return false;
+    state.armed = false;
+    state.at = now;
+    return true;
+  },
+
+  /* when the track's `band` comes up over its line, in composition seconds */
+  crossTimes(project, band) {
+    const { offset } = project.audio;
+    const line = this.line(project, band);
+    const horizon = this.horizon(project);
+    const kept = (this.crossCache ||= {})[band];
+    if (
+      kept &&
+      kept.version === this.version &&
+      kept.line === line &&
+      kept.offset === offset &&
+      kept.horizon === horizon
+    )
+      return kept.times;
+    const values = this.analysis[band];
+    const state = { armed: true, at: -1 };
+    let times = [];
+    for (let i = 0; i < values.length; i++)
+      if (this.crossed(state, values[i], line, i / this.RATE)) times.push(i / this.RATE - offset);
+    times = this.lapped(project, times);
+    this.crossCache[band] = { version: this.version, line, offset, horizon, times };
+    return times;
+  },
+
+  /* how strongly each band's trigger goes now: 1 as it fires, gone in about half a second, as a beat is */
+  fired(project, time) {
+    const pulse = (since) => (since >= 0 ? Math.exp(-since / 0.12) : 0);
+    const out = {};
+    for (const band of Object.keys(AUDIO_LINES)) {
+      if (this.liveOn()) {
+        const { at } = this.live.over[band];
+        out[band] = at >= 0 ? pulse(this.context().currentTime - at) : 0;
+      } else {
+        const times = this.crossTimes(project, band);
+        const index = this.beatBefore(times, time);
+        out[band] = index < 0 ? 0 : pulse(time - times[index]);
+      }
+    }
+    return out;
+  },
+
+  /* A BPM and no sound: the plain drum pattern of lastHit (bass and mid take turns, high on the half beats) as levels. */
+  made(project, time) {
+    const out = {};
+    for (const band of Object.keys(AUDIO_LINES)) {
+      const hit = this.lastHit(project, time, band);
+      out[band] = hit ? Math.exp(-Math.max(0, time - hit.time) / 0.12) : 0;
+    }
+    return out;
   },
 
   /* the times swaps may land on: beats, or bass / mid / high hits, kept only where the count position (of the
@@ -613,7 +702,7 @@ const Sound = {
   },
 
   /* Tap tempo: each tap is a beat; from the second one on, the BPM is the taps' average and the first tap of the
-     run is the 1. A pause of TAP_RESET seconds starts a new run. With the sound off, it turns the BPM mode on. */
+     run is the 1. A pause of TAP_RESET seconds starts a new run. It turns the sound on. */
   tap() {
     const wall = performance.now() / 1000;
     const last = this.taps[this.taps.length - 1];
@@ -626,10 +715,6 @@ const Sound = {
     const period = (wall - first.wall) / (n - 1);
     const bpm = Math.round(clamp(60 / period, 30, 300) * 10) / 10;
     const audio = Project.data.audio;
-    if (!audio.on && !this.loaded && !this.live && typeof Chrome !== 'undefined') {
-      Chrome.state.audioMode = 'tempo'; // the sound was off: beats alone
-      Chrome.save();
-    }
     audio.on = true;
     audio.bpm = bpm;
     audio.bpmOn = true;
@@ -657,11 +742,12 @@ const Sound = {
     Project.changed('audio', { apart: true });
   },
 
-  /* → { level, bass, mid, high, beat } (each 0–1; beat is a pulse that dies away after each beat) */
+  /* → { level, bass, mid, high, beat } (each 0–1; beat is a pulse that dies away after each beat), with `fired`
+     (each band's trigger, 0–1), and `made`: the pattern standing in for the bands where a BPM is all there is */
   values(project, time) {
     let values;
     if (this.liveOn()) {
-      values = { ...this.live.values };
+      values = { ...this.live.values, fired: this.fired(project, time) };
     } else if (this.active(project)) {
       const a = this.analysis;
       const at = this.trackTime(project, time);
@@ -672,9 +758,12 @@ const Sound = {
         bass: inside ? a.bass[index] : 0,
         mid: inside ? a.mid[index] : 0,
         high: inside ? a.high[index] : 0,
+        fired: this.fired(project, time),
       };
     } else if (this.tempoOn(project)) {
-      values = { level: 0, bass: 0, mid: 0, high: 0 }; // the BPM mode: beats alone
+      // a BPM alone. (The bands stay 0, so live sources draw as they always did; reactions and the bars use `made`.)
+      const made = this.made(project, time);
+      values = { level: 0, bass: 0, mid: 0, high: 0, made, fired: made };
     } else return null;
     if (!this.liveBeats(project)) {
       const beat = this.lastBeat(project, time);
@@ -692,7 +781,12 @@ const Sound = {
     const r = project.audio.react[name];
     if (!r || !(r.amount > 0) || !values) return 0;
     if (!this.stepOn(project, r.steps, 0, values.count || null)) return 0;
-    return r.amount * (values[r.input] || 0);
+    const from = !(r.input in AUDIO_LINES)
+      ? values
+      : r.how === 'trigger'
+        ? values.fired
+        : values.made || values;
+    return r.amount * ((from && from[r.input]) || 0);
   },
 
   /* the picture reacts: a track, a live input, or a tempo */
@@ -927,7 +1021,12 @@ const Sound = {
 
   /* ── live input and recording ── */
   liveOn() {
-    return !!(this.live && this.live.analyser && !this.rendering && (this.live.recording || this.live.react));
+    return !!(
+      this.live &&
+      this.live.analyser &&
+      !this.rendering &&
+      (this.live.recording || Project.data.audio.on)
+    );
   },
 
   async inputs() {
@@ -981,16 +1080,24 @@ const Sound = {
       analyser,
       bins: new Float32Array(analyser.frequencyBinCount),
       values: { level: 0, bass: 0, mid: 0, high: 0, beat: 0, beatIndex: -1 },
-      peaks: { level: 1e-6, bass: 1e-6, mid: 1e-6, high: 1e-6 },
+      peaks: { level: 1e-6, bass: 1e-6, mid: 1e-6, high: 1e-6 }, // the loudest lately: what a hit is judged by
+      tops: { level: 0, bass: 0, mid: 0, high: 0 }, // the loudest for longer: what the levels are measured by
+      over: Object.fromEntries(Object.keys(AUDIO_LINES).map((band) => [band, { armed: true, at: -1 }])),
+      heard: 0, //    when it last listened (audio clock)
+      device, //      '' | a deviceId | 'screen'
+      name: device === 'screen' ? 'Tab sound' : (stream.getAudioTracks()[0] || {}).label || 'Microphone',
       average: 0,
       beats: [], //    { clock (composition time), at (audio clock) }
       count: 0, //     beats heard so far
       one: 0, //       the beat count that was the 1 (Set 1)
       lastBeat: -1,
       recording: false,
-      react: true, // listening is for reacting: the preview follows the input until "React to live input" is off
     };
     for (const track of stream.getAudioTracks()) track.onended = () => this.closeInput();
+    if (!Project.data.audio.on) {
+      Project.data.audio.on = true; // listening is for reacting
+      Project.changed('audio');
+    }
     Bus.emit('sound');
   },
 
@@ -1029,9 +1136,14 @@ const Sound = {
       level: band(20, 12000),
     };
     const values = live.values;
+    const now = ctx.currentTime;
+    const fade = Math.pow(0.5, clamp(now - live.heard, 0, 1) / this.TOP_HALF);
+    live.heard = now;
     for (const key of ['level', 'bass', 'mid', 'high']) {
       live.peaks[key] = Math.max(raw[key], live.peaks[key] * 0.9995); // slowly forgets loud moments
-      values[key] = Math.max(clamp(raw[key] / live.peaks[key], 0, 1), values[key] * 0.9);
+      // the levels forget much slower, so a quiet stretch stays quiet and doesn't creep up over the trigger lines
+      live.tops[key] = Math.max(raw[key], live.tops[key] * fade, this.TOP_FLOOR);
+      values[key] = Math.max(clamp(raw[key] / live.tops[key], 0, 1), values[key] * 0.9);
     }
     const keep = (source, index) => {
       const list = live.recent[source];
@@ -1040,11 +1152,14 @@ const Sound = {
       if (list.length > 24) list.shift();
     };
     // a hit: a band jumps well above its recent average
-    const now = ctx.currentTime;
     const needs = 1.9 - 0.8 * clamp(Project.data.audio.sensitivity, 0, 1);
     for (const [key, hit] of Object.entries(live.hits)) {
       hit.average = hit.average * 0.92 + raw[key] * 0.08;
-      if (raw[key] < hit.average * needs || raw[key] < live.peaks[key] * 0.3 || now - hit.at < 0.12) continue;
+      const fires = this.crossed(live.over[key], values[key], this.line(Project.data, key), now);
+      if (this.placed(Project.data, key)) {
+        if (!fires) continue; // (the line decides, not the detector)
+      } else if (raw[key] < hit.average * needs || raw[key] < live.peaks[key] * 0.3 || now - hit.at < 0.12)
+        continue;
       Object.assign(hit, { at: now, clock: clockTime, count: hit.count + 1 });
       keep(key, hit.count);
     }

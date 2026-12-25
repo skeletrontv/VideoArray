@@ -227,8 +227,18 @@ const names = (list) => (list.length ? `: ${list.join(', ')}` : '');
     out.bpm = found(gen, 8).map(({ time }) => time.toFixed(2)).join(); // prettier-ignore
     project.audio.on = false;
     const real = { liveBeats: Sound.liveBeats, live: Sound.live, liveOn: Sound.liveOn };
-    const live = { beats: [], count: 0, one: 1, recent: { beat: [], bass: [], mid: [], high: [] }, hits: {} };
-    for (const band of ['bass', 'mid', 'high']) live.hits[band] = { count: 0, clock: 0 };
+    const live = {
+      beats: [],
+      count: 0,
+      one: 1,
+      over: {},
+      recent: { beat: [], bass: [], mid: [], high: [] },
+      hits: {},
+    };
+    for (const band of ['bass', 'mid', 'high']) {
+      live.hits[band] = { count: 0, clock: 0 };
+      live.over[band] = { armed: true, at: -1 };
+    }
     live.values = { level: 0, bass: 0, mid: 0, high: 0 };
     Sound.live = live;
     Sound.liveOn = () => true;

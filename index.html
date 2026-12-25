@@ -27,7 +27,7 @@
         >
         <div class="brand-text">
           <div class="brand-name">VIDEOARRAY<span class="cursor">_</span></div>
-          <div class="brand-version" title="Version: the date of the latest change">v2026.12.24.35</div>
+          <div class="brand-version" title="Version: the date of the latest change">v2026.12.25</div>
           <div class="themes" id="themes"></div>
         </div>
         <button id="keys" type="button" title="Keyboard shortcuts (?)">?</button>
@@ -109,6 +109,25 @@
       </div>
       <div id="live-view"></div>
       <div id="transport">
+        <div id="sound">
+          <div class="sound-box">
+            <div class="sound-buttons">
+              <button id="sound-on" type="button">○ Off</button>
+              <button id="sound-input" type="button" aria-haspopup="dialog">
+                <small>Input</small><b>None</b>
+              </button>
+              <button
+                id="beat"
+                type="button"
+                aria-haspopup="dialog"
+                title="Tempo and count (the beat playing now lit). Click to type, pick or tap a BPM (T taps). Shift+click: this beat is the 1"
+              >
+                <span id="bpm">BPM</span><span id="count"></span>
+              </button>
+            </div>
+            <div id="sound-bars"></div>
+          </div>
+        </div>
         <div class="transport-row">
           <button id="to-start" type="button" title="Back to the start (Home)">|◀</button>
           <button id="play" type="button" title="Play / pause (Space)">Play</button>
@@ -145,13 +164,6 @@
           </button>
           <div id="readout"><span id="time">00:00:00:00</span><span id="length"></span></div>
           <span id="transport-status"></span>
-          <button
-            id="beat"
-            type="button"
-            title="Tempo and count (the beat playing now lit). Click along on the beat to tap the tempo (T): the first tap is the 1. Shift+click: this beat is the 1"
-          >
-            <span id="bpm">TAP</span><span id="count"></span>
-          </button>
           <label id="quality" class="gauge"><small>Quality</small><b>Auto</b></label>
           <label id="fps" class="gauge"><small>FPS</small><b>–</b></label>
           <span id="rec" title="REC: pulses while a render runs"><span class="word">REC</span></span>
@@ -209,7 +221,7 @@
             <div id="swaps"></div>
           </section>
           <section data-key="audio">
-            <h2>Audio</h2>
+            <h2>Sound effects</h2>
             <div id="audio"></div>
           </section>
           <section data-key="look">
@@ -364,6 +376,7 @@
     <script src="js/panels/pixelsort.js"></script>
     <script src="js/panels/logos.js"></script>
     <script src="js/panels/audio.js"></script>
+    <script src="js/panels/soundblock.js"></script>
     <script src="js/panels/mosh.js"></script>
     <script src="js/panels/look.js"></script>
     <script src="js/panels/live.js"></script>
