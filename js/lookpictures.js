@@ -94,4 +94,13 @@ const LOOK_PICTURES = {
   reachpale: '1x66leq',
   reachgold: '1lr6ou2',
   reachblood: '9v1sil',
+  iris: '1f2mbu9',
+  irisash: '3edv8d',
+  irisgold: '18dgf7x',
+  land: '1kdhmkc',
+  landrelief: '1klq5wt',
+  landdots: '1mgenbn',
+  strands: '1oy1k1x',
+  strandssmooth: '1bol3w4',
+  strandsdots: '1ffbpqx',
 };

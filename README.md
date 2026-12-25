@@ -496,12 +496,16 @@ there a change shows in the cells at once.
   - _Readouts_: a **Scale** bar with the magnification, or **Full**: frames that follow single cells as well.
 - _Style_ **Angels**: biblically accurate ones. **Throne**: three feathered wheels lined with eyes, turning about one big eye.
   **Reach**: limbs lined with eyes, spikes down both sides, closing on a far bigger eye from outside the picture.
+  **Feather iris**: rings of feathers and eyes, closed like a pupil over the eye behind. **Under the land**: a map whose
+  hills are eyes and wings. **Strands**: bare shafts with loose hairs, an eye at the end of each.
   - _What the sound does_: _Strikes on_ throws the wheels out past the picture, the outer first, then the middle, then the
     inner (_Stagger_: how far apart), and they snap back tight while every eye opens wide and turns to you. _Turns on_ turns
     the wheels a notch, _Looks on_ makes the eyes jump to look somewhere else, _Tenses with_ opens them further and shivers the
     feathers the louder it is. Each follows the beats or bass, mid or high, or nothing. _Strength_: how far they're thrown.
   - In **Reach** a strike makes the limbs lash in at the eye and tear it open, then recoil; a turn swings them over to the
     other side. _Density_ is how many limbs, _Amount_ how long their spikes, _Thickness_ how broad they are.
+  - The other three: a strike bursts the **Feather iris** open, throws the wings open in **Under the land** and whips the
+    **Strands** straight; a turn twists the rings, wakes three buried eyes, or swings the strands over.
   - _Ink_: **Dither** (dots; _Grain_ is their size), **Etched** (lines that swell) or **Smooth**; _Finish_ still does Pixels
     and ASCII. _Density_ is how many eyes, _Amount_ how long the feathers, _Thickness_ how broad the wheels.
   - With no track, BPM or live input the wheels only turn and the eyes look about: nothing strikes.
@@ -767,7 +771,7 @@ js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel an
 js/genbio.js          GEN_BIO, GEN_SCOPES, GenBio: their biology: colonies, dishes, branches, the sound, the readouts
 js/genbioshaders.js   (its shaders, one per specimen, and the microscopes)
 js/genangels.js       GEN_ANGELS, GenAngels: their angels: how they strike, turn and look on the sound
-js/genangelshaders.js (its shaders: eyes, feathers, the Throne, Reach, dither and engraving)
+js/genangelshaders.js (its shaders: eyes, feathers, the Throne, Reach, Feather iris, Under the land, Strands, dither and engraving)
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)

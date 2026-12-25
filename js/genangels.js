@@ -1,6 +1,9 @@
 /* genangels.js: the live sources' Angels style: biblically accurate ones, meant to unsettle.
  *   throne  three feathered wheels lined with eyes turning about one big eye
  *   reach   limbs lined with eyes, spikes along both sides, closing on a far bigger eye from outside the picture
+ *   iris    rings of feathers and eyes, closed like a pupil over the eye behind
+ *   land    a map whose hills are eyes and wings
+ *   strands bare shafts with loose hairs from behind one eye, an eye at the end of each
  *
  * Defines: GEN_ANGELS, GEN_ANGEL_INKS, GEN_ANGEL_SOUND, GEN_ANGEL_DEFAULTS, GenAngels (and adds its ready-made looks to
  *          GEN_LOOKS; the shaders are in genangelshaders.js)
@@ -10,7 +13,9 @@
  *             (`stagger` seconds apart), and snap back tight round the eye, trembling. All eyes open wide and turn to
  *             the viewer, one of them late.
  *             Reach: the limbs lash in at the eye, one after another within `stagger`, tear it open and recoil.
- *   turnOn    the wheels turn a notch, each its own way; the limbs swing over to the other side
+ *             The Feather iris bursts open; Under the land throws its wings open and ripples; Strands are whipped straight.
+ *   turnOn    the wheels turn a notch, each its own way; the limbs and strands swing over to the other side,
+ *             the iris' rings twist, three of the land's buried eyes wake
  *   gazeOn    the eyes jump to look somewhere else
  *   tenseOn   loudness: the eyes open further, feathers and wheels shiver
  *
@@ -23,7 +28,13 @@
 'use strict';
 
 /* the order is the shaders' pattern number: add new ones at the end */
-const GEN_ANGELS = { throne: 'Throne', reach: 'Reach' };
+const GEN_ANGELS = {
+  throne: 'Throne',
+  reach: 'Reach',
+  iris: 'Feather iris',
+  land: 'Under the land',
+  strands: 'Strands',
+};
 /* how it's drawn; the order is the shaders' uInk */
 const GEN_ANGEL_INKS = { dither: 'Dither', engraved: 'Etched', smooth: 'Smooth' };
 /* what the sound does, each by a GEN_SOURCES name */
@@ -96,6 +107,35 @@ Object.assign(GEN_LOOKS, {
       glow: 0.6,
     },
   ],
+  iris: ['Feather iris', { style: 'angels', angel: 'iris', colour: '#ff3420', back: '#040000' }],
+  irisash: [
+    'Feather iris, ash',
+    { style: 'angels', angel: 'iris', ink: 'smooth', colour: '#d8d8d2', back: '#030303' },
+  ],
+  irisgold: [
+    'Feather iris, etched',
+    {
+      style: 'angels',
+      angel: 'iris',
+      ink: 'engraved',
+      palette: 'two',
+      colour: '#a8864a',
+      colour2: '#fff3d0',
+      back: '#070503',
+    },
+  ],
+  land: ['Under the land', { style: 'angels', angel: 'land', ink: 'engraved', colour: '#f0f0ec' }],
+  landrelief: [
+    'Under the land, relief',
+    { style: 'angels', angel: 'land', ink: 'smooth', colour: '#cfd2c6', back: '#050605' },
+  ],
+  landdots: ['Under the land, dots', { style: 'angels', angel: 'land', colour: '#ff3420', back: '#040000' }],
+  strands: ['Strands', { style: 'angels', angel: 'strands', ink: 'engraved', colour: '#f0f0ec' }],
+  strandssmooth: [
+    'Strands, pale',
+    { style: 'angels', angel: 'strands', ink: 'smooth', colour: '#c3cbbd', back: '#060806' },
+  ],
+  strandsdots: ['Strands, dots', { style: 'angels', angel: 'strands', colour: '#f0f0ec' }],
 });
 
 const GenAngels = {
@@ -198,6 +238,7 @@ const GenAngels = {
     u.angel = this[gen.angel.toUpperCase()](gen, u, {
       ages,
       notch,
+      woke: hits(gen.turnOn, 3),
       strong,
       tense,
       t: time * gen.speed + vary.time,
@@ -321,6 +362,182 @@ const GenAngels = {
     };
   },
 
+  /* The Feather iris: seven rings of feathers pointing in, the outer ones over the inner, eyes between them, closed like a
+     pupil. A strike throws it open on the eye behind, from the inside out; a turn twists the rings, each against the next. */
+  IRIS(gen, u, { ages, notch, strong, tense, t }) {
+    const rows = [];
+    const plumes = [];
+    const eyes = [];
+    const hit = Math.min(1, strong * 1.5);
+    const breath = u.silent ? 0.1 + 0.08 * Math.sin(t * 0.4) : 0;
+    const wide = hit * this.opened(ages, 0, 0.05, 0.55);
+    for (let r = 0; r < 7; r++) {
+      const s = this.strike(ages, r * gen.stagger * 0.4) * strong;
+      const open = clamp(0.24 + 0.16 * tense + 0.75 * s + breath, -0.05, 1.15);
+      const way = r % 2 ? 1 : -1;
+      const long = (0.157 + 0.0315 * r) * (0.7 + 0.5 * gen.amount);
+      const root = 0.06 + 0.188 * open + r ** 1.35 * 0.0815 + long;
+      const twist = way * (t * 0.03 + this.notch(notch, r * 0.03) * 0.13);
+      rows.push([
+        root,
+        long,
+        twist % (4 * Math.PI) /* the eyes turn 1.5 times as far */,
+        way * (0.1 + 0.55 * (1 - clamp(open, 0, 1))),
+      ]);
+      plumes.push([
+        (0.078 + 0.0139 * r) * (0.6 + 1.6 * gen.width),
+        30 + r * 10,
+        (0.55 + 0.07 * r) * (0.95 + 0.35 * Math.max(0, s)),
+        clamp(tense * 1.4 - 0.2, 0, 1),
+      ]);
+      eyes.push([
+        r ? Math.round((6 + 3 * r) * (0.55 + 0.9 * gen.density)) : 0,
+        (0.028 + 0.0083 * r) * (1 + 0.18 * Math.max(0, s)),
+        0.55 + 0.65 * hit * this.opened(ages, r * gen.stagger * 0.4, 0.05, 0.7),
+        0.56 - 0.3 * wide,
+      ]);
+    }
+    const lids = u.silent ? 0.3 + 0.2 * Math.sin(t * 0.4) : 0;
+    return {
+      rows,
+      plumes,
+      eyes,
+      size: 0.15 + 0.075 * Math.max(0, this.strike(ages, 0) * strong),
+      puff: 1,
+      opened: clamp(
+        lids + 0.1 * tense + 1.5 * hit * this.opened(ages, 0.05, 0.05, 0.75) - (u.silent ? 0 : 0.1),
+        0,
+        1.2
+      ),
+      woken: wide,
+      near: 1,
+    };
+  },
+
+  /* Under the land: a map whose hills are eyes and wings. The eye in the middle and twelve more: [x, y, half its width,
+     its turn], in shares of the picture's shorter side from the middle. A strike throws the wings open, the middle pair
+     first, and sends ripples out; each turn wakes three of the others for a while. */
+  BURIED: [
+    [0, -0.01, 0.278, -0.05],
+    [-0.37, -0.222, 0.085, 0.5],
+    [0.426, -0.194, 0.104, -0.55],
+    [-0.5, 0.093, 0.111, -0.12],
+    [0.556, 0.056, 0.078, 0.2],
+    [-0.241, 0.287, 0.078, -0.6],
+    [0.287, 0.296, 0.093, 0.5],
+    [0, -0.37, 0.089, 0.1],
+    [-0.009, 0.384, 0.081, -0.15],
+    [-0.722, -0.111, 0.069, 0.2],
+    [0.741, 0.231, 0.089, 0.4],
+    [0.685, -0.269, 0.061, -0.3],
+    [-0.676, 0.315, 0.072, -0.4],
+  ],
+  LAND(gen, u, { ages, woke, strong, tense, t, own }) {
+    const hit = Math.min(1, strong * 1.5);
+    const spread = (late) => {
+      const s = this.strike(ages, late) * strong;
+      const slow = u.silent ? 0.18 + 0.14 * Math.sin(t * 0.33 - late * 4) : 0;
+      return clamp(0.16 + 0.2 * tense + slow + (s > 0 ? 0.74 * s : 0.2 * s), 0.07, 1.1);
+    };
+    const wings = [1, -1].flatMap((side) =>
+      [
+        [-0.62, 0.8, 1],
+        [0.02, 0.83, 0],
+        [0.66, 0.74, 1],
+      ].map(([angle, reach, late]) => {
+        const fan = spread(late * gen.stagger);
+        return [angle, side, reach * (0.72 + 0.3 * fan), 0.09 + 0.29 * fan];
+      })
+    );
+    const waves = [0, 1, 2].map((i) => {
+      const s = ages[i];
+      return s === undefined || s > 2 ? [9, 0, 0] : [s * 0.8, 0.2 * Math.exp(-s * 2.4) * strong, 0];
+    });
+    const opened = hit * this.opened(ages, 0, 0.05, 0.8);
+    const pupil = 0.56 - 0.38 * hit * this.opened(ages, 0, 0.06, 0.6);
+    const hills = [];
+    const wakes = [];
+    this.BURIED.forEach(([x, y, size, turn], k) => {
+      const push = clamp(this.strike(ages, 0.04 * ((k * 0.618) % 1)) * strong, 0, 1.2);
+      const far = 1 + (k ? 0.13 * push : 0);
+      hills.push([x * far, y * far, size * (1 + 0.16 * push), turn]);
+      if (!k) {
+        const lids = u.silent ? 0.45 + 0.2 * Math.sin(t * 0.31 + own) : 0.24 + 0.35 * tense;
+        wakes.push([1, Math.max(lids, 1.12 * opened), pupil, 0]);
+        return;
+      }
+      let up = u.silent ? this.ease(1.6 * Math.sin(t * 0.21 + k * 2.4) - 0.3) * 0.8 : 0;
+      woke.forEach(({ index, since }) => {
+        for (let j = 0; j < 3; j++)
+          if (1 + ((index * 3 + j * 4) % 12) === k)
+            up = Math.max(up, this.ease(since / 0.09) * (1 - this.ease((since - 1.1) / 0.25)));
+      });
+      const most = Math.max(up, Math.min(1, push));
+      wakes.push([0.45 + 0.55 * most, most * 1.1, pupil, 0]);
+    });
+    return { wings, waves, hills, wakes, puff: 1, opened, woken: opened, near: 1 + 0.03 * opened };
+  },
+
+  /* Strands: bare shafts with loose hairs from behind one eye, an eye curled up at the end of each. A strike runs out
+     along them like a whip: they stand straight, then fall back. A turn swings them over to the other side. */
+  MOST_STRANDS: 22,
+  STRANDS(gen, u, { ages, notch, strong, tense, t, own }) {
+    const many = clamp(Math.round(8 + 20 * gen.density), 8, this.MOST_STRANDS);
+    const chance = (i, salt) => {
+      const x = Math.sin((i + 1) * 12.9898 + salt * 78.233 + own * 3.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    const hit = Math.min(1, strong * 1.5);
+    const strands = [];
+    const whips = [];
+    const ends = [];
+    const at = [];
+    // (in this order those side by side are never one behind the other)
+    const places = Array.from({ length: many }, (_, i) => i).sort((a, b) => chance(a, 1) - chance(b, 1));
+    places.forEach((i, place) => {
+      const late = gen.stagger * (0.3 + 1.1 * chance(i, 2));
+      const s = this.strike(ages, late) * strong;
+      const turned = this.notch(notch, late * 0.5);
+      const side = 1 - 2 * Math.abs((((turned % 2) + 2) % 2) - 1);
+      const back = place > many * 0.6; // the last ones are further away, and darker
+      strands.push([
+        (i / many) * 2 * Math.PI + 0.14 * (chance(i, 3) - 0.5) + 0.05 * Math.sin(t * 0.13),
+        (0.44 + 0.3 * chance(i, 4)) * (1 + (s > 0 ? 0.36 * Math.min(1.2, s) : 0.35 * s)),
+        side * 0.5,
+        (t * 1.5 - i) % (2 * Math.PI),
+      ]);
+      whips.push(
+        [0, 1, 2, 3].map((k) => clamp(1.7 * hit * this.opened(ages, late + k * 0.05, 0.05, 0.4), 0, 1))
+      );
+      ends.push([
+        (0.032 + 0.024 * chance(i, 5)) * (1 + 0.2 * clamp(s, 0, 1)) * (back ? 0.8 : 1),
+        0.35 + 0.15 * Math.min(1, tense) + 0.8 * hit * this.opened(ages, late + 0.15, 0.05, 0.7),
+        back ? 0.5 : 1,
+        i % 2 ? 4 : -4,
+      ]);
+      // where its end is: as the shader has it (swung, there)
+      const [angle, length, bend, phase] = strands[place];
+      const [, , , whip] = whips[place];
+      const end =
+        angle +
+        (1 - 0.85 * whip) * (bend / 1.15 + 0.22 * Math.sin(4.2 - phase) + ends[place][3] * (1 - 0.72) ** 2);
+      at.push([Math.cos(end) * (0.06 + length), Math.sin(end) * (0.06 + length), 0, 0]);
+    });
+    const woken = hit * this.opened(ages, 0.03, 0.05, 0.8);
+    const lids = u.silent ? 0.35 + 0.15 * Math.sin(t * 0.31 + own) : 0.22;
+    return {
+      strands,
+      whips,
+      ends,
+      at,
+      many,
+      puff: 1 + 0.2 * woken,
+      opened: lids + 0.14 * tense + 0.9 * woken,
+      woken,
+      near: 0.98 + 0.03 * woken,
+    };
+  },
+
   /* ── into the shader ── */
 
   /* How many of the picture's pixels (`rect` in output pixels, drawn `scale` times that size) one dot of the dither takes
@@ -331,19 +548,39 @@ const GenAngels = {
     return Math.max(1, Math.round(Math.max(1, dot) * scale));
   },
 
-  finer: (gen) => (gen.ink === 'dither' ? 1 : 1.5),
+  // (level lines have smooth edges of their own)
+  finer: (gen) => (gen.ink === 'dither' || (gen.angel === 'land' && gen.ink === 'engraved') ? 1 : 1.5),
 
+  /* the uniforms that are lists of four numbers, and what `state.angel` has for each */
+  LISTS: {
+    uRing: 'rings',
+    uMore: 'more',
+    uLimb: 'limbs',
+    uTip: 'tips',
+    uRow: 'rows',
+    uPlumes: 'plumes',
+    uRowEyes: 'eyes',
+    uWing: 'wings',
+    uHill: 'hills',
+    uWake: 'wakes',
+    uStrand: 'strands',
+    uWhip: 'whips',
+    uEnd: 'ends',
+    uEndAt: 'at',
+  },
   bind(gl, u, gen, state) {
-    const { turns, rings, more, limbs, tips, many, near } = state.angel;
-    if (limbs) {
-      gl.uniform4fv(u.uLimb, limbs.flat());
-      gl.uniform4fv(u.uTip, tips.flat());
-      Generators.set(gl, u, { uLimbs: many, uLong: 0.4 + gen.amount });
-    } else {
-      gl.uniformMatrix3fv(u.uTurn, false, turns.flat());
-      gl.uniform4fv(u.uRing, rings.flat());
-      gl.uniform4fv(u.uMore, more.flat());
-    }
-    Generators.set(gl, u, { uNear: near * state.uClose, uGrain: gen.grain });
+    const { angel } = state;
+    if (angel.turns) gl.uniformMatrix3fv(u.uTurn, false, angel.turns.flat());
+    for (const [name, key] of Object.entries(this.LISTS))
+      if (angel[key]) gl.uniform4fv(u[name], angel[key].flat());
+    if (angel.waves) gl.uniform3fv(u.uWave, angel.waves.flat());
+    Generators.set(gl, u, {
+      uNear: angel.near * state.uClose,
+      uGrain: gen.grain,
+      uLong: 0.4 + gen.amount,
+      uIris: angel.size,
+      uLimbs: angel.many,
+      uStrands: angel.many,
+    });
   },
 };

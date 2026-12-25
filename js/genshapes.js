@@ -1098,7 +1098,10 @@ vec3 shape(vec2 q, float t){
     if (/^ascii(Field|Over|Under)/.test(name)) return Generators.fieldSource(name); // the ASCII patterns and their pixels (generators.js)
     if (name === 'asciiPixels') return GEN_GLYPH_FS;
     if (typeof this.CODE[name] === 'string') return this.CODE[name]; // a whole shader (the Screens' monitor)
-    return this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
+    const slopes = this.CODE[name].includes('SLOPES')
+      ? '#extension GL_OES_standard_derivatives : enable\n'
+      : '';
+    return slopes + this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
   },
 
   /* the recipe's shapes: { name: label } */
@@ -1212,6 +1215,7 @@ vec3 shape(vec2 q, float t){
     }
     const began = performance.now();
     gl.getExtension('EXT_shader_texture_lod'); // (LOOK)
+    gl.getExtension('OES_standard_derivatives'); // (SLOPES)
     const shaders = [
       [gl.VERTEX_SHADER, GEN_VS],
       [gl.FRAGMENT_SHADER, this.source(name)],
