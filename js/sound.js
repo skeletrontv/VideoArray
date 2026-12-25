@@ -92,6 +92,13 @@ const Sound = {
     return this.ctx;
   },
 
+  /* The composition time the sound is heard at now: the Clock's, or while the transport is paused the Live view's preview's
+     own (it runs on, UI.liveClock). A track stands still with the transport. */
+  time() {
+    const own = UI.liveClock();
+    return own === null || (!this.live && this.input() === 'file') ? Clock.time : own;
+  },
+
   /* What the project listens to, one thing at a time: 'file' (the track), 'bpm' or 'none'. A live input stands in front
      of it while it's open (`live`); a render can't hear that, and goes by this. */
   input(project = Project.data) {
@@ -405,7 +412,10 @@ const Sound = {
     if (!this.tempoOn(project)) return [];
     const audio = project.audio;
     const track = this.active(project);
-    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${this.typedBpm(project)}|${audio.sensitivity}|${this.downbeat(project)}|${project.exportDuration}|${this.horizon(project)}`;
+    // (a BPM goes on for as long as the Live view's preview runs, paused: its own clock knows no end)
+    const own = track || this.rendering ? null : UI.liveClock();
+    const horizon = Math.max(this.horizon(project), own > 540 ? 3600 * Math.ceil((own + 900) / 3600) : 0);
+    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${this.typedBpm(project)}|${audio.sensitivity}|${this.downbeat(project)}|${project.exportDuration}|${horizon}`;
     if (this.beatCache && this.beatCache.key === key) return this.beatCache.times;
     const a = this.analysis;
     let times = [];
@@ -423,7 +433,7 @@ const Sound = {
       const from = track ? -audio.offset : 0;
       const to = track
         ? a.duration - audio.offset
-        : Math.max(600, (project.exportDuration || 0) + 60, this.horizon(project));
+        : Math.max(600, (project.exportDuration || 0) + 60, horizon);
       for (let k = Math.ceil((from - anchor) / period - 1e-9); anchor + k * period < to; k++)
         times.push(anchor + k * period);
     }
@@ -619,6 +629,10 @@ const Sound = {
   liveBeats() {
     return this.liveOn() && !!this.live.beats.length;
   },
+  /* …or at least a hit in a band */
+  liveHeard() {
+    return this.liveBeats() || (this.liveOn() && Object.values(this.live.hits).some((hit) => hit.count > 0));
+  },
 
   /* the latest beat at or before `time` → { index, time }, or null */
   lastBeat(project, time) {
@@ -639,6 +653,7 @@ const Sound = {
       const hit = this.live.hits[source];
       return hit.count ? { index: hit.count, time: Math.min(time, hit.clock) } : null;
     }
+    if (this.liveOn() && !this.liveBeats()) return null; // (none heard yet)
     if (source !== 'beat' && this.active(project)) {
       const times = this.hitTimes(project, source);
       const index = this.beatBefore(times, time);
@@ -716,7 +731,7 @@ const Sound = {
     const wall = performance.now() / 1000;
     const last = this.taps[this.taps.length - 1];
     if (!last || wall - last.wall > this.TAP_RESET) this.taps = [];
-    this.taps.push({ wall, clock: Clock.time });
+    this.taps.push({ wall, clock: this.time() });
     if (this.taps.length > 16) this.taps.shift();
     const n = this.taps.length;
     if (n < 2) return 0;
@@ -742,7 +757,7 @@ const Sound = {
       this.live.one = this.live.count;
       return;
     }
-    const beat = this.lastBeat(project, Clock.time);
+    const beat = this.lastBeat(project, this.time());
     if (!beat) return;
     const downbeat = Math.round(beat.time * 1000) / 1000;
     if (this.input(project) === 'file') project.audio.track = { ...project.audio.track, downbeat };
@@ -1074,7 +1089,8 @@ const Sound = {
       peaks: { level: 1e-6, bass: 1e-6, mid: 1e-6, high: 1e-6 }, // the loudest lately: what a hit is judged by
       tops: { level: 0, bass: 0, mid: 0, high: 0 }, // the loudest for longer: what the levels are measured by
       over: Object.fromEntries(Object.keys(AUDIO_LINES).map((band) => [band, { armed: true, at: -1 }])),
-      heard: 0, //    when it last listened (audio clock)
+      heard: 0, //    when it last listened (audio clock),
+      clock: null, // and the composition time then
       device, //      '' | a deviceId | 'screen'
       name: device === 'screen' ? 'Tab sound' : (stream.getAudioTracks()[0] || {}).label || 'Microphone',
       average: 0,
@@ -1098,6 +1114,13 @@ const Sound = {
     for (const track of this.live.stream.getTracks()) track.stop();
     this.live = null;
     Bus.emit('sound');
+  },
+
+  /* The composition time jumped by `by` seconds (a seek, the Clip starting again, Live's preview going over to its own clock):
+     what a live input heard stays as long ago as it was. */
+  shiftLive(by) {
+    const { beats, hits, recent } = this.live;
+    for (const one of [beats, Object.values(hits), ...Object.values(recent)].flat()) one.clock += by;
   },
 
   /* Called every preview frame while an input is open: band levels and beats from what it hears now. */
@@ -1128,8 +1151,12 @@ const Sound = {
     };
     const values = live.values;
     const now = ctx.currentTime;
-    const fade = Math.pow(0.5, clamp(now - live.heard, 0, 1) / this.TOP_HALF);
+    const gone = clamp(now - live.heard, 0, 1);
+    const fade = Math.pow(0.5, gone / this.TOP_HALF);
+    const jump = live.clock === null ? 0 : clockTime - live.clock;
+    if (jump < 0 || jump > gone + 0.3) this.shiftLive(jump - Math.min(gone, 0.05));
     live.heard = now;
+    live.clock = clockTime;
     for (const key of ['level', 'bass', 'mid', 'high']) {
       live.peaks[key] = Math.max(raw[key], live.peaks[key] * 0.9995); // slowly forgets loud moments
       // the levels forget much slower, so a quiet stretch stays quiet and doesn't creep up over the trigger lines
@@ -1149,7 +1176,11 @@ const Sound = {
       const fires = this.crossed(live.over[key], values[key], this.line(Project.data, key), now);
       if (this.placed(Project.data, key)) {
         if (!fires) continue; // (the line decides, not the detector)
-      } else if (raw[key] < hit.average * needs || raw[key] < live.peaks[key] * 0.3 || now - hit.at < 0.12)
+      } else if (
+        raw[key] < hit.average * needs ||
+        raw[key] < Math.max(live.peaks[key] * 0.3, this.TOP_FLOOR) ||
+        now - hit.at < 0.12
+      )
         continue;
       Object.assign(hit, { at: now, clock: clockTime, count: hit.count + 1 });
       keep(key, hit.count);
@@ -1159,7 +1190,7 @@ const Sound = {
     const strictness = 1.9 - 0.8 * clamp(Project.data.audio.sensitivity, 0, 1);
     if (
       raw.bass > live.average * strictness &&
-      raw.bass > live.peaks.bass * 0.3 &&
+      raw.bass > Math.max(live.peaks.bass * 0.3, this.TOP_FLOOR) && // (a paused tab, a silent room: no beats)
       now - live.lastBeat > 0.15
     ) {
       live.lastBeat = now;

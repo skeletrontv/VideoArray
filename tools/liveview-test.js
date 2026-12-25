@@ -2,7 +2,7 @@
  * with time and answer hits, at cell and wall shapes, with mirrors and the monitor; and the Live view
  * (panels/liveview.js) previews a draft that nothing else sees until it's sent: to the source lists, to cells, over
  * the wall, into a folder; edits to a sent one stay a copy until they're sent too. The gallery fills, the preview
- * stops with the view and when it's held. No shader has the loops that crashed Direct3D's compiler (genshapes.js), a
+ * stops with the view and when it's held, and it reacts only to what is heard: a playing track, a BPM, a device. No shader has the loops that crashed Direct3D's compiler (genshapes.js), a
  * lost graphics card comes back, and a shader it was lost to is left out. Opens the app in headless Chromium; needs no clips.
  *
  * node tools/liveview-test.js (npm test runs it)
@@ -18,7 +18,9 @@ function check(ok, message) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+  const browser = await chromium.launch({
+    args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
+  });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
@@ -401,6 +403,145 @@ function check(ok, message) {
   });
   const failed = Object.keys(card).filter((key) => !card[key]);
   check(!failed.length, `a lost or refused graphics card is said, and comes back ${failed.join(', ')}`);
+
+  // ── the live preview reacts only to what is heard ──
+  await page.evaluate(() => {
+    UI.setView('sources');
+    document.querySelector('[data-look="mission"]').click();
+    document.querySelector('.toggles [data-value="live"]').click();
+    const gen = UI.liveGen();
+    Object.assign(gen, {
+      ...Generators.defaults(),
+      id: gen.id,
+      draft: true,
+      style: 'ascii',
+      hits: 'often',
+      glitch: 1,
+    });
+    Project.changed('generators');
+    // what each frame of the preview is drawn from, for `ms` → how much of it was a reaction
+    const real = Generators.state;
+    window.seen = [];
+    Generators.state = function (one, project, now, look) {
+      const u = real.call(this, one, project, now, look);
+      if (look && look.strict) window.seen.push({ now, u });
+      return u;
+    };
+    window.listen = async (ms) => {
+      await new Promise((done) => setTimeout(done, 600)); // (what went before has died away)
+      window.seen = [];
+      const bars = new Set();
+      const counts = new Set();
+      const until = performance.now() + ms;
+      while (performance.now() < until) {
+        await new Promise(requestAnimationFrame);
+        bars.add(UI.soundUi.shown.bass);
+        counts.add(UI.beatShown);
+      }
+      const most = (key) => Math.max(...window.seen.map(({ u }) => u[key]));
+      const loud = [
+        'uBass',
+        'uMid',
+        'uHigh',
+        'uPulse',
+        'uGlitch',
+        'uBeat',
+        'uWhite',
+        'uInvert',
+        'uThresh',
+        'uCorrupt',
+      ];
+      return {
+        frames: window.seen.length,
+        ran: window.seen.at(-1).now - window.seen[0].now,
+        reacts: Math.max(...loud.map(most)),
+        pulse: most('uPulse'),
+        bars: bars.size,
+        counts: counts.size,
+      };
+    };
+  });
+  const calm = (one) => one.frames > 3 && one.ran > 0.5 && one.reacts === 0 && one.bars === 1;
+  const say = (one) => JSON.stringify(one);
+  const none = await page.evaluate(() => listen(1500));
+  check(calm(none), `nothing to hear: it moves and nothing reacts ${say(none)}`);
+  await page.evaluate(() => UI.loadTest('tech'));
+  await page.evaluate(() => Clock.seek(6));
+  const paused = await page.evaluate(() => listen(1500));
+  check(calm(paused) && paused.counts === 1, `nor to a track that is paused ${say(paused)}`);
+  await page.evaluate(() => Clock.play());
+  const plays = await page.evaluate(() => listen(1500));
+  check(plays.pulse > 0.3 && plays.bars > 3, `it reacts while the track plays ${say(plays)}`);
+  await page.evaluate(() => Clock.pause());
+  const again = await page.evaluate(() => listen(1500));
+  check(calm(again), `and no more once it is paused ${say(again)}`);
+  await page.evaluate(() => UI.setInput('bpm', true));
+  const bpm = await page.evaluate(() => listen(2000));
+  check(
+    bpm.pulse > 0.3 && bpm.bars > 3 && bpm.counts > 2,
+    `a BPM goes on with the transport paused, the bars and the count with it ${say(bpm)}`
+  );
+  const late = await page.evaluate(async () => {
+    UI.liveStage.time = 1500;
+    return listen(1500);
+  });
+  check(late.pulse > 0.3, `however long the preview has been running ${say(late)}`);
+  const taps = await page.evaluate(async () => {
+    UI.setInput('bpm', false);
+    for (let i = 0; i < 4; i++) {
+      Sound.tap();
+      if (i < 3) await new Promise((done) => setTimeout(done, 500));
+    }
+    const now = Sound.time();
+    const beat = Sound.lastBeat(Project.data, now + 0.02);
+    return beat ? now - beat.time : null;
+  });
+  check(taps !== null && Math.abs(taps) < 0.1, `Tap lands on the beat you see (${taps} s off)`);
+  await page.evaluate(() => UI.setSound(false));
+  const off = await page.evaluate(() => listen(1500));
+  check(calm(off), `with the sound Off nothing reacts ${say(off)}`);
+
+  // a device: silent at first, then a kick every half second, then silent again
+  await page.evaluate(async () => {
+    const ctx = Sound.context();
+    const out = ctx.createMediaStreamDestination();
+    const tone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    tone.frequency.value = 60;
+    gain.gain.value = 0;
+    tone.connect(gain).connect(out);
+    tone.start();
+    window.kick = () => {
+      gain.gain.setValueAtTime(0.8, ctx.currentTime);
+      gain.gain.setTargetAtTime(0, ctx.currentTime + 0.03, 0.04);
+    };
+    navigator.mediaDevices.getUserMedia = async () => out.stream;
+    Clock.seek(40); // (away from the preview's own time)
+    await UI.openInput('');
+  });
+  const hush = await page.evaluate(() => listen(1500));
+  check(calm(hush), `an open device with nothing to hear: nothing reacts ${say(hush)}`);
+  const heard = await page.evaluate(async () => {
+    const timer = setInterval(kick, 500);
+    const got = await listen(2500);
+    clearInterval(timer);
+    return got;
+  });
+  check(heard.pulse > 0.3 && heard.bars > 3, `it reacts to a device with the transport paused ${say(heard)}`);
+  await page.waitForTimeout(1500);
+  const stopped = await page.evaluate(() => listen(1500));
+  check(stopped.pulse < 0.01, `and stops when the device goes quiet ${say(stopped)}`);
+  const jumped = await page.evaluate(async () => {
+    kick();
+    await new Promise((done) => setTimeout(done, 1200));
+    Clock.seek(0); // (before all the beats it has heard)
+    Clock.play();
+    const got = await listen(800);
+    Clock.pause();
+    Sound.closeInput();
+    return got;
+  });
+  check(jumped.pulse < 0.05, `a jump in time brings no beat back ${say(jumped)}`);
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await browser.close();
