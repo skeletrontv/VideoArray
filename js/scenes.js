@@ -3,7 +3,7 @@
  * Defines: SCENE_KEYS, SCENE_TRANSITIONS, Scenes
  *
  * A scene is a saved setup: the grid, the cells and their sources (matrix groups included), and the Transitions
- * (swaps), Look, Frame, Logos and Mosh settings (SCENE_KEYS). Output size, frame rate, sound, render length, loop
+ * (swaps), Look, Frame, Logos, Mosh and Gothic edge settings (SCENE_KEYS). Output size, frame rate, sound, render length, loop
  * and the wall stay the project's. A scene's `data` is its own copy: it shares nothing with the working setup or
  * another scene. The open scene (project.openScene) is the one the Scenes view edits: every edit is copied back
  * into it (Scenes.syncOpen, from Project.changed); nothing else changes a scene but the sequencer's bar edits.
@@ -43,6 +43,7 @@ const SCENE_KEYS = [
   'frame',
   'logos',
   'mosh',
+  'gothic',
 ];
 
 const SCENE_TRANSITIONS = {
@@ -337,7 +338,8 @@ const Scenes = {
         }
       } else {
         // the whole picture is this scene: its grid, cells, look and settings
-        for (const key of SCENE_KEYS) data[key] = clone(scene.data[key]);
+        for (const key of SCENE_KEYS)
+          data[key] = scene.data[key] === undefined ? undefined : clone(scene.data[key]); // (saved before there was one)
       }
       names.push(scene.name);
     }

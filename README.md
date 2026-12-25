@@ -473,6 +473,19 @@ and the clips fade back in under the year, which stays for as long as _Shown for
 - For a video of it, _Video start_ (Countdown, under _More_) says how many seconds in midnight comes: with 30, the composition must
   be at least 1 min 42 s long to hold it all.
 
+### Gothic edge
+
+**Gothic edge** (Scenes, the **Overlays** tab) grows round the edges of the screens, over whatever plays: columns, arches and candles in coarse
+one-bit stone, ribs, claws and thorns reaching in, and flat red signs on top. The middle of every screen stays clear.
+
+- _Round_: **Each** gives every screen a frame of its own; **All** makes one frame round the shape the wall's screens make together
+  (the whole cross), with claws in its inner corners. Without a wall it goes round the grid.
+- _Reach_ is how far it grows in, _Signs_ how much red there is.
+- _Text_ (off to begin with) adds red lettering and small print; _Words_ is what it says (commas between the words).
+- _Sound and more_: the limbs lunge on the bass, light runs up the stone on the mids, the signs tear on the highs, and a hit
+  brings new ones every five seconds or so. Each can follow something else or nothing. Also the size of the dots, the shadow, and _Reroll_ for another growth.
+- Every scene keeps its own, so it can be on in some scenes and off in others.
+
 ### Live sources
 
 A cell can play a **live source** instead of clips: a picture made fresh every frame, in six groups: **Glitch**
@@ -815,6 +828,7 @@ js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
+js/gothic.js          Gothic: the Gothic edge round the screens (stone, limbs, red signs)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
 js/diagnostics.js     Diagnostics: speeds, shader times and what went wrong, for the Diagnostics section and its export
 js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel and vector shapes
@@ -894,7 +908,7 @@ js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequen
                       section: library (+ generate: test cards; formatting; drive; loops; browser.js: the Library
                       view's file browser and your folders), images, wall (+ the wall editor), scenes, presets,
                       project, preview, composition (+ Fill), swaps (Transitions; + pixelsort: its settings),
-                      logos, audio (Sound effects), mosh, look (+ Frame), live, cameras, countdown and newyear (Overlays), cell, export
+                      logos, audio (Sound effects), mosh, look (+ Frame), live, cameras, countdown, newyear and gothic (Overlays), cell, export
                       (+ batch), shortcuts; and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen);
                       soundblock.js, the sound's block left of it (input, BPM, trigger lines)
