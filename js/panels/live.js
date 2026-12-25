@@ -159,6 +159,7 @@ Object.assign(UI, {
       ),
       bioPunch: this.amount((value) => set((gen) => (gen.punch = value))),
       angel: this.select(Object.entries(GEN_ANGELS), (value) => set((gen) => (gen.angel = value))),
+      strike: this.select(Object.entries(GEN_STRIKES), (value) => set((gen) => (gen.strike = value))),
       ink: this.toggles(Object.entries(GEN_ANGEL_INKS), (value) => set((gen) => (gen.ink = value))),
       grain: this.amount((value) => set((gen) => (gen.grain = value))),
       angelZoom: this.amount((value) => set((gen) => (gen.zoom = value))),
@@ -511,6 +512,13 @@ Object.assign(UI, {
           el(
             'div.fold-body',
             {},
+            (controls.strikeRow = this.row(
+              'Strike',
+              controls.strike,
+              this.info(
+                'What a strike does. Burst: the wheels are thrown out past the picture. Clench: they slam shut round the eye, every eye closed, then spring open. Lunge: the eye comes at you. Tumble: each wheel is flung right over. Halo: they lock flat, facing you, and hold still. Slash: they turn on edge and sweep across like blades. Bristle: the feathers shoot out as spines. Judder: out in three jerks. Another each hit: all of them, in a shuffled order. In each the outer wheel goes first (Stagger).'
+              )
+            )),
             controls.angelSound.map(([key, pick]) => this.row(GEN_ANGEL_SOUND[key], pick, ANGEL_INFO(key))),
             this.row(
               'Stagger',
@@ -1363,6 +1371,7 @@ Object.assign(UI, {
       'desk',
       'bio',
       'angel',
+      'strike',
       'scope',
       'land',
       'pattern',
@@ -1405,6 +1414,7 @@ Object.assign(UI, {
     controls.stagger.show(gen.stagger / 0.3);
     controls.stagger.readout.textContent = String(Math.round(gen.stagger * 1000));
     controls.ink.show(gen.ink);
+    controls.strikeRow.hidden = gen.angel !== 'throne';
     for (const [key, pick] of controls.angelSound) pick.value = gen[key];
     controls.bioPace.show(String(gen.pace));
     for (const [key, pick] of controls.bioSound) pick.value = gen[key];

@@ -287,7 +287,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   (`strike`, `opened`, `notch`), worked out in JS into `state.angel` and handed over as uniforms. The Throne is no march: each
   pixel's ray meets three bands exactly, and one eye is shaded, the one in front. Reach's limbs are curves of angle by distance
   from the middle (`bowed`), so a pixel needs no search for the nearest point; the first in the list lies in front; Strands go outwards the same way
-  (`swung`). Under the land is one `height`, its lines from the card's own slopes (`SLOPES`, `contour`). A new angel: a name at the end of
+  (`swung`). Under the land is one `height`, its lines from the card's own slopes (`SLOPES`, `contour`). The Throne's strikes are `STRIKES`
+  (`gen.strike`; what each adds to a wheel, by the seconds since it was hit; 'burst' must draw as before): one more is an
+  entry there and in `GEN_STRIKES` (before 'mix'), but that reshuffles what 'mix' plays in saved projects. A new angel: a name at the end of
   `GEN_ANGELS`, a method of its name in capitals like `THRONE`, a shader from `EYES` and `INK`. Eyelids must get thinner as an eye opens (`LID`): the
   user asked for that on all of them. Dither is one drawn pixel a dot (`GenAngels.dots`, whole screen pixels, so it's also the
   lightest); the other inks are drawn 1.5 times as big and brought down.
