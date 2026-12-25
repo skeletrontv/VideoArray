@@ -144,14 +144,14 @@ const check = (name, ok, more = '') => {
     P.scenes = [scene('lit', 0.7), scene('dark', 0)];
     P.openScene = null;
     Project.changed('all');
-    const shut = UI.edgeUi.meta.textContent;
+    const shut = UI.edgeUi.fold.hidden;
     UI.openScene(P.scenes[0]);
-    const lit = [UI.edgeUi.meta.textContent, P.look.edge];
+    const lit = [!UI.edgeUi.fold.hidden, P.look.edge];
     UI.edgeUi.edgeCopies.value = '9';
     UI.edgeUi.edgeCopies.dispatchEvent(new Event('change'));
     return { shut, lit, copies: P.look.edgeCopies, kept: P.scenes.map((s) => s.data.look.edgeCopies) };
   });
-  check('the panel says whether it is on, and a scene brings its own', panel.shut === 'off' && panel.lit.join() === 'on,0.7', panel); // prettier-ignore
+  check('its settings show when it is on, and a scene brings its own', panel.shut && panel.lit.join() === 'true,0.7', panel); // prettier-ignore
   check('an edit goes to the open scene alone', panel.copies === 9 && panel.kept.join() === '9,4', panel);
 
   // swaps on a live input's beats

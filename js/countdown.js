@@ -26,7 +26,7 @@
  * With `over` 'row' it is three screens instead: hours, minutes and seconds over the wall's row of three (the arms of a cross).
  * From midnight the year is on the outer two (20 · 27), pulsing on the beat, and the middle one shows its picture.
  * `scene` is a scene (project.scenes) that plays from midnight for as long as the year is up, whatever played before
- * (nightScene, asked by Scenes.at; with the new year's sequence, once that is black).
+ * (nightScene, asked by Scenes.at; on the grid that is there already; with the new year's sequence, once that is black).
  */
 'use strict';
 

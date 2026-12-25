@@ -1,6 +1,6 @@
 /* scenes.js: scenes (named, saved setups) and the sequence: bars of scenes and random takeovers on layers.
  *
- * Defines: SCENE_KEYS, SCENE_TRANSITIONS, Scenes
+ * Defines: SCENE_KEYS, COMPOSITION_KEYS, SCENE_TRANSITIONS, Scenes
  *
  * A scene is a saved setup: the grid, the cells and their sources (matrix groups included), and the Transitions
  * (swaps), Look, Frame, Logos, Mosh and Gothic edge settings (SCENE_KEYS). Output size, frame rate, sound, render length, loop
@@ -23,7 +23,8 @@
  * built from what plays then, cached until the project changes. Clips keep counting the project's time, so a
  * scene that comes back carries on where its clips would be. Base scene changes get a whole-frame transition (a
  * cut, a dip to black or white, or a TV transition, drawn by Compositor.finish through Scenes.drawTransition);
- * takeovers cut in and out. Past midnight the countdown's own scene plays instead (Countdown.nightScene).
+ * takeovers cut in and out. Past midnight the countdown's own scene plays instead (Countdown.nightScene), on the grid that is
+ * there already.
  */
 'use strict';
 
@@ -45,6 +46,9 @@ const SCENE_KEYS = [
   'mosh',
   'gothic',
 ];
+
+/* what the Composition section sets of those: the midnight scene leaves it as it is (Countdown.nightScene) */
+const COMPOSITION_KEYS = ['cols', 'rows', 'cellShape', 'cellsFill', 'gap', 'fourThree'];
 
 const SCENE_TRANSITIONS = {
   cut: 'Cut',
@@ -225,19 +229,22 @@ const Scenes = {
       cache.stamp = this.stamp;
       cache.items = new Map();
     }
+    const { cycle, t } = this.on(project) ? this.passAt(project, time) : { cycle: 0, t: 0 };
+    const pass = this.pass(project, cycle, lap);
+    const now = this.on(project) ? this.playing(project, t, pass) : null;
     if (night) {
-      const key = `midnight ${night.id}`;
+      // on the grid that is there already: the one of what the sequence plays, or the one in Composition
+      const grid = !now ? project : now.base ? this.find(project, now.base.scene).data : this.gap(project);
+      const kept = COMPOSITION_KEYS.map((name) => grid[name] ?? project[name]);
+      const key = `midnight ${night.id} ${kept.join()}`;
       let made = cache.items.get(key);
       if (!made) {
-        made = this.build(project, { base: { scene: night.id }, over: [] }, 0);
+        made = this.build(project, { base: { scene: night.id }, over: [] }, 0, grid);
         made.timeline.on = false; // (no scene changes of the sequence's over it)
         cache.items.set(key, made);
       }
       return made;
     }
-    const { cycle, t } = this.passAt(project, time);
-    const pass = this.pass(project, cycle, lap);
-    const now = this.playing(project, t, pass);
     const bars = project.timeline.bars;
     const key = [
       bars.indexOf(now.base),
@@ -292,12 +299,26 @@ const Scenes = {
     return own;
   },
 
-  /* the project for what plays (see playing) */
-  build(project, now, pass) {
+  /* a scene's cells on another grid: each in its place in the order, over again where there are more places than cells */
+  regrid(project, data, grid) {
+    const { cols, rows, cells } = data;
+    for (const name of COMPOSITION_KEYS) data[name] = grid[name] ?? project[name];
+    if (data.cols === cols && data.rows === rows) return;
+    data.spans = [];
+    data.cells = Array.from({ length: data.cols * data.rows }, (_, i) => {
+      if (i < cells.length || !cells.length) return cells[i] || newCell();
+      const cell = JSON.parse(JSON.stringify(cells[i % cells.length]));
+      return Object.assign(cell, { matrix: '', seed: (cell.seed ^ Math.imul(i, 0x9e3779b1)) >>> 0 });
+    });
+  },
+
+  /* the project for what plays (see playing); `grid`: on that composition instead of the scene's own */
+  build(project, now, pass, grid = null) {
     const clone = (value) => JSON.parse(JSON.stringify(value));
     const baseScene = now.base && this.find(project, now.base.scene);
     const data = clone(Object.assign({}, project, baseScene ? baseScene.data : this.gap(project)));
     if (!baseScene) data.cells = Array.from({ length: data.cols * data.rows }, newCell);
+    if (grid) this.regrid(project, data, grid);
     const names = [baseScene ? baseScene.name : 'gap'];
     const free = () => MATRIX_GROUPS.find((name) => !data.cells.some((cell) => cell.matrix === name)) || '';
     for (const { bar, event } of now.over) {

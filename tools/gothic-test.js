@@ -149,6 +149,7 @@ const check = (ok, what, more) => {
   const drawn = await page.evaluate(async () => {
     const out = {};
     const project = make('tvs');
+    project.borders.comes = false;
     const layout = Layout.compute(project);
     const finished = (time) => {
       const canvas = new OffscreenCanvas(project.width, project.height);
@@ -194,7 +195,7 @@ const check = (ok, what, more) => {
 
   const panel = await page.evaluate(() => {
     const ui = UI.gothicUi;
-    ui.on.click();
+    Object.assign(UI.bordersUi.kind, { value: 'gothic' }).dispatchEvent(new Event('change'));
     const hidden = ui.wordsRow.hidden;
     ui.text.click();
     ui.words.value = 'ash, bone';
@@ -204,14 +205,10 @@ const check = (ok, what, more) => {
       on: g.on,
       words: g.words,
       text: hidden && g.text && !ui.wordsRow.hidden,
-      meta: ui.meta.textContent,
+      shown: !ui.fold.hidden,
     };
   });
-  check(
-    panel.on && panel.text && panel.words === 'ash, bone' && panel.meta === 'on',
-    'the panel sets it',
-    panel
-  );
+  check(panel.on && panel.text && panel.words === 'ash, bone' && panel.shown, 'the panel sets it', panel);
   check(!errors.length, 'no errors', errors);
   await browser.close();
   process.exit(failed ? 1 : 0);

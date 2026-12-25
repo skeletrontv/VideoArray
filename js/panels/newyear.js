@@ -56,7 +56,7 @@ Object.assign(UI, {
       meta: el('span.fold-meta'),
     });
     const unit = () => el('span.unit', {}, 's');
-    $('#overlays').append(
+    $('#data').append(
       el(
         'div.fold.starts-open',
         { dataset: { key: 'newyear' } },

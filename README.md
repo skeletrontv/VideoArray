@@ -447,22 +447,37 @@ in turn), or pick it in a cell's source picker.
   exposure and focus. An input finds its device again by itself, also after it was unplugged; with two of
   the same name it asks you.
 
-### Wall edge
+### Borders
 
-A line of light round the wall's screens, over whatever plays on them (_Overlays_ tab, left panel in _Scenes_): clips and live sources
+The **Overlays** tab (left panel in _Scenes_) has two halves: **Borders**, drawn round the screens, and **Data**, which has the countdown.
+
+There is one border at a time: _Border_ picks the _Gothic edge_, the _Outline_, or both taking turns. That and how each looks belong to
+the open scene; the rest is the same for all scenes, so a border stays through a change of scenes that both have it.
+
+- _Comes and goes_: it arrives, _Stays_ for so many seconds following the sound, leaves the same way, and then the screens are free for
+  the _Break_. Off, it is always there.
+- _Comes by_: _Glitch_ puts it on one screen after another, in a random order, until all have it. _Strobe_ flashes it on all together, in
+  time with the music and three times a second at most. _Fade_ brings it up on all together, brighter on every hit. _Mix_ takes each in turn.
+- _Comes on_ is what in the sound it waits for. With nothing to hear it comes by itself.
+- _Show now_ brings one at once, in the preview only. The line under it says what is there and what comes next.
+
+### Outline
+
+A line of light round the wall's screens, over whatever plays on them (_Overlays_ tab, _Borders_): clips and live sources
 alike. _Round_: one line round the shape the screens make together (_All_), or one round each. _Infinity_ sets more lines in behind
 the first; with a palette each has its own colour, and they step inwards on every hit. _Style_ _Neon flicker_ stutters now and
 then, or it stays steady, chases, pulses… _Lit by_ is what in the sound makes it flare. Every scene has its own.
 
 ### New Year's countdown
 
-The **Overlays** tab (left panel in _Scenes_) has it. **Countdown** counts down to midnight on screens 1–4, and **Midnight** is what
+The **Overlays** tab (left panel in _Scenes_) has it, under **Data**. **Countdown** counts down to midnight on screens 1–4, and **Midnight** is what
 happens then: the screens glitch to black (2 s), the year strobes in TV static (8 s), fireworks go up behind it (60 s),
 and the clips fade back in under the year, which stays for as long as _Shown for_ says.
 
 - _Screens_: _1–4_ (hours, minutes, seconds, hundredths), or _Row of 3_: hours, minutes and seconds on the wall's row of three
   screens, such as the arms of a cross. From midnight the year is then on the outer two (20 and 27), pulsing on the beat, and the middle
-  one is left to the picture. _Its scene_ (under _More_) is a scene that plays under the year, whatever was playing before.
+  one is left to the picture. _Its scene_ (under _More_) is a scene that plays under the year, whatever was playing before, on the grid that is
+  there already.
 - _Time check every 10 min_ (off by default): at 10, 20, 30… minutes before midnight the time left flashes on screens 1–4
   for ten seconds, once a second and clear of glitches, also while the digits are otherwise hidden. Then the screens go
   back to glitching in and out. _Demo: check_ jumps to just before one.
@@ -484,7 +499,7 @@ and the clips fade back in under the year, which stays for as long as _Shown for
 
 ### Gothic edge
 
-**Gothic edge** (Scenes, the **Overlays** tab) grows round the edges of the screens, over whatever plays: columns, arches and candles in coarse
+**Gothic edge** (Scenes, the **Overlays** tab, _Borders_) grows round the edges of the screens, over whatever plays: columns, arches and candles in coarse
 one-bit stone, ribs, claws and thorns reaching in, and flat red signs on top. The middle of every screen stays clear.
 
 - _Round_: **Each** gives every screen a frame of its own; **All** makes one frame round the shape the wall's screens make together
@@ -838,6 +853,7 @@ js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
+js/borders.js         Borders: when the borders (Gothic edge, Outline) come and go, one at a time
 js/gothic.js          Gothic: the Gothic edge round the screens (stone, limbs, red signs)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
 js/diagnostics.js     Diagnostics: speeds, shader times and what went wrong, for the Diagnostics section and its export
@@ -918,7 +934,7 @@ js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequen
                       section: library (+ generate: test cards; formatting; drive; loops; browser.js: the Library
                       view's file browser and your folders), images, wall (+ the wall editor), scenes, presets,
                       project, preview, composition (+ Fill), swaps (Transitions; + pixelsort: its settings),
-                      logos, audio (Sound effects), mosh, look (+ Frame), live, cameras, countdown, newyear, gothic and edge (Overlays), cell, export
+                      logos, audio (Sound effects), mosh, look (+ Frame), live, cameras, countdown, newyear, borders, gothic and edge (Overlays), cell, export
                       (+ batch), shortcuts; and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen);
                       soundblock.js, the sound's block left of it (input, BPM, trigger lines)

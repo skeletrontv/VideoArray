@@ -358,6 +358,7 @@ const check = (name, ok, more = '') => {
   /* ── the panel ── */
   await page.evaluate(() => {
     UI.setView('overlays');
+    UI.setOverlays('data');
     Object.assign(Project.data.countdown, { on: false, checks: false });
     Project.changed('countdown', { apart: true });
   });

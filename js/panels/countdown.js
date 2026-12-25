@@ -8,7 +8,7 @@
  * shows the clock and the time to midnight, updated a few times a second while the section shows. What is set once and
  * left is in a fold of its own, More ('countdown-more').
  *
- * Each overlay is a fold of its own in #overlays ('div.fold.starts-open', its data-key remembered by Chrome when
+ * Each piece of data is a fold of its own in #data ('div.fold.starts-open', its data-key remembered by Chrome when
  * folded), with on / off at the end of its head: a new one is another panel file that adds its fold there.
  */
 'use strict';
@@ -301,7 +301,7 @@ Object.assign(UI, {
       music,
       more
     );
-    $('#overlays').append(
+    $('#data').append(
       el(
         'div.fold.starts-open',
         { dataset: { key: 'countdown' } },

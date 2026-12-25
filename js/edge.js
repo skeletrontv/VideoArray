@@ -1,4 +1,4 @@
-/* edge.js: the Wall edge, a line of light round the wall's screens, over whatever plays on them.
+/* edge.js: the Outline (a border: borders.js says when it shows), a line of light round the wall's screens, over whatever plays on them.
  *
  * Defines: WallEdge
  *
@@ -78,7 +78,8 @@ const WallEdge = {
     return { index: hit.index, light: this.FLOOR + (1 - this.FLOOR) * Math.exp(-since * 3.5) };
   },
 
-  draw(ctx, project, layout, time) {
+  /* `shown` (cell → 0–1): how much of it each screen shows (Borders) */
+  draw(ctx, project, layout, time, shown = () => 1) {
     if (!this.on(project)) return;
     const { look } = project;
     const frame = this.frame(project, layout);
@@ -124,15 +125,18 @@ const WallEdge = {
       this.drawn = key;
     }
     Compositor.use(this.sheet);
-    for (const { index: cell, screen } of frame.members)
+    for (const { index: cell, screen } of frame.members) {
+      const share = shown(cell);
+      if (!(share > 0)) continue;
       Matrix.drawMember(
         ctx,
         this.sheet,
         Matrix.crop(frame, screen, width, height),
         layout.rects[cell],
         screen.rotate || 0,
-        alpha,
+        alpha * share,
         'lighter'
       );
+    }
   },
 };
