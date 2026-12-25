@@ -78,6 +78,7 @@ const Preview = {
   looping: false, //  an animation frame is asked for
   lastDraw: 0,
   movedAt: 0, //      when the cells were last drawn (a countdown ticking over them doesn't count)
+  time: 0, //         the composition time it drew last (see nextFrame)
   source: null, //    the cells' picture as drawn last, before the Look, the Frame and the countdown
   lastFrameNo: -1,
   MARGIN: 16, // px around the picture (none in full screen)
@@ -193,13 +194,14 @@ const Preview = {
 
   /* Once a second while playing (from measure): `fps` drawn of `target`, `loops` animation frames a second.
      Falling behind for LATE_FOR seconds takes the next step that changes anything; `patience` seconds with every
-     frame drawn and the screen's own rate kept up (so there's time to spare) takes one back. The render, and the
+     frame drawn and the screen's own rate (up to 60) kept up (so there's time to spare) takes one back. The render, and the
      project, never change. */
   adapt(now, fps, target, loops) {
     this.refresh = Math.max(loops, this.refresh * 0.995); // (falls slowly: the window may move to another screen)
     if (this.settings.quality !== 'auto' || this.comparing || now < this.judgeFrom) return;
     this.late = fps < target * this.LATE ? this.late + 1 : 0;
-    const spare = fps >= target * 0.95 && loops >= this.refresh * 0.9;
+    // (on a 144 Hz screen every draw over 7 ms misses a refresh, which says nothing: 60 a second is enough)
+    const spare = fps >= target * 0.95 && loops >= Math.min(60, this.refresh) * 0.9;
     this.easy = spare ? this.easy + 1 : Math.max(0, this.easy - 3); // (a hiccup only sets it back a little)
     if (this.late >= this.LATE_FOR) {
       const next = this.powerStep(1);
@@ -351,8 +353,10 @@ const Preview = {
     const ratio = window.devicePixelRatio || 1;
     this.reshaped ||= reshaped;
     this.areaHidden = area.clientWidth < 40 || area.clientHeight < 40;
-    if (this.areaHidden && !SecondScreen.on) return; // (the live preview is there): keep the last size
-    this.dirty = true;
+    if (this.areaHidden && !SecondScreen.on) {
+      this.dirty = true;
+      return; // (the live preview is there): keep the last size
+    }
     const margin = document.fullscreenElement === area ? 0 : this.MARGIN;
     const fit = this.areaHidden
       ? this.cssScale || 1
@@ -360,7 +364,9 @@ const Preview = {
     const cssW = Math.max(1, Math.floor(project.width * fit));
     const cssH = Math.max(1, Math.floor(project.height * fit));
     const scale = Math.min(1, Math.max(fit * ratio, SecondScreen.scale(project))) * this.size();
+    this.wake(); // (back in view, there may be something to draw)
     if (!this.reshaped && scale === this.scale && fit === this.cssScale) return; // back as it was
+    this.dirty = true;
     // the same grid at another size: cells still seeking keep their pictures, scaled, instead of going black
     const kept =
       this.reshaped || !this.source || !this.drawLayout || this.source.width < 2
@@ -388,7 +394,12 @@ const Preview = {
     this.buildOverlay();
     // a render running: show its frame again (resizing cleared the canvas), but don't wake the players
     if (this.suspended) this.renderShown = 0;
-    else if (!this.covered()) this.draw(); // (else `dirty` has it drawn once it shows: a draw wakes the clips)
+    else if (!this.covered()) {
+      // (else `dirty` has it drawn once it shows: a draw wakes the clips)
+      this.draw();
+      this.changedAt = performance.now();
+      this.dirty = false; // (drawn: not again on the next animation frame)
+    }
   },
 
   /* the background round the cells, up to their very edges */
@@ -469,7 +480,8 @@ const Preview = {
       this.lastDraw = now;
       this.dirty = this.fresh = false;
       const began = performance.now();
-      Diagnostics.timed('grid', null, () => this.draw({ still, feed, reuse: Clock.playing && !changed }));
+      const at = Clock.playing ? this.moment : Clock;
+      Diagnostics.timed('grid', null, () => this.draw({ still, feed, reuse: Clock.playing && !changed, at }));
       Diagnostics.frame('grid', null, now, performance.now() - began);
       this.drawn = (this.drawn || 0) + 1;
     }
@@ -528,12 +540,7 @@ const Preview = {
      still seeking or live input plays, when a camera has a new frame, and when a live countdown shows something new; else never. */
   due(now) {
     if (this.covered()) return false;
-    if (Clock.playing) {
-      const frameNo = Math.floor(Clock.time * this.rate() + 1e-6);
-      if (frameNo === this.lastFrameNo) return false;
-      this.lastFrameNo = frameNo;
-      return true;
-    }
+    if (Clock.playing) return this.nextFrame(now);
     this.lastFrameNo = -1;
     if (this.dirty) return true;
     const since = now - this.lastDraw + this.EARLY;
@@ -545,6 +552,44 @@ const Preview = {
       Countdown.changed(this.shown || Project.data, Clock.time)
     );
   },
+
+  /* Playing: is it time for another frame of rate()? If so, `moment` is that frame's own time, as the render has it.
+     Frames come evenly: where the screen gives a whole number of animation frames to each (30 a second at 60 or
+     120 Hz) and those fall right on the change from one frame to the next, a tenth of a millisecond more or less
+     decides which side they're on, and frames would last one and three refreshes in turn instead of two. So the
+     count leans (at most half a frame) until the first refresh of each frame is half a refresh past its start. */
+  nextFrame(now) {
+    const rate = this.rate();
+    const since = now - this.askedAt;
+    this.askedAt = now;
+    if (since > 3) this.refreshMs = Math.min(since, this.refreshMs * 1.01); // (longer ones are late)
+    if (rate !== this.leanRate) {
+      this.leanRate = rate;
+      this.lean = 0;
+    }
+    const length = showing(Project.data) ? 0 : Project.data.exportDuration * rate; // in frames
+    let at = Clock.time * rate + this.lean;
+    let lap = Clock.lap;
+    if (length > 0 && (at < 0 || at >= length)) {
+      lap += Math.floor(at / length);
+      at = mod(at, length);
+    }
+    const frameNo = Math.max(0, Math.floor(at + 1e-6));
+    if (frameNo === this.lastFrameNo || frameNo === this.lastFrameNo - 1) return false; // (it leaned back)
+    this.lastFrameNo = frameNo;
+    const refresh = (this.refreshMs / 1000) * rate; // in frames
+    if (refresh <= 1.05) {
+      this.lean += 0.05 * (Math.min(1, refresh) / 2 - (at - frameNo));
+      if (Math.abs(this.lean) > 0.5) this.lean -= Math.sign(this.lean);
+    }
+    this.moment = { time: frameNo / rate, lap };
+    return true;
+  },
+  lean: 0, //         frames
+  leanRate: 0,
+  askedAt: 0,
+  refreshMs: 1000, // the time between two animation frames when nothing holds them up
+  moment: null,
 
   /* Once a second: how many frames the preview drew, how fast the playing clips delivered theirs, and how many
      of those the video decoders dropped (late). Shown in the transport bar. */
@@ -680,6 +725,7 @@ const Preview = {
 
   /* Draw one preview frame: each cell's pictures into the base canvas (a seeking cell keeps its last
      picture), then the base onto the screen with mosh, logos, the Look and the Frame (Compositor.finish).
+     `at`: the moment to draw, { time, lap } (the clock's; playing, nextFrame's);
      `still`: the cells are as they were, only the countdown over them changed; `feed`: only cameras have new
      frames; `reuse`: cells still showing the
      frame they drew last aren't drawn again (see CellPlayer.pictures). */
@@ -701,9 +747,10 @@ const Preview = {
     }
   },
 
-  drawFrame({ still = false, feed = false, reuse = false }) {
+  drawFrame({ still = false, feed = false, reuse = false, at = Clock }) {
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
-    const project = Scenes.at(Project.data, Clock.time, Clock.lap);
+    this.time = at.time;
+    const project = Scenes.at(Project.data, at.time, at.lap);
     if (project !== this.shown || this.relayout) {
       // another scene's grid: repaint around the cells too (after an undo the project is a new object, but with
       // the same grid the cells keep their pictures while their clips load)
@@ -738,19 +785,14 @@ const Preview = {
         ? Wall.fedCells(project, layout)
         : null;
     if (reuse && Matrix.wallMode(project)) reuse = false; // wall clips are painted over the members' pictures
-    let settled = true;
-    for (let i = 0; i < this.players.length; i++) {
-      const shown = i < cells.length && layout.rects[i] && !resting.has(i) && !(fed && !fed.has(i));
-      const player = this.players[i];
-      player.update(
-        shown ? Schedule.at(cells[i], Clock.time, project) : null,
-        Clock.playing,
-        project,
-        cells[i]
-      );
-      if (!player.settled) settled = false;
-    }
-    this.settled = settled;
+    const shows = (i) => i < cells.length && layout.rects[i] && !resting.has(i) && !(fed && !fed.has(i));
+    Schedule.inFrame(() =>
+      this.players.forEach((player, i) => {
+        const state = shows(i) ? Schedule.at(cells[i], this.time, project) : null;
+        player.update(state, Clock.playing, project, cells[i]);
+      })
+    );
+    this.settled = this.players.every((player) => player.settled);
     this.paintPictures(project, layout, (i) => this.players[i].pictures(reuse));
     Cameras.tend();
   },
@@ -765,11 +807,11 @@ const Preview = {
 
   /* `pictures(i)`: cell i's layers, or 'keep' → this.source */
   paintPictures(project, layout, pictures) {
-    this.useBase(this.settings.view !== 'signal' || !Compositor.bare(project, layout, Clock.time));
+    this.useBase(this.settings.view !== 'signal' || !Compositor.bare(project, layout, this.time));
     const base = this.basing ? this.baseCtx : this.ctx;
     base.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     base.imageSmoothingQuality = Compositor.smoothing();
-    this.source = Compositor.cells(base, project, this.onPixels(layout), pictures, this.clearAll, Clock.time);
+    this.source = Compositor.cells(base, project, this.onPixels(layout), pictures, this.clearAll, this.time);
     this.clearAll = false;
   },
 
@@ -837,7 +879,7 @@ const Preview = {
     }
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingQuality = Compositor.smoothing();
-    Compositor.finish(ctx, this.source, this.scale, project, layout, Clock.time, this.mosh);
+    Compositor.finish(ctx, this.source, this.scale, project, layout, this.time, this.mosh);
     ctx.restore();
     SecondScreen.show(this.canvas);
     if (!only) {
@@ -859,14 +901,7 @@ const Preview = {
      the monitors. The frame and its text are squeezed too, as they will be. `scale`: canvas pixels per output
      pixel. */
   squeezeToMonitors(ctx, layout, scale) {
-    const canvas = ctx.canvas;
-    const copy = (this.monitorCopy ||= document.createElement('canvas'));
-    if (copy.width !== canvas.width || copy.height !== canvas.height) {
-      copy.width = canvas.width;
-      copy.height = canvas.height;
-    }
-    const copyCtx = Compositor.use(copy).getContext('2d', { alpha: false });
-    copyCtx.drawImage(canvas, 0, 0);
+    const copy = Compositor.wholeCopy(ctx.canvas);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;

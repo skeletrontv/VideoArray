@@ -446,10 +446,7 @@ const ProxyMaker = {
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    const input = new Mediabunny.Input({
-      source: new Mediabunny.BlobSource(clip.file),
-      formats: Mediabunny.ALL_FORMATS,
-    });
+    const input = openVideo(clip.file);
     try {
       const target = new Mediabunny.BufferTarget();
       const output = new Mediabunny.Output({ format: new Mediabunny.Mp4OutputFormat(), target });

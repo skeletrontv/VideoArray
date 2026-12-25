@@ -720,39 +720,30 @@ const Generators = {
     const look = { t: layer.time, cell: cell && !synced ? cell.seed : null, rate };
     // (a scene change of its own, mixed by a TV transition, is one to the colour filter too)
     const mixing = gen && gen.scenes === 'project' && cell && Effects.filterFor(cell, project) !== 'none';
-    return {
-      width: W,
-      height: H,
-      alpha: layer.alpha,
-      blend: layer.blend,
-      overlay: layer.overlay,
-      id: layer.key,
-      wall: !!layer.wall,
-      transition: !!layer.transition || (!!mixing && GenScenes.mixing(gen, project, now, look)),
-      // drawn at the size the source rect maps to, clipped to the destination (a crop shows its part)
-      paint: (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
-        if (!gen || !this.setup()) {
-          ctx.fillStyle = '#000';
-          ctx.fillRect(dx, dy, dw, dh);
-          return;
-        }
-        const kx = dw / sw;
-        const ky = dh / sh;
-        const rect = { x: dx - sx * kx, y: dy - sy * ky, w: W * kx, h: H * ky };
-        const moment = [now.toFixed(4), look.t.toFixed(4), rate];
-        const crop = sx > 0.5 || sy > 0.5 || sw < W - 0.5 || sh < H - 0.5;
-        if (crop) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(dx, dy, dw, dh);
-          ctx.clip();
-        }
-        GenCopies.draw(ctx, rect, gen, cell, true, moment, (to, box) =>
-          this.paint(to, box, gen, project, now, look)
-        );
-        if (crop) ctx.restore();
-      },
-    };
+    const transition = layer.transition || (mixing && GenScenes.mixing(gen, project, now, look));
+    // drawn at the size the source rect maps to, clipped to the destination (a crop shows its part)
+    return Compositor.picture({ ...layer, transition }, W, H, (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
+      if (!gen || !this.setup()) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(dx, dy, dw, dh);
+        return;
+      }
+      const kx = dw / sw;
+      const ky = dh / sh;
+      const rect = { x: dx - sx * kx, y: dy - sy * ky, w: W * kx, h: H * ky };
+      const moment = [now.toFixed(4), look.t.toFixed(4), rate];
+      const crop = sx > 0.5 || sy > 0.5 || sw < W - 0.5 || sh < H - 0.5;
+      if (crop) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(dx, dy, dw, dh);
+        ctx.clip();
+      }
+      GenCopies.draw(ctx, rect, gen, cell, true, moment, (to, box) =>
+        this.paint(to, box, gen, project, now, look)
+      );
+      if (crop) ctx.restore();
+    });
   },
 
   /* ── what to draw: a function of the recipe, the time and the sound ── */

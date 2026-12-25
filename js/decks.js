@@ -175,10 +175,7 @@ class FrameDeck {
   static acquire(file) {
     let entry = FrameDeck.inputs.get(file.id);
     if (!entry) {
-      const input = new Mediabunny.Input({
-        source: new Mediabunny.BlobSource(file.file),
-        formats: Mediabunny.ALL_FORMATS,
-      });
+      const input = openVideo(file.file);
       const sink = input.getPrimaryVideoTrack().then((track) => {
         if (!track) throw new Error('no video track');
         return new Mediabunny.VideoSampleSink(track, { hardwareAcceleration: 'prefer-software' });
@@ -620,8 +617,10 @@ class CellPlayer {
   }
 
   layersShown() {
-    const paintFrom = (deck) => (ctx, sx, sy, sw, sh, dx, dy, dw, dh) =>
-      deck.paint(ctx, sx, sy, sw, sh, dx, dy, dw, dh);
+    const paintFrom =
+      (deck) =>
+      (...place) =>
+        deck.paint(...place);
     const out = [];
     const bottom = this.layers[0];
     const live = (layer) => Generators.picture(layer, this.project, this.cell);
@@ -634,17 +633,9 @@ class CellPlayer {
       this.rested = false;
       // mid-seek a deck has no picture: leave the cell's last frame on the canvas
       if (!base.ready) return 'keep';
-      const shown = bottom && bottom.deck.ready ? bottom.layer : {};
-      const wall = !!shown.wall; // a wall clip (Compositor.wallSplit)
-      const transition = !!shown.transition; // a transition clip playing alone (swaps.clipEffects)
-      out.push({
-        width: base.width,
-        height: base.height,
-        paint: paintFrom(base),
-        alpha: 1,
-        wall,
-        transition,
-      });
+      // (`wall`: a wall clip, Compositor.wallSplit; `transition`: a transition clip playing alone, swaps.clipEffects)
+      const { wall, transition } = bottom && bottom.deck.ready ? bottom.layer : {};
+      out.push(Compositor.picture({ alpha: 1, wall, transition }, base.width, base.height, paintFrom(base)));
     }
     for (const { deck, layer } of this.layers.slice(1)) {
       if (!deck) {
@@ -652,17 +643,7 @@ class CellPlayer {
         continue;
       }
       if (!deck.ready) continue; // not loaded yet: the clip underneath carries on alone
-      out.push({
-        width: deck.width,
-        height: deck.height,
-        paint: paintFrom(deck),
-        alpha: layer.alpha,
-        blend: layer.blend,
-        overlay: layer.overlay,
-        id: layer.key,
-        wall: !!layer.wall,
-        transition: !!layer.transition,
-      });
+      out.push(Compositor.picture(layer, deck.width, deck.height, paintFrom(deck)));
     }
     return out;
   }

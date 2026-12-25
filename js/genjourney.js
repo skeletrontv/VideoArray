@@ -341,7 +341,7 @@ const GenJourney = {
   /* ── the globe ── */
 
   globe(m, land, gen, box) {
-    const { ease, out, mix, hash } = GenShow;
+    const { ease, mix, hash } = GenShow;
     const world = GenGlobe.world(land, gen.world ?? gen.seed);
     const home = GenGlobe.home(land, gen.world ?? gen.seed);
     const seed = gen.seed + m.n;
@@ -358,7 +358,6 @@ const GenJourney = {
       home,
       view: { lat, lon, r },
       dive,
-      landed: out((m.whole - 1.75) * 4),
       late: m.whole - 1.75,
     };
   },
@@ -523,7 +522,7 @@ const GenJourney = {
   ],
 
   onGlobe(pen, box, m, s, size) {
-    const { ctx, t } = pen;
+    const { t } = pen;
     const { gen, state, land } = s;
     const { hash } = GenShow;
     const { world, view, home, dive, late } = this.globe(m, land, gen, box);
@@ -584,18 +583,7 @@ const GenJourney = {
       pen.dashes(hx, box.y, hx, hy - r);
       pen.dashes(hx, hy + r, hx, box.y + box.h);
     }
-    ctx.beginPath();
-    for (const [a, b] of [
-      [1, 1],
-      [-1, 1],
-      [-1, -1],
-      [1, -1],
-    ]) {
-      // prettier-ignore
-      ctx.moveTo(hx + a * r, hy + b * r * 0.5);
-      ctx.lineTo(hx + a * r, hy + b * r);
-      ctx.lineTo(hx + a * r * 0.5, hy + b * r);
-    }
+    pen.brackets(hx, hy, r, 0.5);
     pen.stroke(0.24, pen.accent);
     if (pen.flash(age, 1) && dive < 0.5 && age < 1.6)
       pen.dim(0.35, () => pen.bars([[hx - r, hy - r, r * 2, r * 2]], pen.accent));

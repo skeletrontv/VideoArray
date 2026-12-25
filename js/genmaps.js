@@ -1321,7 +1321,7 @@ const GenMaps = {
     } else {
       if (view.map === 'contour' && full) {
         const names = this.grid(pen, view, map, t);
-        this.levelLabels(pen, view, map, t);
+        this.levelLabels(pen, view, map);
         for (const [name, x, y] of names) pen.knock(name, x, y, 0.85);
         if (!MapPanels.on(gen) || gen.placeSection !== 'off') this.section(pen, map, t);
       }
@@ -1420,7 +1420,7 @@ const GenMaps = {
   },
 
   /* heights written along the heavier lines */
-  levelLabels(pen, view, map, t) {
+  levelLabels(pen, view, map) {
     for (const label of this.labelsAt(view.land, view.step * 5)) {
       const at = this.place(view, map, label);
       if (at.inside) pen.turned(String(label.metres), at.x, at.y, label.angle, 0.8);
@@ -1535,7 +1535,6 @@ const GenMaps = {
     if (view.map === 'slices') return this.aroundSlices(pen, view, plan, sheet, rect);
     if (view.map === 'flight') return this.aroundFlight(pen, view, plan, sheet, rect);
     if (view.map === 'relief') return this.aroundRelief(pen, view, plan, sheet, rect);
-    const { land } = view;
     const right = rect.x + rect.w - plan.pad;
     const left = rect.x + plan.pad;
     const mid = rect.y + (plan.head - t) / 2;
@@ -1915,6 +1914,21 @@ class MapPen {
     ctx.setLineDash([t * 0.6, t * 0.35]);
     this.stroke(0.12);
     ctx.setLineDash([]);
+  }
+  /* the four corners of a square round (x, y), r to each side; they reach in to `open` × r of its middle lines */
+  brackets(x, y, r, open) {
+    const { ctx } = this;
+    ctx.beginPath();
+    for (const [a, b] of [
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+      [1, -1],
+    ]) {
+      ctx.moveTo(x + a * r, y + b * r * open);
+      ctx.lineTo(x + a * r, y + b * r);
+      ctx.lineTo(x + a * r * open, y + b * r);
+    }
   }
   crosses(list, r) {
     const { ctx } = this;

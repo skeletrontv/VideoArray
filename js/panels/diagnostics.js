@@ -141,7 +141,7 @@ Object.assign(UI, {
       const when = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
       if (copy) await navigator.clipboard.writeText(text);
       else
-        this.downloadFile(
+        saveAs(
           new Blob([text], { type: 'application/json' }),
           `videoarray-diagnostics-${when}.json`
         );

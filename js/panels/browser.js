@@ -1039,7 +1039,7 @@ Object.assign(UI, {
         const ratio = (window.devicePixelRatio || 1) * Preview.size();
         const w = Math.max(16, Math.round(canvas.clientWidth * ratio));
         const h = Math.round((w * 9) / 16);
-        if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+        sizeCanvas(canvas, w, h);
         const live = Cameras.live;
         Cameras.live = true; // (shaders are made in the background)
         try {

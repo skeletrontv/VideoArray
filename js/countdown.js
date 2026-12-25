@@ -429,8 +429,8 @@ const Countdown = {
       const own = { ...look, paint: skin.paints[i], solid: skin.solid };
       if (s.since >= 0 && s.since < this.TURN && !c.party) {
         // midnight: a glitch from 00 to the year
-        const under = this.copy(ctx, rect, m, 3);
-        const from = this.copy(ctx, rect, m, 4);
+        const under = Compositor.copyOf(ctx, rect, 3);
+        const from = Compositor.copyOf(ctx, rect, 4);
         this.screen(from.getContext('2d'), rect, scale, own, '00', true);
         const to = under; // reuse: the year over the picture underneath
         this.screen(to.getContext('2d'), rect, scale, own, texts[i], true);
@@ -443,7 +443,7 @@ const Countdown = {
       else if (this.visible(c, s, i)) this.screen(ctx, rect, scale, own, texts[i], false);
       const glitch = this.glitchAt(c, s, i);
       if (!glitch) return;
-      const picture = this.copy(ctx, rect, m, 3);
+      const picture = Compositor.copyOf(ctx, rect, 3);
       const random = seededRandom((c.seed ^ Math.floor(s.ms / this.SLOT) ^ (i * 7919)) >>> 0);
       Transitions.draw(
         ctx,
@@ -459,30 +459,6 @@ const Countdown = {
     });
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-  },
-
-  /* Copy rect of what's on ctx so far into scratch canvas `which` (rect × scale pixels, from its top left). */
-  copy(ctx, rect, m, which) {
-    const scale = Math.abs(m.a) || 1;
-    const canvas = Compositor.scratch(which, rect, scale);
-    const c = canvas.getContext('2d');
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'copy';
-    c.filter = 'none';
-    c.drawImage(
-      ctx.canvas,
-      rect.x * m.a + m.e,
-      rect.y * m.d + m.f,
-      rect.w * scale,
-      rect.h * scale,
-      0,
-      0,
-      rect.w * scale,
-      rect.h * scale
-    );
-    c.globalCompositeOperation = 'source-over';
-    return canvas;
   },
 
   /* The middle 4:3 of a rect (all of it if it's narrower), where a 4:3 monitor's crop leaves the digits whole. */

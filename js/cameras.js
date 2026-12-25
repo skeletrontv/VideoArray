@@ -244,17 +244,7 @@ const Cameras = {
       ctx.fillStyle = '#000';
       ctx.fillRect(dx, dy, dw, dh);
     };
-    return {
-      width,
-      height,
-      paint: draw || black,
-      alpha: layer.alpha,
-      blend: layer.blend,
-      overlay: layer.overlay,
-      id: layer.key,
-      wall: !!layer.wall,
-      transition: !!layer.transition,
-    };
+    return Compositor.picture(layer, width, height, draw || black);
   },
 
   /* a camera's part of a source (above) as a picture of its own, with what tracking marks on it

@@ -145,10 +145,7 @@ const Combined = {
     }
 
     const { width, height } = source;
-    if (gl.canvas.width !== width || gl.canvas.height !== height) {
-      gl.canvas.width = width;
-      gl.canvas.height = height;
-    }
+    sizeCanvas(gl.canvas, width, height);
     gl.viewport(0, 0, width, height);
     gl.uniform2f(this.u.uSize, width, height);
     gl.uniform1f(this.u.uScale, scale);

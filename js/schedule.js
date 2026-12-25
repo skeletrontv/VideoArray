@@ -301,6 +301,37 @@ const Schedule = {
     return Media.playlistFor(cell.source);
   },
 
+  /* what swaps land on: `sync` (Sound.syncTimes' name) or null, and whether they go by the beats at all */
+  syncOf(settings) {
+    const sync = settings.sync && settings.sync !== 'off' ? settings.sync : null;
+    return { sync, beats: settings.when === 'beats' || !!sync };
+  },
+
+  /* All the settings a swap timeline depends on, as text: part of its key. Inside inFrame (one frame of
+     the preview, in which nothing can change) it's put together once for all cells. */
+  rules(project) {
+    const known = this.frameRules && this.frameRules.get(project);
+    if (known) return known;
+    const settings = project.swaps;
+    const rules = `${showing(project) ? 'show|' : ''}${JSON.stringify(
+      settings,
+      (name, value) => (name === 'pixelsort' ? undefined : value) // how it draws, not when cells swap
+    )}|${this.syncOf(settings).beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
+      settings.inPoint === 'lively' ? `m${Moments.version}` : ''
+    }`;
+    if (this.frameRules) this.frameRules.set(project, rules);
+    return rules;
+  },
+  frameRules: null, // Map (project → rules) within a frame
+  inFrame(fn) {
+    this.frameRules = new Map();
+    try {
+      return fn();
+    } finally {
+      this.frameRules = null;
+    }
+  },
+
   /* The cell's swap timeline, extended as far as `time` (segments are generated in order from time 0, so any
      moment can be looked up, and the same seeds always give the same timeline). */
   timeline(cell, time, project) {
@@ -308,16 +339,10 @@ const Schedule = {
     // (swaps to clips from the whole library or the favourites stay each cell's own)
     const seed = ['library', 'favourites'].includes(settings.pool) ? cell.seed : this.seedOf(cell);
     const loop = looping(project) ? project.exportDuration : 0;
-    const sync = settings.sync && settings.sync !== 'off' ? settings.sync : null;
-    const beats = settings.when === 'beats' || !!sync;
+    const { sync, beats } = this.syncOf(settings);
     const wall = Matrix.follower(project, cell) ? Media.wallIds(project) : null; // leave wall clips to the lead
     const show = showing(project);
-    const rules = `${show ? 'show|' : ''}${JSON.stringify(
-      settings,
-      (name, value) => (name === 'pixelsort' ? undefined : value) // how it draws, not when cells swap
-    )}|${beats ? `${Sound.version}|${JSON.stringify(project.audio)}` : ''}|${
-      settings.inPoint === 'lively' ? `m${Moments.version}` : ''
-    }`;
+    const rules = this.rules(project);
     const key = `${wall ? `w${wall.key}|` : ''}${this.mediaVersion}|${cell.source.kind}:${cell.source.id}|${seed}|${loop}|${rules}`;
     let line = this.swapCache.get(key);
     let base = 0;

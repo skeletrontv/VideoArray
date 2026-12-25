@@ -307,10 +307,7 @@ const Library = {
   /* Open a clip with Mediabunny: its length, first timestamp, size, frame rate and codec, and whether Chrome
      can decode it. */
   async probe(clip) {
-    const input = new Mediabunny.Input({
-      source: new Mediabunny.BlobSource(clip.file),
-      formats: Mediabunny.ALL_FORMATS,
-    });
+    const input = openVideo(clip.file);
     try {
       const track = await input.getPrimaryVideoTrack();
       if (!track) {

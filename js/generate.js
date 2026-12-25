@@ -541,7 +541,7 @@ const OutlineCard = {
       const band = h * 0.25;
       const y = -band + t * (h + band * 2); // off the top at t = 0, off the bottom at t = 1
       const scratch = (this.scratch ||= new OffscreenCanvas(w, h));
-      if (scratch.width !== w || scratch.height !== h) [scratch.width, scratch.height] = [w, h];
+      sizeCanvas(scratch, w, h);
       const sctx = scratch.getContext('2d');
       sctx.clearRect(0, 0, w, h);
       this.whole(sctx, paths);

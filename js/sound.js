@@ -899,31 +899,11 @@ const Sound = {
     if (!names.length) return;
     const m = ctx.getTransform();
     const scale = Math.abs(m.a) || 1;
-    const copy = () => {
-      const picture = Compositor.scratch(2, rect, scale);
-      const c = picture.getContext('2d');
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.globalAlpha = 1;
-      c.globalCompositeOperation = 'copy';
-      c.filter = 'none';
-      c.drawImage(
-        ctx.canvas,
-        rect.x * m.a + m.e,
-        rect.y * m.d + m.f,
-        rect.w * scale,
-        rect.h * scale,
-        0,
-        0,
-        rect.w * scale,
-        rect.h * scale
-      );
-      return picture;
-    };
     names.forEach((name, n) => {
       const strength = amounts[name];
       const random = Effects.random(project, index, frameNo, 40 + n);
       if (REACT_PAINTERS[name]) {
-        const picture = copy();
+        const picture = Compositor.copyOf(ctx, rect, 2);
         Transitions.draw(
           ctx,
           REACT_PAINTERS[name],
@@ -950,7 +930,7 @@ const Sound = {
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       } else if (name === 'rgb') {
         // red one way, blue the other, green where it was, added back together on black
-        const picture = copy();
+        const picture = Compositor.copyOf(ctx, rect, 2);
         const sw = Math.max(1, Math.round(rect.w * scale));
         const sh = Math.max(1, Math.round(rect.h * scale));
         const shift = rect.w * 0.035 * strength * (0.6 + random() * 0.8);
