@@ -1,4 +1,4 @@
-/* panels/edge.js: Wall edge in the Overlays section (a tab of Scenes' left panel): a line of light round the wall's screens.
+/* panels/edge.js: the Outline's settings, in the Borders half of the Overlays section: a line of light round the wall's screens.
  *
  * Adds to UI: buildEdge, refreshEdge
  *
@@ -20,11 +20,7 @@ Object.assign(UI, {
         set((look) => (look[key] = clamp(Math.round(value || 0), min, max)))
       );
     const controls = (this.edgeUi = {
-      on: el('input', {
-        type: 'checkbox',
-        onchange: (event) => set((look) => (look.edge = event.target.checked ? 1 : 0), { apart: true }),
-      }),
-      edge: this.amount((value) => set((look) => (look.edge = value))),
+      edge: this.amount((value) => set((look) => (look.edge = Math.max(0.05, value)))),
       edgeStyle: this.select(
         Object.entries(WallEdge.STYLES).map(([key, [label]]) => [key, label]),
         (value) => set((look) => (look.edgeStyle = value))
@@ -65,18 +61,16 @@ Object.assign(UI, {
         ],
         (value) => set((look) => (look.edgeOn = value))
       ),
-      meta: el('span.fold-meta'),
     });
-    $('#overlays').append(
-      el(
+    $('#borders').append(
+      (controls.fold = el(
         'div.fold.starts-open',
         { dataset: { key: 'edge' } },
-        el('div.fold-head', {}, el('span', {}, 'Wall edge'), controls.meta),
+        el('div.fold-head', {}, el('span', {}, 'Outline')),
         el(
           'div.fold-body',
           {},
-          this.check(controls.on, 'On', UI.SECTION_INFO.edge),
-          this.row('Light', controls.edge, controls.edge.readout),
+          this.row('Light', controls.edge, controls.edge.readout, this.info(UI.SECTION_INFO.edge)),
           this.row('Style', controls.edgeStyle),
           this.toggleRow(
             'Round',
@@ -99,7 +93,7 @@ Object.assign(UI, {
             this.info('It flares on every hit of this in the sound and dims in between.')
           )
         )
-      )
+      ))
     );
   },
 
@@ -107,8 +101,6 @@ Object.assign(UI, {
     const ui = this.edgeUi;
     if (!ui) return;
     const { look } = Project.data;
-    ui.on.checked = look.edge > 0;
-    ui.meta.textContent = look.edge > 0 ? 'on' : 'off';
     ui.edge.show(look.edge);
     ui.edgeLine.show(look.edgeLine);
     ui.edgeWidth.show(look.edgeWidth);

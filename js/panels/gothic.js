@@ -1,4 +1,4 @@
-/* panels/gothic.js: the Gothic edge in the Overlays section (a tab of Scenes' left panel): stone, thorns and red signs round the
+/* panels/gothic.js: the Gothic edge's settings, in the Borders half of the Overlays section: stone, thorns and red signs round the
  * edges of the screens, over whatever plays.
  *
  * Adds to UI: buildGothic, refreshGothic
@@ -21,10 +21,6 @@ Object.assign(UI, {
       el('input', { type: 'color', title, oninput: (event) => set((g) => (g[key] = event.target.value)) });
     const source = (key) => this.select(Object.entries(GEN_SOURCES), (value) => set((g) => (g[key] = value)));
     const ui = (this.gothicUi = {
-      on: el('input', {
-        type: 'checkbox',
-        onchange: (event) => set((g) => (g.on = event.target.checked), { apart: true }),
-      }),
       round: this.toggles(
         [
           ['each', 'Each'],
@@ -59,23 +55,21 @@ Object.assign(UI, {
         ],
         (value) => set((g) => (g.dots = value))
       ),
-      meta: el('span.fold-meta'),
     });
-    $('#overlays').append(
-      el(
+    $('#borders').append(
+      (ui.fold = el(
         'div.fold.starts-open',
         { dataset: { key: 'gothic' } },
-        el('div.fold-head', {}, el('span', {}, 'Gothic edge'), ui.meta),
+        el('div.fold-head', {}, el('span', {}, 'Gothic edge')),
         el(
           'div.fold-body',
           {},
-          this.check(ui.on, 'On: round the screens', UI.SECTION_INFO.gothic),
           this.toggleRow(
             'Round',
             ui.round,
             'Each: every screen has a frame of its own. All: one frame round the shape the screens make together, as on the Wall tab (the whole cross); without a wall, round the grid.'
           ),
-          this.row('Reach', ui.reach, ui.reach.readout),
+          this.row('Reach', ui.reach, ui.reach.readout, this.info(UI.SECTION_INFO.gothic)),
           this.row('Signs', ui.signs, ui.signs.readout),
           this.check(ui.text, 'Text', 'Red lettering and small print among the signs.'),
           (ui.wordsRow = this.row(
@@ -109,7 +103,7 @@ Object.assign(UI, {
             )
           )
         )
-      )
+      ))
     );
   },
 
@@ -117,10 +111,8 @@ Object.assign(UI, {
     const ui = this.gothicUi;
     if (!ui) return;
     const g = Project.data.gothic;
-    ui.on.checked = g.on;
     ui.text.checked = g.text;
     ui.wordsRow.hidden = !g.text;
-    ui.meta.textContent = g.on ? 'on' : 'off';
     ui.round.show(g.round);
     for (const key of ['reach', 'signs', 'strength', 'shade']) ui[key].show(g[key]);
     for (const key of ['stone', 'ink', 'growOn', 'lightOn', 'signsOn', 'dots']) ui[key].value = g[key];

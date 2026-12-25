@@ -1180,6 +1180,13 @@ button.small {
   background: var(--fg);
   border-color: var(--fg);
 }
+/* the two halves of the Overlays section */
+.overlay-tabs {
+  margin-bottom: 8px;
+}
+.overlay-tabs .toggles button {
+  text-align: center;
+}
 /* short toggles in a narrow row (Sound effects): less padding so the words fit */
 .toggles.tight button {
   padding: 3px 2px;
@@ -1511,7 +1518,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px

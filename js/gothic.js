@@ -1105,7 +1105,8 @@ const Gothic = {
     return kept.canvas;
   },
 
-  draw(ctx, project, layout, time) {
+  /* `light` (cell → 0–1): how much of it each screen shows (Borders) */
+  draw(ctx, project, layout, time, light = () => 1) {
     if (!this.on(project)) return;
     const g = project.gothic;
     const screens = this.screens(project, layout);
@@ -1115,13 +1116,15 @@ const Gothic = {
     const scale = Math.abs(ctx.getTransform().a) || 1;
     ctx.save();
     for (const screen of screens) {
+      const alpha = light(screen.index);
+      if (!(alpha > 0)) continue;
       const from = g.round === 'whole' ? [hub.x + hub.w / 2, hub.y + hub.h / 2] : [screen.cx, screen.cy];
       const canvas = this.picture(g, screen, from, state);
       const crop = { sx: 0, sy: 0, sw: canvas.width, sh: canvas.height };
       // sharp dots where each is a whole number of pixels, evened out where it isn't (a smaller preview)
       const dot = (screen.rect.h * scale) / (screen.rotate % 180 ? canvas.width : canvas.height);
       ctx.imageSmoothingEnabled = Math.abs(dot - Math.round(dot)) > 0.01 || dot < 1;
-      Matrix.drawMember(ctx, canvas, crop, screen.rect, screen.rotate);
+      Matrix.drawMember(ctx, canvas, crop, screen.rect, screen.rotate, alpha);
     }
     ctx.restore();
   },

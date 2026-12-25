@@ -633,6 +633,7 @@ function check(ok, message) {
   const overlays = await page.evaluate(() => {
     const was = [UI.view, Chrome.state];
     UI.setView('overlays');
+    UI.setOverlays('data');
     const fold = document.querySelector('#overlays .fold[data-key="countdown"]');
     const controls = UI.countdownUi;
     const out = { open: controls.on.offsetParent !== null };

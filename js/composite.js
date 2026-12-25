@@ -619,8 +619,7 @@ const Compositor = {
       !Sound.reacting(project) &&
       !project.logos.on &&
       !project.countdown.on &&
-      !WallEdge.on(project) &&
-      !Gothic.on(project) &&
+      !Borders.on(project) &&
       !layout.bezels.length &&
       !Bulge.any(project) &&
       !Effects.any(project) &&
@@ -849,7 +848,7 @@ const Compositor = {
       );
       Effects.frame(ctx, project, time);
     }
-    WallEdge.draw(ctx, project, layout, time);
+    Borders.draw(ctx, project, layout, time, 'edge'); // the line of light round the wall's screens
     Logos.draw(ctx, project, layout, time, 'over');
     if (layout.bezels.length) {
       ctx.globalAlpha = 1;
@@ -857,7 +856,7 @@ const Compositor = {
       ctx.fillStyle = project.background || '#000';
       for (const bezel of layout.bezels) ctx.fillRect(bezel.x, bezel.y, bezel.w, bezel.h);
     }
-    Gothic.draw(ctx, project, layout, time); // stone, thorns and red signs round the screens' edges
+    Borders.draw(ctx, project, layout, time, 'gothic'); // stone, thorns and red signs round the screens' edges
     Scenes.drawTransition(ctx, project, time); // the timeline's scene changes, over everything
     Countdown.draw(ctx, project, layout, time); // the New Year countdown on screens 1–4, over even that
     this.colourOver(ctx, project, layout); // the filters that colour all of it
