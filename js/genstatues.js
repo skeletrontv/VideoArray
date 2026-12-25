@@ -262,7 +262,7 @@ const GenStatues = {
           way: [lean / long, 1 / long, 0],
         };
       });
-      const wave = (rate, from) => Math.sin(t * rate + from + who * 2.1);
+      const wave = (rate, from) => Math.sin(t * rate + from + who * 2.1 + u.uOwn);
       const lean = { upright: [0, 0], float: [0.09 * wave(0.43, 0.6), 0.06 * wave(0.31, 2)], tumble: [t * 0.37 + who, t * 0.23] }[gen.floats]; // prettier-ignore
       const turned = this.turn(angle, ...lean);
       const bob = gen.floats === 'upright' ? 0 : 0.045 * wave(0.7, 0);
