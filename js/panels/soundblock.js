@@ -92,6 +92,7 @@ Object.assign(UI, {
   setSound(on) {
     if (Exporter.running) return;
     Project.data.audio.on = on;
+    Sound.nameTrack();
     Project.changed('audio', { apart: true });
     if (on && !Sound.reacting(Project.data)) this.showSoundPop(true);
   },
@@ -281,6 +282,7 @@ Object.assign(UI, {
     const { audio } = Project.data;
     audio.input = on ? kind : 'none';
     if (on) audio.on = true;
+    Sound.nameTrack();
     if (audio.input === 'bpm' && !(audio.bpm > 0)) audio.bpm = 120;
     Sound.closeInput();
     Schedule.mediaChanged();
