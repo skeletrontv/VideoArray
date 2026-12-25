@@ -469,7 +469,7 @@ const Preview = {
       return;
     }
     Clock.tick(now);
-    Sound.updateLive(Clock.time);
+    Sound.updateLive(Sound.time());
     Sound.sync(Clock.playing, Clock.time, Project.data);
     if (this.due(now)) {
       const changed = this.dirty;

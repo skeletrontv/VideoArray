@@ -507,7 +507,8 @@ Object.assign(UI, {
     const ui = this.soundUi;
     if (!ui) return;
     const project = Project.data;
-    const values = Sound.reacting(project) ? Sound.values(project, time) : null;
+    const heard = this.liveHears(project); // (nothing, over Live's preview, from a track that is paused)
+    const values = Sound.reacting(heard) ? Sound.values(heard, time) : null;
     for (const [band, { bar, under, over }] of Object.entries(ui.bars)) {
       const level = values ? clamp((values.made || values)[band], 0, 1) : 0;
       const line = Sound.line(project, band);

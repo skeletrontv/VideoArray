@@ -759,11 +759,13 @@ const Generators = {
     return { index, time: index / 2 };
   },
 
-  /* Nothing to listen to: no track, no BPM, no live input. The beats still count the changes then (beatAt), but no
-     picture may pulse with them: what moves goes by evenly, and of the Sound triggers only GEN_UNHEARD go on. Glitch, Hits and
-     Highlights go on too (they are what the patterns are made of), but not on maps. */
+  /* Nothing to listen to: no track, no BPM, no live input (or one that hasn't heard a beat or a hit yet). The
+     beats still count the changes then (beatAt), but no picture may pulse with them: what moves goes by evenly, and of the
+     Sound triggers only GEN_UNHEARD go on. Glitch, Hits and Highlights go on too (they are what the patterns are made of), but not on maps, nor in the Live view's preview, where only
+     what is heard may show (look.strict). */
   silent(project, look = {}) {
-    return !look.test && !Sound.liveOn() && !Sound.tempoOn(project);
+    if (look.test) return false;
+    return Sound.liveOn() ? !Sound.liveHeard() : !Sound.tempoOn(project);
   },
 
   /* The same as a number that runs smoothly: 3.5 is halfway from the fourth beat to the fifth. */
@@ -879,7 +881,9 @@ const Generators = {
     const since = now - beat.time;
     const pulse = beat.index >= 0 ? Math.exp(-since / 0.13) : 0;
     const silent = this.silent(project, look);
-    const still = silent && gen.style === 'maps';
+    const strict = silent && !!look.strict;
+    const still = silent && (gen.style === 'maps' || strict);
+    const waiting = Sound.liveOn() && !Sound.liveBeats(project) && !look.test; // (no beat heard yet: the 120 a minute aren't it)
     const seed = vary.seed % 997;
     const turn = Math.floor((Math.max(0, beat.index) + vary.phase) / gen.every); // auto changes
     const ascii = gen.style === 'ascii';
@@ -893,8 +897,8 @@ const Generators = {
       uMid: values.mid || 0,
       uHigh: values.high || 0,
       silent,
-      uPulse: silent ? 0 : pulse,
-      uBeat: pulse, // (the ASCII highlights)
+      uPulse: silent || waiting ? 0 : pulse,
+      uBeat: strict ? 0 : pulse, // (the ASCII highlights)
       uSeed: (Math.max(0, beat.index) + vary.beats + seed * 13) % 9973,
       uPattern: a,
       uPattern2: b,
@@ -931,7 +935,7 @@ const Generators = {
       // the latest hit of each band: [which one, seconds since]
       u.hits = {};
       for (const band of ['bass', 'mid', 'high']) {
-        const hit = Sound.lastHit(project, now, band, beat);
+        const hit = strict ? null : Sound.lastHit(project, now, band, beat);
         u.hits[band] = hit ? [hit.index + vary.beats, now - hit.time] : [0, 9];
       }
     }

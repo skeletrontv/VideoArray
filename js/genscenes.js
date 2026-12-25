@@ -289,7 +289,7 @@ const GenScenes = {
     // (`t` a hair off from frame to frame would be another key)
     const how = ctx.imageSmoothingQuality;
     const where = [w, h, rect.w, rect.h, how, low, light, GenScreens.flat, GenMaps.font, GenScreens.font];
-    const heard = [look.test, Generators.silent(project, look)];
+    const heard = [look.test, look.strict, Generators.silent(project, look)];
     const key = JSON.stringify([gen, time, look.cell, heard, own.t.toFixed(3), where, project.swaps]);
     const at = performance.now();
     let still = this.stills.find((one) => one.key === key && one.ctx.canvas.width === w);
