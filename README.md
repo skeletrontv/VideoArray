@@ -310,8 +310,9 @@ and write video, which other browsers don't fully support yet.
     the photo, so you see the wall before you render; the render itself is unchanged (still the grid signal, one
     cell per monitor). _Save wall_ keeps the wall with a thumbnail in this browser, to load into any project; the
     photo stays in this browser too, not in the project file. No photo? _Plan_ and _Lay out_ put the screens down
-    in rows and columns with even bezels (a cross of 7: five high with one each side of the second; a plus, a T,
-    a column, a row or the grid; _Wide_ or _Tall_ monitors), numbered screen N, cell N.
+    in rows and columns (a cross of 7: five high with one each side of the second; the same as a rack of old 4:3 TVs, with its big
+    gaps; a plus, a T, a column, a row or the grid; _Wide_, _Tall_ or _4:3_ monitors), numbered screen N, cell N. _Gaps_ is the room
+    between two pictures, across and down, in % of a picture.
 18. **Video matrix** (Cell panel, needs the Wall set up): put cells in the same group (A–D) and they show one
     picture together, spread over their monitors as they really sit on the wall. Each monitor shows only the part
     behind its screen, so the picture lines up across bezels and screens of different sizes, and a turned monitor
@@ -544,6 +545,12 @@ there a change shows in the cells at once.
   computers, up to **Full** (100,000); **Auto** goes by its size on the screen, and lower when _Quality_ Auto steps down. The scans are
   from [Three D Scans](https://threedscans.com); the cross and the Pietà are by Scan the World, CC BY-NC-SA 4.0: credit them, and use
   them only where nobody makes money (`statues/LICENSE.md`).
+- _Style_ **Crucifix**: a flat, spooky one, made for a cross of screens. Put the cross's cells in one video matrix group and each screen
+  shows its own part, whatever the gaps between them: the sign, the hands, the head, then down to the feet. In a cell by
+  itself, or on another wall, it's one whole figure. _Design_: **Engraved** (an old woodcut, thorns and blood), **X-ray** (his skeleton,
+  nails that glow), **Dithered moon** or **The eyes open**. Light flares on the bass, blood runs (nails burn, eyes tear open) on the mid,
+  and the picture jerks on the high; pick others under _What the sound does_. _Amount_ is how much blood and how far the eyes open,
+  _Density_ how fine the lines and dots are. Drawn after the same scan as Jesus on the cross: the same credit, and only where nobody makes money.
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
   code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
@@ -816,6 +823,8 @@ js/genangelshaders.js (its shaders: eyes, feathers, the Throne, Reach, Feather i
 js/statues.js         STATUES, Statues: the scanned statues (statues/<id>.js, by tools/statues/pack.py), their wires and blocks
 js/genstatues.js      GEN_STATUES, GenStatues: the live sources' statues: how they turn and break up, how much detail
 js/genstatueshaders.js (its shaders: marble, blocks, wires, level lines, glow)
+js/gencrucifix.js     GEN_CRUCIFIXES, GenCrucifix: the flat crucifix: which screen shows which part, his bones, the sound
+js/gencrucifixshaders.js (its shaders: Engraved, X-ray, Dithered moon, The eyes open)
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)

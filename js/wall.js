@@ -283,20 +283,25 @@ const Wall = {
 
   /* ── plans: a wall laid out by hand, without a photo ── */
 
-  /* name → [label, rows of the plan ('#' a monitor, '.' none)]; 'grid' is the project's own cols × rows. */
+  /* name → [label, rows of the plan ('#' a monitor, '.' none), what else it sets: { fourThree, gapX, gapY }]; 'grid' is the project's
+     own cols × rows. */
   PLANS: {
     cross: ['Cross of 7', ['.#.', '###', '.#.', '.#.', '.#.']],
+    // seven old TVs in a rack (measured on a photo of it)
+    tvs: ['Cross of 7 TVs', ['.#.', '###', '.#.', '.#.', '.#.'], { fourThree: true, gapX: 45, gapY: 98 }],
     plus: ['Plus of 5', ['.#.', '###', '.#.']],
     tee: ['T of 5', ['###', '.#.', '.#.']],
     column: ['Column of 3', ['#', '#', '#']],
     row: ['Row of 3', ['###']],
     grid: ['The grid', null],
   },
-  PLAN_GAP: 0.04, // the bezels between two planned screens, as a share of a screen's width
+  PLAN_GAP: 0.04, // the gaps between two planned screens unless told otherwise, as a share of a monitor's long side
+  MOST_GAP: 300, // % of a screen
 
   /* A plan → the wall's screens (16:9 monitors, turned 90° when `portrait`; 4:3 ones with `fourThree`) with even
-     bezels, numbered in reading order; no photo, wall aspect from the plan. → { aspect, screens } */
-  plan(name, cellCount, { cols = 3, rows = 3, portrait = false, fourThree = false } = {}) {
+     gaps (`gapX` % of a screen's width, `gapY` % of its height), numbered in reading order; no photo, wall aspect from the
+     plan. → { aspect, screens } */
+  plan(name, cellCount, { cols = 3, rows = 3, portrait = false, fourThree = false, gapX, gapY } = {}) {
     const map =
       (this.PLANS[name] && this.PLANS[name][1]) || Array.from({ length: rows }, () => '#'.repeat(cols));
     const across = Math.max(...map.map((line) => line.length));
@@ -304,9 +309,11 @@ const Wall = {
     const narrow = fourThree ? 12 : 9;
     const sw = portrait ? narrow : 16; // a screen in units, gap in the same units
     const sh = portrait ? 16 : narrow;
-    const gap = this.PLAN_GAP * 16;
-    const width = across * sw + (across - 1) * gap;
-    const height = down * sh + (down - 1) * gap;
+    const gap = (percent, side) =>
+      percent === undefined ? this.PLAN_GAP * 16 : (clamp(percent, 0, this.MOST_GAP) / 100) * side;
+    const [aside, below] = [gap(gapX, sw), gap(gapY, sh)];
+    const width = across * sw + (across - 1) * aside;
+    const height = down * sh + (down - 1) * below;
     const screens = [];
     map.forEach((line, r) =>
       [...line].forEach((mark, c) => {
@@ -315,8 +322,8 @@ const Wall = {
           id: uid('s'),
           label: '',
           cell: -1,
-          x: (c * (sw + gap)) / width,
-          y: (r * (sh + gap)) / height,
+          x: (c * (sw + aside)) / width,
+          y: (r * (sh + below)) / height,
           w: sw / width,
           h: sh / height,
           rotate: portrait ? 90 : 0,

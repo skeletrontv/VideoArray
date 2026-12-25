@@ -69,7 +69,8 @@ const Statues = {
     return loading;
   },
 
-  async unpacked(id) {
+  /* what is in statues/<id>.js */
+  async file(id) {
     const data = await new Promise((resolve, reject) => {
       this.waiting[id] = resolve;
       const script = el('script', { src: `statues/${id}.js` });
@@ -78,6 +79,11 @@ const Statues = {
       document.head.append(script);
     });
     delete this.waiting[id];
+    return data;
+  },
+
+  async unpacked(id) {
+    const data = await this.file(id);
     const bytes = await Places.inflate(data.data);
     let at = 0;
     const levels = data.levels.map(([points, triangles]) => {

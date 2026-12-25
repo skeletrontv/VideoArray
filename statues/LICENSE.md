@@ -26,6 +26,9 @@ under that licence too, whatever the rest of the app is under. Changed here: sto
 | `christ` | "Crucified Christ (no base)", Tuscany, about 1300-1350, poplar, by Scan the World | [doi.org/10.5281/zenodo.21413770](https://doi.org/10.5281/zenodo.21413770) |
 | `pieta` | "Pieta in St. Peter's Basilica, Vatican" (Michelangelo, 1498-1499), by Scan the World | [doi.org/10.5281/zenodo.20239389](https://doi.org/10.5281/zenodo.20239389) |
 
+`statues/crucifix.js` (the flat figure of the Crucifix style: arms brought level, head lifted, fingers added, by `tools/statues/crucifix.py`) is
+made from the same scan as `christ`, so the same goes for it and for pictures of that style.
+
 A line to show or print with them: *Crucified Christ and Pietà: scans by Scan the World, CC BY-NC-SA 4.0, changed.*
 
 ## Drawn by the app

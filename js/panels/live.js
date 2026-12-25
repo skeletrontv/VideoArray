@@ -3,7 +3,7 @@
  * vectors, lines, 3D shapes, screens or maps, played by any cell as its source and reacting to the track. This section
  * makes, names and tunes them; the cell's source picker plays them.
  *
- * Defines: TRIGGER_INFO, BIO_INFO, ANGEL_INFO, STATUE_INFO
+ * Defines: TRIGGER_INFO, BIO_INFO, ANGEL_INFO, STATUE_INFO, CRUCIFIX_INFO
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, deleteLive, openLive,
  * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges, refreshAtLoop
  *
@@ -14,7 +14,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; Angels, feathered wheels of eyes that strike on the bass; Statues, marble ones that break into blocks and wireframe; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise. Cells filled with Start: Synced (in Fill) all show one and the same picture instead.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM nothing pulses: movement goes on evenly, and only changes, Glitch, Hits and Highlights keep to 120 a minute (on maps not Glitch and Hits).\n\nThe preview in the Live view goes by the Input beside the timeline and shows only what is heard: a music file while it plays, a BPM, device or tab all the time. Pause the music, and the source just moves on evenly.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; Angels, feathered wheels of eyes that strike on the bass; Statues, marble ones that break into blocks and wireframe; Crucifix, a flat, spooky one made for a cross of screens; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise. Cells filled with Start: Synced (in Fill) all show one and the same picture instead.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM nothing pulses: movement goes on evenly, and only changes, Glitch, Hits and Highlights keep to 120 a minute (on maps not Glitch and Hits).\n\nThe preview in the Live view goes by the Input beside the timeline and shows only what is heard: a music file while it plays, a BPM, device or tab all the time. Pause the music, and the source just moves on evenly.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 /* what each trigger does, for its [i] */
 const TRIGGER_INFO = (key) =>
@@ -74,6 +74,17 @@ const STATUE_INFO = (key) =>
       snapOn: 'Each hit turns the statue an eighth of the way round, on top of its slow turning.',
       wingsOn:
         "Each hit throws Satan's wings open until they stretch, then they fold again. Off, or with nothing to hear: they open and close slowly.",
+    }[key]
+  );
+
+/* …and for the Crucifix's (GEN_CRUCIFIX_SOUND) */
+const CRUCIFIX_INFO = (key) =>
+  UI.info(
+    {
+      haloOn: 'The light: rays, bones, the sky round the moon and the lines flare up on each hit.',
+      woundOn:
+        'Each hit makes the blood run further. X-ray: the nails burn. The eyes open: they tear wide open.',
+      jerkOn: 'Each hit tears and shakes the picture for a moment, and the eyes look somewhere else.',
     }[key]
   );
 
@@ -219,6 +230,15 @@ Object.assign(UI, {
       detail: this.select(Object.entries(GEN_STATUE_DETAILS), (value) => set((gen) => (gen.detail = value))),
       statueZoom: this.amount((value) => set((gen) => (gen.zoom = value))),
       statuePunch: this.amount((value) => set((gen) => (gen.punch = value))),
+      crucifix: this.select(
+        [['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_CRUCIFIXES)],
+        (value) => set((gen) => (gen.crucifix = value))
+      ),
+      crucifixPunch: this.amount((value) => set((gen) => (gen.punch = value))),
+      crucifixSound: Object.keys(GEN_CRUCIFIX_SOUND).map((key) => [
+        key,
+        this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
+      ]),
       statueSound: Object.keys(GEN_STATUE_SOUND).map((key) => [
         key,
         this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
@@ -666,6 +686,34 @@ Object.assign(UI, {
         )
       ),
       only(
+        'crucifix',
+        this.row(
+          'Design',
+          controls.crucifix,
+          this.info(
+            "Made for a cross of screens: put its cells in one video matrix group and each screen shows its own part, whatever the gaps between them: the sign, the hands, the head, the body, the feet. In a cell by itself, or on another wall, it's one whole figure.\n\nDrawn after a scan by Scan the World (CC BY-NC-SA 4.0): credit them, and show it only where nobody makes money."
+          )
+        ),
+        el(
+          'div.fold.starts-open',
+          { dataset: { key: 'live-crucifix' } },
+          el('div.fold-head', {}, el('span', {}, 'What the sound does')),
+          el(
+            'div.fold-body',
+            {},
+            controls.crucifixSound.map(([key, pick]) =>
+              this.row(GEN_CRUCIFIX_SOUND[key], pick, CRUCIFIX_INFO(key))
+            ),
+            this.row(
+              'Strength',
+              controls.crucifixPunch,
+              controls.crucifixPunch.readout,
+              this.info('How strongly it answers the hits. 0: not at all.')
+            )
+          )
+        )
+      ),
+      only(
         'dots vectors lines forms bio angels statues',
         this.toggleRow(
           'Mirror',
@@ -883,7 +931,7 @@ Object.assign(UI, {
         ))
       ),
       only(
-        'dots vectors lines forms maps bio angels statues',
+        'dots vectors lines forms maps bio angels statues crucifix',
         this.toggleRow(
           'Finish',
           controls.finish,
@@ -934,11 +982,11 @@ Object.assign(UI, {
         controls.amount,
         controls.amount.readout,
         this.info(
-          'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are. Angels: how long the feathers, spikes and hairs are; Under the land: how steep it looks. Statues: how much of them breaks into parts.'
+          'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are. Angels: how long the feathers, spikes and hairs are; Under the land: how steep it looks. Statues: how much of them breaks into parts. Crucifix: how much blood, how far the eyes open.'
         )
       ),
       only(
-        'dots vectors screens lines forms maps bio angels statues',
+        'dots vectors screens lines forms maps bio angels statues crucifix',
         this.row('Density', controls.density, controls.density.readout)
       ),
       only(
@@ -1049,7 +1097,7 @@ Object.assign(UI, {
       if (value === 'maps' && gen.style === 'maps' && gen.play === 'city') gen.play = 'survey';
       gen.style = value;
       // (what breaks out of the stone needs a colour of its own)
-      if (value === 'statues' && gen.palette === 'one') gen.palette = 'two';
+      if (['statues', 'crucifix'].includes(value) && gen.palette === 'one') gen.palette = 'two';
     }
   },
 
@@ -1506,6 +1554,7 @@ Object.assign(UI, {
       'angel',
       'weave',
       'statue',
+      'crucifix',
       'partA',
       'partB',
       'stone',
@@ -1557,6 +1606,8 @@ Object.assign(UI, {
     controls.weaveRow.hidden = gen.angel !== 'iris';
     controls.statueZoom.show(gen.zoom);
     controls.statuePunch.show(gen.punch);
+    controls.crucifixPunch.show(gen.punch);
+    for (const [key, pick] of controls.crucifixSound) pick.value = gen[key];
     controls.wander.show(gen.wander);
     controls.floats.show(gen.floats);
     controls.spin.show(gen.spin);

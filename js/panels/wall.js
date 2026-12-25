@@ -41,8 +41,15 @@ Object.assign(UI, {
       clear: this.button('Clear', () => this.clearWall(), '.small.quiet.reset'),
       plan: this.select(
         Object.entries(Wall.PLANS).map(([name, [label]]) => [name, label]),
-        () => {}
+        (name) => {
+          const { fourThree, gapX = 4, gapY = 7 } = Wall.PLANS[name][2] || {};
+          if (fourThree) controls.planTurn.show('43');
+          controls.gapX.value = gapX;
+          controls.gapY.value = gapY;
+        }
       ),
+      gapX: this.number({ min: 0, max: Wall.MOST_GAP, step: 1, value: 4 }, () => {}),
+      gapY: this.number({ min: 0, max: Wall.MOST_GAP, step: 1, value: 7 }, () => {}),
       planTurn: this.toggles(
         [
           ['wide', 'Wide'],
@@ -71,10 +78,21 @@ Object.assign(UI, {
         'Plan',
         controls.plan,
         this.info(
-          "No photo? Lay out puts the screens down in a plan instead: monitors in rows and columns with even bezels, numbered in reading order (screen N, cell N). Wide: 16:9 monitors as usual; Tall: turned on their side (Turn 90°); 4:3: 4:3 monitors fed a 16:9 signal, for 16:9→4:3 mode (the matrix stretches each screen's part across its cell and the monitor squeezes it back, so a Wall outline card made after Lay out fits the glass).\n\nCross: five high, with one monitor each side of the second from the top: seven screens, cells 1 to 7 of a 3 × 3 grid. The grid grows if it has fewer cells than screens.\n\nThen put the cells in one video matrix group (select them, Cell → Video matrix) and give the group's first cell a Wall outline card (Library → Generate) or any clip: it is cut up across the screens."
+          "No photo? Lay out puts the screens down in a plan instead: monitors in rows and columns with even gaps between them (Gaps), numbered in reading order (screen N, cell N). Wide: 16:9 monitors as usual; Tall: turned on their side (Turn 90°); 4:3: 4:3 monitors fed a 16:9 signal, for 16:9→4:3 mode (the matrix stretches each screen's part across its cell and the monitor squeezes it back, so a Wall outline card made after Lay out fits the glass).\n\nCross: five high, with one monitor each side of the second from the top: seven screens, cells 1 to 7 of a 3 × 3 grid. The grid grows if it has fewer cells than screens.\n\nThen put the cells in one video matrix group (select them, Cell → Video matrix) and give the group's first cell a Wall outline card (Library → Generate) or any clip: it is cut up across the screens."
         )
       ),
       this.toggleRow('Monitors', controls.planTurn),
+      this.row(
+        'Gaps',
+        controls.gapX,
+        el('span.unit', {}, '%'),
+        el('span.times', {}, '×'),
+        controls.gapY,
+        el('span.unit', {}, '%'),
+        this.info(
+          "The room between two monitors' pictures, bezels included: across (in % of a picture's width), then down (in % of its height). Measure from glass to glass. Lay out uses them.\n\nCross of 7 TVs has those of a rack of old TVs: 45 across, 98 down."
+        )
+      ),
       el(
         'div.buttons',
         {},
@@ -595,11 +613,14 @@ Object.assign(UI, {
     if (Exporter.running) return;
     if (project.wall.screens.length && !confirm('Replace the wall with the plan? Undo brings it back.'))
       return;
+    const gapOf = (field) => clamp(Number(field.value) || 0, 0, Wall.MOST_GAP);
     const options = {
       cols: project.cols,
       rows: project.rows,
       portrait: planTurn.value === 'tall',
       fourThree: planTurn.value === '43',
+      gapX: gapOf(this.wallUi.gapX),
+      gapY: gapOf(this.wallUi.gapY),
     };
     let laid = Wall.plan(plan.value, project.cells.length, options);
     if (laid.screens.length > project.cells.length) {
