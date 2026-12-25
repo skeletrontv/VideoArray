@@ -248,8 +248,14 @@ Object.assign(UI, {
     if (now !== gen || PlaceLists.text(gen) !== text) return;
     // (in the order of the lines)
     const { spots } = await PlaceLists.resolve(PlaceLists.split(text), [...gen.spots, ...got.spots]);
-    if (this.liveGen() === gen && PlaceLists.text(gen) === text)
-      this.setPlaces(text, spots, got.lost, gen.spotsFrom);
+    if (this.liveGen() !== gen || PlaceLists.text(gen) !== text) return;
+    if (got.spots.length) this.setPlaces(text, spots, got.lost, gen.spotsFrom);
+    else if ([...got.lost.values()].includes('no answer'))
+      this.sayCity(
+        gen,
+        'Photon didn’t answer. A position (45.5111, -73.5633) or a Google Maps link works without it.'
+      );
+    else this.sayCity(gen, 'Photon doesn’t know them either. Try their positions, or Google Maps links.');
   },
 
   dropPlaces() {

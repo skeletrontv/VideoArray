@@ -314,6 +314,10 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
   check(typed.rows.length === 3 && /^warnMy hall/.test(typed.rows[1]) && typed.look === 'Look up 1 online', `typed in, the one not found marked (${typed.rows.join('; ')})`); // prettier-ignore
   check(/^2 places on 2 maps, 1 not found/.test(typed.says), `and counted (${typed.says})`);
   check(!asked.length, `nothing was asked of a server (${asked.slice(0, 2).join(' ')})`);
+  await page.route(/photon/, (route) => route.abort());
+  await page.click('.place-box button:text("Look up 1 online")');
+  await page.waitForFunction(() => /^Photon didn/.test(UI.liveUi.cityNote.textContent));
+  check(true, 'and it says so when there is no answer');
   await page.route(/photon/, (route) => (asked.push(route.request().url()), route.fulfill({ json: { features: [{ geometry: { type: 'Point', coordinates: [-73.56, 45.51] }, properties: { name: 'Hall', city: 'Montréal' } }] } }))); // prettier-ignore
   await page.click('.place-box button:text("Look up 1 online")');
   await page.waitForFunction(() => UI.liveGen().spots.length === 3);
