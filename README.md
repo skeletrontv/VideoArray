@@ -506,6 +506,8 @@ there a change shows in the cells at once.
     eye closed, then spring open. **Lunge**: the eye comes at you. **Tumble**: each wheel is flung right over. **Halo**: they
     lock flat, facing you, and hold still. **Slash**: they turn on edge and sweep across like blades. **Bristle**: the feathers
     shoot out as spines. **Judder**: out in three jerks. **Another each hit** plays all of them in a shuffled order.
+  - _Rings rest_ (Throne): the angles the wheels stand at between strikes. **Always the same**, **Its own** (each source or
+    cell another) or **New after each strike** (every strike leaves them at new angles).
   - In **Reach** a strike makes the limbs lash in at the eye and tear it open, then recoil; a turn swings them over to the
     other side. _Density_ is how many limbs, _Amount_ how long their spikes, _Thickness_ how broad they are.
   - The other three: a strike bursts the **Feather iris** open, throws the wings open in **Under the land** and whips the

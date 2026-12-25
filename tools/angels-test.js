@@ -158,6 +158,71 @@ function check(ok, message) {
     `every strike runs from rest to rest without a jump ${strikes.slice(0, 6).join('; ')}`
   );
 
+  // how the wheels stand between strikes: other angles after each, reached without a jump, and never all alike or on edge
+  const rests = await page.evaluate(() => {
+    const wrong = [];
+    const every = Object.keys(GenAngels.STRIKES);
+    const near = (d) => Math.min(Math.abs(d), Math.abs(Math.abs(d) - 2 * Math.PI));
+    const hits = Array.from({ length: 40 }, (_, i) => 1 + i * 0.5 + 0.2 * Math.sin(i * 5));
+    const at = (t, rest) => {
+      const settled = hits
+        .map((time, index) => ({ index, since: t - time }))
+        .filter(({ since }) => since >= 0)
+        .reverse()
+        .slice(0, 6);
+      const latest = settled.slice(0, 3);
+      return GenAngels.THRONE(
+        { ...recipe({ stagger: 0.1 }), rest },
+        { uOwn: 3 },
+        {
+          ages: latest.map(({ since }) => since),
+          kinds: latest.map(({ index }) => every[index % every.length]),
+          settled,
+          notch: null,
+          strong: 1,
+          tense: 0,
+          t,
+          own: 3,
+        }
+      ).turns.flat();
+    };
+    for (const rest of ['fixed', 'own', 'strike']) {
+      let worst = 0;
+      let when = '';
+      let before = at(0, rest);
+      for (let t = 0.0005; t < 18; t += 0.0005) {
+        const now = at(t, rest);
+        now.forEach((value, i) => {
+          if (near(value - before[i]) > worst) [worst, when] = [near(value - before[i]), `${t.toFixed(3)} s`];
+        });
+        before = now;
+      }
+      if (worst > 0.1) wrong.push(`${rest} jumps by ${worst.toFixed(2)} at ${when}`);
+    }
+    // (a wheel's axis: how far from the viewer's, and from the others')
+    const axis = ([x, y]) => [Math.cos(x) * Math.sin(y), -Math.sin(x), Math.cos(x) * Math.cos(y)];
+    const seen = new Set();
+    for (let n = -1; n < 300; n++) {
+      const all = GenAngels.pose(3, n).map(axis);
+      const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+      if (all.some((one) => one[2] < 0.3 || one[2] > 0.85)) wrong.push(`pose ${n} is on edge or flat`);
+      if (Math.max(dot(all[0], all[1]), dot(all[1], all[2]), dot(all[0], all[2])) > 0.8)
+        wrong.push(`pose ${n} lies in a plane`);
+      seen.add(
+        all
+          .flat()
+          .map((value) => value.toFixed(1))
+          .join()
+      );
+    }
+    if (seen.size < 280) wrong.push(`only ${seen.size} poses`);
+    const drawn = ['fixed', 'own', 'strike'].map((rest) => shot(recipe({ rest }), 7.3).hash);
+    if (new Set(drawn).size !== 3) wrong.push('two settings look alike');
+    if (recipe({ rest: 'x' }).rest !== 'fixed') wrong.push('an odd one is not the old way');
+    return wrong;
+  });
+  check(!rests.length, `the wheels settle at new angles without a jump ${rests.slice(0, 5).join('; ')}`);
+
   const reach = await page.evaluate(() => {
     const gen = recipe({ angel: 'reach', stagger: 0.1 });
     const at = (time) => Generators.state(gen, Project.data, time).angel;

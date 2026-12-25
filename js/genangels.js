@@ -5,7 +5,7 @@
  *   land    a map whose hills are eyes and wings
  *   strands bare shafts with loose hairs from behind one eye, an eye at the end of each
  *
- * Defines: GEN_ANGELS, GEN_ANGEL_INKS, GEN_STRIKES, GEN_ANGEL_SOUND, GEN_ANGEL_DEFAULTS, GenAngels (and adds its ready-made looks to
+ * Defines: GEN_ANGELS, GEN_ANGEL_INKS, GEN_STRIKES, GEN_RESTS, GEN_ANGEL_SOUND, GEN_ANGEL_DEFAULTS, GenAngels (and adds its ready-made looks to
  *          GEN_LOOKS; the shaders are in genangelshaders.js)
  *
  * It is played by the sound's hits, each by a setting that says which (GEN_SOURCES):
@@ -49,6 +49,8 @@ const GEN_STRIKES = {
   judder: 'Judder',
   mix: 'Another each hit',
 };
+/* the angles the Throne's wheels stand at between strikes (GenAngels.stands) */
+const GEN_RESTS = { fixed: 'Always the same', own: 'Its own', strike: 'New after each strike' };
 /* what the sound does, each by a GEN_SOURCES name */
 const GEN_ANGEL_SOUND = {
   strikeOn: 'Strikes on',
@@ -62,6 +64,7 @@ const GEN_ANGEL_DEFAULTS = {
   ink: 'dither', //   a GEN_ANGEL_INKS name
   grain: 0.4, //      0–1: how big the dots are, or how far apart the lines
   strike: 'burst', // a GEN_STRIKES name (Throne)
+  rest: 'fixed', //   a GEN_RESTS name (Throne)
   strikeOn: 'bass',
   turnOn: 'mid',
   gazeOn: 'high',
@@ -71,11 +74,12 @@ const GEN_ANGEL_DEFAULTS = {
 Object.assign(GEN_LOOK_BASE, GEN_ANGEL_DEFAULTS);
 
 Object.assign(GEN_LOOKS, {
-  throne: ['Throne', { style: 'angels', colour: '#f0f0ec' }],
+  throne: ['Throne', { style: 'angels', rest: 'strike', colour: '#f0f0ec' }],
   thronegold: [
     'Throne, etched',
     {
       style: 'angels',
+      rest: 'strike',
       ink: 'engraved',
       palette: 'two',
       colour: '#a8864a',
@@ -85,15 +89,23 @@ Object.assign(GEN_LOOKS, {
   ],
   throneblood: [
     'Throne, blood',
-    { style: 'angels', palette: 'two', colour: '#a3101c', colour2: '#ffd9c8', back: '#050001', glow: 0.6 },
+    {
+      style: 'angels',
+      rest: 'strike',
+      palette: 'two',
+      colour: '#a3101c',
+      colour2: '#ffd9c8',
+      back: '#050001',
+      glow: 0.6,
+    },
   ],
   thronemix: [
     'Throne, restless',
-    { style: 'angels', strike: 'mix', ink: 'smooth', colour: '#d8d8d2', back: '#030303' },
+    { style: 'angels', rest: 'strike', strike: 'mix', ink: 'smooth', colour: '#d8d8d2', back: '#030303' },
   ],
   throneblocks: [
     'Throne in blocks',
-    { style: 'angels', finish: 'ascii', chars: 'blocks', rows: 90, colour: '#e8ece4' },
+    { style: 'angels', rest: 'strike', finish: 'ascii', chars: 'blocks', rows: 90, colour: '#e8ece4' },
   ],
   reach: ['Reach', { style: 'angels', angel: 'reach', colour: '#f0f0ec' }],
   reachpale: [
@@ -160,6 +172,7 @@ const GenAngels = {
     out.angel = pick(out.angel, GEN_ANGELS, 'throne');
     out.ink = pick(out.ink, GEN_ANGEL_INKS, 'dither');
     out.strike = pick(out.strike, GEN_STRIKES, 'burst');
+    out.rest = pick(out.rest, GEN_RESTS, 'fixed');
     for (const key of Object.keys(GEN_ANGEL_SOUND)) out[key] = pick(out[key], GEN_SOURCES, 'off');
     out.grain = clamp(Number(out.grain) || 0, 0, 1);
     out.stagger = clamp(Number(out.stagger) || 0, 0, 0.3);
@@ -228,10 +241,10 @@ const GenAngels = {
   /* ── what the style adds to Generators.state ── */
 
   state(gen, project, now, time, beat, vary, u) {
-    const hits = (source, count) =>
+    const hits = (source, count, within = 12) =>
       source === 'off' || u.silent
         ? []
-        : Generators.recent(project, now, source, beat, count, 12).map(({ index, since }) => ({
+        : Generators.recent(project, now, source, beat, count, within).map(({ index, since }) => ({
             index: (index + vary.beats) % 9973,
             since,
           }));
@@ -257,6 +270,8 @@ const GenAngels = {
     u.angel = this[gen.angel.toUpperCase()](gen, u, {
       ages,
       kinds: strikes.map(({ index }) => this.strikeOf(gen, index)),
+      settled: gen.rest === 'strike' ? hits(gen.strikeOn, 6, 3600) : [],
+      unhit: gen.rest === 'strike' ? (vary.beats % 9973) - 1 : 0, // (the pose before the first of them)
       notch,
       woke: hits(gen.turnOn, 3),
       strong,
@@ -418,68 +433,123 @@ const GenAngels = {
     },
   },
 
+  /* The nth way the wheels can stand: [x, y] turns each. They lean 35° to 70° from facing the viewer, each to another
+     side, so none hides the eye for long and no two lie in one plane. */
+  pose(own, n) {
+    const chance = (salt) => {
+      const x = Math.sin((n + 1) * 12.9898 + salt * 78.233 + own * 3.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    const first = chance(1) * 2 * Math.PI;
+    const way = chance(2) < 0.5 ? -1 : 1;
+    return this.WHEELS.map((_, k) => {
+      const side = first + way * (k * 2.1 + 0.8 * (chance(3 + k) - 0.5));
+      const lean = [0.62, 0.78, 0.6][k] + 0.44 * chance(6 + k);
+      return [
+        Math.asin(-Math.sin(lean) * Math.sin(side)),
+        Math.atan2(Math.sin(lean) * Math.cos(side), Math.cos(lean)),
+      ];
+    });
+  },
+  /* How the wheels stand between strikes, [x, y] turns each, or null for the way they always did. Each strike that reaches a
+     wheel sends it on to its next pose while it is thrown about (`settled`: the latest strikes, the newest first). */
+  SETTLE: 0.6,
+  stands(gen, { settled, unhit, t, own }, silent) {
+    if (gen.rest === 'fixed') return null;
+    const sway = (stand, k) => [
+      stand[0] + 0.08 * Math.sin(t * 0.32 + k * 2),
+      stand[1] + 0.08 * Math.sin(t * 0.26 + k * 3 + own),
+    ];
+    const between = (a, b, part) => a.map((value, i) => value + (b[i] - value) * part);
+    if (gen.rest === 'strike' && silent) {
+      // (nothing to listen to: slowly from one to the next)
+      const at = t / 14;
+      const n = Math.floor(at);
+      const [a, b] = [this.pose(own, n), this.pose(own, n + 1)];
+      return a.map((stand, k) => sway(between(stand, b[k], this.ease((at - n) * 2 - 1)), k));
+    }
+    if (gen.rest === 'own' || !settled.length) return this.pose(own, unhit).map(sway);
+    return this.pose(own, settled.at(-1).index - 1).map((stand, k) => {
+      for (const { index, since } of [...settled].reverse()) {
+        const part = this.ease((since - k * gen.stagger) / this.SETTLE);
+        if (part > 0) stand = between(stand, this.pose(own, index)[k], part);
+      }
+      return sway(stand, k);
+    });
+  },
+
   /* What the latest strikes do to wheel k, which stands at `rest` (its turns about x and y): as `strike`, a new one takes
-     over from where the last had it */
-  struck(ages, kinds, k, stagger, strong, rest) {
-    const all = [];
-    ages.forEach((age, i) => {
-      const s = age - k * stagger;
-      if (s < 0) return;
+     over from where the last had it. `held`: how it stood before each of them, if that changes */
+  struck(ages, kinds, k, stagger, strong, rest, held = []) {
+    const hit = ages.map((age, i) => ({ s: age - k * stagger, i })).filter(({ s }) => s >= 0);
+    if (!hit.length || !strong) return null;
+    // what the ith of them does s seconds after it reached the wheel
+    const moved = (i, s) => {
       const move = this.STRIKES[kinds[i]].move(this, s, k);
       const { face = 0, edge, sweep = 0, tilt = [0, 0] } = move;
+      const from = held[i] || rest; // (how it stood as it was hit, so the way round is settled then)
       // (the nearest way round to flat; on edge it lies along the line of sight)
-      const to = (angle, aim, turn) => angle + turn * Math.round((aim - angle) / turn);
+      const to = (angle, aim) => angle + Math.PI * Math.round((aim - angle) / Math.PI);
       const aims =
         edge === undefined
-          ? rest.map((angle) => Math.PI * Math.round(angle / Math.PI))
-          : [to(edge, rest[0], Math.PI) + sweep, to(Math.PI / 2, rest[1], Math.PI)];
+          ? [to(0, from[0]), to(0, from[1])]
+          : [to(edge, from[0]) + sweep, to(Math.PI / 2, from[1])];
       const amount = face * Math.min(1, strong * 1.5);
-      all.push({
-        s,
-        blow: 0,
-        size: 0,
-        plumes: 0,
-        fat: 0,
-        spin: 0,
-        shut: 0,
-        puff: 0,
-        lids: 0,
+      return {
+        ...this.STILL,
         ...move,
         x: tilt[0] + amount * (aims[0] - rest[0]),
         y: tilt[1] + amount * (aims[1] - rest[1]),
-      });
-    });
-    const [now, before] = all;
-    if (!now || !strong) return null;
-    if (!before || now.s >= 0.05) return now;
-    const part = now.s / 0.05;
+      };
+    };
+    const [{ s, i }, before] = hit;
+    const now = moved(i, s);
+    if (!before || s >= 0.05) return now;
+    const old = moved(before.i, before.s);
+    const [now0, old0] = [moved(i, 1e-6), moved(before.i, before.s - s)]; // as the new one came
     const mixed = {};
-    for (const key of Object.keys(now)) {
-      if (typeof now[key] !== 'number') continue;
-      // (a turn: the nearest way)
-      const old =
-        key === 'x' || key === 'y'
-          ? before[key] + 2 * Math.PI * Math.round((now[key] - before[key]) / (2 * Math.PI))
-          : before[key];
-      mixed[key] = old + (now[key] - old) * part;
+    for (const key of Object.keys(this.STILL)) {
+      // (a turn: the way round that was nearest then)
+      const round = key === 'x' || key === 'y' ? 2 * Math.PI : 0;
+      const last = old[key] + round * Math.round((now0[key] - old0[key]) / (2 * Math.PI));
+      mixed[key] = last + (now[key] - last) * (s / 0.05);
     }
     return mixed;
   },
 
   STILL: { blow: 0, size: 0, plumes: 0, fat: 0, spin: 0, shut: 0, puff: 0, lids: 0, x: 0, y: 0 },
-  THRONE(gen, u, { ages, kinds, notch, strong, tense, t, own }) {
+
+  THRONE(gen, u, { ages, kinds, settled = [], unhit = -1, notch, strong, tense, t, own }) {
     const slow = t * 0.16 + own;
     // (nothing to listen to: it breathes, very slowly)
     const breath = u.silent ? 0.06 * Math.sin(t * 0.5) : 0;
     const lids = u.silent ? 0.35 + 0.15 * Math.sin(t * 0.31 + own) : 0.2;
     const wave = Math.sin;
-    const stands = [
+    const standing = (slow) => [
       [0.66 + 0.1 * wave(slow * 2), 0.42 + 0.06 * wave(slow), 0.4 + 0.05 * wave(own)],
       [1.02 + 0.1 * wave(slow * 1.7), 0.5 + 0.1 * wave(slow * 2.4), -0.5 + slow * 0.5],
       [-0.36 - 0.14 * wave(slow * 2), 0.78 + slow * 0.4, 0],
     ];
+    const stands = standing(slow);
+    const posed = this.stands(gen, { settled, unhit, t, own }, u.silent);
+    if (posed) posed.forEach((stand, k) => stands[k].splice(0, 2, ...stand));
+    // how they stood before each strike
+    const before = ages.map((age, i) =>
+      settled && settled[i]
+        ? this.pose(own, settled[i].index - 1)
+        : posed || standing(slow - age * 0.16 * gen.speed)
+    );
     const moves = stands.map(
-      (rest, k) => this.struck(ages, kinds, k, gen.stagger, strong, rest.slice(0, 2)) || this.STILL
+      (rest, k) =>
+        this.struck(
+          ages,
+          kinds,
+          k,
+          gen.stagger,
+          strong,
+          rest.slice(0, 2),
+          before.map((pose) => pose[k])
+        ) || this.STILL
     );
     const struck = moves.map(({ blow }) => blow * strong + breath);
     const leans = [
