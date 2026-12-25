@@ -79,12 +79,34 @@ pre {
   display: none;
 }
 #scroll-hints {
+  display: contents;
+}
+#scroll-hints div {
   position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
   pointer-events: none;
-  z-index: 50;
+  image-rendering: pixelated;
+}
+#scroll-hints div[hidden] {
+  display: none;
+}
+/* (sheets of noise, a pixel a block of 3: STRIPS strips of LONG blocks, 12 px deep) */
+#scroll-hints :is(.top, .bottom) {
+  background-size: 1200px 72px;
+}
+#scroll-hints :is(.left, .right) {
+  background-size: 72px 1200px;
+}
+#scroll-hints .top {
+  background-image: var(--noise-top);
+}
+#scroll-hints .bottom {
+  background-image: var(--noise-bottom);
+}
+#scroll-hints .left {
+  background-image: var(--noise-left);
+}
+#scroll-hints .right {
+  background-image: var(--noise-right);
 }
 
 /* ── layout: library | preview | settings ── */
@@ -1489,8 +1511,7 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background:
-    repeating-linear-gradient(
+  background: repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -4137,7 +4158,7 @@ body[data-view='sources'].live-composition #preview-area {
   --face: color-mix(in srgb, var(--fg) 17%, var(--ink));
   position: fixed;
   inset: 0;
-  z-index: 45; /* under the scroll hints */
+  z-index: 45;
   display: grid;
   place-items: center;
   padding: 12px;

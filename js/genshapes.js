@@ -11,7 +11,7 @@
  *
  * Each shape is a program of its own, made when first needed: one big shader takes seconds to compile on some
  * graphics cards. The preview doesn't wait for one (Chrome compiles in the background); a render does.
- * The Maps style's shapes are in genmaps.js, Biology's in genbioshaders.js.
+ * The Maps style's shapes are in genmaps.js, Biology's in genbioshaders.js, Angels' in genangelshaders.js.
  */
 'use strict';
 
@@ -24,6 +24,7 @@ const GEN_STYLES = {
   vectors: 'Vectors',
   screens: 'Screens',
   bio: 'Biology',
+  angels: 'Angels',
 };
 
 /* the styles by kind, for the Live view's gallery and the Style picker: [label, the styles in it] */
@@ -31,6 +32,7 @@ const GEN_GROUPS = {
   glitch: ['Glitch', ['ascii']],
   generative: ['Generative', ['dots', 'vectors', 'lines', 'forms']],
   biology: ['Biology', ['bio']],
+  angels: ['Angels', ['angels']],
   interface: ['Interface', ['screens']],
   maps: ['Maps', ['maps']],
 };
@@ -1096,13 +1098,17 @@ vec3 shape(vec2 q, float t){
     if (/^ascii(Field|Over|Under)/.test(name)) return Generators.fieldSource(name); // the ASCII patterns and their pixels (generators.js)
     if (name === 'asciiPixels') return GEN_GLYPH_FS;
     if (typeof this.CODE[name] === 'string') return this.CODE[name]; // a whole shader (the Screens' monitor)
-    return this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
+    const slopes = this.CODE[name].includes('SLOPES')
+      ? '#extension GL_OES_standard_derivatives : enable\n'
+      : '';
+    return slopes + this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
   },
 
   /* the recipe's shapes: { name: label } */
   of(gen) {
     const { style } = gen;
     if (style === 'bio') return GEN_BIO;
+    if (style === 'angels') return GEN_ANGELS;
     return (
       { lines: GEN_LINEWORK, maps: GEN_MAPS, dots: GEN_DOTS, vectors: GEN_VECTORS, screens: GEN_DESKS }[
         style
@@ -1112,6 +1118,7 @@ vec3 shape(vec2 q, float t){
   /* which one it's set to ('auto', or a name) */
   picked(gen) {
     if (gen.style === 'bio') return gen.bio;
+    if (gen.style === 'angels') return gen.angel;
     return (
       { lines: gen.line, maps: gen.map, dots: gen.dots, vectors: gen.vector, screens: gen.desk }[gen.style] ||
       gen.form
@@ -1208,6 +1215,7 @@ vec3 shape(vec2 q, float t){
     }
     const began = performance.now();
     gl.getExtension('EXT_shader_texture_lod'); // (LOOK)
+    gl.getExtension('OES_standard_derivatives'); // (SLOPES)
     const shaders = [
       [gl.VERTEX_SHADER, GEN_VS],
       [gl.FRAGMENT_SHADER, this.source(name)],

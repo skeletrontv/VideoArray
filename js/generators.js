@@ -2,7 +2,7 @@
  * highlights, characters, colour) that a cell plays instead of clips: a source of kind 'gen' whose id is one of
  * project.generators. Nothing is written to disk; every frame is drawn from the recipe, the composition time and
  * the track's sound: as ASCII characters (this file's patterns), lines and 3D shapes (`style`; genshapes.js), maps
- * (genmaps.js) or things under a microscope (genbio.js).
+ * (genmaps.js), things under a microscope (genbio.js) or angels (genangels.js).
  *
  * Defines: GEN_PATTERNS, GEN_BLENDS, GEN_HITS, GEN_HIGHLIGHTS, GEN_CHARSETS, GEN_VARY, Generators
  *
@@ -491,6 +491,7 @@ const Generators = {
       crt: 0.4, //          0–1: Screens: the bulge, lines and colour fringes of an old monitor
       mirror: 'off', //     folds a line, 3D, pixel or vector shape: a GEN_MIRRORS name
       ...GEN_BIO_DEFAULTS, // Biology: what, how it's lit, what the sound does (genbio.js)
+      ...GEN_ANGEL_DEFAULTS, // Angels: which, its ink, what the sound does (genangels.js)
       ...MAP_DEFAULTS, //   Maps: how they move, their readouts (mapmotion.js)
       finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
       density: 0.5, //      0–1: how many lines or pieces, or how fine
@@ -632,6 +633,7 @@ const Generators = {
         out.title = String(out.title || '').slice(0, 24);
         MapMotion.normalise(out);
         GenBio.normalise(out, pick);
+        GenAngels.normalise(out, pick);
         GenField.normalise(out, pick);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
         out.palette = pick(out.palette, GEN_PALETTES, 'one');
@@ -834,6 +836,9 @@ const Generators = {
     };
   },
 
+  /* a moment that shows a recipe of `style` well, with the test beat, for its small pictures (seconds) */
+  cardTime: (style) => ({ bio: 6.4, angels: 3.36 })[style] || 3.1,
+
   /* How one cell differs from the others playing `gen` (gen.vary), from a hash of its seed (`cellSeed`; null:
      none) → { time (s added), beats (added to the beat's number), phase (beats the auto changes move by), seed }. */
   variation(gen, cellSeed) {
@@ -920,6 +925,7 @@ const Generators = {
     if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens'].includes(gen.style))
       u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
     if (gen.style === 'bio') GenBio.state(gen, project, now, time, beat, vary, u);
+    if (gen.style === 'angels') GenAngels.state(gen, project, now, time, beat, vary, u);
     if (gen.style === 'screens') {
       u.flow = 64 + vary.beats + this.flowAt(project, now, beat); // (beats, as in a survey)
       // the latest hit of each band: [which one, seconds since]
@@ -1385,6 +1391,8 @@ const Generators = {
     if (shaped && (GenShapes.picked(gen) === 'auto' || gen.shot))
       for (const name of names) GenShapes.begin(gl, name, !live);
     const plain = !!shape && gen.finish === 'plain';
+    const angels = plain && gen.style === 'angels';
+    if (angels) scale *= GenAngels.finer(gen); // (what isn't dots is drawn bigger and brought down: smooth edges)
     if (plain && live && !(state.block > 1)) {
       const light = GenMaps.flat(gen, state) ? 4 : 1; // (a flat map is a few look-ups a pixel)
       const most = (this.MOST[Math.min(Preview.power, this.MOST.length - 1)] * light) / this.lastShapes;
@@ -1392,9 +1400,11 @@ const Generators = {
     }
     // a survey out of focus: fewer pixels, the same in the preview and the render, drawn bigger
     const coarse = state.block > 1;
-    const fewer = coarse && plain;
-    const w = clamp(Math.round(fewer ? rect.w / state.block : rect.w * scale), 1, 4096);
-    const h = clamp(Math.round(fewer ? rect.h / state.block : rect.h * scale), 1, 4096);
+    const dots = angels ? GenAngels.dots(rect, gen, scale) : 1; // (an angel's dither: a pixel a dot)
+    const fewer = (coarse && plain) || dots > 1;
+    const share = coarse && plain ? 1 / state.block : scale / dots;
+    const w = clamp(Math.round(rect.w * share), 1, 4096);
+    const h = clamp(Math.round(rect.h * share), 1, 4096);
     // the character grid comes from the cell's size in output pixels, so the preview and the render agree
     const pixels = !!shape && gen.finish === 'pixels';
     const rows = coarse ? Math.max(6, Math.round(gen.rows / Math.sqrt(state.block))) : gen.rows;
@@ -1474,6 +1484,7 @@ const Generators = {
     this.setColours(gl, u, gen);
     if (gen.style === 'maps') GenMaps.bind(gl, u, gen, state, w, h, dot);
     else if (gen.style === 'bio') GenBio.bind(gl, u, shape.name, gen, state, w, h);
+    else if (gen.style === 'angels') GenAngels.bind(gl, u, gen, state);
     else GenArt.bind(gl, u, shape.name, gen, state, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   },

@@ -73,8 +73,8 @@ Object.assign(UI, {
       }),
       middle: this.toggles(
         [
-          ['composition', 'Composition'],
           ['live', 'Preview'],
+          ['composition', 'Composition'],
         ],
         (value) => this.showMiddle(value)
       ),
@@ -719,7 +719,7 @@ Object.assign(UI, {
     stage.turn = (stage.turn || 0) + 1;
     if (missing.length) {
       const [key, card] = missing[stage.turn % missing.length];
-      card.drawn = this.drawLiveCard(card, card.group === 'biology' ? 6.4 : 3.1);
+      card.drawn = this.drawLiveCard(card, Generators.cardTime(card.gen.style));
       if (card.drawn) this.keepCard(key, card);
     }
   },
