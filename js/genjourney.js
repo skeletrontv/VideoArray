@@ -145,6 +145,8 @@ const GenTour = {
   DRIFT: 32, // beats a drifting map stays in one
 
   is: (land) => Object.hasOwn(GEN_TOURS, land),
+  /* does it go from land to land? (A list of places that needs several maps does too: PlaceLists.) */
+  on: (gen) => GenTour.is(gen.land) || !!PlaceLists.route(gen),
 
   /* the real places a tour goes to: cities and country in turn */
   places(seed) {
@@ -160,6 +162,7 @@ const GenTour = {
 
   /* every recipe a tour turns into (Places.ready) */
   all(gen) {
+    if (gen.land === 'city') return PlaceLists.maps(gen);
     if (gen.land !== 'tour') return [gen];
     return this.places(gen.seed).map((land) => ({ ...gen, land }));
   },
@@ -189,14 +192,49 @@ const GenTour = {
     return { n, into: flow - n * beats };
   },
 
+  /* the stretch of cycles round cycle n that a list spends on one map → { map, start, count } (a place a cycle, or with
+     movements that go to none, a map a cycle) */
+  run({ runs, total }, gen, n) {
+    if (runs.length < 2) return { map: runs[0].map, start: 0, count: Infinity };
+    if (!this.stepped(gen)) return { map: runs[mod(n, runs.length)].map, start: n, count: 1 };
+    const turn = mod(n, total);
+    const { map, from, count } = runs.findLast((one) => one.from <= turn);
+    return { map, start: n - turn + from, count };
+  },
+  stepped: (gen) => ['seek', 'survey', 'city', 'journey'].includes(gen.play),
+  /* …when it last went somewhere else: the cycle that did, how many beats ago, and beats from one to the next */
+  moved(gen, flow) {
+    const beats = this.beats(gen);
+    const { n, into } = this.cycle(gen, flow);
+    const route = PlaceLists.route(gen);
+    if (!route) return { n, into, every: beats };
+    // (in a loop that ends where it began the list may be cut short)
+    const own = GenLoop.wrap(n);
+    const { start, count } = this.run(route, gen, own);
+    const gone = Math.min(n, own - start);
+    return { n: n - gone, into: into + gone * beats, every: count * beats };
+  },
+  /* the recipe of the land after cycle n's */
+  next(gen, n) {
+    const route = PlaceLists.route(gen);
+    if (!route) return this.stop(gen, n + 1);
+    const { start, count } = this.run(route, gen, GenLoop.wrap(n));
+    return this.stop(gen, count < Infinity ? GenLoop.wrap(start + count) : n);
+  },
+
   /* the recipe as it is in cycle n */
   at(gen, n) {
-    if (!this.is(gen.land)) return gen;
+    if (!this.on(gen)) return gen;
     const out = this.stop(gen, GenLoop.wrap(n));
     out.tour = gen;
     return out;
   },
   stop(gen, n) {
+    const route = PlaceLists.route(gen);
+    if (route) {
+      const { map } = this.run(route, gen, n);
+      return { ...gen, ...route.maps[map], of: route.total, roam: false };
+    }
     if (gen.land === 'tour') {
       const list = this.places(gen.seed);
       return { ...gen, land: list[((n % list.length) + list.length) % list.length], title: '' };

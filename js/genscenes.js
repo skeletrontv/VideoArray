@@ -88,9 +88,9 @@ const GenScenes = {
       const next = starts[i + 1] ?? count;
       list.push({ n: n * 10 + i, ago: (whole - starts[i]) * pace, every: (next - starts[i]) * pace });
     };
-    if (GenTour.is(gen.land)) {
-      const { n, into } = GenTour.cycle(gen, state.flow);
-      list.push({ n, ago: into, every: GenTour.beats(gen) });
+    if (GenTour.on(gen)) {
+      const { n, into, every } = GenTour.moved(gen, state.flow);
+      list.push({ n, ago: into, every });
     } else if (gen.toured) list.push(gen.toured); // (it follows one: GenLink)
     if (['drift', 'scroll', 'seek'].includes(play)) return { list, hidden };
     const flow = Math.max(0, state.flow);
@@ -347,7 +347,7 @@ const GenScenes = {
     if (gen.style === 'maps') {
       if (gen.sequence !== 'off' || ['survey', 'journey', 'city'].includes(gen.play)) return true;
       const leader = gen.link && GenLink.leader(gen, project);
-      if (GenTour.is((leader || gen).land)) return true;
+      if (GenTour.on(leader || gen)) return true;
     }
     const picked = GenShapes.picked(gen);
     if (picked === 'auto') return true;

@@ -188,6 +188,11 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   (`CityMap.texture`; a worker makes the next one, `soon`; a render on the spot, the same). Changing `choose`, `mend` or
   what is kept changes saved looks. Anything new kept in `PlaceStore` goes in `CityMap.keys` for `Bundle`.
   `tools/city-test.js` stands in for the server; try real cities by hand after changing the reading.
+  Lists of places (`js/placelists.js` → `PlaceLists`, panel `js/panels/placelist.js`): `gen.listText` is what was typed (any
+  file is turned into such lines), `gen.spots` what was found. `route(gen)` splits a list that doesn't fit on one map
+  (`gen.roam`); then a 'city' recipe is a tour: ask `GenTour.on(gen)`, not `GenTour.is(gen.land)`, and `GenTour.moved` for when
+  it last changed maps (a cycle is a place, several can be on one map). `land.listed` is the list's order; recipes from before
+  lists are 'mixed' without `roam` and draw as they did. Only `lookUp` (the button) sends anything typed anywhere.
   Sound triggers (`GEN_TRIGGERS`, `gen.onZoom`…): `state.hits[key]` is [hit number, seconds since] from
   `Sound.lastHit`; what they do is a function of those two (`GenShow.pushed`, `picked`, `struck`), never a counter.
   Callouts (`js/gencalls.js` → `GenCalls`, `gen.calls`): `up` lists those showing (`{ site, age, gone }`) from

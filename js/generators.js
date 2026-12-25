@@ -476,8 +476,11 @@ const Generators = {
       city: '', //          'city': the place typed in, found at `at`, `km`
       cityName: '', //      …and its name
       town: null, //        …its middle and country: { lat, lon, code }
-      spots: [], //         …and the places of a KML file: { name, lat, lon }
-      spotsFrom: '', //     …and that file's name
+      spots: [], //         …and the places of a list: { name, lat, lon, where, typed } (placelists.js)
+      spotsFrom: '', //     …its file's name
+      listText: '', //      …and as it was typed, a place a line
+      order: 'listed', //   …how they come: a GEN_ORDERS name
+      roam: true, //        …with more maps for those that don't fit on one
       streets: true, //     a real place's streets
       zoom: 0.45, //        0–1: Maps: how close
       lettering: 'full', // Maps: a GEN_LETTERING name
@@ -602,6 +605,10 @@ const Generators = {
         const town = Cities.spot(out.town);
         out.town = town && { ...town, name: undefined, code: String(out.town.code || '').slice(0, 2) };
         out.spotsFrom = String(out.spotsFrom || '').slice(0, 80);
+        out.listText = String(out.listText || '').slice(0, PlaceLists.LONGEST);
+        // (recipes from before there were lists: as they were)
+        out.order = Object.hasOwn(gen, 'order') ? pick(out.order, GEN_ORDERS, 'mixed') : 'mixed';
+        out.roam = gen.roam === true;
         out.streets = out.streets !== false;
         out.lettering = pick(out.lettering, GEN_LETTERING, 'full');
         out.play = pick(out.play, GEN_PLAYS, 'drift');
@@ -939,11 +946,11 @@ const Generators = {
     }
     if (gen.style === 'maps') {
       MapMotion.state(gen, project, now, look, u);
-      // beats gone by, with the part of this one (from a number of whole surveys or journeys, so none is below 0)
-      const from = (gen.play === 'journey' ? 80 : 64) + vary.beats;
+      // beats gone by, with the part of this one (from a number of whole surveys or journeys, so none is below 0; of whole lists)
+      const from = (PlaceLists.lap(gen) || (gen.play === 'journey' ? 80 : 64)) + vary.beats;
       const shown = gen.play !== 'drift';
       const beats = from + this.flowAt(project, now, beat);
-      if (shown || GenTour.is(gen.land) || gen.change !== 'cut') u.flow = beats;
+      if (shown || GenTour.on(gen) || gen.change !== 'cut') u.flow = beats;
       if (gen.play === 'scroll' || gen.play === 'seek') {
         const even = this.evenFlow(project, now);
         u.flow = from + even.flow;
@@ -1277,9 +1284,9 @@ const Generators = {
 
   /* a tour's recipe as it is now, the places it goes to next on their way */
   touring(gen, state) {
-    if (!GenTour.is(gen.land)) return gen;
+    if (!GenTour.on(gen)) return gen;
     const { n } = GenTour.cycle(gen, state.flow);
-    if (gen.land === 'tour') Places.land(GenTour.stop(gen, n + 1));
+    if (gen.land !== 'worlds') Places.land(GenTour.next(gen, n));
     else if (Cameras.live) GenTour.prepare(gen);
     return GenTour.at(gen, n);
   },
@@ -1309,7 +1316,7 @@ const Generators = {
       GenMaps.loadFont();
       const linked = GenLink.follow(gen, project, time, {});
       if (linked) gen = linked.gen;
-      const now = GenTour.is(gen.land) ? this.touring(gen, this.state(gen, project, time)) : gen;
+      const now = GenTour.on(gen) ? this.touring(gen, this.state(gen, project, time)) : gen;
       if (GenMaps.font === 'loading' || !GenMaps.land(now)) return false;
     }
     return made(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);

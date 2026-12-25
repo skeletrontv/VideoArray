@@ -5,7 +5,7 @@
  *
  * Defines: TRIGGER_INFO, BIO_INFO, ANGEL_INFO
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, deleteLive, openLive,
- * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, readSpots, dropSpots, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges, refreshAtLoop
+ * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges, refreshAtLoop
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's). In the Live view edits go to a
@@ -217,7 +217,7 @@ Object.assign(UI, {
         el(
           'optgroup',
           { label: 'Anywhere' },
-          el('option', { value: 'city' }, 'Any city or place…'),
+          el('option', { value: 'city' }, 'Any city, place or list…'),
           el('option', { value: 'anywhere' }, 'By coordinates…')
         )
       ),
@@ -242,14 +242,6 @@ Object.assign(UI, {
       cityKm: this.number({ min: 4, max: 200, step: 1 }, (value) =>
         set((gen) => (gen.km = clamp(Math.round(value) || 30, 4, 200)))
       ),
-      spotsFile: el('input', {
-        type: 'file',
-        accept: '.kml',
-        hidden: true,
-        onchange: (event) => this.readSpots(event.target),
-      }),
-      spots: this.button('Add KML…', () => controls.spotsFile.click()),
-      spotsOff: this.button('✕', () => this.dropSpots(), '.icon'),
       cityNote: el('p.hint'),
       streets: this.toggles(
         [
@@ -575,19 +567,11 @@ Object.assign(UI, {
             'Place',
             controls.city,
             this.info(
-              'A city, a town, or a part of one: Montreal, or London, Ontario, or Mile End, Montreal. Its streets, water, neighbourhoods and heights are downloaded once (some 20 to 80 MB for a city) and kept in this browser, so it plays offline from then on. Save with clips takes them along.\n\nMovement: Zoom in on targets goes to neighbourhoods picked for it, down to their streets, unless you add a file of places.\n\nThe name is looked up in a list that comes with the app; only map tiles are asked for from an open server.\n\nWhen you show or publish it, credit: © OpenStreetMap contributors, Overture Maps Foundation.'
+              'A city, a town, or a part of one: Montreal, or London, Ontario, or Mile End, Montreal. Its streets, water, neighbourhoods and heights are downloaded once (some 20 to 80 MB for a city) and kept in this browser, so it plays offline from then on. Save with clips takes them along.\n\nMovement: Zoom in on targets goes to neighbourhoods picked for it, down to their streets, unless you give it a list of places. The list alone will do: the maps go round what is on it.\n\nThe name is looked up in a list that comes with the app; only map tiles are asked for from an open server.\n\nWhen you show or publish it, credit: © OpenStreetMap contributors, Overture Maps Foundation.'
             )
           ),
-          this.row('Width', controls.cityKm, el('span.unit', {}, 'km')),
-          this.row(
-            'Zoom to',
-            controls.spots,
-            controls.spotsOff,
-            this.info(
-              'A KML file of your own places, as Google My Maps exports them (its menu, Export to KML, with the box for KML instead of KMZ ticked). They become the callouts, and the zooms go to them instead of to neighbourhoods. With no place typed in, the map goes round the places in the file. The file is read here and sent nowhere.'
-            )
-          ),
-          controls.spotsFile,
+          (controls.cityKmRow = this.row('Width', controls.cityKm, el('span.unit', {}, 'km'))),
+          this.buildPlaceList(controls),
           controls.cityNote
         )),
         (controls.streetsRow = this.toggleRow(
@@ -1214,22 +1198,23 @@ Object.assign(UI, {
   refreshCity(gen) {
     const controls = this.liveUi;
     const { spots } = gen;
+    // (a list's maps are as wide as they need to be)
+    controls.cityKmRow.hidden = !gen.city && !!PlaceLists.route(gen);
     if (document.activeElement !== controls.city) controls.city.value = gen.city;
     controls.cityKm.value = gen.km;
-    controls.spots.textContent = spots.length ? plural(spots.length, 'place') : 'Add KML…';
-    controls.spots.title = gen.spotsFrom || 'A file of places to zoom to';
-    controls.spotsOff.hidden = !spots.length;
+    this.refreshPlaceList(gen);
     const key = Places.key(gen);
     const land = key && Places.lands.get(key);
     const step = CityMap.progress.get(key);
     const said = this.citySays && this.citySays.id === gen.id ? this.citySays.text : '';
-    const out = land && spots.length ? spots.length - land.picks.length : 0;
+    const listed = spots.length && !said ? this.placesSay(gen) : '';
     controls.cityNote.textContent =
       said ||
+      listed ||
       (!key
-        ? 'Type the name of a place.'
+        ? 'Type the name of a place, or add a list.'
         : land
-          ? `${gen.cityName || 'This place'}: kept in this browser, works offline.${out > 0 ? ` ${plural(out, 'place')} of the file outside the map.` : ''}`
+          ? `${gen.cityName || 'This place'}: kept in this browser, works offline.`
           : Places.failed.has(key)
             ? "The map couldn't be downloaded. Is there a connection?"
             : `Downloading ${gen.cityName || 'the map'}… ${step ? Math.round((step.done / step.all) * 100) : 0}%`);
@@ -1277,43 +1262,6 @@ Object.assign(UI, {
     gen.cityName = [found.name, found.where].filter(Boolean).join(', ');
     gen.town = found.town ? { lat: found.town.lat, lon: found.town.lon, code: found.code } : null;
     this.sayCity(gen, trouble);
-    Project.changed('generators', { apart: true });
-  },
-
-  /* a KML file's places, and a map they are on */
-  async readSpots(input) {
-    const [file] = input.files;
-    const gen = file && this.liveEditable();
-    if (!gen) return;
-    let spots = [];
-    let trouble = '';
-    try {
-      spots = Cities.spots(await file.text());
-      if (!spots.length) trouble = 'No places with a position in this file.';
-    } catch {
-      trouble = 'This is not a KML file. (Google My Maps: export with KML instead of KMZ.)';
-    }
-    input.value = '';
-    if (trouble || !Project.data.generators.includes(gen)) return this.sayCity(gen, trouble);
-    gen.spots = spots;
-    gen.spotsFrom = file.name.replace(/\.kml$/i, '');
-    const at = Places.parse(gen.at);
-    const onto = at && CityMap.onto({ ...at, km: gen.km });
-    const on = ({ lat, lon }) => onto(lat, lon).every((v) => v > 0.02 && v < 0.98);
-    if (!at || !spots.some(on)) {
-      const { lat, lon, km } = Cities.around(spots);
-      Object.assign(gen, { at: `${lat.toFixed(4)}, ${lon.toFixed(4)}`, km, town: null });
-      Object.assign(gen, { city: '', cityName: gen.spotsFrom });
-    }
-    this.sayCity(gen, '');
-    Project.changed('generators', { apart: true });
-  },
-  dropSpots() {
-    const gen = this.liveEditable();
-    if (!gen) return;
-    Object.assign(gen, { spots: [], spotsFrom: '' });
-    if (!gen.city) gen.cityName = '';
-    this.sayCity(gen, '');
     Project.changed('generators', { apart: true });
   },
 
