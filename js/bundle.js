@@ -406,6 +406,7 @@ const Bundle = {
   async open(zip, handle = null, report = () => {}) {
     const bundle = await this.read(zip);
     await this.keepExtras(bundle, report);
+    this.nameTrack(bundle);
     Project.replace({ ...bundle.project, id: '' }); // (a project of its own: see UI.openProjectFile)
     const key = `bundle:${zip.name}`;
     this.addMedia(bundle, key, handle);
@@ -464,6 +465,14 @@ const Bundle = {
       Presets.list.push(...added);
       Presets.changed();
     }
+  },
+
+  /* Zips from before v2026.12.25.16: a project started with a track loaded played it without its name. */
+  nameTrack({ project, files }) {
+    const track = files.find((file) => file.kind === 'track');
+    const { audio } = project;
+    if (!track || !audio || !audio.on || audio.name || audio.bpm > 0) return;
+    if (!audio.input || audio.input === 'file') audio.name = track.name;
   },
 
   /* The saved track, if the project still names it. Its settings (on or off, the offset) stay the project's. */

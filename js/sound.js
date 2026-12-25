@@ -113,10 +113,18 @@ const Sound = {
     return !!(project.audio.on && this.loaded && this.input(project) === 'file');
   },
 
-  /* A track is loaded. `buffer`, its decoded sound, may still be null: it is only kept while something can play
+  /* A track is loaded, and it's this project's: one left from the project before counts only where this one names none
+     (a new one started with a track loaded). `buffer`, its decoded sound, may still be null: it is only kept while something can play
      it (rest), and decoded again from `file` (decode). The beats and the reactions need only `analysis`. */
   get loaded() {
-    return !!(this.file && this.analysis);
+    const name = Project.data && Project.data.audio.name;
+    return !!(this.file && this.analysis && (!name || name === this.name));
+  },
+
+  /* The project names the track it goes by, also one that was loaded before it began: it's saved and found by name. */
+  nameTrack() {
+    const { audio } = Project.data;
+    if (!audio.name && this.active()) audio.name = this.name;
   },
 
   /* can something play the decoded track now? */
