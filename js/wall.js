@@ -39,7 +39,7 @@ const Wall = {
   /* A saved (or older) wall → a complete one. */
   normalise(wall) {
     const out = Object.assign(this.defaults(), wall && typeof wall === 'object' ? wall : {});
-    if (!(out.aspect > 0.05 && out.aspect < 20)) out.aspect = 16 / 9;
+    if (!(out.aspect > 0.05 && out.aspect <= 20)) out.aspect = 16 / 9;
     if (!Array.isArray(out.corners) || out.corners.length !== 4) out.corners = null;
     out.screens = (Array.isArray(out.screens) ? out.screens : [])
       .filter((s) => s && [s.x, s.y, s.w, s.h].every(Number.isFinite))
