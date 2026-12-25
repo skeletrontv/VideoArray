@@ -108,8 +108,9 @@ const check = (name, ok, more = '') => {
   });
 
   /* ── one picture ── */
-  const looks = await page.evaluate(() => {
+  const looks = await page.evaluate(async () => {
     const out = {};
+    await Statues.ready(['mary']); // (else it's still loading)
     for (const [name, look] of Object.entries({
       map: 'Endless map',
       ascii: { style: 'ascii', pattern: 'tear' },
@@ -117,6 +118,7 @@ const check = (name, ok, more = '') => {
       screens: { style: 'screens' },
       bio: { style: 'bio' },
       angels: { style: 'angels' },
+      statues: { style: 'statues', palette: 'two' },
     })) {
       use([['a', look]]);
       Fill.apply({ folder: Generators.FOLDER, each: 'clip', start: 'staggered' });
