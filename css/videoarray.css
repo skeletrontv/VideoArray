@@ -2166,6 +2166,73 @@ input[type='text'] {
   border: 1px solid var(--line-strong);
 }
 
+/* ── a map's list of places (panels/placelist.js) ── */
+.place-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.place-box textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: 4px 8px;
+  background: var(--ink);
+  border: 1px solid var(--line-strong);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11.5px;
+  resize: vertical;
+}
+.place-box .buttons > .info {
+  flex: 0 0 var(--control);
+}
+.place-buttons {
+  display: flex;
+  flex: 1 1 0;
+  gap: 4px;
+  min-width: 0;
+}
+.place-buttons > button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 4px;
+}
+.place-list {
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  counter-reset: place;
+  font-size: 11.5px;
+}
+.place-list li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  counter-increment: place;
+}
+.place-list li::before {
+  content: counter(place);
+  flex: 0 0 3ch;
+  color: var(--muted);
+  text-align: right;
+}
+.place-list span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place-list .place-where {
+  color: var(--muted);
+}
+.place-list .warn .place-where {
+  color: var(--danger);
+}
+
 /* ── logos ── */
 .positions {
   display: grid;

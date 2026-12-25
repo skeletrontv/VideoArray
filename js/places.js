@@ -85,6 +85,7 @@ const Places = {
     if (land) {
       this.lands.delete(key);
       this.lands.set(key, land); // the last asked for is last
+      land.used = performance.now();
       return land;
     }
     this.load(key).catch(() => {});
@@ -110,8 +111,10 @@ const Places = {
     const loading = making
       .then((land) => {
         this.lands.set(key, land);
+        land.used = performance.now();
         while (this.lands.size > this.KEPT) {
           const [old, gone] = this.lands.entries().next().value;
+          if (land.used - gone.used < GenMaps.REST) break; // (cells show more places than that)
           this.lands.delete(old);
           GenMaps.release(gone);
         }
@@ -257,7 +260,7 @@ const Places = {
   /* signed whole numbers, 7 bits a byte, the sign in the lowest */
   numbers(bytes) {
     const out = [];
-    for (let i = 0; i < bytes.length;) {
+    for (let i = 0; i < bytes.length; ) {
       let value = 0;
       let shift = 0;
       let byte;
@@ -426,7 +429,7 @@ const Places = {
     // a few of each in turn, so towns and stations don't wait for every hill
     const city = !!land.ways && land.km < 60;
     const order = city ? ['area', 'station', 'peak', 'town', 'area'] : ['peak', 'town', 'peak', 'area'];
-    for (let some = true; some;) {
+    for (let some = true; some; ) {
       some = false;
       for (const kind of order) {
         const next = turns[kind].shift();
