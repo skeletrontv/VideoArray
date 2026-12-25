@@ -107,7 +107,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   of 200 ms stretches across the build-up (`Countdown.visible`); `fourThree` fits them to the middle 4:3. `Countdown.offset` (the Demo) belongs to the browser.
   `checks`: `Countdown.check` is the ten seconds at each whole ten minutes left (digits lit 750 ms of each second, no glitches but
   at its ends); it stands before `visible` and the build-up's glitches. A paused preview sleeps till `Countdown.quiet` says:
-  whatever else comes to show by the clock must count there, and in `key`. The digits' colours and how solid they are: `Countdown.skin`
+  whatever else comes to show by the clock must count there, and in `key`. `over` 'row': three screens instead (`Countdown.row`: the wall's
+  highest three side by side), the year on the outer two. `scene`: what plays from midnight (`nightScene`, asked by `Scenes.at` before the
+  sequence, so preview and render agree; `prepare` makes its shaders in the last minute). The digits' colours and how solid they are: `Countdown.skin`
   (a function of the project, the clock and the composition time); following the sound they are the reactions `countColour` and
   `countClear` (`REACT_ELSEWHERE`: no other effect draws those), which may never take the digits below `SOLID` in a check, from `LATE` on
   or after midnight.

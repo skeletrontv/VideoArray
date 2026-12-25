@@ -313,7 +313,7 @@ and write video, which other browsers don't fully support yet.
     in rows and columns (a cross of 7: five high with one each side of the second; the same as a rack of old 4:3 TVs, with its big
     gaps; a plus, a T, a column, a row or the grid; _Wide_, _Tall_ or _4:3_ monitors), numbered screen N, cell N. _Gaps_ is the room
     between two pictures, across and down, in % of a picture.
-18. **Video matrix** (Cell panel, needs the Wall set up): put cells in the same group (A–D) and they show one
+18. **Video matrix** (Cell panel, needs the Wall set up): put cells in the same group (A–H) and they show one
     picture together, spread over their monitors as they really sit on the wall. Each monitor shows only the part
     behind its screen, so the picture lines up across bezels and screens of different sizes, and a turned monitor
     gets its part turned back. The group's lowest-numbered cell plays the picture with its own source and settings
@@ -452,6 +452,9 @@ The **Overlays** tab (left panel in _Scenes_) has it. **Countdown** counts down 
 happens then: the screens glitch to black (2 s), the year strobes in TV static (8 s), fireworks go up behind it (60 s),
 and the clips fade back in under the year, which stays for as long as _Shown for_ says.
 
+- _Screens_: _1–4_ (hours, minutes, seconds, hundredths), or _Row of 3_: hours, minutes and seconds on the wall's row of three
+  screens, such as the arms of a cross. From midnight the year is then on the outer two (20 and 27), pulsing on the beat, and the middle
+  one is left to the picture. _Its scene_ (under _More_) is a scene that plays under the year, whatever was playing before.
 - _Time check every 10 min_ (off by default): at 10, 20, 30… minutes before midnight the time left flashes on screens 1–4
   for ten seconds, once a second and clear of glitches, also while the digits are otherwise hidden. Then the screens go
   back to glitching in and out. _Demo: check_ jumps to just before one.
