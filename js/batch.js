@@ -31,7 +31,7 @@ const Batch = {
   reseed(data, copy) {
     const next = (seed) =>
       (Math.imul((seed ^ Math.imul(copy + 1, 0x9e3779b1)) >>> 0, 0x85ebca77) >>> 0) % 1e9;
-    for (const key of ['swaps', 'look', 'logos', 'mosh'])
+    for (const key of ['swaps', 'look', 'logos', 'mosh', 'gothic'])
       if (data[key]) data[key].seed = next(data[key].seed || 1);
     for (const cell of data.cells || []) cell.seed = next(cell.seed || 1);
     if (data.timeline) data.timeline.seed = next(data.timeline.seed || 1); // the sequence's random bars
@@ -79,7 +79,7 @@ const Batch = {
         label = 'timeline';
       } else {
         const scene = Scenes.find(project, source);
-        Object.assign(base, clone(scene.data));
+        Object.assign(base, { gothic: Gothic.defaults() }, clone(scene.data));
         base.timeline.on = false;
         label = scene.name;
       }

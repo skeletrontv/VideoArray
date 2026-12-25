@@ -204,6 +204,7 @@ const Project = {
       audio: Project.audioDefaults(),
       mosh: Project.moshDefaults(),
       countdown: Countdown.defaults(), // the New Year countdown on screens 1–4 (countdown.js, Scenes, Overlays)
+      gothic: Gothic.defaults(), // stone, thorns and red signs round the screens' edges (gothic.js, Scenes, Overlays)
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
       openScene: null, //    the scene the Scenes view edits (every edit is copied into it), or null
       timeline: Project.timelineDefaults(),
@@ -417,6 +418,7 @@ const Project = {
     project.logos = Object.assign(this.logoDefaults(), data && data.logos);
     project.mosh = Object.assign(this.moshDefaults(), data && data.mosh);
     project.countdown = Object.assign(Countdown.defaults(), data && data.countdown);
+    project.gothic = Gothic.normalise(data && data.gothic);
     project.timeline = Object.assign(this.timelineDefaults(), data && data.timeline);
     // a timeline saved before the sequencer: its items one after another on the base layer
     const timeline = project.timeline;
