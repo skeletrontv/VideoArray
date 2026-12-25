@@ -828,6 +828,7 @@ js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes 
 js/decks.js           VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to four decks
                       per cell)
 js/preview.js         Clock, Preview (canvas, overlay, frame loop, Preview settings)
+js/secondscreen.js    SecondScreen: the composition on a second monitor (not shown in the app yet; its header says how)
 js/bundle.js          ZipWriter, ZipReader, Bundle: Save with clips (the project and its media in one zip), opening it
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
                       Exporter (the frame-by-frame render loop)
