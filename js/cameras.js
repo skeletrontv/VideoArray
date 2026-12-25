@@ -89,7 +89,6 @@ const Cameras = {
         marks: camera.marks !== false, // tracking's marks are shown
         delay: clamp(Number(camera.delay) || 0, 0, CameraMemory.MOST),
         keep: !!camera.keep,
-        ...this.looks(camera),
         // each edge moved in (or out, below 0), as a share of the part's width or height
         trim: Object.fromEntries(
           ['left', 'right', 'top', 'bottom'].map((side) => [
@@ -97,6 +96,7 @@ const Cameras = {
             clamp(Number(camera.trim && camera.trim[side]) || 0, ...this.TRIM),
           ])
         ),
+        ...this.looks(camera),
       }));
   },
 
