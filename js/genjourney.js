@@ -341,7 +341,7 @@ const GenJourney = {
   /* ── the globe ── */
 
   globe(m, land, gen, box) {
-    const { ease, out, mix, hash } = GenShow;
+    const { ease, mix, hash } = GenShow;
     const world = GenGlobe.world(land, gen.world ?? gen.seed);
     const home = GenGlobe.home(land, gen.world ?? gen.seed);
     const seed = gen.seed + m.n;
@@ -522,7 +522,7 @@ const GenJourney = {
   ],
 
   onGlobe(pen, box, m, s, size) {
-    const { ctx, t } = pen;
+    const { t } = pen;
     const { gen, state, land } = s;
     const { hash } = GenShow;
     const { world, view, home, dive, late } = this.globe(m, land, gen, box);

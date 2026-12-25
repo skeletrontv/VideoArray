@@ -13,7 +13,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   files (they don't work from `file://`). Keep each file's header comment (purpose + `Defines:` list) up to date.
 - **Shared pieces, once:** what the browser keeps goes through `store.js` (`Saved.read` / `Saved.write` for settings,
   a `BrowserStore` per kind of record; database and store names are users' data: never rename them), and clips made
-  in the app through `ClipWriter.write` (it lets go of the encoder when drawing fails). `wall.js` + `walldetect.js`
+  in the app through `ClipWriter.write` (it lets go of the encoder when drawing fails). `core.js` has `sizeCanvas`
+  (resizes only when needed), `openVideo` (a Mediabunny Input) and `saveAs` (a download); a layer's picture is made by
+  `Compositor.picture`, a copy of part of a canvas by `Compositor.copyOf`. `wall.js` + `walldetect.js`
   make one `Wall`; `decks.js` holds the preview's players.
 - **The side panels are one file per section** (`js/panels/*.js`, loaded after `ui.js`). Each sets
   `UI.SECTION_INFO.<key>` and adds its functions to `UI` with `Object.assign(UI, { … })`, listed under
@@ -583,10 +585,16 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   when `Preview.due` says so: once per frame of `Preview.rate()` while playing (the composition's fps, or the
   Preview cap if lower; never capped with Mosh on, which needs every frame), on `dirty` (set by Bus events), and
   while paused `PAUSED_RATE` only until every cell has its picture (`CellPlayer.settled`; live input keeps it up).
+  Playing, `nextFrame` decides: it leans the frame count by up to half a frame so frames last equally many screen refreshes
+  (else 30 a second at 60 Hz came 1, 3, 1, 3 refreshes apart from one start in six), and draws at the frame's own time
+  (`Preview.time`, as the render has it), not `Clock.time`: anything drawn takes that time.
   Then the loop sleeps: no animation frames at all (`awake`, `sleep`). Something that changes the picture while
   paused without a Bus event must set `Preview.dirty`, which wakes it (decks do: `Preview.arrived`). Never add a
   `requestAnimationFrame` loop that runs while nothing moves (the transport and the loop editor
   sleep too; `ScrollHints` has only its 12 ticks a second); `tools/idle-test.js` checks it.
+- What changes every frame while playing may not lay out the page: move with `transform`, and put changing text in a box of
+  its own (`#time span`: `contain: size layout`, a layer, and not itself a flex item, or Chrome lays out everything:
+  2.5 ms a frame here). `tools/power-test.js` checks.
 - Every edit refreshes every panel, and a dragged slider is an edit per frame: what takes long to rebuild (lists of
   scenes, the ruler) asks `UI.whenChanged(name, values, same)` first. No clones of the project in a `refresh…`.
 - An error in a frame must never stop the show: `Preview.loop` catches it, restores the canvases (`stumbled`),
@@ -625,7 +633,8 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 - Quality Auto (the default; `Preview.adapt`, once a second while playing): `Preview.power` counts the steps taken
   (`POWER_STEPS`: 75%, 50%, `SLOW_FPS`, `Compositor.light` = no textures or Mosh). Under `LATE` of the frames for
   `LATE_FOR` s takes the next step that changes anything (`powerStep`); `patience` s with every frame drawn and the
-  screen's own animation rate kept up (that falls when the graphics card is behind, which script timings don't show)
+  screen's own animation rate kept up (up to 60 a second: on a 144 Hz screen every draw misses
+  a refresh or two; it falls when the graphics card is behind, which script timings don't show)
   takes one back. `bide()` holds judgement after starts, jumps and steps. Ask `Preview.low()`, never
   `settings.quality`. `light` and `quality` are set by `Preview.draw` for its frame only. New heavy features should look at `Preview.power` too. Tests that judge pictures set Quality 100 first.
 - `Preview.settings` (decode, fpsCap, quality) belong to the computer, not the project: kept in localStorage

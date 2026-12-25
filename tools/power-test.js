@@ -1,6 +1,7 @@
 /* Checks Quality: Auto (Preview.adapt): the preview gets lighter step by step while it can't keep up, takes the steps
  * back once it can, and never touches the render or the project. The load is made up (a wait in each draw that grows
- * with the canvas). No clips needed. Part of `npm test`.
+ * with the canvas). Also that frames come evenly, whatever the screen's rate, and that playing doesn't lay out the
+ * page. No clips needed. Part of `npm test`.
  *
  *   node tools/power-test.js
  */
@@ -62,6 +63,11 @@ const check = (ok, name) => {
     second(1, 60, 20);
     second(0.9, 60); // a hiccup on the way
     out.back = [Preview.power, second(1, 60, 13)].join();
+    // a fast screen: draws of 8 ms miss a refresh each, and that's no reason to stay down
+    Preview.refresh = 144;
+    out.fast = second(1, 114, 31);
+    Preview.setPower(3);
+    Preview.refresh = 60;
     // that was too soon: down again, and longer to wait
     second(0.6, 25, 2);
     out.again = [Preview.power, Preview.patience, second(1, 60, 40), second(1, 60, 25)];
@@ -92,9 +98,101 @@ const check = (ok, name) => {
     'only inside the draw: the render and the project stay as they are'
   );
   check(steps.busy === 4 && steps.back === '4,3', 'a step is taken back only with time to spare');
+  check(steps.fast < 3, `on a 144 Hz screen too (${steps.fast})`);
   check(steps.again.join() === '4,60,4,3', `and later when that was too soon (${steps.again})`);
   check(steps.useless === 3, 'a step that would change nothing is skipped');
   check(steps.high.join() === '0,0,1', '100% never steps');
+
+  // when frames are drawn: animation frames as a screen gives them, 0.15 ms early or late, from any moment on
+  const paces = await page.evaluate(() => {
+    const random = seededRandom(5);
+    const kept = { time: Clock.time, rate: Preview.rate };
+    const out = {};
+    Clock.playing = true;
+    for (const [hz, rate] of [
+      [60, 30],
+      [59.94, 30],
+      [60, 60],
+      [120, 30],
+      [144, 24],
+      [144, 30],
+      [75, 24],
+    ]) {
+      Preview.rate = () => rate;
+      let uneven = 0;
+      let frames = 0;
+      let repeats = 0;
+      for (let phase = 0; phase < 10; phase++) {
+        Object.assign(Preview, { lastFrameNo: -1, lean: 0, refreshMs: 1000 });
+        Clock.time = 1 + phase / 10 / rate;
+        let [before, drawn, last] = [0, null, null];
+        for (let i = 1; i < 4 * hz; i++) {
+          const now = (i * 1000) / hz + (random() - 0.5) * 0.3;
+          Clock.time += (now - before) / 1000;
+          before = now;
+          if (!Preview.nextFrame(now)) continue;
+          const { time } = Preview.moment;
+          if (drawn !== null) {
+            frames++;
+            const took = i - drawn;
+            if (took < Math.floor(hz / rate + 0.01) || took > Math.ceil(hz / rate - 0.01)) uneven++;
+            if (time <= last || Math.abs(time - Clock.time) > 1.5 / rate + 1e-3) repeats++;
+          }
+          [drawn, last] = [i, time];
+        }
+      }
+      out[`${rate} at ${hz} Hz`] = [Math.round((uneven / frames) * 1000) / 10, repeats];
+    }
+    // round the end of the Clip: on from the last frame to the first, a lap further
+    Preview.rate = () => 30;
+    Object.assign(Preview, { lastFrameNo: -1, lean: 0 });
+    const { exportDuration } = Project.data;
+    const seen = [];
+    Clock.lap = 0;
+    Clock.time = exportDuration - 0.2;
+    for (let i = 1; i < 24; i++) {
+      Clock.time += 1 / 60;
+      if (Clock.time >= exportDuration) (Clock.time -= exportDuration), Clock.lap++;
+      if (Preview.nextFrame(1e6 + (i * 1000) / 60))
+        seen.push(Math.round((Preview.moment.time + Preview.moment.lap * exportDuration) * 30));
+    }
+    out.round =
+      seen.every((frame, i) => !i || frame === seen[i - 1] + 1) && seen.at(-1) >= exportDuration * 30;
+    Preview.rate = kept.rate;
+    Object.assign(Preview, { lastFrameNo: -1, lean: 0, refreshMs: 1000 });
+    Object.assign(Clock, { playing: false, lap: 0 });
+    Clock.seek(kept.time);
+    return out;
+  });
+  const { round, ...rates } = paces;
+  check(
+    Object.values(rates).every(([uneven, repeats]) => uneven < 1 && !repeats),
+    `frames come evenly, each a frame of the composition (% uneven, repeats: ${JSON.stringify(rates)})`
+  );
+  check(round, 'and in order round the end of the Clip');
+
+  // playing moves the time and the playheads without laying out the page
+  const layouts = [];
+  for (const view of ['scenes', 'sequencer']) {
+    await page.evaluate((name) => {
+      UI.setView(name);
+      Clock.play();
+    }, view);
+    await page.waitForTimeout(700);
+    await browser.startTracing(page, { categories: ['devtools.timeline'] });
+    await page.waitForTimeout(1500);
+    const { traceEvents } = JSON.parse((await browser.stopTracing()).toString());
+    const all = traceEvents.filter(({ name, args }) => name === 'Layout' && args.beginData);
+    layouts.push(all.filter(({ args }) => !args.beginData.partialLayout).length, all.length);
+  }
+  await page.evaluate(() => {
+    Clock.pause();
+    UI.setView('scenes');
+  });
+  check(
+    layouts[0] < 12 && layouts[2] < 12 && layouts[1] > 12,
+    `playing doesn't lay out the page (whole, all: ${layouts})`
+  );
 
   // for real: draws made slow, with the constants shortened
   const real = await page.evaluate(async () => {

@@ -939,6 +939,7 @@ Object.assign(UI, {
     this.seq.playhead.hidden = share < -1e-6 || share > 1 + 1e-6;
     // (a transform, from the width as last measured: `left` would lay out the page every frame)
     const x = this.SEQ_LABEL + ((this.seq.width || 0) - this.SEQ_LABEL) * clamp(share, 0, 1);
-    this.seq.playhead.style.transform = `translateX(${x}px)`;
+    const ratio = window.devicePixelRatio || 1;
+    this.seq.playhead.style.transform = `translateX(${Math.round(x * ratio) / ratio}px)`; // (sharp: one pixel wide)
   },
 });

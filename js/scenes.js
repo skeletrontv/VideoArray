@@ -222,7 +222,7 @@ const Scenes = {
       cache.stamp = this.stamp;
       cache.items = new Map();
     }
-    const { total, cycle, t } = this.passAt(project, time);
+    const { cycle, t } = this.passAt(project, time);
     const pass = this.pass(project, cycle, lap);
     const now = this.playing(project, t, pass);
     const bars = project.timeline.bars;
