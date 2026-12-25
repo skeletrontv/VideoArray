@@ -109,7 +109,8 @@ const GenLink = {
     const { length } = lead;
     const state = Generators.state(gen, project, now, look);
     const as = (n, into, flow, tempo) => {
-      const { land, seed, at, km, world, title } = GenTour.at(leader, n);
+      const stop = GenTour.at(leader, n);
+      const { land, seed, at, km, world, title } = stop;
       const own = {
         vast: GenMaps.vast(leader),
         land,
@@ -118,14 +119,23 @@ const GenLink = {
         km,
         world: world ?? seed,
         title: gen.title || title,
+        roam: false,
       };
+      // (a list's places too, so it is the very same land)
+      if (land === 'city' && leader.order === 'listed')
+        for (const key of ['spots', 'order', 'slots', 'of', 'town', 'cityName']) own[key] = stop[key];
       return { gen: { ...gen, ...own, sites, led: { n, into, flow } }, state: { ...state, flow, tempo } };
     };
     const { flow } = lead;
     if (!this.FOLLOWS.includes(gen.play)) {
       const out = as(lead.n, lead.into, state.flow, state.tempo);
-      if (GenTour.is(leader.land))
-        out.gen.toured = GenScenes.timed({ n: lead.n, ago: lead.into, every: length }, lead.state.tempo); // (GenScenes)
+      if (GenTour.on(leader)) {
+        const moved = GenTour.moved(leader, lead.flow);
+        out.gen.toured = GenScenes.timed(
+          { n: moved.n, ago: moved.into, every: moved.every },
+          lead.state.tempo
+        ); // (GenScenes)
+      }
       delete out.gen.sites;
       delete out.gen.led;
       return out;
@@ -151,7 +161,7 @@ const GenLink = {
     };
     const out = step(n, into);
     // what it showed before, for the transition
-    if (gen.play === 'city' || GenTour.is(leader.land)) {
+    if (gen.play === 'city' || GenTour.on(leader)) {
       out.gen.since = into;
       out.gen.earlier = () => step(n - 1, into + length);
     }

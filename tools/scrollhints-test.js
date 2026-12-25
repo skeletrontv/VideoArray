@@ -148,6 +148,37 @@ function check(ok, message) {
     `a pop-up covers only what it lies over, and folds move the bands at once (${JSON.stringify(popups)})`
   );
 
+  /* ── a scrolling list in a scrolling panel: its bands go out of sight with it ── */
+  const nested = await page.evaluate(async () => {
+    const right = document.querySelector('#right');
+    const body = right.querySelector('.group-body');
+    const list = el('ul.place-list', { style: 'height: 60px; max-height: 60px; overflow-y: auto' });
+    for (let i = 0; i < 20; i++) list.append(el('li', {}, `place ${i}`));
+    body.append(el('div', { style: 'height: 300px' }), list, el('div', { style: 'height: 600px' }));
+    ScrollHints.scan();
+    const bad = new Set();
+    let [shown, hidden] = [0, 0];
+    const at = list.getBoundingClientRect().top - right.getBoundingClientRect().top + right.scrollTop;
+    for (let y = at - right.clientHeight - 20; y < at + 80; y += 23) {
+      right.scrollTop = y;
+      list.scrollTop = 40;
+      await wait(50);
+      const mine = ScrollHints.bands.filter((band) => band.pane === list);
+      mine.length === 2 ? shown++ : hidden++;
+      const box = right.getBoundingClientRect();
+      if (mine.some((b) => b.y < box.top || b.y + b.h > box.bottom + 1)) bad.add('outside the panel');
+    }
+    list.previousSibling.remove();
+    list.nextSibling.remove();
+    list.remove();
+    ScrollHints.scan();
+    return { shown, hidden, bad: [...bad] };
+  });
+  check(
+    nested.shown > 3 && nested.hidden > 1 && !nested.bad.length,
+    `a list in a panel has its own bands while it's in view (${JSON.stringify(nested)})`
+  );
+
   /* ── the rate ── */
   const rate = await page.evaluate(async () => {
     const right = document.querySelector('#right');

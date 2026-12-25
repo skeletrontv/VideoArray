@@ -4,9 +4,9 @@
  * Defines: CityMap
  *
  * A recipe with `land: 'city'` keeps what it needs: `city` (what was typed), `at` ("latitude, longitude") and `km` (found
- * by Cities), `cityName`, and `spots`, the places of a KML file. Places hands its key here (`load`), and gets a land like
+ * by Cities), `cityName`, and `spots`, the places of a list (placelists.js). Places hands its key here (`load`), and gets a land like
  * those packed with the app (Places.make) with some more on it:
- *   picks   where the zoom-in map goes: the file's places, or else neighbourhoods picked here (`choose`: where streets
+ *   picks   where the zoom-in map goes: the list's places, or else neighbourhoods picked here (`choose`: where streets
  *           are dense, not far from the middle, apart from each other)
  *   and texture() has the streets and shore round one of them, many times finer than the whole land's, for the shader,
  *   signs() the names of streets near a place, for its callouts
@@ -22,6 +22,7 @@
 const CityMap = {
   BOX: 4.2, //   km across what texture() covers
   MOST: 90, //   close tiles a place may ask for
+  LISTED: 400, // …and one with a list in its order
   AREAS: 8, //   neighbourhoods picked
   FINE: 1024, // its points each way
   asks: new Map(), //     key → what the recipe said
@@ -44,11 +45,14 @@ const CityMap = {
       let sum = 7;
       for (const c of JSON.stringify(gen.spots)) sum = (Math.imul(sum, 31) + c.charCodeAt(0)) | 0;
       key += ` ${sum >>> 0}`;
+      // (a list in its order; one of its maps has only some of the turns)
+      if (gen.order === 'listed') key += ` listed ${gen.slots ? `${gen.slots.join('.')}/${gen.of}` : ''}`;
     }
     if (!this.asks.has(key)) {
       const { km, cityName: name, spots, town } = gen;
       const centre = town && [town.lat, town.lon];
-      this.asks.set(key, { ...at, km, name, spots, centre, code: town ? town.code : '' });
+      const turns = spots.length && gen.order === 'listed' ? { slots: gen.slots, of: gen.of } : null;
+      this.asks.set(key, { ...at, km, name, spots, turns, centre, code: town ? town.code : '' });
     }
     return key;
   },
@@ -58,33 +62,19 @@ const CityMap = {
     const key = this.key(gen);
     if (!key) return [];
     const land = await Places.load(key).catch(() => null);
-    const { lat, lon, km } = this.asks.get(key);
-    const place = [lat.toFixed(4), lon.toFixed(4), km].join();
+    const place = this.place(this.asks.get(key));
     return land ? [place, `city ${place}`, ...land.tiles.keys()] : [];
   },
 
   async load(key) {
     const ask = this.asks.get(key);
-    const { lat, lon, km } = ask;
-    const step = { done: 0, all: 1 };
-    this.progress.set(key, step);
-    const doing = async (work) => {
-      step.all++;
-      const got = await work;
-      step.done++;
-      if (UI.refreshPlace) UI.nextFrame('place', () => UI.refreshPlace());
-      return got;
-    };
-    try {
-      const place = [lat.toFixed(4), lon.toFixed(4), km].join();
-      const [heights, city] = await Promise.all([
-        Places.heights(place, lat, lon, km),
-        this.kept(`city ${place}`, () => this.download(ask, doing)),
-      ]);
+    return this.watched(key, async (doing) => {
+      const { heights, city } = await this.whole(ask, doing);
       const land = this.make(ask, new Float32Array(heights), city);
       land.tiles = new Map();
+      const near = land.picks.map((pick) => this.position(land, pick));
       await Promise.all(
-        this.around(land).map(([x, y]) => {
+        this.around(near, ask).map(([x, y]) => {
           const name = `near ${x}/${y}`;
           land.tiles.set(name, null);
           return doing(this.kept(name, () => this.close(x, y))).then((tile) =>
@@ -92,14 +82,68 @@ const CityMap = {
           );
         })
       );
+      PlaceLists.kept.add(key);
       return land;
+    });
+  },
+
+  /* only keep what a list's map needs, for later (PlaceLists.gather) */
+  async gather(key) {
+    const ask = this.asks.get(key);
+    const { lat, lon, km } = ask;
+    const near = ask.spots.length ? ask.spots.filter((spot) => PlaceLists.on(spot, ask, km)) : [];
+    if (!near.length) return void (await Places.load(key)); // (where to is worked out from the land)
+    const place = this.place(ask);
+    const parts = this.around(near, ask).map(([x, y]) => [`near ${x}/${y}`, () => this.close(x, y)]);
+    const all = [place, `city ${place}`, ...parts.map(([name]) => name)];
+    const there = await PlaceStore.run('readonly', (objects) => objects.getAllKeys());
+    const have = new Set(there);
+    if (all.every((name) => have.has(name))) return;
+    await this.watched(key, async (doing) => {
+      if (!have.has(place)) await doing(Places.heights(place, lat, lon, km));
+      if (!have.has(`city ${place}`)) await this.kept(`city ${place}`, () => this.download(ask, doing));
+      await Promise.all(parts.map(([name, make]) => (have.has(name) ? null : doing(this.kept(name, make)))));
+    });
+  },
+
+  place: ({ lat, lon, km }) => [lat.toFixed(4), lon.toFixed(4), km].join(),
+  async whole(ask, doing) {
+    const { lat, lon, km } = ask;
+    const place = this.place(ask);
+    const [heights, city] = await Promise.all([
+      Places.heights(place, lat, lon, km),
+      this.kept(`city ${place}`, () => this.download(ask, doing)),
+    ]);
+    return { heights, city };
+  },
+
+  /* `work` with a count of its parts for the panel */
+  async watched(key, work) {
+    const step = { done: 0, all: 1 };
+    this.progress.set(key, step);
+    const doing = async (part) => {
+      step.all++;
+      const got = await part;
+      step.done++;
+      if (UI.refreshPlace) UI.nextFrame('place', () => UI.refreshPlace());
+      return got;
+    };
+    try {
+      return await work(doing);
     } finally {
-      this.progress.delete(key);
+      if (this.progress.get(key) === step) this.progress.delete(key);
     }
   },
 
   /* what the browser has under a name, else made now and kept */
-  async kept(key, make) {
+  kept(key, make) {
+    // (a list's maps are downloaded ahead while one of them may be drawn)
+    if (!this.making.has(key))
+      this.making.set(key, this.keep(key, make).finally(() => this.making.delete(key))); // prettier-ignore
+    return this.making.get(key);
+  },
+  making: new Map(), // key → the promise of it
+  async keep(key, make) {
     const record = await PlaceStore.get(key).catch(() => null);
     if (record) return this.large(record.heights);
     const value = await make();
@@ -285,7 +329,22 @@ const CityMap = {
   },
 
   /* a neighbourhood by its name, on a map of its town → { lat, lon, name } or null */
+  quarters: new Map(), // a town's position → the promise of them (a list asks for one after another)
   async whereabouts(part, { lat, lon, km }) {
+    const town = [lat, lon, km].join();
+    if (!this.quarters.has(town)) this.quarters.set(town, this.quartersOf(lat, lon, km));
+    const all = await this.quarters.get(town).catch((error) => {
+      this.quarters.delete(town);
+      throw error;
+    });
+    return (
+      all.find(({ key }) => key === part) ||
+      all.find(({ key }) => key.startsWith(part) || key.endsWith(part)) ||
+      all.find(({ key }) => key.includes(part)) ||
+      null
+    );
+  },
+  async quartersOf(lat, lon, km) {
     const got = await Promise.all(
       [10, 11].flatMap((zoom) =>
         this.tiles(lat, lon, km * 1.2, zoom).map(async ([x, y]) =>
@@ -299,13 +358,7 @@ const CityMap = {
         )
       )
     );
-    const all = got.flat().map((one) => ({ ...one, key: Cities.fold(one.name) }));
-    return (
-      all.find(({ key }) => key === part) ||
-      all.find(({ key }) => key.startsWith(part) || key.endsWith(part)) ||
-      all.find(({ key }) => key.includes(part)) ||
-      null
-    );
+    return got.flat().map((one) => ({ ...one, key: Cities.fold(one.name) }));
   },
 
   /* ── the land ── */
@@ -367,7 +420,15 @@ const CityMap = {
     const all = areas
       .map((one) => ({ ...place(one, one.kind === 'locality' ? 'town' : 'area'), rank: one.kind }))
       .filter(inside);
-    if (ask.spots.length) land.picks = ask.spots.map((one) => place(one, 'station')).filter(inside);
+    if (ask.spots.length) {
+      const slots = (ask.turns && ask.turns.slots) || ask.spots.map((_, i) => i);
+      land.picks = ask.spots.map((one, i) => ({ ...place(one, 'station'), slot: slots[i] })).filter(inside);
+      if (ask.turns && land.picks.length) {
+        // (alone on its map, a list skips what isn't on it)
+        if (!ask.turns.slots) land.picks.forEach((pick, i) => (pick.slot = i));
+        land.listed = { list: land.picks, total: ask.turns.of || land.picks.length };
+      }
+    }
     if (!land.picks || !land.picks.length) land.picks = this.choose(land, all, lists.flat(), named);
     // the rest of the names: other neighbourhoods and towns, none on top of another
     land.peaks = [...land.picks];
@@ -516,12 +577,12 @@ const CityMap = {
   /* ── close up ── */
 
   /* the close tiles round the picks, the first picks' first */
-  around(land) {
+  around(spots, ask) {
+    const most = ask.turns ? this.LISTED : this.MOST;
     const out = new Map();
-    for (const pick of land.picks) {
-      const at = this.position(land, pick);
-      for (const tile of this.tiles(at.lat, at.lon, this.BOX, 14)) {
-        if (out.size >= this.MOST) return [...out.values()];
+    for (const { lat, lon } of spots) {
+      for (const tile of this.tiles(lat, lon, this.BOX, 14)) {
+        if (out.size >= most) return [...out.values()];
         out.set(tile.join('/'), tile);
       }
     }
