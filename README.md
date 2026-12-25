@@ -455,13 +455,13 @@ and the clips fade back in under the year, which stays for as long as _Shown for
 
 ### Live sources
 
-A cell can play a **live source** instead of clips: a picture made fresh every frame, in five groups: **Glitch**
-(ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Biology** (cells, dishes, plants), **Interface** (invented computer screens) and
+A cell can play a **live source** instead of clips: a picture made fresh every frame, in six groups: **Glitch**
+(ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Biology** (cells, dishes, plants), **Angels** (wheels of eyes, feathers, limbs), **Interface** (invented computer screens) and
 **Maps**.
 
 **The Live view (key 3)** is where they're made:
 
-1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag), or press **+ New**. The middle goes from the composition to the live preview; the _Composition / Preview_ switch goes back.
+1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag), or press **+ New**. The middle goes from the composition to the live preview; the _Preview / Composition_ switch goes back.
 2. Set it up on the right and watch the big preview: **1x1** (one picture), **2x2** (four cells, each its own way) or
    **Wall** (across your screens). It runs with the transport paused, to the project's sound: with no music, set the
    Input beside the timeline to a BPM to see it react. **Full** fills the screen.
@@ -494,6 +494,21 @@ there a change shows in the cells at once.
   - _What the sound does_: _Grows on_, _Swells on_, _Stirs on_ and _Lights on_ each follow the beats or the hits of bass, mid
     or high, or nothing. _Step beats_: how many beats a generation takes. _Strength_: how strongly they react.
   - _Readouts_: a **Scale** bar with the magnification, or **Full**: frames that follow single cells as well.
+- _Style_ **Angels**: biblically accurate ones. **Throne**: three feathered wheels lined with eyes, turning about one big eye.
+  **Reach**: limbs lined with eyes, spikes down both sides, closing on a far bigger eye from outside the picture.
+  **Feather iris**: rings of feathers and eyes, closed like a pupil over the eye behind. **Under the land**: a map whose
+  hills are eyes and wings. **Strands**: bare shafts with loose hairs, an eye at the end of each.
+  - _What the sound does_: _Strikes on_ throws the wheels out past the picture, the outer first, then the middle, then the
+    inner (_Stagger_: how far apart), and they snap back tight while every eye opens wide and turns to you. _Turns on_ turns
+    the wheels a notch, _Looks on_ makes the eyes jump to look somewhere else, _Tenses with_ opens them further and shivers the
+    feathers the louder it is. Each follows the beats or bass, mid or high, or nothing. _Strength_: how far they're thrown.
+  - In **Reach** a strike makes the limbs lash in at the eye and tear it open, then recoil; a turn swings them over to the
+    other side. _Density_ is how many limbs, _Amount_ how long their spikes, _Thickness_ how broad they are.
+  - The other three: a strike bursts the **Feather iris** open, throws the wings open in **Under the land** and whips the
+    **Strands** straight; a turn twists the rings, wakes three buried eyes, or swings the strands over.
+  - _Ink_: **Dither** (dots; _Grain_ is their size), **Etched** (lines that swell) or **Smooth**; _Finish_ still does Pixels
+    and ASCII. _Density_ is how many eyes, _Amount_ how long the feathers, _Thickness_ how broad the wheels.
+  - With no track, BPM or live input the wheels only turn and the eyes look about: nothing strikes.
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
   code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
@@ -633,7 +648,7 @@ there a change shows in the cells at once.
 - _At the loop_: what happens where a Clip starts again, with **Seamless loop** on. **Fit** times its movement to end where
   it began: turns, waves and flows make whole rounds, a Survey, Journey, Wireframe city or Zoom in a whole number of
   cycles. **Transition** covers the jump with the _Loop effect_ picked under it, for as long as _Loop blend_: for what never
-  comes back, such as an endless scroll, Screens and Biology. **Cut** just starts again. **Auto** is Fit where that's
+  comes back, such as an endless scroll, Screens, Biology and Angels. **Cut** just starts again. **Auto** is Fit where that's
   possible without rushing it, else Transition.
 - _Cells_: how cells playing the same live source differ. **Same**: all alike. **Offset**: each cell at its own
   moment, with its own hits and its auto changes on a different beat. **Own** (the default): each also picks its
@@ -760,6 +775,8 @@ js/diagnostics.js     Diagnostics: speeds, shader times and what went wrong, for
 js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel and vector shapes
 js/genbio.js          GEN_BIO, GEN_SCOPES, GenBio: their biology: colonies, dishes, branches, the sound, the readouts
 js/genbioshaders.js   (its shaders, one per specimen, and the microscopes)
+js/genangels.js       GEN_ANGELS, GenAngels: their angels: how they strike, turn and look on the sound
+js/genangelshaders.js (its shaders: eyes, feathers, the Throne, Reach, Feather iris, Under the land, Strands, dither and engraving)
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)

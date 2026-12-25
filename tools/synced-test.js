@@ -116,6 +116,7 @@ const check = (name, ok, more = '') => {
       lines: { style: 'lines', line: 'auto' },
       screens: { style: 'screens' },
       bio: { style: 'bio' },
+      angels: { style: 'angels' },
     })) {
       use([['a', look]]);
       Fill.apply({ folder: Generators.FOLDER, each: 'clip', start: 'staggered' });

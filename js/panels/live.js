@@ -3,7 +3,7 @@
  * vectors, lines, 3D shapes, screens or maps, played by any cell as its source and reacting to the track. This section
  * makes, names and tunes them; the cell's source picker plays them.
  *
- * Defines: TRIGGER_INFO, BIO_INFO
+ * Defines: TRIGGER_INFO, BIO_INFO, ANGEL_INFO
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, deleteLive, openLive,
  * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges, refreshAtLoop
  *
@@ -14,7 +14,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise. Cells filled with Start: Synced (in Fill) all show one and the same picture instead.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM nothing pulses: movement goes on evenly, and only changes, Glitch, Hits and Highlights keep to 120 a minute (on maps not Glitch and Hits).\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; Angels, feathered wheels of eyes that strike on the bass; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise. Cells filled with Start: Synced (in Fill) all show one and the same picture instead.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM nothing pulses: movement goes on evenly, and only changes, Glitch, Hits and Highlights keep to 120 a minute (on maps not Glitch and Hits).\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 /* what each trigger does, for its [i] */
 const TRIGGER_INFO = (key) =>
@@ -47,6 +47,19 @@ const BIO_INFO = (key) =>
         'Cells and colonies puff up, veins and walls thicken, pores open, spikes get longer. Amount sets how far for most of them.',
       stir: 'Things twitch, turn and wave.',
       flash: 'Some light up on each hit, others the next time.',
+    }[key]
+  );
+
+/* …and for the Angels' (GEN_ANGEL_SOUND) */
+const ANGEL_INFO = (key) =>
+  UI.info(
+    {
+      strikeOn:
+        'Each hit throws the wheels out past the picture, the outer one first, then the middle, then the inner. They snap back tight round the eye. Reach: the limbs lash in at the eye and tear it open, then recoil. Feather iris: it bursts open on the eye behind. Under the land: the wings are thrown open, ripples run out. Strands: they are whipped straight. Every eye opens wide and turns to you.',
+      turnOn:
+        'Each hit turns the wheels a notch, each its own way. Reach and Strands: they swing over to the other side. Feather iris: the rings twist against each other. Under the land: three of the buried eyes wake.',
+      gazeOn: 'Each hit makes the eyes jump to look somewhere else. They also look about by themselves.',
+      tenseOn: 'The louder it is, the further the eyes open and the more the feathers shiver.',
     }[key]
   );
 
@@ -145,6 +158,16 @@ Object.assign(UI, {
         (value) => set((gen) => (gen.pace = Number(value)))
       ),
       bioPunch: this.amount((value) => set((gen) => (gen.punch = value))),
+      angel: this.select(Object.entries(GEN_ANGELS), (value) => set((gen) => (gen.angel = value))),
+      ink: this.toggles(Object.entries(GEN_ANGEL_INKS), (value) => set((gen) => (gen.ink = value))),
+      grain: this.amount((value) => set((gen) => (gen.grain = value))),
+      angelZoom: this.amount((value) => set((gen) => (gen.zoom = value))),
+      angelPunch: this.amount((value) => set((gen) => (gen.punch = value))),
+      stagger: this.amount((value) => set((gen) => (gen.stagger = value * 0.3))),
+      angelSound: Object.keys(GEN_ANGEL_SOUND).map((key) => [
+        key,
+        this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
+      ]),
       bioSound: Object.keys(GEN_BIO_SOUND).map((key) => [
         key,
         this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
@@ -467,7 +490,47 @@ Object.assign(UI, {
         )
       ),
       only(
-        'dots vectors lines forms bio',
+        'angels',
+        this.row('Angel', controls.angel),
+        this.toggleRow(
+          'Ink',
+          controls.ink,
+          'Dither: black and one colour, in dots. Etched: lines that swell where it is bright (Under the land: only its level lines). Smooth: all the shades between. Finish on Pixels or ASCII draws it in those instead.'
+        ),
+        (controls.grainRow = this.row(
+          'Grain',
+          controls.grain,
+          controls.grain.readout,
+          this.info('How big the dots are, or how far apart the lines. Bigger dots are lighter to draw.')
+        )),
+        this.row('Zoom', controls.angelZoom, controls.angelZoom.readout),
+        el(
+          'div.fold.starts-open',
+          { dataset: { key: 'live-angel' } },
+          el('div.fold-head', {}, el('span', {}, 'What the sound does')),
+          el(
+            'div.fold-body',
+            {},
+            controls.angelSound.map(([key, pick]) => this.row(GEN_ANGEL_SOUND[key], pick, ANGEL_INFO(key))),
+            this.row(
+              'Stagger',
+              controls.stagger,
+              controls.stagger.readout,
+              this.info(
+                'How long after the outer wheel the next one strikes, in thousandths of a second. The other angels: how far apart their parts strike. 0: all at once.'
+              )
+            ),
+            this.row(
+              'Strength',
+              controls.angelPunch,
+              controls.angelPunch.readout,
+              this.info('How far everything is thrown, and how strongly it tenses. 0: no strikes.')
+            )
+          )
+        )
+      ),
+      only(
+        'dots vectors lines forms bio angels',
         this.toggleRow(
           'Mirror',
           controls.mirror,
@@ -684,7 +747,7 @@ Object.assign(UI, {
         ))
       ),
       only(
-        'dots vectors lines forms maps bio',
+        'dots vectors lines forms maps bio angels',
         this.toggleRow(
           'Finish',
           controls.finish,
@@ -735,14 +798,14 @@ Object.assign(UI, {
         controls.amount,
         controls.amount.readout,
         this.info(
-          'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are.'
+          'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are. Angels: how long the feathers, spikes and hairs are; Under the land: how steep it looks.'
         )
       ),
       only(
-        'dots vectors screens lines forms maps bio',
+        'dots vectors screens lines forms maps bio angels',
         this.row('Density', controls.density, controls.density.readout)
       ),
-      only('vectors lines maps bio', this.row('Thickness', controls.width, controls.width.readout)),
+      only('vectors lines maps bio angels', this.row('Thickness', controls.width, controls.width.readout)),
       only(
         'forms',
         this.row(
@@ -1299,6 +1362,7 @@ Object.assign(UI, {
       'vector',
       'desk',
       'bio',
+      'angel',
       'scope',
       'land',
       'pattern',
@@ -1334,6 +1398,14 @@ Object.assign(UI, {
     controls.lettersize.show(gen.zoom);
     controls.bioZoom.show(gen.zoom);
     controls.bioPunch.show(gen.punch);
+    controls.angelZoom.show(gen.zoom);
+    controls.angelPunch.show(gen.punch);
+    controls.grain.show(gen.grain);
+    controls.grainRow.hidden = gen.finish !== 'plain' || gen.ink === 'smooth';
+    controls.stagger.show(gen.stagger / 0.3);
+    controls.stagger.readout.textContent = String(Math.round(gen.stagger * 1000));
+    controls.ink.show(gen.ink);
+    for (const [key, pick] of controls.angelSound) pick.value = gen[key];
     controls.bioPace.show(String(gen.pace));
     for (const [key, pick] of controls.bioSound) pick.value = gen[key];
     if (document.activeElement !== controls.heading) controls.heading.value = gen.title;
@@ -1380,6 +1452,7 @@ Object.assign(UI, {
     const screens = gen.style === 'screens';
     const plain = !ascii && (screens || gen.finish === 'plain');
     controls.glowRow.hidden = ascii || gen.style === 'dots' || (gen.style === 'maps' && !survey);
+    controls.scenesRows.hidden = gen.style === 'angels'; // (it has none)
     controls.changes.hidden = !screens && !picks.includes('auto');
     controls.charsRow.hidden = plain || (!ascii && gen.finish !== 'ascii');
     controls.rowsRow.hidden = plain;
