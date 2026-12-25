@@ -17,7 +17,7 @@ UI.SECTION_INFO.overlays =
   "Drawn over the screens, on top of the cells and their effects, in the preview and the render. Click an overlay's name to fold its settings away; its head says whether it's on.";
 
 UI.SECTION_INFO.countdown =
-  "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4). Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight the new year takes over (Midnight, below).\n\nTime checks show the time left now and then on the way there. The digits' colours and how see-through they are can follow the music. The rest of its settings are under More.\n\nIt follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
+  "A New Year countdown: the time left until midnight as HH:MM:SS:hundredths across screens 1, 2, 3 and 4 (the wall's screens with those numbers, else cells 1–4), or as HH:MM:SS over the wall's row of three. Glitch transitions break the screens up more and more often as midnight nears, every screen on each of the last ten seconds, and at midnight the new year takes over (Midnight, below).\n\nTime checks show the time left now and then on the way there. The digits' colours and how see-through they are can follow the music. The rest of its settings are under More.\n\nIt follows this computer's clock in the preview. A render always counts on the timeline: it starts the given seconds before midnight. Demo jumps the live clock to just before midnight (this computer only; Live clock puts it back).";
 
 Object.assign(UI, {
   /* the live clock jumps to `seconds` before midnight (less than 0: after it), in this browser only */
@@ -75,6 +75,13 @@ Object.assign(UI, {
         type: 'checkbox',
         onchange: (event) => set((c) => (c.fourThree = event.target.checked), { apart: true }),
       }),
+      over: this.toggles(
+        [
+          ['four', '1–4'],
+          ['row', 'Row of 3'],
+        ],
+        (value) => set((c) => (c.over = value), { apart: true })
+      ),
       clock: this.toggles(
         [
           ['live', 'Clock'],
@@ -96,6 +103,7 @@ Object.assign(UI, {
         spellcheck: false,
         onchange: (event) => set((c) => (c.year = event.target.value.trim())),
       }),
+      scene: this.select([['', 'What was playing']], (value) => set((c) => (c.scene = value))),
       buildup: minutes('buildup', [0.5, 1, 2, 5, 10, 20, 30, 60]),
       hold: minutes('hold', [0.5, 1, 2, 5, 10, 30, 60, 600]),
       glitches: this.amount((value) => set((c) => (c.glitches = value))),
@@ -219,6 +227,13 @@ Object.assign(UI, {
           )
         ),
         this.row(
+          'Its scene',
+          controls.scene,
+          this.info(
+            'What plays under the year from midnight, whatever was playing before: one of your scenes. When the year goes (Shown for), what was playing comes back.'
+          )
+        ),
+        this.row(
           'Shown for',
           controls.hold,
           this.info(
@@ -243,11 +258,16 @@ Object.assign(UI, {
     const body = el(
       'div.fold-body',
       {},
-      this.check(controls.on, 'On: screens 1–4', UI.SECTION_INFO.countdown),
+      this.check(controls.on, 'On', UI.SECTION_INFO.countdown),
+      this.toggleRow(
+        'Screens',
+        controls.over,
+        "1–4: hours, minutes, seconds and hundredths on the wall's screens with those numbers, else on cells 1–4. Row of 3: hours, minutes and seconds on the wall's row of three screens, such as the arms of a cross (else on cells 1–3). From midnight the year is on the outer two, pulsing on the beat, and the middle one is free for the picture."
+      ),
       this.check(
         controls.checks,
         'Time check every 10 min',
-        'Every ten minutes the time left flashes on screens 1–4 for ten seconds, clear of glitches. Then the screens go back to what they were doing. The last one is ten minutes before midnight.'
+        'Every ten minutes the time left flashes on its screens for ten seconds, clear of glitches. Then the screens go back to what they were doing. The last one is ten minutes before midnight.'
       ),
       this.row(
         'Midnight',
@@ -308,6 +328,13 @@ Object.assign(UI, {
     ui.meta.textContent = c.on ? 'on' : 'off';
     ui.checks.checked = c.checks;
     ui.appear.checked = c.appear;
+    ui.over.show(c.over);
+    const scenes = Project.data.scenes.map((scene) => [scene.id, scene.name]);
+    if (this.whenChanged('countdownScenes', scenes.flat()))
+      ui.scene.replaceChildren(
+        ...[['', 'What was playing'], ...scenes].map(([value, label]) => el('option', { value }, label))
+      );
+    ui.scene.value = Scenes.find(Project.data, c.scene) ? c.scene : '';
     ui.fourThree.checked = c.fourThree;
     ui.clock.show(c.clock);
     ui.glitch.value = c.glitch;

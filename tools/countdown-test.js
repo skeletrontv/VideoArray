@@ -6,7 +6,7 @@
  * then or not; as before everywhere else, and everywhere with it off. A paused preview wakes for it and clears it away. From
  * before a check to after midnight in a Show and in a Clip, on a clock of the test's own; a render has it too. The panel
  * keeps every setting, most of them under More. The digits' colours and see-through, by themselves and following the sound:
- * readable when it matters, and by default as they were.
+ * readable when it matters, and by default as they were. Over a row of three screens, with a scene of its own from midnight.
  */
 'use strict';
 const path = require('path');
@@ -302,6 +302,46 @@ const check = (name, ok, more = '') => {
       evening
     );
   }
+
+  /* ── three screens in a row, and a scene of its own from midnight ── */
+  const row = await page.evaluate(() => {
+    const P = Project.data;
+    const kept = JSON.stringify({
+      wall: P.wall,
+      countdown: P.countdown,
+      scenes: P.scenes,
+      background: P.background,
+    });
+    P.wall = { ...P.wall, ...Wall.plan('tvs', 16, Wall.PLANS.tvs[2]) };
+    P.background = '#0000ff';
+    P.scenes = [{ id: 'night', name: 'Night', data: Scenes.snapshot(P) }];
+    P.background = '#404040';
+    const c = Object.assign(P.countdown, { on: true, over: 'row', party: false, checks: false, appear: false, glitches: 0, scene: 'night', clock: 'timeline', lead: 30, hold: 1, year: '' }); // prettier-ignore
+    Project.changed('all');
+    const texts = (left) => Countdown.texts(c, at(left)).join('|');
+    const name = (time) => Scenes.at(P, time).sceneName || '';
+    const dark = (left) => Countdown.cells(P).map((i) => !look(picture(left), i).same);
+    const out = {
+      cells: Countdown.cells(P),
+      before: [texts(3 * 3600000 + 25 * 60000 + 7000), texts(1), texts(59500)],
+      after: texts(-5000),
+      scenes: [name(29.9), name(30), name(89), name(91)],
+      blue: Scenes.at(P, 40).background,
+      screens: [dark(20000), dark(-5000)],
+      pulse: [0, 400, 1000].map((ms) => Countdown.pulse(P, at(-20000 - ms), 0)),
+      middle: Array.from({ length: 500 }, (_, k) => Countdown.glitchAt({ ...c, glitches: 1 }, at(-3000 - k * 40), 1)).filter(Boolean).length,
+      sides: Array.from({ length: 500 }, (_, k) => Countdown.glitchAt({ ...c, glitches: 1 }, at(-3000 - k * 40), 0)).filter(Boolean).length,
+      odd: Countdown.texts({ ...c, year: 'HNY' }, at(-1)).join('|'),
+      gone: (P.scenes = [], Project.changed('scenes'), name(40)),
+    }; // prettier-ignore
+    Object.assign(P, JSON.parse(kept));
+    Project.changed('all');
+    return out;
+  });
+  check('a row of three has hours, minutes and seconds', row.cells.join() === '1,2,3' && row.before.join() === '03|25|07,00|00|01,00|01|00' && row.screens[0].every(Boolean), row); // prettier-ignore
+  check('from midnight the year is on the outer two, and the middle one is left alone', row.after === `${String(new Date().getFullYear() + 1).slice(0, 2)}||${String(new Date().getFullYear() + 1).slice(2)}` && row.screens[1].join() === 'true,false,true' && !row.middle && row.sides > 0, row); // prettier-ignore
+  check('it pulses', row.pulse[0] > 0.9 && row.pulse[1] < 0.5 && row.pulse[2] > 0.9, row.pulse);
+  check("the midnight scene plays while the year is up, and only then; a deleted one doesn't", row.scenes.join() === ',Night,Night,' && row.blue === '#0000ff' && row.gone === '', row); // prettier-ignore
 
   /* ── the panel ── */
   await page.evaluate(() => {

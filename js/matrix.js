@@ -20,7 +20,7 @@
  */
 'use strict';
 
-const MATRIX_GROUPS = ['A', 'B', 'C', 'D'];
+const MATRIX_GROUPS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 const Matrix = {
   MAX_SIZE: 4096, // largest side of a group's canvas, in pixels
