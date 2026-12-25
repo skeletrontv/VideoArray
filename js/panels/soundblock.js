@@ -6,7 +6,7 @@
  *             refreshBpmPop, soundSource, trackText, bindSoundBar, followSound, BPM_PRESETS
  *
  * - On / Off is the project's audio.on. An open input stays open while it's off, so it's back at once.
- * - Input opens a pop-up over the left panel: a device, a tab's or the screen's sound (Chrome's own window picks which),
+ * - Input opens a pop-up above the block: a device, a tab's or the screen's sound (Chrome's own window picks which),
  *   or a music file, with what belongs to the one in use. It is lit while there's a sound to hear.
  * - BPM shows the tempo over the count, the beat playing now lit; its pop-up types, picks or taps one. It is lit while the
  *   BPM is a manual one. With no input that is all there is, and a plain drum pattern moves the bars (Sound.made).
@@ -100,8 +100,8 @@ Object.assign(UI, {
 
   /* ── the pop-ups ── */
 
-  /* Open 'input' or 'bpm' over the left panel, its foot level with the block's ('' closes it; so does asking for the one
-     that's open, unless `stay`). */
+  /* Open 'input' or 'bpm' above the block, resting on the bar's top edge ('' closes it; so does asking for the one that's
+     open, unless `stay`: then it only finds its place again). */
   showSoundPop(name, stay = false) {
     const ui = this.soundUi;
     if (Exporter.running) name = '';
@@ -114,9 +114,15 @@ Object.assign(UI, {
       node.hidden = key !== name;
       button.setAttribute('aria-expanded', String(key === name));
       if (key !== name) continue;
-      const foot = $('#transport').getBoundingClientRect().bottom;
-      node.style.bottom = `${innerHeight - foot}px`;
-      node.style.maxHeight = `${foot - $('#left').getBoundingClientRect().top}px`;
+      // (as laid out: while the view changes, the bar is seen somewhere on the way there)
+      let [left, top] = [0, 0];
+      for (let one = $('#transport'); one; one = one.offsetParent) {
+        left += one.offsetLeft;
+        top += one.offsetTop;
+      }
+      node.style.left = `${left}px`;
+      node.style.bottom = `${innerHeight - top}px`;
+      node.style.maxHeight = `${top - $('#views').getBoundingClientRect().bottom}px`;
     }
     if (name === 'input') this.refreshDevices(); // (names may be known by now)
     ScrollHints.scan();

@@ -223,7 +223,7 @@ and write video, which other browsers don't fully support yet.
     the span, as the bezels between real monitors would. _Split_ undoes it.
 13. **Sound:** a block left of the timeline, in every view: _On / Off_, _Input_, _BPM_, and a bar each for the sound's
     high, mid and low. What the picture does with it is under **Sound effects** in the right panel.
-    - _Input_ opens a pop-up. A device: a microphone or a line in (on Windows, a loopback input such as _Stereo Mix_ hears
+    - _Input_ opens a pop-up above the block. A device: a microphone or a line in (on Windows, a loopback input such as _Stereo Mix_ hears
       what the computer plays). A tab or the screen: choose the tab that plays, or _Entire screen_, and tick _Share
       audio_ in Chrome's dialog; with headphones too. Or a music file (MP3, WAV, M4A, OGG, FLAC…). An input only moves the
       preview; renders use a track, so _● Record_ what comes in to render with it (it starts the preview from the top, so
