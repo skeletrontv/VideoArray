@@ -131,6 +131,7 @@ const Gothic = {
       round: 'each', // 'each' screen by itself | 'whole': round all of them together
       reach: 0.6, //    0–1: how far the limbs reach in
       signs: 0.6, //    0–1: how many red signs
+      text: false, //   lettering and small print among the signs
       words: 'VIGIL, OSSUARY, NOCTURNE, RELIC, VESPERS', // the lettering, separated by commas
       stone: '#7d8a9c',
       ink: '#ee3524',
@@ -152,6 +153,7 @@ const Gothic = {
     for (const key of ['reach', 'signs', 'strength', 'shade'])
       out[key] = Number.isFinite(out[key]) ? clamp(out[key], 0, 1) : fallback[key];
     for (const key of ['stone', 'ink']) if (!/^#[0-9a-f]{6}$/i.test(out[key])) out[key] = fallback[key];
+    out.text = out.text === true;
     out.words = String(out.words ?? '').slice(0, 200);
     return out;
   },
@@ -914,7 +916,7 @@ const Gothic = {
     const h = (...ints) => this.hash(seed, index, n, ...ints);
     const X = cols / aspect; // dots a screen's height across
     const Y = rows;
-    const words = g.words
+    const words = (g.text ? g.words : '')
       .toUpperCase()
       .split(',')
       .map((word) => word.trim().slice(0, 14))
@@ -978,6 +980,7 @@ const Gothic = {
         ctx.fillRect(x + w, y, 1, t + 1);
         const k = Math.max(2, Math.round(0.016 * Y));
         ctx.fillRect(x + w - k, y, k, k);
+        if (!g.text) return;
         const label = this.small(ink, this.LABELS[Math.floor(h(24, i) * this.LABELS.length)]);
         ctx.drawImage(label, clamp(x, 1, cols - label.width - 1), y + t + 3);
       });
@@ -1013,7 +1016,7 @@ const Gothic = {
           if (this.BAYER[(r & 3) * 4 + (c & 3)] / 256 < (right ? c / w : 1 - c / w) * 0.95) ctx.fillRect(x + c, y + r, 1, 1); // prettier-ignore
     });
     // small print along the edges
-    for (let i = 0; i < 5; i++)
+    for (let i = 0; g.text && i < 5; i++)
       put(0.05 + i * 0.19, () => {
         const label = this.small(ink, this.LABELS[Math.floor(h(60, i) * this.LABELS.length)]);
         const along = h(61, i);

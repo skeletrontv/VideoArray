@@ -36,6 +36,10 @@ Object.assign(UI, {
       signs: amount('signs'),
       strength: amount('strength'),
       shade: amount('shade'),
+      text: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((g) => (g.text = event.target.checked), { apart: true }),
+      }),
       words: el('input', {
         type: 'text',
         maxLength: 200,
@@ -73,11 +77,12 @@ Object.assign(UI, {
           ),
           this.row('Reach', ui.reach, ui.reach.readout),
           this.row('Signs', ui.signs, ui.signs.readout),
-          this.row(
+          this.check(ui.text, 'Text', 'Red lettering and small print among the signs.'),
+          (ui.wordsRow = this.row(
             'Words',
             ui.words,
             this.info('The red lettering: words with commas between them. A to Z, 0 to 9, - . and !')
-          ),
+          )),
           this.row('Colours', ui.stone, ui.ink),
           el(
             'div.fold',
@@ -113,6 +118,8 @@ Object.assign(UI, {
     if (!ui) return;
     const g = Project.data.gothic;
     ui.on.checked = g.on;
+    ui.text.checked = g.text;
+    ui.wordsRow.hidden = !g.text;
     ui.meta.textContent = g.on ? 'on' : 'off';
     ui.round.show(g.round);
     for (const key of ['reach', 'signs', 'strength', 'shade']) ui[key].show(g[key]);

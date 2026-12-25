@@ -480,7 +480,8 @@ one-bit stone, ribs, claws and thorns reaching in, and flat red signs on top. Th
 
 - _Round_: **Each** gives every screen a frame of its own; **All** makes one frame round the shape the wall's screens make together
   (the whole cross), with claws in its inner corners. Without a wall it goes round the grid.
-- _Reach_ is how far it grows in, _Signs_ how much red there is, _Words_ the lettering (commas between the words).
+- _Reach_ is how far it grows in, _Signs_ how much red there is.
+- _Text_ (off to begin with) adds red lettering and small print; _Words_ is what it says (commas between the words).
 - _Sound and more_: the limbs lunge on the bass, light runs up the stone on the mids, the signs tear on the highs, and a hit
   brings new ones every five seconds or so. Each can follow something else or nothing. Also the size of the dots, the shadow, and _Reroll_ for another growth.
 - Every scene keeps its own, so it can be on in some scenes and off in others.

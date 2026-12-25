@@ -123,6 +123,16 @@ const check = (ok, what, more) => {
     // the end of a loop is its start
     const loop = make('tvs', {}, { exportDuration: 7, loop: { on: true, blend: 1 } });
     out.loop = shot(loop, 0).hash === shot(loop, 7).hash && shot(loop, 0).hash !== shot(loop, 3).hash;
+    // lettering and small print only when asked for
+    const asked = [];
+    const { word, small } = Gothic;
+    Gothic.word = (...args) => (asked.push('word'), word.apply(Gothic, args));
+    Gothic.small = (...args) => (asked.push('small'), small.apply(Gothic, args));
+    shot(make('tvs', { signs: 1 }), 3);
+    out.plain = asked.length;
+    shot(make('tvs', { signs: 1, text: true }), 3);
+    out.lettered = ['word', 'small'].every((kind) => asked.includes(kind));
+    Object.assign(Gothic, { word, small });
     // turned monitors
     const turned = make('column');
     for (const screen of turned.wall.screens) screen.rotate = 90;
@@ -133,6 +143,7 @@ const check = (ok, what, more) => {
   check(time.hit[0] > time.hit[1] * 1.08, 'a bass hit makes them lunge in, and they draw back', time.hit);
   check(Math.abs(time.quiet[0] - time.quiet[1]) < 0.06, 'with nothing to hear they only creep', time.quiet);
   check(time.loop, "a seamless loop's end is its start", time);
+  check(time.plain === 0 && time.lettered, 'no text unless Text is on', time);
   check(time.turned, 'a monitor on its side is drawn too');
 
   const drawn = await page.evaluate(async () => {
@@ -184,12 +195,23 @@ const check = (ok, what, more) => {
   const panel = await page.evaluate(() => {
     const ui = UI.gothicUi;
     ui.on.click();
+    const hidden = ui.wordsRow.hidden;
+    ui.text.click();
     ui.words.value = 'ash, bone';
     ui.words.dispatchEvent(new Event('change'));
     const g = Project.data.gothic;
-    return { on: g.on, words: g.words, meta: ui.meta.textContent };
+    return {
+      on: g.on,
+      words: g.words,
+      text: hidden && g.text && !ui.wordsRow.hidden,
+      meta: ui.meta.textContent,
+    };
   });
-  check(panel.on && panel.words === 'ash, bone' && panel.meta === 'on', 'the panel sets it', panel);
+  check(
+    panel.on && panel.text && panel.words === 'ash, bone' && panel.meta === 'on',
+    'the panel sets it',
+    panel
+  );
   check(!errors.length, 'no errors', errors);
   await browser.close();
   process.exit(failed ? 1 : 0);
