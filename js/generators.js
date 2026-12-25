@@ -493,6 +493,7 @@ const Generators = {
       ...GEN_BIO_DEFAULTS, // Biology: what, how it's lit, what the sound does (genbio.js)
       ...GEN_WEAVE_DEFAULTS, // the Feather iris over a wall (genweave.js)
       ...GEN_ANGEL_DEFAULTS, // Angels: which, its ink, what the sound does (genangels.js)
+      ...GEN_STATUE_DEFAULTS, // Statues: which, what breaks out of them, how much work (genstatues.js)
       ...MAP_DEFAULTS, //   Maps: how they move, their readouts (mapmotion.js)
       finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
       density: 0.5, //      0–1: how many lines or pieces, or how fine
@@ -636,6 +637,7 @@ const Generators = {
         GenBio.normalise(out, pick);
         GenAngels.normalise(out, pick);
         GenWeave.normalise(out, pick);
+        GenStatues.normalise(out, pick);
         GenField.normalise(out, pick);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
         out.palette = pick(out.palette, GEN_PALETTES, 'one');
@@ -841,7 +843,7 @@ const Generators = {
   },
 
   /* a moment that shows a recipe of `style` well, with the test beat, for its small pictures (seconds) */
-  cardTime: (style) => ({ bio: 6.4, angels: 3.36 })[style] || 3.1,
+  cardTime: (style) => ({ bio: 6.4, angels: 3.36, statues: 9.55 })[style] || 3.1,
 
   /* How one cell differs from the others playing `gen` (gen.vary), from a hash of its seed (`cellSeed`; null:
      none) → { time (s added), beats (added to the beat's number), phase (beats the auto changes move by), seed }. */
@@ -932,6 +934,7 @@ const Generators = {
       u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
     if (gen.style === 'bio') GenBio.state(gen, project, now, time, beat, vary, u);
     if (gen.style === 'angels') GenAngels.state(gen, project, now, time, beat, vary, u);
+    if (gen.style === 'statues') GenStatues.state(gen, project, now, time, beat, vary, u);
     if (gen.style === 'screens') {
       u.flow = 64 + vary.beats + this.flowAt(project, now, beat); // (beats, as in a survey)
       // the latest hit of each band: [which one, seconds since]
@@ -1010,12 +1013,12 @@ const Generators = {
       if (hit && since < length) {
         const fade = 1 - since / length;
         if (kind === 'invert') u.uInvert = 1;
-        if (kind === 'threshold') (u.uThresh = 1), (u.uCorrupt = 0.1);
-        if (kind === 'blackout') (u.uBlack = 1), (u.uThresh = 1);
+        if (kind === 'threshold') ((u.uThresh = 1), (u.uCorrupt = 0.1));
+        if (kind === 'blackout') ((u.uBlack = 1), (u.uThresh = 1));
         if (kind === 'whiteout') u.uWhite = fade;
         if (kind === 'corrupt') u.uCorrupt = 0.35 + 0.4 * fade;
         if (kind === 'freeze')
-          (u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6);
+          ((u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6));
       }
     }
     return u;
@@ -1048,10 +1051,9 @@ const Generators = {
         preserveDrawingBuffer: true,
       });
       if (!gl) throw new Error('no WebGL');
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      this.corners = gl.createBuffer();
+      this.wholePicture(gl);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); // bottom-up, like gl_FragCoord
       this.fieldTex = this.texture(gl, gl.NEAREST);
       this.fieldSize = [0, 0];
@@ -1073,6 +1075,14 @@ const Generators = {
       if (this.failed) Diagnostics.note('no graphics card for live sources');
     }
     return this.gl;
+  },
+
+  /* draws from here on are one triangle over the whole picture (the statues draw others) */
+  wholePicture(gl) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
+    gl.enableVertexAttribArray(0);
+    for (let i = 1; i < 5; i++) gl.disableVertexAttribArray(i);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   },
 
   /* The graphics card let go of the context: everything on it is gone. Made again in a moment, not at once, so a card
@@ -1160,6 +1170,7 @@ const Generators = {
     if (used.some((gen) => ['maps', 'bio'].includes(gen.style))) await GenMaps.loadFont();
     if (used.some((gen) => gen.style === 'screens')) await GenScreens.loadFonts();
     await Places.ready(used.flatMap((gen) => GenTour.all(gen)));
+    await Statues.ready(used.flatMap((gen) => (gen.style === 'statues' ? GenStatues.scans(gen) : [])));
   },
 
   texture(gl, filter) {
@@ -1274,6 +1285,10 @@ const Generators = {
       this.missing++;
       ctx.fillStyle = gen.back;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    } else if (gen.style === 'statues' && !Statues.has(GenStatues.scans(gen))) {
+      this.missing++; // (Statues.load draws again when they are there)
+      ctx.fillStyle = gen.back;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     } else if (gen.style === 'maps' && gen.play !== 'drift')
       GenShow.paint(ctx, rect, gen, state, (own, box, its, of) => this.paintPicture(own, box, of, its));
     else if (gen.style === 'maps')
@@ -1321,6 +1336,8 @@ const Generators = {
       const now = GenTour.on(gen) ? this.touring(gen, this.state(gen, project, time)) : gen;
       if (GenMaps.font === 'loading' || !GenMaps.land(now)) return false;
     }
+    if (gen.style === 'statues')
+      return [Statues.has(GenStatues.scans(gen)), GenStatues.made(gl, false)].every(Boolean);
     return made(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },
 
@@ -1331,6 +1348,7 @@ const Generators = {
       const { uPattern, uPattern2 } = this.state(gen, project, time);
       return ['asciiPixels', ...this.fieldsFor(gen, [uPattern, uPattern2])].some((n) => GenShapes.failed(n));
     }
+    if (gen.style === 'statues') return GenStatues.broken();
     if (gen.style === 'screens') return false; // (drawn without the monitor then)
     return GenShapes.failed(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },
@@ -1383,13 +1401,17 @@ const Generators = {
     let scale = Math.hypot(transform.a, transform.b) * low;
     const live = Cameras.live; // the preview is drawing (Preview.draw)
     const shaped = gen.style !== 'ascii';
-    const names = shaped ? Object.keys(GenShapes.of(gen)).map((name) => GenShapes.looped(name, state)) : [];
-    const shape = shaped ? GenShapes.program(gl, names[state.uPattern], !live) : null;
+    const names = shaped
+      ? Object.keys(GenShapes.of(gen)).map((name) => GenShapes.looped(GenShapes.shader(gen, name), state))
+      : [];
+    const statues = gen.style === 'statues';
+    const there = !statues || GenStatues.made(gl, !live);
+    const shape = shaped && there ? GenShapes.program(gl, names[state.uPattern], !live) : null;
     const needsCharacters = !shaped || gen.finish !== 'plain';
     if ((shaped && !shape) || (needsCharacters && !this.characters(gl, gen, state, !live))) {
       // still being made: look again in a moment (one that can't be made stays empty)
       this.missing++;
-      const broken = shaped && GenShapes.failed(names[state.uPattern]);
+      const broken = statues ? GenStatues.broken() : shaped && GenShapes.failed(names[state.uPattern]);
       if (live && !broken) {
         this.waited = performance.now();
         setTimeout(() => (Preview.dirty = true), 80);
@@ -1405,7 +1427,7 @@ const Generators = {
     const angels = plain && gen.style === 'angels';
     if (angels) scale *= GenAngels.finer(gen); // (what isn't dots is drawn bigger and brought down: smooth edges)
     if (plain && live && !(state.block > 1)) {
-      const light = GenMaps.flat(gen, state) ? 4 : GenWeave.on(gen) ? 3 : 1; // (a flat map is a few look-ups a pixel)
+      const light = GenMaps.flat(gen, state) || statues ? 4 : GenWeave.on(gen) ? 3 : 1; // (a flat map is a few look-ups a pixel; a statue, triangles)
       const most = (this.MOST[Math.min(Preview.power, this.MOST.length - 1)] * light) / this.lastShapes;
       scale *= Math.min(1, Math.sqrt(most / Math.max(1, rect.w * rect.h * scale * scale)));
     }
@@ -1420,6 +1442,7 @@ const Generators = {
     const pixels = !!shape && gen.finish === 'pixels';
     const rows = coarse ? Math.max(6, Math.round(gen.rows / Math.sqrt(state.block))) : gen.rows;
     const cols = Math.max(1, Math.round(rect.w / ((rect.h / rows) * (pixels ? 1 : 0.6))));
+    if (statues) state.statue.level = GenStatues.level(gen, plain ? h : rows * 2, live);
     const canvas = gl.canvas;
     const { chars, solid, palette, colour, colour2, back, finish, style } = gen;
     const key = JSON.stringify([
@@ -1487,6 +1510,17 @@ const Generators = {
      values for the glyph pass, `n` characters to pick from) or, with null, the canvas. */
   drawShape(gl, shape, gen, state, target, cols, rows, w, h, n = 0, dot = 1) {
     if (GenWeave.on(gen)) GenWeave.render(gl, gen, state, ...(target ? [cols * 2, rows * 2] : [w, h]));
+    // (a statue is a picture of its own first; a character is made from four of its pixels)
+    const scene =
+      gen.style === 'statues' &&
+      GenStatues.scene(
+        gl,
+        gen,
+        state,
+        target ? cols * 2 : w,
+        target ? Math.round((cols * 2 * h) / w) : h,
+        !!target
+      );
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.viewport(0, 0, cols, rows);
     gl.useProgram(shape.p);
@@ -1498,6 +1532,7 @@ const Generators = {
     if (gen.style === 'maps') GenMaps.bind(gl, u, gen, state, w, h, dot);
     else if (gen.style === 'bio') GenBio.bind(gl, u, shape.name, gen, state, w, h);
     else if (gen.style === 'angels') GenAngels.bind(gl, u, gen, state, w, h);
+    else if (scene) GenStatues.bind(gl, shape, gen, state, w, h, scene);
     else GenArt.bind(gl, u, shape.name, gen, state, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   },

@@ -3,7 +3,7 @@
  * vectors, lines, 3D shapes, screens or maps, played by any cell as its source and reacting to the track. This section
  * makes, names and tunes them; the cell's source picker plays them.
  *
- * Defines: TRIGGER_INFO, BIO_INFO, ANGEL_INFO
+ * Defines: TRIGGER_INFO, BIO_INFO, ANGEL_INFO, STATUE_INFO
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, deleteLive, openLive,
  * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges, refreshAtLoop
  *
@@ -14,7 +14,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; Angels, feathered wheels of eyes that strike on the bass; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise. Cells filled with Start: Synced (in Fill) all show one and the same picture instead.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM nothing pulses: movement goes on evenly, and only changes, Glitch, Hits and Highlights keep to 120 a minute (on maps not Glitch and Hits).\n\nThe preview in the Live view goes by the Input beside the timeline and shows only what is heard: a music file while it plays, a BPM, device or tab all the time. Pause the music, and the source just moves on evenly.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; Angels, feathered wheels of eyes that strike on the bass; Statues, marble ones that break into blocks and wireframe; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise. Cells filled with Start: Synced (in Fill) all show one and the same picture instead.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM nothing pulses: movement goes on evenly, and only changes, Glitch, Hits and Highlights keep to 120 a minute (on maps not Glitch and Hits).\n\nThe preview in the Live view goes by the Input beside the timeline and shows only what is heard: a music file while it plays, a BPM, device or tab all the time. Pause the music, and the source just moves on evenly.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 /* what each trigger does, for its [i] */
 const TRIGGER_INFO = (key) =>
@@ -60,6 +60,20 @@ const ANGEL_INFO = (key) =>
         'Each hit turns the wheels a notch, each its own way. Reach and Strands: they swing over to the other side. Feather iris: the rings twist against each other. Under the land: three of the buried eyes wake.',
       gazeOn: 'Each hit makes the eyes jump to look somewhere else. They also look about by themselves.',
       tenseOn: 'The louder it is, the further the eyes open and the more the feathers shiver.',
+    }[key]
+  );
+
+/* …and for the Statues' (GEN_STATUE_SOUND) */
+const STATUE_INFO = (key) =>
+  UI.info(
+    {
+      burstOn: 'Each hit throws the blocks out of the stone. A halo swells.',
+      flareOn: 'Wires, level lines and characters flare up on each hit.',
+      jumpOn:
+        'Each hit moves both parts somewhere else on the statue. Off: they wander over it by themselves, the way Parts go says.',
+      snapOn: 'Each hit turns the statue an eighth of the way round, on top of its slow turning.',
+      wingsOn:
+        "Each hit throws Satan's wings open until they stretch, then they fold again. Off, or with nothing to hear: they open and close slowly.",
     }[key]
   );
 
@@ -168,6 +182,44 @@ Object.assign(UI, {
       angelPunch: this.amount((value) => set((gen) => (gen.punch = value))),
       stagger: this.amount((value) => set((gen) => (gen.stagger = value * 0.3))),
       angelSound: Object.keys(GEN_ANGEL_SOUND).map((key) => [
+        key,
+        this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
+      ]),
+      statue: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_STATUES)], (value) =>
+        set((gen) => (gen.statue = value))
+      ),
+      ...Object.fromEntries(
+        ['partA', 'partB'].map((key) => [
+          key,
+          this.select([...Object.entries(GEN_STATUE_PARTS), ['auto', 'Auto (changes on beats)']], (value) =>
+            set((gen) => (gen[key] = value))
+          ),
+        ])
+      ),
+      wander: this.toggles(Object.entries(GEN_STATUE_WAYS), (value) => set((gen) => (gen.wander = value))),
+      stone: this.select(
+        Object.entries(GEN_STATUE_STONES).map(([key, [label]]) => [key, label]),
+        (value) => set((gen) => (gen.stone = value))
+      ),
+      worn: this.toggles(
+        [
+          ['on', 'On'],
+          ['off', 'Off'],
+        ],
+        (value) => set((gen) => (gen.worn = value === 'on'))
+      ),
+      spin: this.range(
+        0,
+        40,
+        0.5,
+        (value) => set((gen) => (gen.spin = value)),
+        (value) => (value ? `${(60 / value).toFixed(value > 6 ? 1 : 0)} s` : 'Off')
+      ),
+      floats: this.toggles(Object.entries(GEN_STATUE_FLOATS), (value) => set((gen) => (gen.floats = value))),
+      detail: this.select(Object.entries(GEN_STATUE_DETAILS), (value) => set((gen) => (gen.detail = value))),
+      statueZoom: this.amount((value) => set((gen) => (gen.zoom = value))),
+      statuePunch: this.amount((value) => set((gen) => (gen.punch = value))),
+      statueSound: Object.keys(GEN_STATUE_SOUND).map((key) => [
         key,
         this.select(Object.entries(GEN_SOURCES), (value) => set((gen) => (gen[key] = value))),
       ]),
@@ -554,7 +606,67 @@ Object.assign(UI, {
         )
       ),
       only(
-        'dots vectors lines forms bio angels',
+        'statues',
+        this.row(
+          'Statue',
+          controls.statue,
+          this.info(
+            'Scans of real sculptures. Mary is a mourning Penelope and Satan the god Pan, with wings and horns drawn on; the cross is drawn too. Jesus on the cross and the Pietà are by Scan the World (CC BY-NC-SA 4.0): credit them, and show them only where nobody makes money. The others are from Three D Scans. All together is four statues, so the heaviest.'
+          )
+        ),
+        this.row(
+          'Detail',
+          controls.detail,
+          this.info(
+            'How much work a statue is: its triangles, how fine the marble is, how smooth its edges are. Low is for slow computers and grids full of statues: 4,000 triangles. Medium: 10,000. High: 32,000. Full: up to 100,000. Auto goes by how big the statue is on the screen, and lower when Quality on Auto finds the computer falling behind. A render on Auto goes by size alone.'
+          )
+        ),
+        this.row(
+          'First part',
+          controls.partA,
+          this.info(
+            'What a part of the statue turns into. Amount: how much of it. Density: how small the blocks, how close the wires, lines and characters. Blocks are the most work, characters the least.'
+          )
+        ),
+        this.row('Second part', controls.partB),
+        this.toggleRow('Parts go', controls.wander, 'Which way the parts wander over the statue.'),
+        this.row(
+          'Rotation',
+          controls.spin,
+          controls.spin.readout,
+          this.info(
+            'How fast it turns: the seconds a whole turn takes. The altar is carved on one side only, so it sways instead. Speed is for everything else: the parts, the floating, the wings.'
+          )
+        ),
+        this.toggleRow(
+          'Turning',
+          controls.floats,
+          'Upright: round its own height. Float: that, swaying and bobbing in space. Tumble: every way round.'
+        ),
+        this.row('Stone', controls.stone),
+        this.toggleRow('Wears', controls.worn, "Mary's halo, Satan's wings and horns, Jesus's cross."),
+        this.row('Zoom', controls.statueZoom, controls.statueZoom.readout),
+        el(
+          'div.fold.starts-open',
+          { dataset: { key: 'live-statue' } },
+          el('div.fold-head', {}, el('span', {}, 'What the sound does')),
+          el(
+            'div.fold-body',
+            {},
+            controls.statueSound.map(([key, pick]) =>
+              this.row(GEN_STATUE_SOUND[key], pick, STATUE_INFO(key))
+            ),
+            this.row(
+              'Strength',
+              controls.statuePunch,
+              controls.statuePunch.readout,
+              this.info('How far the blocks fly and how bright it flares. 0: neither.')
+            )
+          )
+        )
+      ),
+      only(
+        'dots vectors lines forms bio angels statues',
         this.toggleRow(
           'Mirror',
           controls.mirror,
@@ -771,7 +883,7 @@ Object.assign(UI, {
         ))
       ),
       only(
-        'dots vectors lines forms maps bio angels',
+        'dots vectors lines forms maps bio angels statues',
         this.toggleRow(
           'Finish',
           controls.finish,
@@ -822,14 +934,17 @@ Object.assign(UI, {
         controls.amount,
         controls.amount.readout,
         this.info(
-          'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are. Angels: how long the feathers, spikes and hairs are; Under the land: how steep it looks.'
+          'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are. Angels: how long the feathers, spikes and hairs are; Under the land: how steep it looks. Statues: how much of them breaks into parts.'
         )
       ),
       only(
-        'dots vectors screens lines forms maps bio angels',
+        'dots vectors screens lines forms maps bio angels statues',
         this.row('Density', controls.density, controls.density.readout)
       ),
-      only('vectors lines maps bio angels', this.row('Thickness', controls.width, controls.width.readout)),
+      only(
+        'vectors lines maps bio angels statues',
+        this.row('Thickness', controls.width, controls.width.readout)
+      ),
       only(
         'forms',
         this.row(
@@ -933,6 +1048,8 @@ Object.assign(UI, {
     } else {
       if (value === 'maps' && gen.style === 'maps' && gen.play === 'city') gen.play = 'survey';
       gen.style = value;
+      // (what breaks out of the stone needs a colour of its own)
+      if (value === 'statues' && gen.palette === 'one') gen.palette = 'two';
     }
   },
 
@@ -1388,6 +1505,11 @@ Object.assign(UI, {
       'bio',
       'angel',
       'weave',
+      'statue',
+      'partA',
+      'partB',
+      'stone',
+      'detail',
       'strike',
       'rest',
       'scope',
@@ -1433,6 +1555,13 @@ Object.assign(UI, {
     controls.stagger.readout.textContent = String(Math.round(gen.stagger * 1000));
     controls.ink.show(gen.ink);
     controls.weaveRow.hidden = gen.angel !== 'iris';
+    controls.statueZoom.show(gen.zoom);
+    controls.statuePunch.show(gen.punch);
+    controls.wander.show(gen.wander);
+    controls.floats.show(gen.floats);
+    controls.spin.show(gen.spin);
+    controls.worn.show(gen.worn ? 'on' : 'off');
+    for (const [key, pick] of controls.statueSound) pick.value = gen[key];
     controls.strikeRow.hidden = controls.restRow.hidden = gen.angel !== 'throne';
     for (const [key, pick] of controls.angelSound) pick.value = gen[key];
     controls.bioPace.show(String(gen.pace));
@@ -1475,6 +1604,8 @@ Object.assign(UI, {
     for (const [styles, node] of controls.styled) node.hidden = !styles.includes(gen.style);
     const picks =
       gen.style === 'maps' && shots ? [] : ascii ? [gen.pattern, gen.pattern2] : [GenShapes.picked(gen)];
+    const parts = gen.style === 'statues' ? [gen.partA, gen.partB] : [];
+    picks.push(...parts);
     const survey = gen.style === 'maps' && gen.play !== 'drift';
     controls.surveyRows.hidden = !survey;
     this.refreshField(gen); // (after refreshMoves: it hides some of those rows)
@@ -1483,7 +1614,8 @@ Object.assign(UI, {
     controls.glowRow.hidden = ascii || gen.style === 'dots' || (gen.style === 'maps' && !survey);
     controls.scenesRows.hidden = gen.style === 'angels'; // (it has none)
     controls.changes.hidden = !screens && !picks.includes('auto');
-    controls.charsRow.hidden = plain || (!ascii && gen.finish !== 'ascii');
+    const lettered = parts.some((part) => part === 'chars' || part === 'auto');
+    controls.charsRow.hidden = !lettered && (plain || (!ascii && gen.finish !== 'ascii'));
     controls.rowsRow.hidden = plain;
     controls.colourRow.hidden = !['one', 'two'].includes(gen.palette);
     controls.colour2.hidden = gen.palette !== 'two';

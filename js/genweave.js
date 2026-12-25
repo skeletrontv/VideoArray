@@ -869,9 +869,7 @@ const GenWeave = {
     // as the other shapes expect it
     gl.disable(gl.BLEND);
     card.many.vertexAttribDivisorANGLE(1, 0);
-    gl.disableVertexAttribArray(1);
-    gl.bindBuffer(gl.ARRAY_BUFFER, card.whole);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    Generators.wholePicture(gl);
   },
 
   /* the buffers and textures, made once for each context, the picture big enough */
@@ -891,7 +889,6 @@ const GenWeave = {
         many: gl.getExtension('ANGLE_instanced_arrays'),
         strip: buffer(strip),
         pieces: buffer(null),
-        whole: buffer([-1, -1, 3, -1, -1, 3]), // (Generators.setup's)
         ways: Generators.texture(gl, gl.NEAREST),
         picture: Generators.texture(gl, gl.LINEAR),
         fbo: gl.createFramebuffer(),
@@ -1075,7 +1072,10 @@ void main(){
 }`,
 };
 
-GenShapes.VERTICES.wovenMesh = GenWeave.VERTEX.replace('//EYES', () => GenShapes.EYES);
+GenShapes.VERTEX.wovenMesh = {
+  source: GenWeave.VERTEX.replace('//EYES', () => GenShapes.EYES),
+  at: ['a', 'aPiece'],
+};
 GenShapes.WITH.woven = 'wovenMesh';
 Object.assign(GenShapes.CODE, {
   wovenMesh: `#extension GL_OES_standard_derivatives : enable${GenShapes.HEAD}${GenShapes.EYES}${GenWeave.FRAGMENT}`,

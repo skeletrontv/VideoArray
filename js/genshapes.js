@@ -11,7 +11,8 @@
  *
  * Each shape is a program of its own, made when first needed: one big shader takes seconds to compile on some
  * graphics cards. The preview doesn't wait for one (Chrome compiles in the background); a render does.
- * The Maps style's shapes are in genmaps.js, Biology's in genbioshaders.js, Angels' in genangelshaders.js.
+ * The Maps style's shapes are in genmaps.js, Biology's in genbioshaders.js, Angels' in genangelshaders.js, the
+ * Statues' in genstatueshaders.js.
  */
 'use strict';
 
@@ -25,6 +26,7 @@ const GEN_STYLES = {
   screens: 'Screens',
   bio: 'Biology',
   angels: 'Angels',
+  statues: 'Statues',
 };
 
 /* the styles by kind, for the Live view's gallery and the Style picker: [label, the styles in it] */
@@ -33,6 +35,7 @@ const GEN_GROUPS = {
   generative: ['Generative', ['dots', 'vectors', 'lines', 'forms']],
   biology: ['Biology', ['bio']],
   angels: ['Angels', ['angels']],
+  statues: ['Statues', ['statues']],
   interface: ['Interface', ['screens']],
   maps: ['Maps', ['maps']],
 };
@@ -1090,7 +1093,10 @@ vec3 shape(vec2 q, float t){
     ],
   },
 
-  /* the shape's program for a recipe that ends where it began (GenLoop: made with LOOP), or the plain one */
+  /* the shape's program (all statues have the same one) */
+  shader: (gen, name) => (gen.style === 'statues' ? 'statue' : name),
+
+  /* …for a recipe that ends where it began (GenLoop: made with LOOP), or the plain one */
   looped: (name, state) => (state.uLoop ? `${name}~loop` : name),
 
   source(name) {
@@ -1104,7 +1110,6 @@ vec3 shape(vec2 q, float t){
     return slopes + this.HEAD + this.CODE[name].map((part) => this[part] || part).join('') + this.TAIL;
   },
 
-  VERTICES: {}, // name → its own vertex shader (the others cover the whole picture: GEN_VS)
   WITH: {}, //     name → another program it can't do without
 
   /* the recipe's shapes: { name: label } */
@@ -1112,6 +1117,7 @@ vec3 shape(vec2 q, float t){
     const { style } = gen;
     if (style === 'bio') return GEN_BIO;
     if (style === 'angels') return GenWeave.on(gen) ? { woven: '' } : GEN_ANGELS;
+    if (style === 'statues') return GEN_STATUES;
     return (
       { lines: GEN_LINEWORK, maps: GEN_MAPS, dots: GEN_DOTS, vectors: GEN_VECTORS, screens: GEN_DESKS }[
         style
@@ -1122,6 +1128,7 @@ vec3 shape(vec2 q, float t){
   picked(gen) {
     if (gen.style === 'bio') return gen.bio;
     if (gen.style === 'angels') return GenWeave.on(gen) ? 'woven' : gen.angel;
+    if (gen.style === 'statues') return gen.statue;
     return (
       { lines: gen.line, maps: gen.map, dots: gen.dots, vectors: gen.vector, screens: gen.desk }[gen.style] ||
       gen.form
@@ -1141,6 +1148,9 @@ vec3 shape(vec2 q, float t){
   },
 
   /* ── the programs ── */
+
+  /* the vertex shaders of those that don't just fill the picture: name → { source, at: its attributes in order } */
+  VERTEX: {},
 
   programs: new Map(), // name → { gl, p, shaders, ready, u } or { failed }
   AT_ONCE: 2, // made at the same time: on Windows a 3D shape's takes the processor seconds, and the gallery asks for 20
@@ -1219,19 +1229,19 @@ vec3 shape(vec2 q, float t){
     const began = performance.now();
     gl.getExtension('EXT_shader_texture_lod'); // (LOOK)
     gl.getExtension('OES_standard_derivatives'); // (SLOPES)
+    const { source, at } = this.VERTEX[name] || { source: GEN_VS, at: ['a'] };
     const shaders = [
-      [gl.VERTEX_SHADER, this.VERTICES[name] || GEN_VS],
+      [gl.VERTEX_SHADER, source],
       [gl.FRAGMENT_SHADER, this.source(name)],
-    ].map(([type, source]) => {
+    ].map(([type, code]) => {
       const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
+      gl.shaderSource(shader, code);
       gl.compileShader(shader);
       return shader;
     });
     const p = gl.createProgram();
     for (const shader of shaders) gl.attachShader(p, shader);
-    gl.bindAttribLocation(p, 0, 'a');
-    gl.bindAttribLocation(p, 1, 'aPiece'); // (genweave.js)
+    at.forEach((attribute, i) => gl.bindAttribLocation(p, i, attribute));
     gl.linkProgram(p);
     made = { name, gl, p, shaders, ready: false, failed: false, u: {}, began };
     made.alone = this.doubted.has(name);
