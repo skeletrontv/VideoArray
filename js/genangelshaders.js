@@ -79,8 +79,8 @@ vec3 gaze(float n, float t){
   bool itself = since < min(uJumped, .055); // which of the two it is on its way from
   vec3 v = mix(glance(n, uJump - (itself ? 0. : 1.), slot - (itself ? 1. : 0.)), glance(n, uJump, slot), ease((itself ? since : uJumped) / .05));
   v.xy += .013 * vec2(sin(t * 9. + n), cos(t * 7.3 + n));
-  // struck: all turn to the viewer within a moment, one of them late
-  float late = hash(vec2(n, 17.)) * .1 + (hash(vec2(n, uOwn + 3.)) > .97 ? .45 : 0.);
+  // struck: all turn to the viewer within a moment, one of them late (never the big one, 900)
+  float late = hash(vec2(n, 17.)) * .1 + (n < 899. && hash(vec2(n, uOwn + 3.)) > .97 ? .45 : 0.);
   float stare = ease((uStare - late) / .05) * (1. - ease((uStare - .9 - late) / .06));
   return normalize(mix(v, vec3(0., 0., 1.), stare));
 }
@@ -504,7 +504,7 @@ float height(vec2 q, float t){
       float one = (out_ - .09 * lid) / (.07 * lid), two = (out_ - .3 * lid) / (.05 * lid + .01);
       float skin = .5 + dome * .75 + .2 * exp(-one * one) - .09 * exp(-two * two) + .4 * rough, to = skin;
       if (out_ < 0.) {
-        vec2 g = gaze(float(i) + 70., t).xy, b = vec2(p.x - g.x * .55, p.y - .02 - g.y * .36);
+        vec2 g = gaze(i == 0 ? 900. : float(i) + 70., t).xy, b = vec2(p.x - g.x * .55, p.y - .02 - g.y * .36);
         float R = length(b) / .42, ball = .4 + dome * .6;
         if (R < 1.) ball += .26 * ease((1. - R) * 7.) - (R < .97 ? .13 * noise(vec2(atan(b.y, b.x) * (i == 0 ? 11. : 4.) + 40., R * 2.)) * ease((1. - R) * 4.) * ease((R - w.z) * 6.) : 0.);
         ball = mix(ball, .02, ease((w.z - R) * 9. + .5)); // the pupil is a pit
