@@ -98,6 +98,131 @@ function check(ok, message) {
     `out to ${strike.most.map((r) => r.toFixed(2)).join(', ')}, back in to ${strike.least.map((r) => r.toFixed(2)).join(', ')} of their size`
   );
 
+  // the Throne's other strikes: nothing jumps on the way, the outer wheel first, all as before in the end; no two alike
+  const strikes = await page.evaluate(() => {
+    const wrong = [];
+    const seen = new Set();
+    const u = { uOwn: 3, silent: false };
+    const flat = (strike, ages, kinds = ages.map(() => strike), more = {}) =>
+      GenAngels.THRONE({ ...recipe({ stagger: 0.1 }), strike }, u, {
+        ...{ ages, kinds, notch: null, strong: 1, tense: 0, t: 5, own: 3, ...more },
+      });
+    const list = ({ turns, rings, more, puff, opened }) => [turns, rings, more, puff, opened].flat(3);
+    // (a turn round its axis more or less is the same)
+    const near = (d) => Math.min(Math.abs(d), Math.abs(Math.abs(d) - 2 * Math.PI));
+    const apart = (a, b) => Math.max(...a.map((value, i) => near(value - b[i])));
+    const rest = list(flat('burst', []));
+    for (const strike of Object.keys(GenAngels.STRIKES)) {
+      if (!GEN_STRIKES[strike]) wrong.push(`${strike} has no name`);
+      const at = (s) => list(flat(strike, [s]));
+      if (apart(at(0), rest) > 1e-6) wrong.push(`${strike} jumps as it is hit`);
+      if (apart(at(9), rest) > 0.01) wrong.push(`${strike} doesn't come back to rest`);
+      let worst = 0;
+      for (let s = 0; s < 3; s += 0.001) worst = Math.max(worst, apart(at(s + 0.001), at(s)));
+      if (worst > 0.12) wrong.push(`${strike} jumps by ${worst.toFixed(2)}`);
+      const wheel = (all, k) => [all.turns[k], all.rings[k]].flat();
+      const still = flat(strike, []);
+      const first = [0, 1, 2].map((k) => {
+        for (let i = 1; i < 60; i++)
+          if (apart(wheel(flat(strike, [i / 100]), k), wheel(still, k)) > 0.02) return i;
+      });
+      if (!(first[0] < 4 && first[1] >= first[0] + 9 && first[2] >= first[1] + 9))
+        wrong.push(`${strike}'s wheels go at ${first}`);
+      // a new hit in the middle of another strike takes over from where that has it
+      for (const before of Object.keys(GenAngels.STRIKES)) {
+        const old = list(flat('mix', [0.4], [before]));
+        const now = list(flat('mix', [0.0001, 0.4001], [strike, before]));
+        const eyes = (i) => i >= 27 + 12; // (they open at once)
+        if (
+          apart(
+            old.filter((_, i) => !eyes(i)),
+            now.filter((_, i) => !eyes(i))
+          ) > 0.1
+        )
+          wrong.push(`${strike} after ${before} jumps`);
+      }
+      seen.add(JSON.stringify([0.05, 0.2, 0.35].map(at)));
+      const { lit } = shot(recipe({ strike }), 4.2);
+      if (lit < 0.03) wrong.push(`${strike} is empty`);
+    }
+    if (seen.size !== Object.keys(GEN_STRIKES).length - 1) wrong.push('two are alike');
+    const mix = recipe({ strike: 'mix' });
+    const all = Array.from({ length: 800 }, (_, i) => GenAngels.strikeOf(mix, i));
+    if (all.some((one, i) => !one || one === all[i - 1])) wrong.push('the mix repeats one');
+    if (new Set(all.slice(0, 8)).size !== 8) wrong.push('the mix leaves some out');
+    if (recipe({ strike: 'x' }).strike !== 'burst') wrong.push('an odd strike is no Burst');
+    return wrong;
+  });
+  check(
+    !strikes.length,
+    `every strike runs from rest to rest without a jump ${strikes.slice(0, 6).join('; ')}`
+  );
+
+  // how the wheels stand between strikes: other angles after each, reached without a jump, and never all alike or on edge
+  const rests = await page.evaluate(() => {
+    const wrong = [];
+    const every = Object.keys(GenAngels.STRIKES);
+    const near = (d) => Math.min(Math.abs(d), Math.abs(Math.abs(d) - 2 * Math.PI));
+    const hits = Array.from({ length: 40 }, (_, i) => 1 + i * 0.5 + 0.2 * Math.sin(i * 5));
+    const at = (t, rest) => {
+      const settled = hits
+        .map((time, index) => ({ index, since: t - time }))
+        .filter(({ since }) => since >= 0)
+        .reverse()
+        .slice(0, 6);
+      const latest = settled.slice(0, 3);
+      return GenAngels.THRONE(
+        { ...recipe({ stagger: 0.1 }), rest },
+        { uOwn: 3 },
+        {
+          ages: latest.map(({ since }) => since),
+          kinds: latest.map(({ index }) => every[index % every.length]),
+          settled,
+          notch: null,
+          strong: 1,
+          tense: 0,
+          t,
+          own: 3,
+        }
+      ).turns.flat();
+    };
+    for (const rest of ['fixed', 'own', 'strike']) {
+      let worst = 0;
+      let when = '';
+      let before = at(0, rest);
+      for (let t = 0.0005; t < 18; t += 0.0005) {
+        const now = at(t, rest);
+        now.forEach((value, i) => {
+          if (near(value - before[i]) > worst) [worst, when] = [near(value - before[i]), `${t.toFixed(3)} s`];
+        });
+        before = now;
+      }
+      if (worst > 0.1) wrong.push(`${rest} jumps by ${worst.toFixed(2)} at ${when}`);
+    }
+    // (a wheel's axis: how far from the viewer's, and from the others')
+    const axis = ([x, y]) => [Math.cos(x) * Math.sin(y), -Math.sin(x), Math.cos(x) * Math.cos(y)];
+    const seen = new Set();
+    for (let n = -1; n < 300; n++) {
+      const all = GenAngels.pose(3, n).map(axis);
+      const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+      if (all.some((one) => one[2] < 0.3 || one[2] > 0.85)) wrong.push(`pose ${n} is on edge or flat`);
+      if (Math.max(dot(all[0], all[1]), dot(all[1], all[2]), dot(all[0], all[2])) > 0.8)
+        wrong.push(`pose ${n} lies in a plane`);
+      seen.add(
+        all
+          .flat()
+          .map((value) => value.toFixed(1))
+          .join()
+      );
+    }
+    if (seen.size < 280) wrong.push(`only ${seen.size} poses`);
+    const drawn = ['fixed', 'own', 'strike'].map((rest) => shot(recipe({ rest }), 7.3).hash);
+    if (new Set(drawn).size !== 3) wrong.push('two settings look alike');
+    if (recipe({ rest: 'x' }).rest !== 'fixed') wrong.push('an odd one is not the old way');
+    return wrong;
+  });
+  check(!rests.length, `the wheels settle at new angles without a jump ${rests.slice(0, 5).join('; ')}`);
+
   const reach = await page.evaluate(() => {
     const gen = recipe({ angel: 'reach', stagger: 0.1 });
     const at = (time) => Generators.state(gen, Project.data, time).angel;
