@@ -1218,8 +1218,9 @@ async function fillOnePerCell(page) {
   await fillOnePerCell(page);
   await page.click('text=+ New scene');
   await page.click('text=+ New scene'); // a copy of the first, open: the edits below go into it
-  await page.evaluate(() => UI.setGrid(2, 2));
   await page.evaluate(() => {
+    UI.setOwnGrid(true); // (else every scene is on the one grid)
+    UI.setGrid(2, 2);
     Project.data.look.filter = 'green';
     Project.changed('look');
   });

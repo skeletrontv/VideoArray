@@ -27,6 +27,8 @@
  * From midnight the year is on the outer two (20 · 27), pulsing on the beat, and the middle one shows its picture.
  * `scene` is a scene (project.scenes) that plays from midnight for as long as the year is up, whatever played before
  * (nightScene, asked by Scenes.at; on the grid that is there already; with the new year's sequence, once that is black).
+ * With `again`, once it is no longer up (`hold`) the year comes back now and then through the NIGHT, over what plays then
+ * (`rest` in state); the countdown to the next midnight waits till that is over.
  */
 'use strict';
 
@@ -45,6 +47,9 @@ const Countdown = {
   LATE: 600000, // ms before midnight from when the sound may only fade the digits a little
   CLEAREST: 0.15, // how solid the digits stay at least when the sound fades them
   SOLID: 0.7, //   …and in a check, once it's LATE and from midnight
+  NIGHT: 8 * 3600000, // ms after midnight till when the year keeps coming back (again)
+  VISIT: 20000, // ms it is there each time…
+  FLICKER: 1500, // …of which it glitches in, and out again
   TURN: 1200, //   ms of the glitch from 00 to the year at midnight
   GLITCHES: [
     'glitch',
@@ -68,6 +73,7 @@ const Countdown = {
       year: '', //       shown from midnight: '' = the year that starts then
       buildup: 10, //    minutes before midnight the glitches start
       hold: 10, //       minutes the year stays up after midnight
+      again: 0, //       after that it comes back about every so many minutes (0: it doesn't)
       glitches: 0.4, //  0–1: how often the screens glitch
       glitch: 'mix', //  a TRANSITIONS name, or 'mix': a different one each time (GLITCHES)
       appear: true, //   the digits show more and more often across the build-up, always from midnight
@@ -116,15 +122,30 @@ const Countdown = {
   },
 
   /* Where the clock stands: { ms, left (ms to the next midnight), since (ms after the last, or -1),
-     midnight (the one counted to or celebrated) }. */
+     midnight (the one counted to or celebrated) }. After the year has been up, while it only comes back now and then, also
+     rest: ms until it's there again (0: now) and part: ms into this time. */
   state(c, ms) {
     const hold = Math.max(0, c.hold * 60000, NewYear.length(c));
     const today = this.midnightOn(ms, c.at);
     for (const t of [today - this.DAY, today]) {
       if (ms >= t && ms < t + Math.max(hold, 1)) return { ms, since: ms - t, left: 0, midnight: t };
     }
+    if (c.again > 0)
+      for (const t of [today - this.DAY, today])
+        if (ms >= t && ms < t + this.NIGHT) return { ms, since: ms - t, left: 0, midnight: t, ...this.visit(c, ms - t - hold, t) }; // prettier-ignore
     const next = this.nextMidnight(ms, c.at);
     return { ms, since: -1, left: next - ms, midnight: next };
+  },
+
+  /* The year coming back, `t` ms after it went: once in each `again` minutes, somewhere in their later part, so it never
+     comes straight after it left → { rest, part } (state) */
+  visit(c, t, midnight) {
+    const every = Math.max(c.again * 60000, 2 * this.VISIT);
+    const start = (n) => (n + 1) * every - this.VISIT - (every - this.VISIT) * 0.6 * this.hash(c.seed >>> 0, 0, n + Math.floor(midnight / 1000), 12); // prettier-ignore
+    const n = Math.floor(t / every);
+    const part = t - start(n);
+    if (part >= 0 && part < this.VISIT) return { rest: 0, part };
+    return { rest: part < 0 ? -part : start(n + 1) - t, part: -1 };
   },
 
   /* The year a midnight brings in: the one starting next (so a demo on 20 December shows next year too). */
@@ -261,7 +282,7 @@ const Countdown = {
     if (!scene) return null;
     const s = this.state(c, this.clockAt(project, time));
     const party = NewYear.phase(c, s.since);
-    return s.since >= 0 && !(party && party.name === 'out') ? scene : null;
+    return s.since >= 0 && s.rest === undefined && !(party && party.name === 'out') ? scene : null;
   },
 
   /* In the last minute, the midnight scene's live sources drawn small and thrown away until nothing is missing: a
@@ -299,6 +320,7 @@ const Countdown = {
   glitchAt(c, s, i) {
     const seed = c.seed >>> 0;
     const row = c.over === 'row';
+    if (s.rest > 0) return null;
     if (row && i === 1 && s.since >= 0) return null; // (the year leaves the middle of a row alone)
     const party = NewYear.phase(c, s.since);
     if (party && party.name !== 'fireworks') return null;
@@ -416,9 +438,11 @@ const Countdown = {
      or what it drew last has yet to go) */
   quiet(project) {
     const c = project.countdown;
-    if (!c.appear) return 0;
     const s = this.liveState(project);
-    if (s.since >= 0 || (this.drawnKey || '').replaceAll('|', '')) return 0;
+    if (s.rest === undefined && !c.appear) return 0;
+    if ((this.drawnKey || '').replaceAll('|', '')) return 0;
+    if (s.rest !== undefined) return Math.min(s.rest, this.NIGHT - s.since);
+    if (s.since >= 0) return 0;
     return Math.min(Math.max(0, s.left - Math.max(0.05, c.buildup) * 60000), this.nextCheck(c, s));
   },
 
@@ -433,6 +457,7 @@ const Countdown = {
     const party = NewYear.phase(c, s.since);
     if (party) return NewYear.key(c, party, s.ms);
     if (s.since >= 0 && s.since < this.TURN) return `turn${s.ms}`;
+    if (s.rest > 0) return '';
     if (s.since >= 0 && c.over === 'row') return `pulse${s.ms}`;
     const texts = this.texts(c, s);
     const check = this.check(c, s); // (its backdrop stays while its digits are off)
@@ -470,8 +495,10 @@ const Countdown = {
     const year = texts.join('');
     const party = NewYear.phase(c, s.since);
     if (party) return `${year} · ${{ out: 'to black', fade: 'clips back' }[party.name] || party.name}`;
+    if (s.rest !== undefined)
+      return `${year} · ${s.rest ? `back in ${fmtTime(s.rest / 1000, 0)}` : 'now and then'}`;
     if (s.since >= 0)
-      return `${year} · back to the clock in ${fmtTime((Math.max(c.hold * 60000, NewYear.length(c)) - s.since) / 1000, 0)}`;
+      return `${year} · ${c.again > 0 ? 'now and then' : 'back to the clock'} in ${fmtTime((Math.max(c.hold * 60000, NewYear.length(c)) - s.since) / 1000, 0)}`;
     const next = this.nextCheck(c, s);
     const check = next === 0 ? ' · check' : next < Infinity ? ` · check in ${fmtTime(next / 1000, 0)}` : '';
     return `${texts.join(':')} ${check ? 'left' : 'to midnight'}${check}`;
@@ -548,8 +575,13 @@ const Countdown = {
 
   /* Does screen i show the countdown now? With `appear` the digits come and go in 200 ms stretches across the
      build-up, shown in a share of them that grows from none when it starts to all of them at midnight; before
-     the build-up they don't show at all. The year always shows. */
+     the build-up they don't show at all. The year always shows; coming back later, it flickers in and out the same way. */
   visible(c, s, i) {
+    if (s.rest > 0) return false;
+    if (s.rest === 0) {
+      const share = Math.min(s.part, this.VISIT - s.part) / this.FLICKER;
+      return this.hash(c.seed >>> 0, i, Math.floor(s.ms / this.STRETCH), 9) < share;
+    }
     if (!c.appear || s.since >= 0) return true;
     const window = Math.max(0.05, c.buildup) * 60000;
     if (s.left >= window) return false;

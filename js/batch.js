@@ -79,7 +79,7 @@ const Batch = {
         label = 'timeline';
       } else {
         const scene = Scenes.find(project, source);
-        Object.assign(base, { gothic: Gothic.defaults() }, clone(scene.data));
+        Object.assign(base, { gothic: Gothic.defaults() }, Scenes.dataOf(project, scene));
         base.timeline.on = false;
         label = scene.name;
       }
@@ -94,6 +94,7 @@ const Batch = {
           const variant = modes.length > 1 ? clone(made) : made;
           if (fourThree !== null) {
             variant.fourThree = fourThree;
+            variant.composition.fourThree = fourThree;
             for (const scene of variant.scenes) scene.data.fourThree = fourThree;
           }
           const parts = [Exporter.baseName(project), this.slug(label)];

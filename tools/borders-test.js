@@ -217,8 +217,8 @@ const check = (ok, name, more = '') => {
     Scenes.stamp++;
     out.large = at(8);
     out.again = Scenes.at(P, 8).cells[17].source.id;
-    // with the sequence on: the grid of what it plays
-    P.scenes.push({ id: 's', name: 'Six', data: { ...Scenes.snapshot(P), cols: 2, rows: 3 } });
+    // with the sequence on: the grid of what it plays (a scene with one of its own)
+    P.scenes.push({ id: 's', name: 'Six', data: { ...Scenes.snapshot(P), cols: 2, rows: 3, ownGrid: true } });
     P.timeline.bars = [{ id: 'b', layer: 0, kind: 'scene', scene: 's', start: 0, length: 60, claim: 'all' }];
     P.timeline.on = true;
     Scenes.stamp++;

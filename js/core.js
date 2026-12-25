@@ -206,6 +206,9 @@ const Project = {
       countdown: Countdown.defaults(), // the New Year countdown on screens 1–4 (countdown.js, Scenes, Overlays)
       gothic: Gothic.defaults(), // stone, thorns and red signs round the screens' edges (gothic.js, Scenes, Overlays)
       borders: Borders.defaults(), // when those two come and go (borders.js, Scenes, Overlays)
+      // the grid all scenes share: COMPOSITION_KEYS as last set (Scenes.keepGrid); `ownGrid`: the open scene has its own
+      composition: null,
+      ownGrid: false,
       scenes: [], //         saved setups: { id, name, data } (see Scenes)
       openScene: null, //    the scene the Scenes view edits (every edit is copied into it), or null
       timeline: Project.timelineDefaults(),
@@ -524,15 +527,26 @@ const Project = {
     project.wall = Wall.normalise(data && data.wall);
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
+    project.ownGrid = !!project.ownGrid;
+    project.composition = Scenes.compositionOf(project, data && data.composition);
+    if (!project.ownGrid) Scenes.regrid(project, project, project.composition);
     return project;
   },
 
-  /* Keep one cell per grid slot. Growing the grid adds empty cells; shrinking keeps the first ones. */
+  /* Keep one cell per grid slot. Growing the grid brings back the open scene's cells that didn't fit before, else adds empty
+     ones; shrinking keeps the first ones. */
   resizeCells(project = this.data) {
     const count = project.cols * project.rows;
     // (a grid filled in sync stays so as it grows)
     const synced = project.cells.length > 0 && project.cells.every((cell) => cell.synced);
-    while (project.cells.length < count) project.cells.push({ ...newCell(), synced });
+    const before = project.cells.length;
+    const spare = (before < count && Scenes.find(project, project.openScene)?.data?.spare) || [];
+    while (project.cells.length < count) {
+      const kept = spare[project.cells.length - before];
+      project.cells.push(
+        kept ? { ...newCell(), ...JSON.parse(JSON.stringify(kept)) } : { ...newCell(), synced }
+      );
+    }
     project.cells.length = count;
   },
 
@@ -557,6 +571,7 @@ const Project = {
   /* Call after every edit: saves, and tells the preview and panels to refresh. `apart`: this edit is its own undo
      step even right after another of its kind (a paste, a swap, a drop: one action each, never a slider drag). */
   changed(what = 'cells', { apart = false } = {}) {
+    Scenes.keepGrid(this.data);
     if (this.data.openScene && what !== 'scenes') Scenes.syncOpen(this.data);
     this.remember(what, apart);
     this.saveSoon();

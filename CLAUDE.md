@@ -108,7 +108,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `checks`: `Countdown.check` is the ten seconds at each whole ten minutes left, only the last `checksFor` minutes' if set (digits lit 750 ms of each second, no glitches but
   at its ends); it stands before `visible` and the build-up's glitches. A paused preview sleeps till `Countdown.quiet` says:
   whatever else comes to show by the clock must count there, and in `key`. `over` 'row': three screens instead (`Countdown.row`: the wall's
-  highest three side by side), the year on the outer two. `scene`: what plays from midnight (`nightScene`, asked by `Scenes.at` before the
+  highest three side by side), the year on the outer two. `again`: after `hold` the state has `rest` (ms till the year is back, 0 while
+  it is): `since` is still ≥ 0 then, so whatever is only for the year's own time must ask `rest === undefined`. `scene`: what plays from midnight (`nightScene`, asked by `Scenes.at` before the
   sequence, so preview and render agree; on the grid that is there already, `Scenes.regrid`, never its own; `prepare` makes its shaders in the last minute). The digits' colours and how solid they are: `Countdown.skin`
   (a function of the project, the clock and the composition time); following the sound they are the reactions `countColour` and
   `countClear` (`REACT_ELSEWHERE`: no other effect draws those), which may never take the digits below `SOLID` in a check, from `LATE` on
@@ -148,6 +149,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
 - With the timeline on, `Scenes.at(project, time)` is the project to draw (a cached copy built from the
   scene playing then, with `sceneItem` set). The preview and the export call it every frame and draw with what
   it returns, recomputing the layout when it changes; `Project.data` stays the working setup the panels edit.
+  One grid for the whole show (the user's wish): `COMPOSITION_KEYS` are the project's (`project.composition`, from every edit by
+  `Scenes.keepGrid`), and a scene plays and opens on them unless its `ownGrid` is on. Read a scene through `Scenes.dataOf(project, scene)`,
+  never `scene.data.cols` / `cells` for what it shows; cells that don't fit wait in `data.spare`.
   Settings a scene keeps are `SCENE_KEYS`; anything new that belongs to the look of a grid goes there too.
   A scene changes only through edits while it is open in Scenes (`Scenes.syncOpen`, from `Project.changed`) or
   the sequencer's bar edits, and `Scenes.at` builds only from scenes (a gap in the base layer is `Scenes.gap`,

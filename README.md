@@ -269,14 +269,16 @@ and write video, which other browsers don't fully support yet.
     Global and Cell settings on the right; its left panel has two more tabs: _Wall_, for the wall photo and its screens, set up once per venue, and _Overlays_, what's drawn over the screens: the New Year countdown and Midnight), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings); **Sequencer**
     (scenes arranged over time) and **Render** (the export). The composition stays in the middle of all of them and plays on; only the panels round it change, with a flick of static (none where the system asks for less motion). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
     it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
-    change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). In
+    change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). The grid is the exception: what _Composition_ sets (the grid, _Cells_,
+    _4:3 mode_) counts for every scene, also in the Sequencer. Each scene's cells keep their numbers; on a smaller grid the last ones
+    wait till it grows again. _Grid for this scene only_ gives the open scene one of its own. In
     the _Sequencer_, the timeline runs the full width of the window: the transport's own ruler over the layers,
     its lines carried down through them (the sequence's later passes show faintly). The wheel scrolls it sideways
     when zoomed in, Alt + wheel zooms; _Snap_ pulls bars to the lines, the playhead and other bars' edges; _+ Layer_
     / _− Layer_, and double-click a layer's name to rename it. The colour says what a bar plays (gold: cells,
     violet: the wall's matrix groups, takeovers included); stripes mean random. Drag a scene onto a layer (or click it to add it at
     the playhead). The bottom layer, _Base_, plays one scene at a time over the whole grid (where it has no bar, the grid is
-    empty); a scene on a higher layer covers the whole picture with its own grid and look, or only its matrix
+    empty); a scene on a higher layer covers the whole picture with its own cells and look, or only its matrix
     groups (_Covers_, the default for a scene that has groups; those cells keep its filter), and the layers below
     show through the rest. Delete removes the selected bar. _+ Random
     takeover_ adds a striped bar that is a rule: every so often (_Every_), for a while (_Lasts_), it takes some
@@ -476,8 +478,10 @@ and the clips fade back in under the year, which stays for as long as _Shown for
 
 - _Screens_: _1–4_ (hours, minutes, seconds, hundredths), or _Row of 3_: hours, minutes and seconds on the wall's row of three
   screens, such as the arms of a cross. From midnight the year is then on the outer two (20 and 27), pulsing on the beat, and the middle
-  one is left to the picture. _Its scene_ (under _More_) is a scene that plays under the year, whatever was playing before, on the grid that is
+  one is left to the picture. _Its scene_ (under _After midnight_) is a scene that plays under the year, whatever was playing before, on the grid that is
   there already.
+- _After midnight_: _Shown for_ is how long the year and its scene stay; then what was playing comes back. With _Comes back_ the
+  year still shows for 20 seconds every few minutes, over whatever plays, for eight hours.
 - _Time check every 10 min_ (off by default): at 10, 20, 30… minutes before midnight the time left flashes on screens 1–4
   for ten seconds, once a second and clear of glitches, also while the digits are otherwise hidden. Then the screens go
   back to glitching in and out. _Demo: check_ jumps to just before one.

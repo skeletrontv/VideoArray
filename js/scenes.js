@@ -9,15 +9,19 @@
  * into it (Scenes.syncOpen, from Project.changed); nothing else changes a scene but the sequencer's bar edits.
  *
  * The sequence (project.timeline) is bars on layers, and it only ever plays scenes, never the working setup. Layer 0
- * is the base: the scene its bar names plays the whole grid (its own grid, look and settings); where no base bar
+ * is the base: the scene its bar names plays the whole grid (its cells, look and settings); where no base bar
  * plays the grid is empty (Scenes.gap). A bar on a higher layer only takes over the cells it claims: a scene bar the
- * whole picture (claim 'all': its grid, cells, look and settings) or only the cells of its matrix groups ('groups';
+ * whole picture (claim 'all': its cells, look and settings) or only the cells of its matrix groups ('groups';
  * those cells carry the scene's filter and on/off choices, see ownCell; a scene without groups, or on another grid,
  * covers all); a random bar is a rule (every, lasts, screens, chance, source) that the seed rolls into takeovers,
  * each claiming some cells for a while with one source, as a matrix group when the wall has screens. Higher layers
  * win. The sequence repeats after its last bar. Its random rolls come only from timeline.seed, the bar's salt and
  * the pass (Scenes.events), never from Math.random(), so a render matches the preview and the same seed gives the
  * same file. With timeline.live the preview adds its lap count, so each lap rolls fresh.
+ *
+ * One grid for the whole show: what the Composition section sets (COMPOSITION_KEYS) is the project's (project.composition), and
+ * every scene plays and opens on it, its cells in their places (Scenes.dataOf, regrid). Only a scene with `ownGrid` keeps the
+ * grid in its data. Cells that don't fit on a smaller grid wait in the scene's `data.spare`, for when it grows again.
  *
  * Scenes.at(project, time, lap) gives the project to draw at `time`: the project itself, or (sequence on) a copy
  * built from what plays then, cached until the project changes. Clips keep counting the project's time, so a
@@ -29,6 +33,7 @@
 'use strict';
 
 const SCENE_KEYS = [
+  'ownGrid',
   'cols',
   'rows',
   'cellShape',
@@ -47,7 +52,8 @@ const SCENE_KEYS = [
   'gothic',
 ];
 
-/* what the Composition section sets of those: the midnight scene leaves it as it is (Countdown.nightScene) */
+/* what the Composition section sets of those: the same for every scene without `ownGrid` (project.composition), and for the
+   midnight scene (Countdown.nightScene) */
 const COMPOSITION_KEYS = ['cols', 'rows', 'cellShape', 'cellsFill', 'gap', 'fourThree'];
 
 const SCENE_TRANSITIONS = {
@@ -74,8 +80,55 @@ const Scenes = {
   /* Copy the working setup into the open scene (after every edit, so the open scene is always what you see). */
   syncOpen(project) {
     const scene = this.find(project, project.openScene);
-    if (scene) scene.data = this.snapshot(project);
-    else project.openScene = null;
+    if (!scene) {
+      project.openScene = null;
+      return;
+    }
+    const { cells = [], spare = [] } = scene.data || {};
+    scene.data = this.snapshot(project);
+    const rest = [...cells, ...spare].slice(scene.data.cells.length);
+    if (rest.length) scene.data.spare = rest;
+  },
+
+  /* ── the grid all scenes share ── */
+
+  composition: (project) => Object.fromEntries(COMPOSITION_KEYS.map((key) => [key, project[key]])),
+
+  /* A saved project's: as it was, or for one from before there was one the grid of the open scene, else of the first
+     scene of the sequence (or of all), else the working setup's. */
+  compositionOf(project, saved) {
+    const own = this.composition(project);
+    if (saved && typeof saved === 'object') {
+      for (const key of COMPOSITION_KEYS) if (saved[key] !== undefined) own[key] = saved[key];
+    } else if (!this.find(project, project.openScene)) {
+      const first = this.baseBars(project).find((bar) => bar.kind === 'scene');
+      const scene = (first && this.find(project, first.scene)) || project.scenes[0];
+      for (const key of COMPOSITION_KEYS) if (scene?.data?.[key] !== undefined) own[key] = scene.data[key];
+    }
+    return own;
+  },
+
+  /* After every edit (Project.changed): the working setup's grid is everybody's, unless the open scene has its own. */
+  keepGrid(project) {
+    if (project.ownGrid && this.find(project, project.openScene)) return;
+    if (project.ownGrid) {
+      project.ownGrid = false; // (the scene that had it isn't open any more)
+      this.regrid(project, project, project.composition);
+    }
+    project.composition = this.composition(project);
+  },
+
+  /* a scene's settings, a copy, on the grid it plays on */
+  dataOf(project, scene) {
+    const { spare = [], ...data } = JSON.parse(JSON.stringify(scene.data));
+    if (!data.ownGrid) this.regrid(project, data, project.composition || project, spare);
+    return data;
+  },
+
+  /* 'cols×rows' as it plays */
+  gridName(project, scene) {
+    const { cols, rows } = scene.data.ownGrid ? scene.data : project.composition || project;
+    return `${cols}×${rows}`;
   },
 
   /* a new bar's rule for random takeovers */
@@ -234,7 +287,12 @@ const Scenes = {
     const now = this.on(project) ? this.playing(project, t, pass) : null;
     if (night) {
       // on the grid that is there already: the one of what the sequence plays, or the one in Composition
-      const grid = !now ? project : now.base ? this.find(project, now.base.scene).data : this.gap(project);
+      const base = now && now.base && this.find(project, now.base.scene);
+      const grid = !now
+        ? project
+        : base && base.data.ownGrid
+          ? base.data
+          : (!base && this.gap(project)) || project.composition || project;
       const kept = COMPOSITION_KEYS.map((name) => grid[name] ?? project[name]);
       const key = `midnight ${night.id} ${kept.join()}`;
       let made = cache.items.get(key);
@@ -267,11 +325,11 @@ const Scenes = {
       this.baseBars(project).find((bar) => bar.kind === 'scene') ||
       this.bars(project).find((bar) => bar.kind === 'scene');
     const scene = first && this.find(project, first.scene);
-    const shape = scene ? scene.data : project;
+    const shape = scene ? this.dataOf(project, scene) : project;
     const defaults = Project.defaults();
     const data = {};
     for (const key of SCENE_KEYS) data[key] = defaults[key];
-    for (const key of ['cols', 'rows', 'cellShape', 'cellsFill', 'gap', 'background', 'fourThree'])
+    for (const key of [...COMPOSITION_KEYS, 'background'])
       if (shape[key] !== undefined) data[key] = shape[key];
     data.cells = [];
     data.spans = [];
@@ -299,9 +357,11 @@ const Scenes = {
     return own;
   },
 
-  /* a scene's cells on another grid: each in its place in the order, over again where there are more places than cells */
-  regrid(project, data, grid) {
-    const { cols, rows, cells } = data;
+  /* a scene's cells on another grid: each in its place in the order, then the `spare` ones, and over again where there are
+     more places than cells */
+  regrid(project, data, grid, spare = []) {
+    const { cols, rows } = data;
+    const cells = [...data.cells, ...spare];
     for (const name of COMPOSITION_KEYS) data[name] = grid[name] ?? project[name];
     if (data.cols === cols && data.rows === rows) return;
     data.spans = [];
@@ -316,7 +376,9 @@ const Scenes = {
   build(project, now, pass, grid = null) {
     const clone = (value) => JSON.parse(JSON.stringify(value));
     const baseScene = now.base && this.find(project, now.base.scene);
-    const data = clone(Object.assign({}, project, baseScene ? baseScene.data : this.gap(project)));
+    const data = clone(
+      Object.assign({}, project, baseScene ? this.dataOf(project, baseScene) : this.gap(project))
+    );
     if (!baseScene) data.cells = Array.from({ length: data.cols * data.rows }, newCell);
     if (grid) this.regrid(project, data, grid);
     const names = [baseScene ? baseScene.name : 'gap'];
@@ -343,8 +405,9 @@ const Scenes = {
         continue;
       }
       const scene = this.find(project, bar.scene);
-      const cells = scene.data.cells;
-      const sameGrid = cells.length === data.cells.length && scene.data.cols === data.cols;
+      const own = this.dataOf(project, scene);
+      const { cells } = own;
+      const sameGrid = cells.length === data.cells.length && own.cols === data.cols;
       const letters = new Set(cells.map((cell) => cell.matrix).filter(Boolean));
       if (bar.claim === 'groups' && sameGrid && letters.size) {
         // the scene's groups take letters the cells below don't use (once the cells they replace are gone)
@@ -359,11 +422,11 @@ const Scenes = {
         }
       } else {
         // the whole picture is this scene: its grid, cells, look and settings
-        for (const key of SCENE_KEYS)
-          data[key] = scene.data[key] === undefined ? undefined : clone(scene.data[key]); // (saved before there was one)
+        for (const key of SCENE_KEYS) data[key] = own[key]; // (undefined: saved before there was one)
       }
       names.push(scene.name);
     }
+    data.ownGrid = true; // (what it's on by now is what it's drawn on)
     const made = Project.normalise(data);
     // a sequence loops scene by scene (see drawTransition), not cell by cell
     made.loop = Object.assign({}, made.loop, { on: false });
