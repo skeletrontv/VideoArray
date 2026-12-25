@@ -103,4 +103,13 @@ const LOOK_PICTURES = {
   strands: '1oy1k1x',
   strandssmooth: '1bol3w4',
   strandsdots: '1ffbpqx',
+  marymarble: '2ar9jy',
+  shepherd: '1tthwe3',
+  altar: '1m3s8mq',
+  evemarble: 'dlufie',
+  satan: '1cojzdc',
+  gathering: 'zr5x6p',
+  satandark: '1vheigj',
+  marybronze: 'lko2kx',
+  eveascii: '7s8sz5',
 };

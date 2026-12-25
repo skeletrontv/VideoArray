@@ -89,6 +89,7 @@ const Diagnostics = {
     const more = [
       gen.style === 'bio' && gen.scope,
       gen.style === 'angels' && gen.ink,
+      gen.style === 'statues' && gen.detail,
       gen.style === 'maps' && gen.play,
       gen.finish,
     ];
