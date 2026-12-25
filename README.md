@@ -461,7 +461,7 @@ A cell can play a **live source** instead of clips: a picture made fresh every f
 
 **The Live view (key 3)** is where they're made:
 
-1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag; _Bar: Tall_ shows it in rows), or press **+ New**. The middle goes from the composition to the live preview; the _Composition / Preview_ switch goes back.
+1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag), or press **+ New**. The middle goes from the composition to the live preview; the _Composition / Preview_ switch goes back.
 2. Set it up on the right and watch the big preview: **1x1** (one picture), **2x2** (four cells, each its own way) or
    **Wall** (across your screens). It runs with the transport paused, to the project's sound: with no music, set the
    Input beside the timeline to a BPM to see it react. **Full** fills the screen.

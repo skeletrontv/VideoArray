@@ -35,7 +35,7 @@ const check = (ok, what) => {
           '#sequencer',
           '#browser',
         ]
-          .concat('.live-gallery', '#left > *', '#right > *', '.seq-ruler')
+          .concat('#live-strip', '#left > *', '#right > *', '.seq-ruler')
           .flatMap((name) => [...document.querySelectorAll(name)])
           .map((node) =>
             ['x', 'y', 'width', 'height'].map((side) => Math.round(node.getBoundingClientRect()[side]))
@@ -105,7 +105,7 @@ const check = (ok, what) => {
     out.back =
       $('#sequencer').hidden && top('#sequencer') === old.lanes && top('#transport') === old.transport;
     old = start('scenes', 'sources');
-    // the slim bar: into the ruler's place, the picture where it was; the tall one: up from behind the transport
+    // the Live view's bar: into the ruler's place, the picture where it was
     out.strip =
       top('#live-strip') > top('#transport') + 100 &&
       top('#transport') === old.transport &&
@@ -114,12 +114,6 @@ const check = (ok, what) => {
     const spot = $('#ruler').parentNode.getBoundingClientRect();
     out.strip &&= !!document.elementFromPoint(spot.left + 40, spot.bottom - 40).closest('#live-strip');
     out.strip &&= getComputedStyle($('#live-strip')).zIndex === '1';
-    UI.liveStage.bar = 'tall';
-    UI.placeLive();
-    start('scenes', 'sources');
-    out.gallery = top('.live-bar') >= $('#transport').getBoundingClientRect().top;
-    UI.liveStage.bar = 'slim';
-    UI.placeLive();
     // the Library's file browser: the same way
     old = start('scenes', 'library');
     const picture = $('#preview-stack').getBoundingClientRect();
@@ -145,8 +139,7 @@ const check = (ok, what) => {
     'the lanes grow from the bottom edge, with the transport and the picture where they were'
   );
   check(bars.back, 'leaving the Sequencer, the lanes sink from where they were');
-  check(bars.strip, "the Live view's slim bar rises into the ruler's place, and nothing else there moves");
-  check(bars.gallery, "the Live view's gallery grows up from behind the transport");
+  check(bars.strip, "the Live view's bar rises into the ruler's place, and nothing else there moves");
 
   /* ── keys and clicks on the way ── */
   await page.evaluate(() => {
@@ -488,7 +481,7 @@ const check = (ok, what) => {
   await page.keyboard.press('2');
   check(await page.evaluate(() => UI.view === 'scenes' && !ViewMotion.moving), 'less motion asked for: none');
 
-  /* ── the Live view: the slim bar and the switch in the middle ── */
+  /* ── the Live view: its bar and the switch in the middle ── */
   await page.keyboard.press('3');
   const live = await page.evaluate(async () => {
     const place = (name) =>

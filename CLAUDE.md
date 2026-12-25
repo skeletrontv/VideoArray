@@ -323,8 +323,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   makes that copy only in the Live view; `sendLive` puts it back under the same id. The panel section is moved between
   `#right` and the Global group (`moveLiveSection`); what the view replaces has the class `not-in-live`.
   `tools/liveview-test.js` checks it all.
-- The Live view's bottom bar comes two ways while mason decides (`liveStage.bar`, 'slim' | 'tall', the row Bar under the list; `placeLive`
-  moves the same controls between them): slim is `#live-strip`, in the ruler's place under the transport and exactly its height, so the
+- The Live view's bottom bar is `#live-strip`, in the ruler's place under the transport and exactly its height, so the
   picture has the same place as in Scenes; the gallery scrolls sideways there. `liveStage.middle` ('composition' | 'live') is what the
   middle shows: ask `UI.liveShown()`, never `view === 'sources'`, whether the live preview is on screen. Picking or changing a source
   shows the live preview (`showMiddle`), since the composition can't show a draft.
