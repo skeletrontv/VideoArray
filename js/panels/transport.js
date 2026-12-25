@@ -116,8 +116,9 @@ Object.assign(UI, {
     if (Clock.playing || Exporter.running || Sound.live) this.moveTransport();
     const view = Exporter.running ? Exporter.view : null;
     const time = view ? view.time : Clock.time;
-    this.refreshBeat(time);
-    this.followSound(time);
+    const heard = view ? time : Sound.time(); // (Live's preview, paused, hears on)
+    this.refreshBeat(heard);
+    this.followSound(heard);
     if (time === this.shownTime && !this.transportDirty) return;
     this.shownTime = time;
     this.transportDirty = false;
@@ -443,7 +444,7 @@ Object.assign(UI, {
   refreshBeat(time) {
     const project = Project.data;
     const reacting = Sound.reacting(project);
-    const count = reacting ? Sound.countAt(project, time) : null;
+    const count = Sound.reacting(this.liveHears(project)) ? Sound.countAt(project, time) : null;
     this.followSteps(count);
     const bpm = reacting ? Sound.bpmNow(project) : 0;
     const size = Sound.count(project);

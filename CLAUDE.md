@@ -296,7 +296,10 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   climb evenly along a smooth `MapMotion.curve`, and of the Sound triggers only `GEN_UNHEARD`; `gen.even` (set in `paintNow`)
   makes the cameras' four jumps in one move (`GenShow.closer`). `uBeat` (ASCII highlights) and `uTurns` (`uSeed`, running on
   smoothly) are for what must go on. New reactions hang on `uPulse` / `state.hits`, never on `since` or `beat` themselves.
-  With sound or a BPM all is as before. The Live view has no sound of its own: it shows what a cell shows.
+  With sound or a BPM all is as before. The Live view has no sound of its own and shows only what is heard (`UI.liveHears`: a
+  paused track is no sound; a BPM, device or tab goes on; `look.strict` also stops Glitch, Hits and Highlights with nothing to
+  hear), else what a cell shows. Paused, its preview has its own clock: ask `Sound.time()`, not `Clock.time`, for when the sound is
+  heard (bars, count, Tap, a live input's hits).
 - Live sources as files: `Generators.folder()` is the Library's folder of all sent ones (id `Generators.FOLDER`), made up from
   the project's recipes and never in `Media.folders`: ask `Media.folder(id)` / `Media.folderList()`, and take an id of
   `clipIds` through `Media.clip(id) || Media.standIn(id)` (`Fill.sourceOf(id)` is what a cell plays for it). A recipe added or

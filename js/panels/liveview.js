@@ -6,8 +6,8 @@
  * Defines: LookStore
  * Adds to UI: buildLiveView, moveLiveSection, enterLiveView, refreshLiveView, startLive, copyLive, dropLiveEdit,
  *             sendLive, liveUses, fitLive, drawLive, drawLiveCard, liveTick, liveJudge, liveSays,
- *             liveKept, showKept, tendCards, keepCard, lookMark, cardMark, keepLive, showMiddle, liveShown, slideCards,
- *             lookOf, lookInView
+ *             liveKept, showKept, tendCards, keepCard, lookMark, cardMark, keepLive, showMiddle, liveShown, liveClock,
+ *             liveHears, fadeLive, slideCards, lookOf, lookInView
  *
  * Drafts: what is made or changed here is a recipe with `draft` set, in Project.data.generators like the others, so undo
  * and saving cover it, but nothing outside this view lists or plays it (Generators.sent). `draft: true` is a new one;
@@ -20,7 +20,10 @@
  * does in Scenes.
  *
  * The preview draws with Generators.paint, as the cells do. It runs by itself while the transport is paused, on a clock
- * of its own (UI.liveStage.time); playing, it follows the transport. The sound is the project's Input (a track, a device, a BPM), playing or not.
+ * of its own (UI.liveStage.time); playing, it follows the transport. It reacts only to
+ * what is heard: the project's Input, where a track stands still with the transport (liveHears) and a BPM, a device or a
+ * tab goes on; with nothing to hear it only moves on evenly. The sound's block (its bars, the count, Tap) follows the same
+ * clock (Sound.time).
  * The grid's own preview is covered meanwhile and draws nothing (Preview.covered). The gallery's pictures are ready-made
  * files (looks/, tools/look-pictures.js) and never move (playing under the pointer was too heavy).
  */
@@ -46,6 +49,8 @@ Object.assign(UI, {
     group: 'interface',
     cards: new Map(), // look → { canvas, gen, group, drawn }
     looping: false,
+    silent: null, // { id, on }: the source drawn last, and whether there was nothing to hear
+    fade: null, //   { canvas, from }: its last picture, fading out where that changed
     since: 0, //  the second being counted (liveJudge): when it began, frames drawn and animation frames in it
     frames: 0,
     loops: 0,
@@ -188,12 +193,24 @@ Object.assign(UI, {
     this.keepLive();
     document.body.classList.toggle('live-composition', value === 'composition');
     Preview.dirty = true;
+    this.moveTransport(true); // (the sound's bars go by what is on screen)
     this.refreshLiveView();
   },
 
   /* is the live preview on screen? */
   liveShown() {
     return this.view === 'sources' && this.liveStage.middle === 'live';
+  },
+
+  /* the live preview's own time while the transport is paused, or null: what is on screen goes by the Clock */
+  liveClock() {
+    return this.liveShown() && !Clock.playing && !Exporter.running ? this.liveStage.time : null;
+  },
+
+  /* `project` as the live preview hears it: a track that is paused is no sound at all */
+  liveHears(project) {
+    if (this.liveClock() === null || Sound.liveOn() || Sound.input(project) !== 'file') return project;
+    return { ...project, audio: { ...project.audio, on: false } };
   },
 
   /* The gallery goes sideways with the wheel, or dragged (and a drag isn't a pick). */
@@ -624,6 +641,7 @@ Object.assign(UI, {
       }
     }
     if (shown) this.liveSays();
+    if (shown && !Clock.playing) this.moveTransport(); // (the sound's bars and the count)
     this.liveJudge(now, moving);
     // (without the graphics card nothing moves: 'livegl' wakes this when there's one to ask for)
     const making = now - Generators.waited < 1000;
@@ -660,14 +678,33 @@ Object.assign(UI, {
     return { W, H, scale, screens, box };
   },
 
+  FADE: 350, // ms
+
+  /* The sound starts or stops: what moves by itself and what follows the beats aren't at the same place, so the picture on
+     the canvas is kept, to go over from it. */
+  fadeLive(canvas, gen, project) {
+    const stage = this.liveStage;
+    const was = stage.silent;
+    const on = Generators.silent(project);
+    stage.silent = { id: gen.id, on };
+    if (!stage.running || !was || was.id !== gen.id) stage.fade = null;
+    else if (was.on !== on) {
+      const kept = new OffscreenCanvas(canvas.width, canvas.height);
+      kept.getContext('2d', { alpha: false }).drawImage(canvas, 0, 0);
+      stage.fade = { canvas: kept, from: performance.now() };
+    }
+  },
+
   drawLive() {
     const { canvas } = this.liveViewUi;
     const stage = this.liveStage;
-    const project = Project.data;
+    const project = this.liveHears(Project.data);
     const fitted = this.fitLive();
     if (!fitted) return;
     const { W, H, scale, screens, box } = fitted;
     const [cw, ch] = [Math.max(1, Math.round(W * scale)), Math.max(1, Math.round(H * scale))];
+    const gen = this.liveGen();
+    if (gen) this.fadeLive(canvas, gen, project); // (before it's cleared)
     sizeCanvas(canvas, cw, ch);
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -675,11 +712,11 @@ Object.assign(UI, {
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, cw, ch);
-    const gen = this.liveGen();
     if (!gen || !Generators.setup()) return;
     ctx.setTransform(cw / W, 0, 0, ch / H, 0, 0);
     const now = stage.time;
-    const paint = (rect, cell) => Generators.paint(ctx, rect, gen, project, now, { t: now, cell });
+    const paint = (rect, cell) =>
+      Generators.paint(ctx, rect, gen, project, now, { t: now, cell, strict: true });
     if (box) {
       paint({ x: 0, y: 0, w: W, h: H }, null);
       // only the screens show it; a trace of the rest, to see how it runs on behind the bezels
@@ -704,6 +741,15 @@ Object.assign(UI, {
         paint(rect, project.cells[i] ? project.cells[i].seed : i + 1);
       }
     else paint({ x: 0, y: 0, w: W, h: H }, null);
+    if (!stage.fade) return;
+    const left = 1 - (performance.now() - stage.fade.from) / this.FADE;
+    if (left > 0) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = left;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(stage.fade.canvas, 0, 0, cw, ch);
+      ctx.globalAlpha = 1;
+    } else stage.fade = null;
   },
 
   /* One picture the gallery still lacks. */
