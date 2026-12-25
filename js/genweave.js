@@ -35,10 +35,10 @@ Object.assign(
   GEN_LOOKS,
   Object.fromEntries(
     [
-      ['plait', 'Feather iris, plaited', '#ff3420', '#ff5a40', '#040000', 3],
-      ['plumage', 'Feather iris, plumage', '#ff3420', '#ff5a40', '#040000', 7],
-      ['body', 'Feather iris, one body', '#ff3420', '#ff5a40', '#040000', 11],
-      ['threads', 'Feather iris, threads', '#d8d8d2', '#f4f4ee', '#030303', 5],
+      ['plait', 'Feather iris, plaited', '#ff3420', '#ff5a40', '#040000'],
+      ['plumage', 'Feather iris, plumage', '#ff3420', '#ff5a40', '#040000'],
+      ['body', 'Feather iris, one body', '#ff3420', '#ff5a40', '#040000'],
+      ['threads', 'Feather iris, threads', '#d8d8d2', '#f4f4ee', '#030303'],
     ].map(([weave, label, colour, colour2, back]) => [
       `iris${weave}`,
       [
@@ -712,6 +712,7 @@ const GenWeave = {
   state(gen, u, { ages, notch, strong, tense }) {
     const hit = Math.min(1, strong * 1.5);
     return {
+      made: [gen.weave, gen.seed, gen.stagger], // (the rest of the recipe's is in `u`)
       ages: [0, 1, 2].map((i) => (ages[i] === undefined ? 99 : Math.min(99, ages[i]))),
       notch,
       hit,

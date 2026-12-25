@@ -267,6 +267,7 @@ const GenAngels = {
     u.uStare = ages.length && strong > 0 ? ages[0] : 9;
     u.uInk = Object.keys(GEN_ANGEL_INKS).indexOf(gen.ink);
     u.uClose = 0.55 + gen.zoom;
+    u.uGrain = gen.grain;
     const drawn = GenWeave.on(gen) ? GenWeave : this;
     u.angel = drawn[drawn === this ? gen.angel.toUpperCase() : 'state'](gen, u, {
       ages,
@@ -877,7 +878,6 @@ const GenAngels = {
     if (angel.waves) gl.uniform3fv(u.uWave, angel.waves.flat());
     Generators.set(gl, u, {
       uNear: angel.near * state.uClose,
-      uGrain: gen.grain,
       uLong: 0.4 + gen.amount,
       uIris: angel.size,
       uLimbs: angel.many,

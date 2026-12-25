@@ -519,7 +519,7 @@ there a change shows in the cells at once.
     **Strands** straight; a turn twists the rings, wakes three buried eyes, or swings the strands over.
   - The Feather iris can also grow over a whole wall (**Grows as**): eyes of different sizes on some of the monitors,
     joined by feathers that run on behind the bezels. **Plait**, **Plumage** (feathers everywhere), **One body** (one
-    huge eye and its limbs) or **Threads**. It fits any wall set up in Scenes; send it with Over the wall. Reroll
+    huge eye and its limbs) or **Threads**. It fits any wall set up in Scenes; send it to Whole wall. Reroll
     grows another. A low hit opens the eyes from the heart of the wall outwards and pulls the ropes taut, a mid one
     twists them, a high one makes the eyes jump.
   - _Ink_: **Dither** (dots; _Grain_ is their size), **Etched** (lines that swell) or **Smooth**; _Finish_ still does Pixels

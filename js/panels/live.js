@@ -499,7 +499,7 @@ Object.assign(UI, {
           'Grows as',
           controls.weave,
           this.info(
-            'One eye: the Feather iris by itself. The others grow over a whole wall: eyes of different sizes on some of its monitors, joined by feathers that run on behind the bezels.\n\nPlait: rings of broad feathers, joined by thick plaits. Plumage: feathers over everything, small eyes among the big ones. One body: one huge eye, its limbs reaching down every arm. Threads: ropes of thin strands with black around them.\n\nTo put it on the wall, send it with Over the wall. Wall, under the preview, shows it there first. Reroll grows another one. Zoom makes the eyes and ropes bigger or smaller, Density sets how many feathers.'
+            'One eye: the Feather iris by itself. The others grow over a whole wall: eyes of different sizes on some of its monitors, joined by feathers that run on behind the bezels.\n\nPlait: rings of broad feathers, joined by thick plaits. Plumage: feathers over everything, small eyes among the big ones. One body: one huge eye, its limbs reaching down every arm. Threads: ropes of thin strands with black around them.\n\nTo put it on the wall, send it to Whole wall. Wall, under the preview, shows it there first. Reroll grows another one. Zoom makes the eyes and ropes bigger or smaller, Density sets how many feathers.'
           )
         )),
         this.toggleRow(

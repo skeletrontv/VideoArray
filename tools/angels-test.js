@@ -29,10 +29,10 @@ function check(ok, message) {
       Generators.normalise([
         { ...Generators.defaults(), ...GEN_LOOK_BASE, style: 'angels', seed: 77, id: 'test', ...more },
       ])[0];
-    window.shot = (gen, time, w = 240, h = 135, look = {}) => {
+    window.shot = (gen, time, w = 240, h = 135, look = {}, afresh = true) => {
       const canvas = new OffscreenCanvas(w, h);
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      Generators.drawn = '';
+      if (afresh) Generators.drawn = '';
       Generators.paint(ctx, { x: 0, y: 0, w, h }, gen, Project.data, time, { t: time, ...look });
       const { data } = ctx.getImageData(0, 0, w, h);
       let hash = 0;
@@ -152,6 +152,22 @@ function check(ok, message) {
     if (GenWeave.wall) wrong.push('the wall is still set afterwards');
     const looks = [1, 2].map((seed) => shot(recipe({ angel: 'iris', weave: 'plait', seed }), 3).hash);
     if (looks[0] === looks[1]) wrong.push('another seed looks the same');
+    // each setting shows at once (nothing of it is missing from what says that a picture is still the same)
+    const base = { angel: 'iris', weave: 'plait', ink: 'engraved' };
+    for (const [key, value] of Object.entries({
+      weave: 'body',
+      seed: 3,
+      zoom: 0.9,
+      amount: 0.1,
+      density: 0.9,
+      width: 0.7,
+      grain: 0.9,
+    })) {
+      const [a, b] = [{}, { [key]: value }].map(
+        (more) => shot(recipe({ ...base, ...more }), 3, 240, 135, {}, false).hash
+      );
+      if (a === b) wrong.push(`${key} doesn't show`);
+    }
     return wrong;
   });
   check(!woven.length, `woven, it fits any wall ${woven.slice(0, 6).join('; ')}`);
