@@ -278,16 +278,17 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   'angels' (`js/genangels.js` → `GenAngels`, shaders in `js/genangelshaders.js`; `gen.angel` / `ink` / `grain` / `stagger`, and
   `strikeOn`, `turnOn`, `gazeOn`, `tenseOn`: GEN_SOURCES names): all movement is a function of the latest hits' ages
   (`strike`, `opened`, `notch`), worked out in JS into `state.angel` and handed over as uniforms. The Throne is no march: each
-  pixel's ray meets three bands exactly, and one eye is shaded, the one in front. A new angel: a name at the end of
-  `GEN_ANGELS`, a method like `THRONE`, a shader from `EYES` and `INK`. Eyelids must get thinner as an eye opens (`LID`): the
+  pixel's ray meets three bands exactly, and one eye is shaded, the one in front. Reach's limbs are curves of angle by distance
+  from the middle (`bowed`), so a pixel needs no search for the nearest point; the first in the list lies in front. A new angel: a name at the end of
+  `GEN_ANGELS`, a method of its name in capitals like `THRONE`, a shader from `EYES` and `INK`. Eyelids must get thinner as an eye opens (`LID`): the
   user asked for that on all of them. Dither is one drawn pixel a dot (`GenAngels.dots`, whole screen pixels, so it's also the
   lightest); the other inks are drawn 1.5 times as big and brought down.
-- Nothing to listen to (`Generators.silent`: no track, BPM, live input or test beat): `beatAt` still counts 120 a minute for what
+- Nothing to listen to (`Generators.silent`: no track, BPM or live input): `beatAt` still counts 120 a minute for what
   changes, but nothing may pulse or be thrown about with it. `state.silent` has `uPulse` 0, no lift, scan or jolt, `hops` that
   climb evenly along a smooth `MapMotion.curve`, and of the Sound triggers only `GEN_UNHEARD`; `gen.even` (set in `paintNow`)
   makes the cameras' four jumps in one move (`GenShow.closer`). `uBeat` (ASCII highlights) and `uTurns` (`uSeed`, running on
   smoothly) are for what must go on. New reactions hang on `uPulse` / `state.hits`, never on `since` or `beat` themselves.
-  With sound or a BPM all is as before. The Live view starts on Track, so it shows what a cell shows.
+  With sound or a BPM all is as before. The Live view has no sound of its own: it shows what a cell shows.
 - Live sources as files: `Generators.folder()` is the Library's folder of all sent ones (id `Generators.FOLDER`), made up from
   the project's recipes and never in `Media.folders`: ask `Media.folder(id)` / `Media.folderList()`, and take an id of
   `clipIds` through `Media.clip(id) || Media.standIn(id)` (`Fill.sourceOf(id)` is what a cell plays for it). A recipe added or
@@ -330,8 +331,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   makes that copy only in the Live view; `sendLive` puts it back under the same id. The panel section is moved between
   `#right` and the Global group (`moveLiveSection`); what the view replaces has the class `not-in-live`.
   `tools/liveview-test.js` checks it all.
-- The Live view's bottom bar comes two ways while mason decides (`liveStage.bar`, 'slim' | 'tall', the row Bar under the list; `placeLive`
-  moves the same controls between them): slim is `#live-strip`, in the ruler's place under the transport and exactly its height, so the
+- The Live view's bottom bar is `#live-strip`, in the ruler's place under the transport and exactly its height, so the
   picture has the same place as in Scenes; the gallery scrolls sideways there. `liveStage.middle` ('composition' | 'live') is what the
   middle shows: ask `UI.liveShown()`, never `view === 'sources'`, whether the live preview is on screen. Picking or changing a source
   shows the live preview (`showMiddle`), since the composition can't show a draft.

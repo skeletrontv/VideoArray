@@ -456,15 +456,15 @@ and the clips fade back in under the year, which stays for as long as _Shown for
 ### Live sources
 
 A cell can play a **live source** instead of clips: a picture made fresh every frame, in six groups: **Glitch**
-(ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Biology** (cells, dishes, plants), **Angels** (wheels of eyes and feathers), **Interface** (invented computer screens) and
+(ASCII patterns), **Generative** (pixels, vectors, lines, 3D shapes), **Biology** (cells, dishes, plants), **Angels** (wheels of eyes, feathers, limbs), **Interface** (invented computer screens) and
 **Maps**.
 
 **The Live view (key 3)** is where they're made:
 
-1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag; _Bar: Tall_ shows it in rows), or press **+ New**. The middle goes from the composition to the live preview; the _Composition / Live preview_ switch goes back.
-2. Set it up on the right and watch the big preview: **One** picture, **In cells** (your grid, each cell its own way) or
-   **On the wall** (across your screens). It runs with the transport paused; **Test beat** plays it to a made-up beat,
-   **Track** to your music. **Full** fills the screen.
+1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag), or press **+ New**. The middle goes from the composition to the live preview; the _Composition / Preview_ switch goes back.
+2. Set it up on the right and watch the big preview: **1x1** (one picture), **2x2** (four cells, each its own way) or
+   **Wall** (across your screens). It runs with the transport paused, to the project's sound: with no music, set the
+   Input beside the timeline to a BPM to see it react. **Full** fills the screen.
 3. **Send to Scenes** (left): to the source lists only, or straight into picked cells, every cell, the whole wall (one
    picture over all screens, as a video matrix group) or one of your folders.
 
@@ -495,10 +495,13 @@ there a change shows in the cells at once.
     or high, or nothing. _Step beats_: how many beats a generation takes. _Strength_: how strongly they react.
   - _Readouts_: a **Scale** bar with the magnification, or **Full**: frames that follow single cells as well.
 - _Style_ **Angels**: biblically accurate ones. **Throne**: three feathered wheels lined with eyes, turning about one big eye.
+  **Reach**: limbs lined with eyes, spikes down both sides, closing on a far bigger eye from outside the picture.
   - _What the sound does_: _Strikes on_ throws the wheels out past the picture, the outer first, then the middle, then the
     inner (_Stagger_: how far apart), and they snap back tight while every eye opens wide and turns to you. _Turns on_ turns
     the wheels a notch, _Looks on_ makes the eyes jump to look somewhere else, _Tenses with_ opens them further and shivers the
     feathers the louder it is. Each follows the beats or bass, mid or high, or nothing. _Strength_: how far they're thrown.
+  - In **Reach** a strike makes the limbs lash in at the eye and tear it open, then recoil; a turn swings them over to the
+    other side. _Density_ is how many limbs, _Amount_ how long their spikes, _Thickness_ how broad they are.
   - _Ink_: **Dither** (dots; _Grain_ is their size), **Etched** (lines that swell) or **Smooth**; _Finish_ still does Pixels
     and ASCII. _Density_ is how many eyes, _Amount_ how long the feathers, _Thickness_ how broad the wheels.
   - With no track, BPM or live input the wheels only turn and the eyes look about: nothing strikes.
@@ -652,7 +655,7 @@ there a change shows in the cells at once.
 
 They react to the track's analysis (bass, mid, high and the beats), or to a BPM as the input; with neither nothing
 pulses: movement goes on evenly, and only what changes from time to time (another pattern, a survey's steps, _Glitch_, _Hits_
-and _Highlights_, the first two not on maps) keeps to a steady 120 BPM. **Test beat** in the Live view shows how one reacts. In a grid full of plain line or 3D shapes the preview works them out a little smaller to stay
+and _Highlights_, the first two not on maps) keeps to a steady 120 BPM. Set the Input to a BPM to see how one reacts without music. In a grid full of plain line or 3D shapes the preview works them out a little smaller to stay
 smooth, and smaller still when Quality Auto steps down; the render draws every pixel. Nothing is decoded, so a live cell costs the graphics card no video decoding, and the render
 draws exactly what the preview shows. Filters, the Look, the Frame and video matrix groups work on them as on
 clips.
@@ -763,8 +766,8 @@ js/diagnostics.js     Diagnostics: speeds, shader times and what went wrong, for
 js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel and vector shapes
 js/genbio.js          GEN_BIO, GEN_SCOPES, GenBio: their biology: colonies, dishes, branches, the sound, the readouts
 js/genbioshaders.js   (its shaders, one per specimen, and the microscopes)
-js/genangels.js       GEN_ANGELS, GenAngels: their angels: how the wheels strike, turn and look on the sound
-js/genangelshaders.js (its shaders: eyes, feathers, the Throne, dither and engraving)
+js/genangels.js       GEN_ANGELS, GenAngels: their angels: how they strike, turn and look on the sound
+js/genangelshaders.js (its shaders: eyes, feathers, the Throne, Reach, dither and engraving)
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)

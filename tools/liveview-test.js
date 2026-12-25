@@ -152,7 +152,7 @@ function check(ok, message) {
   await page.waitForTimeout(700);
   const two = await lit();
   check(one.lit > 1000 && one.hash !== two.hash, 'the big preview draws and runs with the transport paused');
-  await page.evaluate(() => UI.liveViewUi.run.click());
+  await page.evaluate(() => (UI.liveStage.running = false));
   await page.waitForTimeout(700);
   const asleep = await page.evaluate(async () => {
     const real = UI.liveTick;
@@ -163,10 +163,49 @@ function check(ok, message) {
     };
     await new Promise((done) => setTimeout(done, 600));
     UI.liveTick = real;
-    UI.liveViewUi.run.click();
+    UI.liveStage.running = true;
+    UI.wakeLive();
     return ticks;
   });
   check(asleep === 0, `held still, it stops drawing (${asleep} frames)`);
+
+  // 1x1 | 2x2 | Wall: off while the middle shows the composition; 2x2 is four cells, whatever the grid
+  const views = await page.evaluate(() => {
+    const { view, middle, groupPick } = UI.liveViewUi;
+    const off = () => [...view.children].map((button) => +button.disabled).join('');
+    const paint = Generators.paint;
+    const rects = [];
+    const words = [...middle.children, ...view.children].map((button) => button.textContent).join();
+    middle.querySelector('[data-value="composition"]').click();
+    const composition = off();
+    const group = groupPick.disabled;
+    middle.querySelector('[data-value="live"]').click();
+    const live = off();
+    view.querySelector('[data-value="cells"]').click();
+    Generators.paint = (ctx, rect) => rects.push([rect.x, rect.y, rect.w, rect.h].join());
+    UI.drawLive();
+    Generators.paint = paint;
+    view.querySelector('[data-value="one"]').click();
+    const { width, height } = Project.data;
+    const [w, h] = [width / 2, height / 2];
+    const four = [
+      [0, 0],
+      [w, 0],
+      [0, h],
+      [w, h],
+    ]
+      .map(([x, y]) => [x, y, w, h].join())
+      .join(' ');
+    return { words, composition, group, live, four: rects.join(' ') === four };
+  });
+  check(
+    views.words === 'Composition,Preview,1x1,2x2,Wall' &&
+      views.composition === '111' &&
+      !views.group &&
+      views.live === '001' &&
+      views.four,
+    `the preview's buttons: off with the composition, Wall only with one, 2x2 four cells (${JSON.stringify(views)})`
+  );
 
   // another click replaces the untouched draft; after an edit it starts a second one
   const drafts = await page.evaluate(() => {

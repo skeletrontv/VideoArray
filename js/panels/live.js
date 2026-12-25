@@ -55,8 +55,9 @@ const ANGEL_INFO = (key) =>
   UI.info(
     {
       strikeOn:
-        'Each hit throws the wheels out past the picture, the outer one first, then the middle, then the inner. They snap back tight round the eye. Every eye opens wide and turns to you.',
-      turnOn: 'Each hit turns the wheels a notch, each its own way.',
+        'Each hit throws the wheels out past the picture, the outer one first, then the middle, then the inner. They snap back tight round the eye. Reach: the limbs lash in at the eye and tear it open, then recoil. Every eye opens wide and turns to you.',
+      turnOn:
+        'Each hit turns the wheels a notch, each its own way. Reach: the limbs swing over to the other side.',
       gazeOn: 'Each hit makes the eyes jump to look somewhere else. They also look about by themselves.',
       tenseOn: 'The louder it is, the further the eyes open and the more the feathers shiver.',
     }[key]
@@ -524,14 +525,14 @@ Object.assign(UI, {
               controls.stagger,
               controls.stagger.readout,
               this.info(
-                'How long after the outer wheel the next one strikes, in thousandths of a second. 0: all at once.'
+                'How long after the outer wheel the next one strikes, in thousandths of a second. Reach: how far apart the limbs lash. 0: all at once.'
               )
             ),
             this.row(
               'Strength',
               controls.angelPunch,
               controls.angelPunch.readout,
-              this.info('How far the wheels are thrown, and how strongly it tenses. 0: no strikes.')
+              this.info('How far the wheels or limbs are thrown, and how strongly it tenses. 0: no strikes.')
             )
           )
         )
@@ -813,7 +814,7 @@ Object.assign(UI, {
         controls.amount,
         controls.amount.readout,
         this.info(
-          'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are. Angels: how long the feathers are.'
+          'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are. Angels: how long the feathers and spikes are.'
         )
       ),
       only(

@@ -1,5 +1,5 @@
-/* Angels test: the Throne (genangels.js) draws in every ink, finish and shape of cell, the same each time; on a strike its
- * wheels go out one after another, the outer first, and snap back tight; bass, mid, high and beats each reach only the
+/* Angels test: the angels (genangels.js) draw in every ink, finish and shape of cell, the same each time; on a strike its
+ * wheels go out one after another, the outer first, and snap back tight, Reach's limbs lash in; bass, mid, high and beats each reach only the
  * setting that listens to them, and show; with nothing to listen to nothing strikes or jumps; odd recipes get defaults; the
  * preview draws what the render does. Opens the app in headless Chromium; needs no clips.
  *
@@ -98,6 +98,35 @@ function check(ok, message) {
     `out to ${strike.most.map((r) => r.toFixed(2)).join(', ')}, back in to ${strike.least.map((r) => r.toFixed(2)).join(', ')} of their size`
   );
 
+  const reach = await page.evaluate(() => {
+    const gen = recipe({ angel: 'reach', stagger: 0.1 });
+    const at = (time) => Generators.state(gen, Project.data, time).angel;
+    const { on, input, bpm } = Project.data.audio;
+    Object.assign(Project.data.audio, { on: true, input: 'bpm', bpm: 60 });
+    const from = Sound.lastHit(Project.data, 9.5, 'bass', Generators.beatAt(Project.data, 9.5)).time + 0.0001;
+    const rest = at(from);
+    const long = Array.from({ length: 90 }, (_, i) => at(from + i / 100).tips.map(([length]) => length));
+    const first = rest.tips.map((tip, i) => long.findIndex((all) => all[i] > tip[0] * 1.15)); // hundredths of a second
+    const most = rest.tips.map((tip, i) => Math.max(...long.map((all) => all[i])) / tip[0]);
+    const least = Math.min(
+      ...rest.tips.map((tip, i) => Math.min(...long.slice(30).map((all) => all[i])) / tip[0])
+    );
+    const opened = Math.max(...Array.from({ length: 30 }, (_, i) => at(from + i / 100).opened));
+    Object.assign(Project.data.audio, { on, input, bpm });
+    return { first, most, least, rest: rest.opened, opened };
+  });
+  check(
+    Math.min(...reach.most) > 1.2 &&
+      reach.least < 0.95 &&
+      Math.min(...reach.first) >= 0 &&
+      Math.max(...reach.first) - Math.min(...reach.first) >= 4,
+    `Reach's limbs lash in one after another (${reach.first.map((i) => i * 10).join(', ')} ms) and recoil (${reach.least.toFixed(2)})`
+  );
+  check(
+    reach.rest < 0.6 && reach.opened > 1,
+    `and its eye is torn open (${reach.rest.toFixed(2)} → ${reach.opened.toFixed(2)})`
+  );
+
   const heard = await page.evaluate(() => {
     const real = [Sound.values, Sound.lastHit];
     const audio = { ...Project.data.audio };
@@ -112,30 +141,33 @@ function check(ok, message) {
       return { index: hit ? 5 : 4, time };
     };
     const off = Object.fromEntries(Object.keys(GEN_ANGEL_SOUND).map((key) => [key, 'off']));
-    for (const key of Object.keys(GEN_ANGEL_SOUND)) {
-      for (const band of ['bass', 'mid', 'high', 'beat']) {
-        const both = (listens) =>
-          [null, band].map((one) => {
-            loud = one;
-            const { angel, uTense, uJump, uJumped, uStare } = Generators.state(
-              recipe({ ...off, [key]: listens }),
-              Project.data,
-              7.3
-            );
-            return JSON.stringify([angel, uTense, uJump, uJumped, uStare]);
-          });
-        const [quiet, hit] = both(band);
-        if (quiet === hit) wrong.push(`${band} does nothing to ${key}`);
-        const [x, y] = both('off');
-        if (x !== y) wrong.push(`${key} hears ${band} when off`);
+    for (const angel of Object.keys(GEN_ANGELS))
+      for (const key of Object.keys(GEN_ANGEL_SOUND)) {
+        for (const band of ['bass', 'mid', 'high', 'beat']) {
+          const both = (listens) =>
+            [null, band].map((one) => {
+              loud = one;
+              const {
+                angel: made,
+                uTense,
+                uJump,
+                uJumped,
+                uStare,
+              } = Generators.state(recipe({ angel, ...off, [key]: listens }), Project.data, 7.3);
+              return JSON.stringify([made, uTense, uJump, uJumped, uStare]);
+            });
+          const [quiet, hit] = both(band);
+          if (quiet === hit) wrong.push(`${band} does nothing to ${angel}'s ${key}`);
+          const [x, y] = both('off');
+          if (x !== y) wrong.push(`${angel}'s ${key} hears ${band} when off`);
+        }
+        const gen = recipe({ angel, ...off, [key]: 'high' });
+        const [quiet, hit] = [null, 'high'].map((one) => {
+          loud = one;
+          return shot(gen, 7.3, 960, 540).hash;
+        });
+        if (quiet === hit) blind.push(`${angel}'s ${key}`);
       }
-      const gen = recipe({ ...off, [key]: 'high' });
-      const [quiet, hit] = [null, 'high'].map((one) => {
-        loud = one;
-        return shot(gen, 7.3, 960, 540).hash;
-      });
-      if (quiet === hit) blind.push(key);
-    }
     [Sound.values, Sound.lastHit] = real;
     Object.assign(Project.data.audio, audio);
     return { wrong, blind };
@@ -156,13 +188,17 @@ function check(ok, message) {
 
   const quiet = await page.evaluate(() => {
     let worst = 0;
-    let before = null;
-    for (let time = 0; time < 30; time += 0.02) {
-      const { angel, uStare } = Generators.state(recipe({}), Project.data, time);
-      const all = [...angel.turns.flat(), ...angel.rings.flat(), angel.opened, angel.puff];
-      if (before) worst = Math.max(worst, ...all.map((value, i) => Math.abs(value - before[i])));
-      if (uStare < 9) worst = 9;
-      before = all;
+    for (const which of Object.keys(GEN_ANGELS)) {
+      let before = null;
+      for (let time = 0; time < 30; time += 0.02) {
+        const { angel, uStare } = Generators.state(recipe({ angel: which }), Project.data, time);
+        const all = Object.entries(angel)
+          .filter(([key]) => !['more', 'tips'].includes(key)) // (they hold phases, which come round)
+          .flatMap(([, value]) => [value].flat(2));
+        if (before) worst = Math.max(worst, ...all.map((value, i) => Math.abs(value - before[i])));
+        if (uStare < 9) worst = 9;
+        before = all;
+      }
     }
     return worst;
   });

@@ -5,11 +5,13 @@
  * EYES has what every one of them is made of: `eye` (lids, ball, iris, pupil; the lids thinner the wider it is open),
  * `gaze` (where the nth eye looks: jumps with the hits and by itself, and at the viewer when it strikes) and `plume` (a
  * ragged feather). INK turns a brightness into dots or engraved lines. No marching: the Throne's wheels are worked
- * out exactly, a ray against the faces and sides of three bands, and only what is in front is shaded: one eye a pixel.
+ * out exactly, a ray against the faces and sides of three bands, and Reach's limbs from the angle each is at that far
+ * from the middle. Only what is in front is shaded: one eye a pixel.
  *
  * Here y points down, as on the page it was drawn on. Uniforms besides those of genshapes.js: uTurn, uRing, uMore (the
  * wheels: GenAngels.THRONE), uTense, uJump and uJumped (the latest gaze hit: which, seconds since), uStare (seconds
- * since the strike), uOpened, uWoken, uPuff (the eye in the middle), uNear (how close), uInk, uGrain.
+ * since the strike), uOpened, uWoken, uPuff (the eye in the middle), uNear (how close), uInk, uGrain; Reach's
+ * limbs: uLimb, uTip, uLimbs (GenAngels.REACH), uLong (how long their spikes are).
  */
 'use strict';
 
@@ -39,7 +41,8 @@ bool seen(vec2 p, float open){
 float eye(vec2 p, float open, vec2 g, float pupil, float blur, float seed, float big){
   float lid = LID(open), low = lower(p.x, WIDE), top = min(upper(p.x, open, WIDE), low), rough = noise(p * 6. + seed);
   // the lids: folds that follow the opening, darkest at its edge
-  float off = max(max(top - p.y, p.y - low), abs(p.x) < 1. ? 0. : .02 + abs(p.y));
+  float off = max(top - p.y, p.y - low), corner = length(vec2(abs(p.x) - 1., p.y));
+  off = abs(p.x) < 1. ? min(off, corner) : corner;
   float k = clamp(off / max(lid, .06), 0., 3.), fold = .5 + .5 * cos(k * mix(9., 26., big) + rough * 2.5 * big);
   float skin = max(.05, p.y < top ? .62 - .2 * k : .5 - .14 * k) * mix(.45, 1., fold) * smoothstep(0., .06 + .1 * lid, off);
   // the ball, veins in from its edge
@@ -51,7 +54,7 @@ float eye(vec2 p, float open, vec2 g, float pupil, float blur, float seed, float
   float m = min(1., length(g));
   c += d * dot(c, d) * (1. / (1. - .38 * m * m) - 1.);
   float i = length(c) / .4, a = atan(c.y, c.x), hue = hash(vec2(seed, 91.));
-  float fibre = noise(vec2(a * mix(7., 34., big) + seed, i * 3.)), base = big > .5 ? .8 : hue < .4 ? .42 : hue < .75 ? .24 : .66;
+  float fibre = noise(vec2(a * mix(7., 34., big) + seed, i * 3.)), base = big > .5 ? .62 : hue < .4 ? .42 : hue < .75 ? .24 : .66;
   float iris = base * (.35 + 1.25 * fibre) * (1. - .85 * smoothstep(.78, .95, i)) * mix(.5, 1., smoothstep(pupil, pupil + .25, i));
   iris *= smoothstep(pupil * (1. - .7 * blur) - .03, pupil * (1. + .9 * blur) + .03, i);
   light = i < 1. ? iris : light;
@@ -60,7 +63,8 @@ float eye(vec2 p, float open, vec2 g, float pupil, float blur, float seed, float
   light *= 1. - .9 * (1. - smoothstep(0., .4 * (.25 - from), p.y - from));
   light = max(light, 1. - smoothstep(.7, 1.2, length((p - vec2(-.12 + g.x * .47, -.17 + g.y * .25)) / vec2(.085, .06))));
   light *= smoothstep(.01, .05, min(p.y - top, low - p.y));
-  light = max(light, .75 * (1. - smoothstep(.02, .05, abs(low - .045 - p.y))) * step(abs(p.x), .85) * step(.12, open) * step(.3, rough));
+  float wet = big > .5 ? smoothstep(.3, 1., noise(vec2(p.x * 9. + seed, p.y * 9.))) * smoothstep(.9, .3, abs(p.x)) : step(abs(p.x), .85) * step(.3, rough);
+  light = max(light, .75 * (1. - smoothstep(.02, .05, abs(low - .045 - p.y))) * step(.12, open) * wet);
   return off > 0. ? skin : light;
 }
 
@@ -226,6 +230,143 @@ vec3 shape(vec2 q, float t){
   v = upto(clamp(v * 1.2 - .07, 0., 1.), 1.12) * mix(1., .4, smoothstep(.55, 1.06, off * uNear));
   v = kind < .5 ? haze : uField > 0. ? min(1., v * 1.6) : v;
   return vec3(1., kind < .5 ? .1 : clamp(tone + .2 * v, 0., 1.), inked(v, q));
+}`,
+  ],
+  reach: [
+    'EYES',
+    'INK',
+    `
+const int LIMBS = 13;
+uniform vec4 uLimb[LIMBS], uTip[LIMBS]; // angle, bow, curl, wave; length, width, phase, how open its eyes are
+uniform float uLimbs, uLong;
+const float FROM = 1.05, TIP = .0065, RIB = .5, EVERY = 2.4; // where limbs begin, how thin they end; ribs, eyes: a half width each
+const vec2 WIDER = vec2(1.08, .88); // they stand in an oval
+
+// the angle at which a limb is, u of the way in (y: how fast that changes)
+vec2 bowed(vec4 l, float phase, float u){
+  float v = max(u, 0.), s = sin(v * 5.4 - phase), k = 1. + .5 * v, c = l.y * v * v + l.w * s * v + l.z * v * v * v;
+  float d = 2. * l.y * v + l.w * (s + 5.4 * v * cos(v * 5.4 - phase)) + 3. * l.z * v * v;
+  return vec2(l.x + c * k, u < 0. ? 0. : d * k + .5 * c);
+}
+// half as wide as this
+float girth(float width, float u){ return width * (1. - clamp(u, 0., 1.)) + TIP; }
+// how far along it is, in half widths: they get smaller to the tip, and so does all that is on them
+float along(float len, float width, float u){
+  return u < 0. ? u * len / (width + TIP) : len / width * log((width + TIP) / girth(width, u));
+}
+// ...and back
+float backTo(float len, float width, float x){
+  return x < 0. ? x * (width + TIP) / len : 1. - ((width + TIP) * exp(-x * width / len) - TIP) / width;
+}
+
+vec3 shape(vec2 q, float t){
+  q = vec2(q.x, -q.y) / uNear;
+  vec2 pp = q / WIDER;
+  float r = length(pp), a = atan(pp.y, pp.x), size = .295 * uPuff;
+
+  // The limb in front here: its body (1) or one of its spikes (2); the big eye (3) lies behind them all. Only that is
+  // shaded, after the loop. at: across it (-1..1 is its body) and along it, in half widths
+  float kind = 0., best = 0., shadow = 1., fold = 1.35 - .8 * uWoken, id = 0., gain = 1., light = 0., tone = .2;
+  vec2 at = vec2(0.), f = vec2(0.), way = vec2(1., 0.);
+  vec4 limb = vec4(0.), tip = vec4(0.);
+  for (int i = 0; i < LIMBS; i++) {
+    if (float(i) >= uLimbs || kind > .5) break;
+    vec4 l = uLimb[i], e = uTip[i];
+    float u = (FROM - r) / e.x;
+    if (u < 1.) {
+      vec2 b = bowed(l, e.z, u);
+      float off = mod(a - b.x + PI, 2. * PI) - PI, wide = girth(e.y, u);
+      vec2 er = pp / max(r, 1e-4), et = vec2(-er.y, er.x);
+      // how fast the angle off it changes: that makes a distance of it
+      vec2 slope = (er * b.y / e.x + et / max(r, 1e-4)) / WIDER;
+      float steep = length(slope);
+      if (abs(off) < 4. * steep * wide) {
+        // the point of the limb nearest to here, and from there how far across and along
+        vec2 in_ = vec2(slope.y, -slope.x) / steep;
+        float share = dot(in_, er / WIDER);
+        u = clamp(u - dot(WIDER * et * r * off, in_) * share / e.x, u - .25, min(u + .25, 1.));
+        b = bowed(l, e.z, u);
+        wide = girth(e.y, u);
+        er = vec2(cos(b.x), sin(b.x));
+        way = WIDER * (vec2(-er.y, er.x) * (FROM - e.x * u) * b.y - er * e.x);
+        float stretch = length(way) / e.x;
+        way = normalize(way);
+        vec2 rest = q - WIDER * er * (FROM - e.x * u);
+        float y = dot(rest, vec2(-way.y, way.x)) / wide, far = abs(y);
+        float x = along(e.x, e.y, u) + dot(rest, way) / wide / stretch, rib = x / RIB, bump = abs(fract(rib) - .5);
+        if (far < .93 + .1 * sqrt(1. - 4. * bump * bump)) { kind = 1.; best = float(i); at = vec2(y, x); limb = l; tip = e; }
+        else {
+          // spikes, a pair a rib: leaning out, forward as it lashes
+          float lean = fold + .06 * sin(t * 51. + rib) * uTense, s = 1. / sin(lean + .7), c = cos(lean + .7) * s;
+          float root = x - (far - .5) * c / stretch, n = floor(root / RIB + .5);
+          for (int j = 0; j < 3; j++) {
+            float m = n + (j == 0 ? 0. : j == 1 ? 1. : -1.), who = m + 90. * float(i) + (y < 0. ? 45. : 0.);
+            vec2 on = vec2((root - m * RIB) * stretch / s * 1.15, (far - .5) * s / (uLong * (1.6 + .8 * hash(vec2(who, 21.)))));
+            if (kind < .5 && plumed(on, who)) {
+              kind = 2.; best = float(i); f = on; id = who; at = vec2(y, x); limb = l; tip = e;
+              gain = .55 + .45 * hash(vec2(who, 22.));
+            }
+          }
+          shadow = min(shadow, mix(.05, 1., smoothstep(1.4, 3.2, far)));
+        }
+      }
+    }
+  }
+
+  if (kind > .5) {
+    float lit = clamp((FROM - r) / tip.x, 0., 1.);
+    lit = .62 + .5 * sin(PI * min(1., .15 + lit * .95)); // out of the dark, and into it at the tip
+    if (kind > 1.5) { light = plume(f, id) * gain * lit; tone = .12 + .2 * hash(vec2(id, 8.)); }
+    else {
+      // a round body in rings, lit from above
+      float up = sqrt(max(0., 1. - at.x * at.x)), rib = at.y / RIB + .12 * at.x * at.x, k = fract(rib);
+      vec2 side = vec2(-way.y, way.x) * sign(at.x);
+      light = .1 + 1.05 * max(0., dot(side * abs(at.x), vec2(-.42, -.78)) + up * .45);
+      light *= smoothstep(0., .22, k) * (1. - .8 * k) * (.75 + .5 * noise(vec2(rib * 1.3, at.x * 5.) + best * 7.)) * lit;
+      tone = .3;
+      // the eye on this part of it, its centre worked out, so it isn't bent
+      float n = floor(at.y / EVERY), u = backTo(tip.x, tip.y, (n + .5) * EVERY), wide = girth(tip.y, u);
+      vec2 b = bowed(limb, tip.z, u), er = vec2(cos(b.x), sin(b.x));
+      float rr = FROM - tip.x * u;
+      vec2 on = normalize(WIDER * (-er * tip.x + vec2(-er.y, er.x) * rr * b.y)), e = q - WIDER * er * rr;
+      if (on.x < 0.) on = -on; // (none upside down)
+      e = vec2(dot(e, on), dot(e, vec2(-on.y, on.x))) / (.92 * wide);
+      light *= smoothstep(.95, 1.5, length(e * vec2(1., 1.2)));
+      float who = n + 30. * best + 200., open = min(blink(who, t), tip.w);
+      if (seen(e, open)) {
+        vec3 to = gaze(who, t);
+        light = eye(e, open, vec2(dot(to.xy, on), dot(to.xy, vec2(-on.y, on.x))), .56 - .3 * uWoken, 0., who + uOwn, 0.) * (.25 + .85 * lit);
+        tone = .85;
+      }
+    }
+  }
+  else {
+    // the big eye, in a pit, creased skin round it
+    vec2 e = q / size;
+    float off = length(e * vec2(1., 1.45));
+    if (seen(e, uOpened)) {
+      vec3 to = gaze(900., t);
+      light = eye(e, uOpened, to.xy * vec2(.75, .7), .6 - .44 * uWoken, .6 * (1. - uWoken), 900. + uOwn, 1.) * mix(1.15, .68, smoothstep(.25, 1.05, length(e * vec2(1., 1.3)) - .1 * uWoken)) * smoothstep(1., .88, abs(e.x) / (1. + LID(uOpened)));
+      tone = .85;
+    } else {
+      // sinews, drawn in to it from all round and over each other
+      float turn = atan(e.y * 1.45, e.x), out_ = log(max(off, 1.)), warp = noise(e * 1.4 + uOwn), one = noise(vec2(turn * 9. + 2.5 * warp, out_ * 2.6 + 7.)),
+        two = noise(vec2(turn * 21. - 3. * warp, out_ * 4. - uWoken * .5));
+      light = .62 * upto(1. - 2. * abs(one - .5), 5.) + .4 * upto(1. - 2. * abs(two - .5), 6.);
+      light *= smoothstep(1.03, 1.5, off) * exp(-(off - 1.) * 1.1) * (.5 + .5 * uWoken + .3 * uTense) * (uInk < .5 ? .62 : 1.); // (in dots it would drown the limbs)
+      tone = .1;
+    }
+    light *= shadow;
+  }
+
+  float v = light * 1.15, off = length(q * uNear);
+  if (kind < .5) {
+    float haze = ((uInk > 1.5 ? .05 + .1 * uGlow : 0.) + .2 * uGlow * uWoken) * smoothstep(.2, .5, r);
+    if (haze > .004) v += haze * exp(-off * 1.4) * (.3 + 1.4 * noise(q * 3. + vec2(t * .06, uOwn))) * shadow;
+  }
+  v = upto(clamp(v * 1.2 - .06, 0., 1.), 1.12) * mix(1., .5, smoothstep(.7, 1.2, off));
+  if (uField > 0.) v = min(1., v * 1.6);
+  return vec3(1., clamp(tone + .2 * v, 0., 1.), inked(v, q));
 }`,
   ],
 });

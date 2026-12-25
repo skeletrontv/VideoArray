@@ -90,4 +90,8 @@ const LOOK_PICTURES = {
   thronegold: '175ntdd',
   throneblood: 'bdsd48',
   throneblocks: 'jubq4a',
+  reach: '1uolhy1',
+  reachpale: '1x66leq',
+  reachgold: '1lr6ou2',
+  reachblood: '9v1sil',
 };

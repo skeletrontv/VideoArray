@@ -9,7 +9,7 @@
  *
  * - The edge panels: where a section is new, or has moved, the panel clears out of noise in four steps. What stays put
  *   stays still.
- * - The bottom: the Sequencer's lanes, the Library's file browser and the Live view's gallery or strip grow up from the
+ * - The bottom: the Sequencer's lanes, the Library's file browser and the Live view's strip grow up from the
  *   bottom edge, and sink back into it,
  *   and the transport rides on them. The picture shrinks or grows from its old place to its new one. It has no other
  *   effect. What sinks is no longer part of the view: it's kept on screen (`.leaving`), out of
@@ -114,9 +114,7 @@ const ViewMotion = {
       ruler: ruler.parentNode === $('#transport') ? seen(ruler) : null,
       bar,
       lanes: bar && seen(bar),
-      gallery: sources ? seen($('.live-bar')) : null, // (the tall one: its top edge)
-      view: sources ? seen($('#live-view')) : null,
-      strip: sources ? seen($('#live-strip')) : null, // (the slim one)
+      strip: sources ? seen($('#live-strip')) : null,
       picture: seen(live ? $('#live-canvas') : $('#preview-stack')),
       left: this.pieces($('#left')),
       right: this.pieces($('#right')),
@@ -145,7 +143,7 @@ const ViewMotion = {
       by && this.play(node, { transform: `translateY(${by}px)` }, { transform: 'none' }, ms);
     const sink = (node, by) =>
       this.play(node, { transform: 'none' }, { transform: `translateY(${by}px)` }, ms);
-    const { lanes, gallery, transport } = after;
+    const { lanes, transport } = after;
 
     // what the panels and the bars leave bare on the way
     const top = after.left.rect.top;
@@ -169,14 +167,6 @@ const ViewMotion = {
       this.strip(before, after, ms);
     }
 
-    if (gallery) {
-      const from = before.gallery ? before.gallery.top : after.view.bottom;
-      for (const node of [$('.live-bar'), $('.live-gallery')]) rise(node, from - gallery.top);
-    } else if (before.gallery && transport) {
-      this.leave($('#live-view'), before.view);
-      for (const node of [$('.live-bar'), $('.live-gallery')]) sink(node, floor - before.gallery.top);
-    }
-
     if (before.picture && after.picture) {
       const [a, b] = [before.picture, after.picture];
       const node = UI.liveShown() ? $('#live-canvas') : $('#preview-stack');
@@ -189,7 +179,7 @@ const ViewMotion = {
     }
   },
 
-  /* the slim Live bar takes the ruler's place under the transport's buttons: up over it, and down off it again */
+  /* the Live view's strip takes the ruler's place under the transport's buttons: up over it, and down off it again */
   strip(before, after, ms) {
     const node = $('#live-strip');
     const { transport } = after;
