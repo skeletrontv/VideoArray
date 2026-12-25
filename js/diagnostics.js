@@ -4,8 +4,9 @@
  *
  * The pieces report here as they run; nothing is measured by itself while nothing moves:
  *   frame(where, gen, now, ms)  a preview frame: 'grid' (Preview.step) or 'live' (the Live view), ms of script
- *   timed(where, gen, draw)     draw() with the graphics card's own time taken for its WebGL work, while `watching`
- *                               (the panel is open) and where Chrome offers timer queries. Never waited for.
+ *   timed(where, gen, draw)     draw() with the graphics card's own time taken for its WebGL work, while something
+ *                               shows it (watch: the open panel, the FPS box pointed at) and where Chrome offers
+ *                               timer queries. Never waited for.
  *   note(kind, more)            something that happened: a lost graphics context, a shader left out, an error, a step
  *                               of Quality Auto. The last KEPT are kept in this browser, so they outlast a restart.
  * How long each shader took is on its program (GenShapes.programs, `ms`).
@@ -19,7 +20,7 @@ const Diagnostics = {
   OPEN: 'videoarray.open', //       sessionStorage: what was on screen; still there after a crash of the tab
   KEPT: 60,
   WINDOW: 300, // frames the figures are over
-  watching: false,
+  watchers: new Set(), // who shows the graphics card's time now: 'panel', 'fps' (see watch)
   events: null,
   since: Date.now(),
   frames: { grid: [], live: [] }, // the last WINDOW: { gap: ms since the one before, ms: of script }
@@ -125,10 +126,18 @@ const Diagnostics = {
     }
   },
 
+  /* `who` shows the graphics card's time, or no longer does. The times start afresh: the last may be of another picture. */
+  watch(who, on) {
+    if (on === this.watchers.has(who)) return;
+    if (on && !this.watchers.size) this.card = { grid: [], live: [] };
+    this.watchers[on ? 'add' : 'delete'](who);
+  },
+
   timed(where, gen, draw) {
     const { gl } = Generators;
     this.collect();
-    const timer = this.watching && gl && !gl.isContextLost() && gl.getExtension('EXT_disjoint_timer_query');
+    const timer =
+      this.watchers.size && gl && !gl.isContextLost() && gl.getExtension('EXT_disjoint_timer_query');
     if (!timer || this.queries.length > 8) return draw();
     const query = timer.createQueryEXT();
     timer.beginQueryEXT(timer.TIME_ELAPSED_EXT, query);
