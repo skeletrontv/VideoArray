@@ -107,6 +107,7 @@ const GenSeek = {
     return list;
   },
   target(land, seed, n) {
+    if (land.listed) return PlaceLists.turn(land, GenLoop.wrap(n));
     const list = this.tour(land, seed);
     return list[mod(GenLoop.wrap(n), list.length)];
   },

@@ -91,7 +91,10 @@ const GenShow = {
     let i = pick(n);
     if (i === pick(GenLoop.wrap(n - 1)))
       i = (i + 1 + Math.floor(hash(2) * (spots.length - 1))) % spots.length;
-    const spot = (gen.sites && gen.sites(n)) || spots[i] || { x: 0.5, y: 0.5 }; // (GenLink's, when linked)
+    // (a list goes in its order; too near a real land's edge there's no going close)
+    const next = land.listed && PlaceLists.turn(land, n);
+    const listed = next && Math.min(next.x, next.y, 1 - next.x, 1 - next.y) > 0.08 ? next : null;
+    const spot = (gen.sites && gen.sites(n)) || listed || spots[i] || { x: 0.5, y: 0.5 }; // (GenLink's, when linked)
     const turn = (hash(5) < 0.5 ? -1 : 1) * [0.5, 0.75, 1, 1.5][Math.floor(hash(6) * 4)] * (Math.PI / 2);
     const trackFirst = hash(11) < 0.4;
     // which square of the grid it falls in; a real place ends, so there the grid stays inside it
@@ -460,7 +463,7 @@ const GenShow = {
       // (from its map to its model it changes by itself)
       n = m.n;
       into = m.whole * gen.pace;
-    } else if (gen.tour) ({ n, into } = GenTour.cycle(gen, flow));
+    } else if (gen.tour) ({ n, into } = GenTour.moved(gen.tour, flow));
     if (n > 0 && into < long && flow - into > 0.01) {
       if (gen.tour) from = GenTour.at(gen.tour, GenTour.cycle(gen, flow - into - 0.01).n);
       if (GenMaps.land(from))

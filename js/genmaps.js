@@ -1279,7 +1279,7 @@ const GenMaps = {
     if (gen.change === 'cut') return null;
     const long = GenChange.length(gen);
     if (gen.tour) {
-      const { n, into } = GenTour.cycle(gen, state.flow);
+      const { n, into } = GenTour.moved(gen.tour, state.flow);
       const old = GenTour.at(gen.tour, n - 1);
       if (n > 0 && into < long && this.land(old))
         return { gen: old, pattern: state.uPattern, k: into / long, n };

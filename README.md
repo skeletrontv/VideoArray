@@ -541,10 +541,15 @@ there a change shows in the cells at once.
 - **Any city or place…** (Maps, _Land_): type a city, a town or a part of one (_Montreal_; _London, Ontario_; _Mile End,
   Montreal_) and get its map: every street with its name, water, trains, neighbourhoods and heights. It's downloaded once
   (20–80 MB for a city), then kept in the browser, offline, and by Save with clips (some 3–10 MB). **Zoom in on targets**
-  goes to neighbourhoods picked for it, where the streets are densest near the middle, down to their streets. **Add KML…**
-  takes your own places instead (Google My Maps: Export to KML, ticking KML instead of KMZ): they are the callouts, and
-  the zooms go to them. Names are looked up in a list in the app, the file is read on your computer; only map tiles are
-  asked for. When you show or publish it, credit © OpenStreetMap contributors, Overture Maps Foundation.
+  goes to neighbourhoods picked for it, where the streets are densest near the middle, down to their streets. Names are
+  looked up in a list in the app; only map tiles are asked for. When you show or publish it, credit © OpenStreetMap contributors, Overture Maps Foundation.
+- **A list of places** (Maps, _Land_: Any city, place or list…, _List_): type or paste them, one a line, or open a file. A
+  line is a town or a part of one (_Mile End, Montreal_), a name with its latitude and longitude, a Google Maps link, or
+  _name | address_. Files: .txt, .csv / .tsv (columns called name, latitude, longitude, address, city…), .kml / .kmz (Google
+  My Maps), .geojson, .gpx. Zoom in on targets, Survey, Journey and City rises go to one after the other, _As listed_ or
+  _Mixed_. Places too far apart for one map get maps of their own, downloaded ahead. Lines that aren't found are marked;
+  **Look up online** sends those, and only those, to Photon (photon.komoot.io, OpenStreetMap), for street addresses and
+  venues. Up to 300 places, 40 maps.
 - **Callouts** (Maps, _Movement_ Survey): places marked on the map with their name, height and coordinates (tick what
   they show). **Sequence**: they flicker on and off one after the other. **Narrow down**: several come up (_How many_, 2
   to 9), all but one flicker away, and the map zooms in on the one that is left. On the sound, each by beats, bass, mid or
@@ -759,6 +764,7 @@ js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces,
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
 js/tiles.js           MapTiles: reads Overture Maps' vector tiles from their server
+js/placelists.js      PlaceLists: lists of places from files or typed lines, the maps they need and their order
 js/cities.js          Cities: finds a place by its name (places/cities.js, by tools/places/cities.py); reads KML files
 js/citymap.js         CityMap: the map of any place typed in: downloaded, kept, its areas picked, its streets close up
 js/coastline.js       COASTLINE: the world's coasts for the globe (Natural Earth, public domain; tools/places/coastline.js)

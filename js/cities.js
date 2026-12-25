@@ -9,6 +9,7 @@
  * follows it ("London, Ontario"); where the middle of a map of it is and how many km across, from how far the town
  * reaches and how many live there. `part`: a neighbourhood asked for ("Mile End, Montreal"), which the map itself finds
  * (CityMap.whereabouts). Coordinates do too. Null: no such place.
+ * Cities.nearest(list, spot) → the town a place is in or near.
  *
  * Cities.spots(text) → [{ name, lat, lon }]: the points of a KML file (Google My Maps, Google Earth), each once.
  */
@@ -81,7 +82,8 @@ const Cities = {
     }
   },
 
-  async find(text) {
+  /* `whole`: no guesses from half a name (lists: placelists.js) */
+  async find(text, whole = false) {
     const at = Places.parse(text);
     if (at) return { name: '', where: '', ...at, km: 30, part: '' };
     const list = await this.list();
@@ -103,7 +105,7 @@ const Cities = {
       n = biggest(words[1], words.slice(2));
       if (n !== undefined) part = words[0];
     }
-    if (n === undefined && words[0].length > 3) {
+    if (n === undefined && !whole && words[0].length > 3) {
       // (half a name)
       let best = 0;
       for (const [name, some] of list.called)
@@ -135,6 +137,19 @@ const Cities = {
     };
   },
 
+  /* the name of the town a place is in, or near: bigger ones reach further */
+  nearest({ towns, names }, { lat, lon }) {
+    const across = Math.cos((lat * Math.PI) / 180);
+    let [least, at] = [Infinity, -1];
+    towns.forEach((town, n) => {
+      const north = (town.lat - lat) * 111.32;
+      if (Math.abs(north) > 60) return;
+      const far = Math.hypot(north, (town.lon - lon) * 111.32 * across) / (5 + 0.03 * Math.sqrt(town.people));
+      if (far < least) [least, at] = [far, n];
+    });
+    return least < 6 ? names[at] : '';
+  },
+
   /* ── lists of places ── */
 
   spots(text) {
@@ -163,11 +178,15 @@ const Cities = {
     const [lat, lon] = [Number(one && one.lat), Number(one && one.lon)];
     if (!one || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 80 || Math.abs(lon) > 180)
       return null;
-    return { name: String(one.name || '').slice(0, 80), lat, lon };
+    const out = { name: String(one.name || '').slice(0, 80), lat, lon };
+    // (from a list: the town it's in, and its line)
+    if (one.where) out.where = String(one.where).slice(0, 60);
+    if (one.typed) out.typed = String(one.typed).slice(0, 300);
+    return out;
   },
 
   /* a map that has all of them on it */
-  around(spots) {
+  around(spots, most = 200) {
     const span = (key) => [
       Math.min(...spots.map((one) => one[key])),
       Math.max(...spots.map((one) => one[key])),
@@ -177,6 +196,6 @@ const Cities = {
     const lat = (south + north) / 2;
     const wide = (east - west) * 111.32 * Math.cos((lat * Math.PI) / 180);
     const km = Math.max(wide * 1.3, (north - south) * 111.32 * 1.9); // (cells are wider than high)
-    return { lat, lon: (west + east) / 2, km: Math.round(clamp(km, 6, 200)) };
+    return { lat, lon: (west + east) / 2, km: Math.round(clamp(km, 6, most)) };
   },
 };
