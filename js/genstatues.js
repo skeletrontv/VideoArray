@@ -227,7 +227,7 @@ const GenStatues = {
     satan: [1.75, 2.55, 1.7],
     gathering: [2.5, 2.95, 1.7],
     cross: [1, 2.45, 1.7],
-    pieta: [1.1, 2.1, 1.5],
+    pieta: [1.15, 2.4, 1.5],
   },
 
   /* the scans a recipe may need */
