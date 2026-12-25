@@ -22,10 +22,10 @@ const out = path.join(root, 'looks');
   for (const key of only.length ? only : all) {
     const picture = await page.evaluate(async (key) => {
       const { width, height } = UI.CARD;
-      const { gen, group } = UI.liveStage.cards.get(key);
+      const { gen } = UI.liveStage.cards.get(key);
       // drawn at twice the size and brought down, so thin lines stay clean
       const big = el('canvas', { width: width * 2, height: height * 2 });
-      const time = group === 'biology' ? 6.4 : 3.1;
+      const time = Generators.cardTime(gen.style);
       const until = performance.now() + 60000;
       Cameras.live = true;
       while (!UI.drawLiveCard({ canvas: big, gen }, time)) {
