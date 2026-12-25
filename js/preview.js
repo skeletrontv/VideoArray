@@ -15,6 +15,7 @@
  * while the preview is hidden or covered (the Library, the wall and loop editors); a cell whose picture is the
  * one already on the canvas isn't drawn again; clips nobody has watched for REST_AFTER ms are closed, their last
  * picture staying up.
+ * With a second screen open (secondscreen.js) the picture is drawn big enough for it, also while covered here.
  * While a render runs the players are closed (the export needs the decoders) and the canvas shows the render's
  * frames instead (showRender).
  */
@@ -275,6 +276,7 @@ const Preview = {
 
   /* The preview can't be seen: its area is hidden (the Live view's own preview), or an editor covers it. */
   covered() {
+    if (SecondScreen.on) return false; // (it shows there)
     const { classList } = document.body;
     return this.areaHidden || classList.contains('wall-editing') || classList.contains('loop-editing');
   },
@@ -308,7 +310,8 @@ const Preview = {
     // a hidden or minimised window draws nothing, so its videos needn't decode either (they resume on return)
     document.addEventListener('visibilitychange', () => {
       this.bide();
-      if (!document.hidden) return;
+      this.moveLoop();
+      if (!document.hidden || SecondScreen.on) return;
       for (const player of this.players) for (const deck of player.decks) deck.hold();
     });
     this.rebuild();
@@ -348,16 +351,15 @@ const Preview = {
     const ratio = window.devicePixelRatio || 1;
     this.reshaped ||= reshaped;
     this.areaHidden = area.clientWidth < 40 || area.clientHeight < 40;
-    if (this.areaHidden) return; // (the live preview is there): keep the last size
+    if (this.areaHidden && !SecondScreen.on) return; // (the live preview is there): keep the last size
     this.dirty = true;
     const margin = document.fullscreenElement === area ? 0 : this.MARGIN;
-    const fit = Math.min(
-      (area.clientWidth - margin) / project.width,
-      (area.clientHeight - margin) / project.height
-    );
+    const fit = this.areaHidden
+      ? this.cssScale || 1
+      : Math.min((area.clientWidth - margin) / project.width, (area.clientHeight - margin) / project.height);
     const cssW = Math.max(1, Math.floor(project.width * fit));
     const cssH = Math.max(1, Math.floor(project.height * fit));
-    const scale = Math.min(1, fit * ratio) * this.size();
+    const scale = Math.min(1, Math.max(fit * ratio, SecondScreen.scale(project))) * this.size();
     if (!this.reshaped && scale === this.scale && fit === this.cssScale) return; // back as it was
     // the same grid at another size: cells still seeking keep their pictures, scaled, instead of going black
     const kept =
@@ -411,7 +413,18 @@ const Preview = {
   wake() {
     if (this.looping) return;
     this.looping = true;
-    requestAnimationFrame((now) => this.loop(now));
+    // with this window minimised, the second screen's frames keep the show going (its times count from another start)
+    const from = document.hidden && SecondScreen.on ? SecondScreen.win : window;
+    const id = from.requestAnimationFrame((now) => this.loop(from === window ? now : performance.now()));
+    this.asked = { from, id };
+  },
+
+  /* the window whose frames drive the loop may have changed: ask again there */
+  moveLoop() {
+    if (!this.looping || !this.asked) return;
+    this.asked.from.cancelAnimationFrame(this.asked.id);
+    this.looping = false;
+    this.wake();
   },
 
   /* One animation frame. If something in it fails, playback goes on: that frame is lost, not the show. */
@@ -721,7 +734,9 @@ const Preview = {
     this.movedAt = performance.now();
     const resting = Matrix.resting(project, layout); // video matrix members show their group's lead
     const fed =
-      this.settings.view === 'wall' && project === Project.data ? Wall.fedCells(project, layout) : null;
+      this.settings.view === 'wall' && project === Project.data && !SecondScreen.on
+        ? Wall.fedCells(project, layout)
+        : null;
     if (reuse && Matrix.wallMode(project)) reuse = false; // wall clips are painted over the members' pictures
     let settled = true;
     for (let i = 0; i < this.players.length; i++) {
@@ -804,6 +819,7 @@ const Preview = {
   finish(project, layout, only = null) {
     if (!this.basing) {
       this.mosh.time = null; // (Mosh is off: its next frame starts afresh, and its pictures can go)
+      SecondScreen.show(this.canvas);
       return; // the cells are on the screen already, and nothing goes over them
     }
     const ctx = this.ctx;
@@ -823,6 +839,7 @@ const Preview = {
     ctx.imageSmoothingQuality = Compositor.smoothing();
     Compositor.finish(ctx, this.source, this.scale, project, layout, Clock.time, this.mosh);
     ctx.restore();
+    SecondScreen.show(this.canvas);
     if (!only) {
       ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
       this.drawView(ctx, layout, this.scale);
