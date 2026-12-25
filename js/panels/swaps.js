@@ -1,7 +1,7 @@
 /* panels/swaps.js: the Transitions section (Global group): cells jump to a new clip now and then and blend into it.
  * When they swap (and Sync: only on beats or bass / mid / high hits, on chosen beats of the count), where the new
  * clip comes from, its speed, the blend's length, and which blend modes and TV transitions are picked from (a list
- * with + Add and ✕, like the Audio reactions).
+ * with + Add and ✕, like the Sound effects).
  *
  * Adds to UI: buildSwaps, refreshSwaps, refreshMoments, refreshTransitionFolders
  *
@@ -164,7 +164,7 @@ Object.assign(UI, {
       controls.everyBeats,
       el('span.unit', {}, 'beats'),
       this.info(
-        'Needs beats (Audio section: a track, or a typed or tapped BPM). Counts the hits chosen in Sync, if any. Raise the jitter on Random times to vary it: each gap may halve or double.'
+        'Needs beats (beside the timeline: a track, or a typed or tapped BPM). Counts the hits chosen in Sync, if any. Raise the jitter on Random times to vary it: each gap may halve or double.'
       )
     );
     controls.togetherRow = this.check(controls.together, 'All cells swap together');
@@ -183,7 +183,7 @@ Object.assign(UI, {
       'Sync',
       controls.sync,
       this.info(
-        'Makes swaps land only on the music: on a beat, or on a bass, mid or high hit of the track (hits are the moments that band jumps; Sensitivity in Audio finds more or fewer). With Every or Clip end, each swap moves to the nearest one; with On the beat, Every counts them.\n\nThe boxes are the beats of the count (Audio → Count): swaps land only in the lit beats. ÷ cycles every beat, every other, every 4th, only the 1.\n\nBass, mid and high need a loaded or recorded track; beats also come from a typed or tapped BPM.'
+        'Makes swaps land only on the music: on a beat, or on a bass, mid or high hit of the track (hits are the moments that band jumps; Sensitivity in the BPM pop-up finds more or fewer; once you place a line on a band’s bar, its hits are the moments it crosses that). With Every or Clip end, each swap moves to the nearest one; with On the beat, Every counts them.\n\nThe boxes are the beats of the count (BPM → Count): swaps land only in the lit beats. ÷ cycles every beat, every other, every 4th, only the 1.\n\nBass, mid and high need a loaded or recorded track; beats also come from a typed or tapped BPM.'
       )
     );
     controls.syncSteps = this.stepRow(

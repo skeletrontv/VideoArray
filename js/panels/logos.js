@@ -9,7 +9,7 @@
 'use strict';
 
 UI.SECTION_INFO.logos =
-  'A logo (or a folder of logos) over every cell, chosen cells or once over the whole frame.\n\nTiming: always on, at intervals, when a cell swaps, or on the beat (Audio). With a folder, every cell can show the same logo, take turns, or pick at random; it changes each appearance.\n\nUnder textures puts grain, scanlines, dust and the vignette over the logo, so it sits in the footage.';
+  'A logo (or a folder of logos) over every cell, chosen cells or once over the whole frame.\n\nTiming: always on, at intervals, when a cell swaps, or on the beat. With a folder, every cell can show the same logo, take turns, or pick at random; it changes each appearance.\n\nUnder textures puts grain, scanlines, dust and the vignette over the logo, so it sits in the footage.';
 
 Object.assign(UI, {
   buildLogos() {

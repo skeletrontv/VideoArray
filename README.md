@@ -221,30 +221,28 @@ and write video, which other browsers don't fully support yet.
 12. **Spans:** select a block of cells (shift-click) and _Merge_: one clip plays across the whole
     block, like a video wall. _Gaps cut through spans_ (Composition) keeps the gaps between cells as bars over
     the span, as the bezels between real monitors would. _Split_ undoes it.
-13. **Audio:** a soundtrack and what the picture does with it. _Sound_ starts at **Off**; **File**, **Input**
-    or **BPM** (beats alone, no sound) shows only what that needs, and the reactions appear once there's
-    something to react to.
-    - _File_: _Load track_ (MP3, WAV, M4A, OGG, FLAC…), or record an input: _Listen_ to the default microphone, a
-      sound device (on Windows, a loopback input such as _Stereo Mix_ hears what the computer plays) or _Computer
-      sound_ (choose the tab that plays, or _Entire screen_, and tick _Share audio_ in Chrome's dialog; with
-      headphones too), then _● Record_. Recording starts the preview from
-      the top, so what you record lines up with the picture.
-    - _Test track_: five tracks made in the app, a minute each, to try the reactions with (Clicks 120, Layers 100, Deep
+13. **Sound:** a block left of the timeline, in every view: _On / Off_, _Input_, _BPM_, and a bar each for the sound's
+    high, mid and low. What the picture does with it is under **Sound effects** in the right panel.
+    - _Input_ opens a pop-up. A device: a microphone or a line in (on Windows, a loopback input such as _Stereo Mix_ hears
+      what the computer plays). A tab or the screen: choose the tab that plays, or _Entire screen_, and tick _Share
+      audio_ in Chrome's dialog; with headphones too. Or a music file (MP3, WAV, M4A, OGG, FLAC…). An input only moves the
+      preview; renders use a track, so _● Record_ what comes in to render with it (it starts the preview from the top, so
+      what you record lines up with the picture).
+    - _Test track_: five tracks made in the app, a minute each, to try the effects with (Clicks 120, Layers 100, Deep
       bass 140, Tech 128, Rush 174 BPM). Picking one sets its BPM, with the 1 on its first beat.
-    - _React to live input_ (on once an input opens): the preview reacts to what the input hears right now
-      (renders use the track).
-    - _Beats_: a steady grid at a BPM (0 = the detected tempo) or the hits detected in the track, with an
-      _Offset_ to line the track up.
-    - _BPM_ and _Tap_: pick a tempo from the list, type one, or tap along (_Tap_, the beat readout in the transport, or **T**): from the
-      second tap the BPM is the taps' average and the first tap is the 1. A typed or tapped BPM is a steady grid,
-      with a track or without one, and with live input it keeps the count steady (Auto = the track's or what the input
-      hears). Untick _Use this BPM_ to switch it off and keep the number; picking, typing or tapping ticks it again.
-    - _Count_: beats are counted 1 to 4, 8 or 16; the transport shows the BPM over the count, the beat playing
-      now lit. _1_ (or **Shift+T**, or Shift+click the readout) makes the beat playing now the 1.
-    - _Reactions_ start empty: _+ Add_ puts one in, ✕ takes it out. Zoom pulse, flash, VHS glitch, grain, shake,
-      pixel sort, heavy glitch, RGB split, waves, pixelate, static and invert, each following the beat, bass,
-      mid, high or overall level, on all cells or one cell per beat. Under each reaction, a box per beat of the
-      count: it fires only on the lit ones (÷ cycles every beat, every other, every 4th, only the 1).
+    - _BPM_ shows the tempo over the count, the beat playing now lit. Its pop-up picks a tempo from the list, takes one
+      typed, or taps along (_Tap_, or **T**): from the second tap the BPM is the taps' average and the first tap is the 1.
+      It's a steady grid, with an input or without one; without one a plain drum pattern moves the bars. _Beats_ goes back
+      to the track's own tempo, or the hits detected. _Count_: 4, 8 or 16. _This is the 1_ (or **Shift+T**, or Shift+click
+      the box) makes the beat playing now the 1.
+    - _Trigger lines_: click or drag on a bar to place its line; a double click puts it back. The line fires once as
+      the sound crosses it, and again only after dropping a little below. The letter lights as it fires. Once you've placed
+      one, swaps and live sources set to that band's hits use it too.
+    - _Sound effects_ start empty: _+ Add_ puts one in, ✕ takes it out. Zoom pulse, flash, VHS glitch, grain, shake,
+      pixel sort, heavy glitch, RGB split, waves, pixelate, static and invert, each following the beat, L, M, H (low, mid,
+      high) or all of the sound, on all cells or one cell per beat. On L, M or H, _Amplitude_ moves with the band all the time and
+      _Trigger_ is one kick each time it crosses its line. Under each, a box per beat of the count: it fires only
+      on the lit ones (÷ cycles every beat, every other, every 4th, only the 1).
     - Swaps can land on the beat (_Swap: On the beat_, every N beats), and logos can flash on it.
       Transitions → _Sync_ makes swaps land only on beats or on bass, mid or high hits (and only in the lit
       beats of the count); with Every or Clip end each swap moves to the nearest one.
@@ -257,7 +255,7 @@ and write video, which other browsers don't fully support yet.
     _Screen_ leave bright streaks). _Events_ break a cell up for a moment: _Freeze_ (hold a frame), _Stutter_
     (repeat the last few frames), _Rewind_ (play the last moments backwards), _Smear_ (one row or column
     stretched across the rest) and _Block bleed_ (blocks of the last frame drift over the new one, like a broken
-    video file). Every slot (_Every_ N seconds, or every N beats of the Audio track) each cell has an event with
+    video file). Every slot (_Every_ N seconds, or every N beats) each cell has an event with
     the _Chance_ you set, picked from the ticked ones; _All cells at the same moments_ syncs them. Mosh works on
     what the cells show, so it needs no extra decoding and the render matches the preview. Rewind and stutter
     reach back at most a second. In loop mode the render first draws its last frames once, so the trails and
@@ -437,7 +435,7 @@ and the clips fade back in under the year, which stays for as long as _Shown for
 - _Colour_: one, two or a palette, _Spread_ over the screens (_Each_), down the digits (_Blend_) or changing as midnight
   nears (_Time_). _See-through_ lets the picture show through the digits.
 - _Follow the music_: the colour, the see-through or both follow the beat, bass, mids, highs or level of the sound in
-  _Audio_ (the same reactions are in its + Add). The digits stay solid enough to read in time checks, the last ten
+  the block beside the timeline (the same ones are in Sound effects). The digits stay solid enough to read in time checks, the last ten
   minutes and the new year.
 - What is set once and left (when the glitches start and how many, the year shown, a render's start…) is under _More_.
 - To rehearse the rest, press _Demo: 5 s_ (or _Fireworks_ to skip to them). The demo moves this computer's countdown clock only.
@@ -812,9 +810,10 @@ js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequen
                       section: library (+ generate: test cards; formatting; drive; loops; browser.js: the Library
                       view's file browser and your folders), images, wall (+ the wall editor), scenes, presets,
                       project, preview, composition (+ Fill), swaps (Transitions; + pixelsort: its settings),
-                      logos, audio, mosh, look (+ Frame), live, cameras, countdown and newyear (Overlays), cell, export
+                      logos, audio (Sound effects), mosh, look (+ Frame), live, cameras, countdown and newyear (Overlays), cell, export
                       (+ batch), shortcuts; and
-                      transport.js, the bar under the preview (ruler, readouts, REC, full screen)
+                      transport.js, the bar under the preview (ruler, readouts, REC, full screen);
+                      soundblock.js, the sound's block left of it (input, BPM, trigger lines)
 js/boot.js            start-up (loads last)
 vendor/mediabunny.js  Mediabunny (MPL-2.0): reading MP4/MOV and writing MP4 over WebCodecs
 vendor/vt323.js       VT323 (OFL-1.1): the typeface the maps are lettered in

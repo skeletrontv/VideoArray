@@ -7,6 +7,9 @@
  * each glitch reaction changes the picture, the same way every time, and not on an unlit beat; the app's five test
  * tracks load from the panel on their BPM, their hits on its sixteenths, the same each time.
  *
+ * The trigger lines and the block beside the timeline: a line placed on a bar fires once a crossing and not again before
+ * the level has dropped; Trigger against Amplitude; no line placed: the hits as before; the pop-ups; a BPM's pattern.
+ *
  * node tools/beats-test.js (npm test runs it). Needs Playwright (with Chromium) and ffmpeg.
  */
 const { chromium } = require('playwright');
@@ -83,18 +86,18 @@ function makeMedia() {
   // 1. BPM alone: no track, a steady grid from the downbeat, counted 1–8
   const grid = await page.evaluate(() => {
     const p = Project.data;
-    UI.setAudioMode('tempo');
-    Object.assign(p.audio, { bpm: 120, downbeat: 0.25, count: 8 });
+    UI.setBpm(120);
+    Object.assign(p.audio, { downbeat: 0.25, count: 8 });
     Project.changed('audio');
     const beats = Sound.beats(p);
     return {
-      mode: UI.audioModeNow(),
+      lit: ['#sound-on', '#beat', '#sound-input'].map((id) => $(id).classList.contains('on')).join(),
       first: beats.slice(0, 3),
       positions: [0.3, 0.8, 3.76, 4.26].map((t) => Sound.countAt(p, t).position),
       bpm: Sound.bpmNow(p),
     };
   });
-  check(grid.mode === 'tempo', `the BPM mode is picked (${grid.mode})`);
+  check(grid.lit === 'true,true,false', `typing a BPM turns the sound on, with BPM lit (${grid.lit})`);
   check(
     JSON.stringify(grid.first) === '[0.25,0.75,1.25]' && grid.bpm === 120,
     `a BPM with no track is a grid from the downbeat (${grid.first})`
@@ -125,18 +128,18 @@ function makeMedia() {
   // 2b. picking a BPM, and switching it off and on again
   const picked = await page.evaluate(() => {
     const p = Project.data;
-    const pick = UI.audioUi.bpmPick;
+    const pick = UI.soundUi.bpmPick;
     pick.value = '128';
     pick.dispatchEvent(new Event('change'));
     const on = { bpm: p.audio.bpm, readout: Sound.bpmNow(p), beats: Sound.beats(p).length > 0 };
-    UI.audioUi.bpmOn.click();
+    UI.soundUi.on.click();
     const off = {
       kept: p.audio.bpm,
       readout: Sound.bpmNow(p),
-      beats: Sound.beats(p).length,
-      note: UI.audioUi.bpmNote.textContent,
+      beats: Sound.reacting(p),
+      note: UI.soundUi.on.textContent,
     };
-    UI.audioUi.bpmOn.click();
+    UI.soundUi.on.click();
     return { on, off, back: Sound.bpmNow(p), shown: pick.value };
   });
   check(
@@ -144,13 +147,10 @@ function makeMedia() {
     `picking 128 BPM from the list uses it (${picked.on.bpm})`
   );
   check(
-    picked.off.kept === 128 &&
-      picked.off.readout === 0 &&
-      picked.off.beats === 0 &&
-      /Off/.test(picked.off.note),
-    `Use this BPM off: no beats in the BPM mode, the number kept (${picked.off.note})`
+    picked.off.kept === 128 && !picked.off.beats && /Off/.test(picked.off.note),
+    `Off: nothing reacts, the number is kept (${picked.off.note})`
   );
-  check(picked.back === 128, 'ticking it again brings the BPM back');
+  check(picked.back === 128, 'On again brings the BPM back');
 
   // 3. steps: a flash lit on 1, 3, 5, 7 fires on those beats only
   const steps = await page.evaluate(() => {
@@ -172,7 +172,7 @@ function makeMedia() {
   });
   await page.locator('#library-actions input[type=file]:not([webkitdirectory])').setInputFiles(clip);
   await page.waitForFunction(() => Library.counts().ready === 1, null, { timeout: 30000 });
-  await page.locator('#audio input[type=file]').setInputFiles(track);
+  await page.locator('#input-pop input[type=file]').setInputFiles(track);
   await page.waitForFunction(() => Sound.buffer && Sound.analysis, null, { timeout: 30000 });
 
   // swap times of one cell for these swap settings
@@ -324,7 +324,6 @@ function makeMedia() {
   // the app's own test tracks, picked in the panel
   const tracks = await page.evaluate(async () => {
     const p = Project.data;
-    UI.setAudioMode('file');
     const out = [];
     const bytes = async (file) => new Uint8Array(await file.arrayBuffer());
     for (const [name, { bpm, bars }] of Object.entries(TEST_TRACKS)) {
@@ -340,7 +339,7 @@ function makeMedia() {
       out.push({
         name,
         file: Sound.name,
-        on: p.audio.on && UI.audioModeNow() === 'file' && Sound.bpmNow(p) === bpm,
+        on: p.audio.on && UI.soundSource() === 'track' && Sound.bpmNow(p) === bpm,
         one: Sound.countAt(p, 0.01).position === 0,
         long: Math.abs(Sound.duration - (bars * 240) / bpm) < 0.01,
         same: a.length === b.length && a.every((v, i) => v === b[i]),
@@ -356,6 +355,100 @@ function makeMedia() {
       t.on && t.one && t.long && t.same && t.hits > 60 && t.off < 0.05 && !t.quiet,
       `test track ${t.file}: on its BPM from the 1, ${t.hits} hits, ${Math.round(t.off * 100)}% off the sixteenths, the same each time`
     );
+
+  // the trigger lines: nothing placed keeps the old hits; placed, one kick a crossing
+  const lines = await page.evaluate(() => {
+    const p = Project.data;
+    Object.assign(p.audio, { on: true, bpm: 0, beatSource: 'grid', offset: 0 });
+    const old = Sound.hitTimes(p, 'bass').join();
+    const none = JSON.parse(JSON.stringify(p));
+    delete none.audio.lines; // (a project from before the lines)
+    const before = Sound.hitTimes(Project.normalise(none), 'bass').join();
+    // a level that wobbles about the line, then drops and comes back
+    const { bass } = Sound.analysis;
+    const kept = bass.slice();
+    bass.fill(0);
+    const put = (from, to, value) => bass.fill(value, from * Sound.RATE, to * Sound.RATE);
+    put(1, 2, 0.8);
+    for (let i = 110; i < 190; i += 10) bass[i] = 0.68; // (just under the line, not far enough to arm it again)
+    put(3, 3.5, 0.9);
+    put(5, 6, 0.65); // (never reaches it)
+    Sound.setLine('bass', 0.7);
+    const times = [...Sound.hitTimes(p, 'bass')];
+    const flash = p.audio.react.flash;
+    Object.assign(flash, { amount: 1, input: 'bass', steps: 0xffff, how: 'trigger' });
+    const at = (t) => Sound.amount(p, Sound.values(p, t), 'flash');
+    const trigger = [1.01, 1.9, 3.01, 5.5].map(at);
+    flash.how = 'amplitude';
+    const amplitude = [1.01, 1.9, 3.01, 5.5].map(at);
+    bass.set(kept);
+    Sound.setLine('bass', null);
+    const back = Sound.hitTimes(p, 'bass').join();
+    flash.amount = 0;
+    return { same: old === before && back === old, times, trigger, amplitude };
+  });
+  check(lines.same, 'no line placed, or put back: the hits are the ones from before there were lines');
+  check(
+    lines.times.length === 2 && Math.abs(lines.times[0] - 1) < 0.02 && Math.abs(lines.times[1] - 3) < 0.02,
+    `a line fires once a crossing, and again only after a drop (${lines.times.map((t) => t.toFixed(2))})`
+  );
+  check(
+    lines.trigger[0] > 0.8 && lines.trigger[1] < 0.05 && lines.trigger[2] > 0.8 && lines.trigger[3] < 0.05,
+    `Trigger kicks as it crosses, then lets go (${lines.trigger.map((v) => v.toFixed(2))})`
+  );
+  check(
+    lines.amplitude.every((v) => v > 0.3),
+    `Amplitude follows the level all along (${lines.amplitude.map((v) => v.toFixed(2))})`
+  );
+
+  // the block: a click and the keys place a line, a double click puts it back; the pop-ups
+  const bar = await page.locator('.sound-bar').nth(2).locator('.level').boundingBox();
+  await page.mouse.move(bar.x + bar.width * 0.2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width * 0.4, bar.y + bar.height / 2);
+  await page.mouse.up();
+  const dragged = await page.evaluate(() => Project.data.audio.lines.bass);
+  await page.keyboard.press('Tab');
+  await page.locator('.sound-bar').nth(2).focus();
+  const time = await page.evaluate(() => Clock.time);
+  await page.keyboard.press('ArrowRight');
+  const keyed = await page.evaluate((was) => [Project.data.audio.lines.bass, Clock.time === was], time);
+  await page.locator('.sound-bar').nth(2).dblclick();
+  const undone = await page.evaluate(() => Project.data.audio.lines.bass);
+  check(Math.abs(dragged - 0.4) < 0.02, `dragging on a bar places its line (${dragged})`);
+  check(Math.abs(keyed[0] - dragged - 0.02) < 0.001 && keyed[1], 'the arrow keys move it, and nothing else');
+  check(undone === null, 'a double click puts it back');
+  await page.click('#sound-input');
+  const input = await page.locator('#input-pop').isVisible();
+  await page.click('#beat');
+  const swapped = [await page.locator('#input-pop').isVisible(), await page.locator('#bpm-pop').isVisible()];
+  const inside = await page.evaluate(() => {
+    const pop = $('#bpm-pop').getBoundingClientRect();
+    return pop.right <= $('#left').getBoundingClientRect().right + 1 && pop.bottom <= innerHeight + 1;
+  });
+  await page.keyboard.press('Escape');
+  const closed = !(await page.locator('#bpm-pop').isVisible());
+  check(input && swapped.join() === 'false,true', 'Input and BPM open their pop-ups, one at a time');
+  check(inside && closed, 'over the left panel, and Escape closes them');
+
+  // only a BPM: low and mid take turns, high on the half beats, the same in effects and bars
+  const made = await page.evaluate(() => {
+    Sound.clear();
+    UI.setBpm(120);
+    const p = Project.data;
+    Object.assign(p.audio, { downbeat: 0 });
+    Project.changed('audio');
+    const at = (t) => ['bass', 'mid', 'high'].map((band) => +(Sound.values(p, t).made[band] > 0.5)).join('');
+    const seen = [0.01, 0.26, 0.51, 0.76].map(at).join(' ');
+    UI.followSound(0.01);
+    return {
+      seen,
+      bars: Object.values(UI.soundUi.bars)
+        .map(({ under }) => under.style.transform)
+        .join(' '),
+    };
+  });
+  check(made.seen === '101 001 011 001', `with only a BPM a plain pattern moves the bars (${made.seen})`);
 
   check(!errors.length, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
   await browser.close();

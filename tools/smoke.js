@@ -1039,7 +1039,7 @@ async function fillOnePerCell(page) {
   });
 
   // audio: a click track gives 120 BPM, beats every 0.5 s, swaps on the beat, and a sound track in the render
-  await page.locator('#audio input[type=file]').setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
+  await page.locator('#input-pop input[type=file]').setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
   await page.waitForFunction(() => Sound.buffer && Sound.analysis, null, { timeout: 30000 });
   const audioCheck = await page.evaluate(() => {
     const p = Project.data;
@@ -1077,7 +1077,7 @@ async function fillOnePerCell(page) {
       swaps: swaps.length >= 3 && swaps.every((t) => near(t, 1)),
       swapTimes: swaps.map((t) => t.toFixed(2)).join(' '),
       beat: values.beat > 0.8 && values.bass > 0.3,
-      track: /clicks120/.test(document.querySelector('#audio .track').textContent),
+      track: /clicks120/.test(document.querySelector('#input-pop .track').textContent),
     };
   });
   check(audioCheck.on && audioCheck.track, 'loading a track turns sound on and names it');
@@ -2456,7 +2456,9 @@ async function fillOnePerCell(page) {
   await pngPage.locator('#library-actions input[webkitdirectory]').setInputFiles(path.join(clips, 'Set A'));
   await pngPage.waitForFunction(() => Library.counts().ready === 9);
   await fillOnePerCell(pngPage);
-  await pngPage.locator('#audio input[type=file]').setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
+  await pngPage
+    .locator('#input-pop input[type=file]')
+    .setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
   await pngPage.waitForFunction(() => Sound.buffer);
   await showAll(pngPage);
   await pngPage.selectOption('#export select >> nth=1', 'png');
@@ -2540,7 +2542,7 @@ async function fillOnePerCell(page) {
     await helperPage.waitForFunction(() => Library.counts().ready === 9);
     await fillOnePerCell(helperPage);
     await helperPage
-      .locator('#audio input[type=file]')
+      .locator('#input-pop input[type=file]')
       .setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
     await helperPage.waitForFunction(() => Sound.buffer);
     await showAll(helperPage);

@@ -7,7 +7,7 @@
  * With `checks` the time left also shows for ten seconds at every whole ten minutes before midnight, flashing once a
  * second and without glitches, whether the digits are showing just then or not (see check).
  * The digits' colours (`colours`, `across`) and how see-through they are (`clear`) can each follow the sound, as reactions of
- * the Audio section (countColour, countClear); the sound never makes them hard to read when it matters (see skin).
+ * the Sound effects section (countColour, countClear); the sound never makes them hard to read when it matters (see skin).
  * `fourThree` keeps them inside the middle 4:3 of each screen, for 4:3 monitors that crop the 16:9 cell.
  *
  * Defines: Countdown

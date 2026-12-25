@@ -84,7 +84,7 @@ Object.assign(UI, {
         {},
         'Events',
         this.info(
-          'Now and then a cell breaks up for a moment:\n\nFreeze: holds a frame.\nStutter: repeats the last few frames.\nRewind: plays the last moments backwards.\nSmear: one row or column stretched across the rest.\nBlock bleed: blocks of the last frame drift over the new one, like a broken video file.\n\nEach slot (every N seconds, or every N beats of the Audio track) a cell has an event with this chance, picked from the ticked ones.'
+          'Now and then a cell breaks up for a moment:\n\nFreeze: holds a frame.\nStutter: repeats the last few frames.\nRewind: plays the last moments backwards.\nSmear: one row or column stretched across the rest.\nBlock bleed: blocks of the last frame drift over the new one, like a broken video file.\n\nEach slot (every N seconds, or every N beats) a cell has an event with this chance, picked from the ticked ones.'
         )
       ),
       el('div.blend-grid', {}, ...eventBoxes),
