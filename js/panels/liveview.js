@@ -1,5 +1,5 @@
 /* panels/liveview.js: the Live view: where live sources are made. In the middle, instead of the grid: a big preview of
- * the one being edited (alone, in the grid's cells, or over the whole wall), and a gallery of ready-made ones by group.
+ * the one being edited (1x1: alone, 2x2: in four cells, or over the whole wall), and a gallery of ready-made ones by group.
  * The right panel has every setting (panels/live.js); the left one lists the project's sources and sends this one to
  * Scenes.
  *
@@ -20,7 +20,7 @@
  * where it does in Scenes) or tall (the gallery over the transport), to compare.
  *
  * The preview draws with Generators.paint, as the cells do. It runs by itself while the transport is paused, on a clock
- * of its own (UI.liveStage.time); playing, it follows the transport and the track. Test beat is Generators.testSound.
+ * of its own (UI.liveStage.time); playing, it follows the transport. The sound is the project's Input (a track, a device, a BPM), playing or not.
  * The grid's own preview is covered meanwhile and draws nothing (Preview.covered). The gallery's pictures are ready-made
  * files (looks/, tools/look-pictures.js) and never move (playing under the pointer was too heavy).
  */
@@ -40,9 +40,8 @@ Object.assign(UI, {
   liveStage: {
     middle: 'composition', // what the middle shows: 'composition' (as in Scenes) | 'live' (the source being made)
     bar: 'slim', // the bottom bar: 'slim' (in the ruler's place) | 'tall' (the gallery over the transport)
-    view: 'one', // 'one' | 'cells' | 'wall'
-    test: false, // on the made-up beat (off: as the cells show it)
-    running: true,
+    view: 'one', // 'one' (1x1) | 'cells' (2x2) | 'wall'
+    running: true, // while the transport is paused (off: held still, for the tests)
     time: 0,
     last: 0,
     group: 'interface',
@@ -78,7 +77,7 @@ Object.assign(UI, {
       middle: this.toggles(
         [
           ['composition', 'Composition'],
-          ['live', 'Live preview'],
+          ['live', 'Preview'],
         ],
         (value) => this.showMiddle(value)
       ),
@@ -95,9 +94,9 @@ Object.assign(UI, {
       ),
       view: this.toggles(
         [
-          ['one', 'One'],
-          ['cells', 'In cells'],
-          ['wall', 'On the wall'],
+          ['one', '1x1'],
+          ['cells', '2x2'],
+          ['wall', 'Wall'],
         ],
         (value) => {
           stage.view = value;
@@ -105,20 +104,6 @@ Object.assign(UI, {
           this.refreshLiveView();
         }
       ),
-      sound: this.toggles(
-        [
-          ['track', 'Track'],
-          ['test', 'Test beat'],
-        ],
-        (value) => {
-          stage.test = value === 'test';
-          this.wakeLive();
-        }
-      ),
-      run: this.button('❚❚', () => {
-        stage.running = !stage.running;
-        this.refreshLiveView();
-      }),
       group: this.toggles(
         Object.entries(GEN_GROUPS).map(([key, [label]]) => [key, label]),
         pickGroup
@@ -144,7 +129,6 @@ Object.assign(UI, {
       undo: this.button('Undo the changes', () => this.dropLiveEdit()),
       go: this.button('Go to Scenes', () => this.setView('scenes')),
     });
-    controls.run.classList.add('icon');
     // in the order of the styles in their group: the newest ones first in Generative
     const styles = Object.values(GEN_GROUPS).flatMap(([, list]) => list);
     const place = ([, [, look]]) => styles.indexOf(look.style || GEN_LOOK_BASE.style || 'ascii');
@@ -179,6 +163,8 @@ Object.assign(UI, {
     $('#live-strip').append(el('div.live-options', {}, el('div'), el('div')));
     controls.middle.title =
       'What the middle shows: the composition, as in Scenes, or the live source you are making';
+    controls.view.title = 'The preview: one picture, four cells, or across the screens of your wall';
+    controls.groupPick.title = 'Which live sources the row shows';
     this.slideCards(controls.cards);
     $('#sources').append(
       controls.list,
@@ -218,15 +204,15 @@ Object.assign(UI, {
   /* The bottom bar's controls, in the slim bar or the tall one. */
   placeLive() {
     const stage = this.liveStage;
-    const { run, middle, view, sound, speed, groupPick, cards } = this.liveViewUi;
+    const { middle, view, speed, groupPick, cards } = this.liveViewUi;
     const slim = stage.bar === 'slim';
     if (slim) {
       const [upper, lower] = $('#live-strip .live-options').children;
-      upper.append(middle, view);
-      lower.append(groupPick, run, sound);
+      upper.append(middle);
+      lower.append(view, groupPick);
       $('#live-strip').append(cards);
     } else {
-      $('.live-bar').append(run, middle, view, sound, speed);
+      $('.live-bar').append(middle, view, speed);
       $('.live-gallery').append(cards);
     }
     document.body.classList.toggle('live-slim', slim);
@@ -560,12 +546,8 @@ Object.assign(UI, {
     const composition = stage.middle === 'composition';
     controls.middle.show(stage.middle);
     controls.bar.show(stage.bar);
-    for (const button of [...controls.view.children, ...controls.sound.children, controls.run])
-      button.disabled = composition; // (they're about the live preview)
+    for (const button of controls.view.children) button.disabled = composition; // (they're about the live preview)
     if (!screens.length) controls.view.querySelector('[data-value="wall"]').disabled = true;
-    controls.sound.show(this.liveTesting() ? 'test' : 'track');
-    controls.run.textContent = stage.running ? '❚❚' : '▶';
-    controls.run.title = stage.running ? 'Hold the preview still' : 'Run the preview';
     this.liveSays();
     // the look the picked source came from is lit; picking another source goes to its group
     const look = this.lookOf(gen);
@@ -581,11 +563,6 @@ Object.assign(UI, {
     if (moved) this.lookInView();
     this.tendCards();
     this.wakeLive();
-  },
-
-  /* is the preview on the made-up beat? */
-  liveTesting() {
-    return this.liveStage.test;
   },
 
   /* ── the preview ── */
@@ -751,8 +728,7 @@ Object.assign(UI, {
     if (!gen || !Generators.setup()) return;
     ctx.setTransform(cw / W, 0, 0, ch / H, 0, 0);
     const now = stage.time;
-    const test = this.liveTesting();
-    const paint = (rect, cell) => Generators.paint(ctx, rect, gen, project, now, { t: now, cell, test });
+    const paint = (rect, cell) => Generators.paint(ctx, rect, gen, project, now, { t: now, cell });
     if (box) {
       paint({ x: 0, y: 0, w: W, h: H }, null);
       // only the screens show it; a trace of the rest, to see how it runs on behind the bezels
@@ -771,7 +747,11 @@ Object.assign(UI, {
       ctx.lineWidth = 1 / scale;
       for (const rect of rects) ctx.strokeRect(...rect);
     } else if (stage.view === 'cells')
-      Preview.layout.rects.forEach((rect, index) => rect && paint(rect, project.cells[index].seed));
+      // four cells side by side, each its own way as far as Cells says (the project's first four; it may have fewer)
+      for (let i = 0; i < 4; i++) {
+        const rect = { x: ((i % 2) * W) / 2, y: ((i >> 1) * H) / 2, w: W / 2, h: H / 2 };
+        paint(rect, project.cells[i] ? project.cells[i].seed : i + 1);
+      }
     else paint({ x: 0, y: 0, w: W, h: H }, null);
   },
 

@@ -461,10 +461,10 @@ A cell can play a **live source** instead of clips: a picture made fresh every f
 
 **The Live view (key 3)** is where they're made:
 
-1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag; _Bar: Tall_ shows it in rows), or press **+ New**. The middle goes from the composition to the live preview; the _Composition / Live preview_ switch goes back.
-2. Set it up on the right and watch the big preview: **One** picture, **In cells** (your grid, each cell its own way) or
-   **On the wall** (across your screens). It runs with the transport paused; **Test beat** plays it to a made-up beat,
-   **Track** to your music. **Full** fills the screen.
+1. Pick one in the gallery at the bottom (it scrolls sideways: wheel or drag; _Bar: Tall_ shows it in rows), or press **+ New**. The middle goes from the composition to the live preview; the _Composition / Preview_ switch goes back.
+2. Set it up on the right and watch the big preview: **1x1** (one picture), **2x2** (four cells, each its own way) or
+   **Wall** (across your screens). It runs with the transport paused, to the project's sound: with no music, set the
+   Input beside the timeline to a BPM to see it react. **Full** fills the screen.
 3. **Send to Scenes** (left): to the source lists only, or straight into picked cells, every cell, the whole wall (one
    picture over all screens, as a video matrix group) or one of your folders.
 
@@ -644,7 +644,7 @@ there a change shows in the cells at once.
 
 They react to the track's analysis (bass, mid, high and the beats), or to a BPM as the input; with neither nothing
 pulses: movement goes on evenly, and only what changes from time to time (another pattern, a survey's steps, _Glitch_, _Hits_
-and _Highlights_, the first two not on maps) keeps to a steady 120 BPM. **Test beat** in the Live view shows how one reacts. In a grid full of plain line or 3D shapes the preview works them out a little smaller to stay
+and _Highlights_, the first two not on maps) keeps to a steady 120 BPM. Set the Input to a BPM to see how one reacts without music. In a grid full of plain line or 3D shapes the preview works them out a little smaller to stay
 smooth, and smaller still when Quality Auto steps down; the render draws every pixel. Nothing is decoded, so a live cell costs the graphics card no video decoding, and the render
 draws exactly what the preview shows. Filters, the Look, the Frame and video matrix groups work on them as on
 clips.

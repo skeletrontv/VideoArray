@@ -1487,7 +1487,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -4030,14 +4031,14 @@ body[data-view='sources'].live-slim #live-strip {
   flex-direction: column;
   flex: none;
   justify-content: space-between;
-  width: 392px;
+  width: 264px;
 }
 .live-options > div {
   display: flex;
   gap: 8px;
 }
 .live-options .toggles {
-  flex: 1 0 auto;
+  flex: 1 1 0;
 }
 .live-options select {
   flex: 1 1 0;
@@ -4047,14 +4048,9 @@ body[data-view='sources'].live-slim #live-strip {
   height: var(--control);
 }
 .live-options .toggles button {
-  flex: 1 1 auto;
-  padding: 0 6px;
+  flex: 1 1 0;
+  padding: 0 4px;
   text-align: center;
-}
-.live-options button.icon {
-  flex: none;
-  width: var(--control);
-  padding: 0;
 }
 :is(.live-options, .live-bar) button:disabled {
   opacity: 0.35;
