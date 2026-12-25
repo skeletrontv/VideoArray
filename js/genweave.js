@@ -301,15 +301,19 @@ const GenWeave = {
   plans: new Map(), // key → plan, the last used last
   /* → { W, H, eyes, ropes: [{ …, pts, turns, phase, z0, first: its first row }], rows, count, data: the pieces (three
      points of four numbers each, see VERTEX), depth: what `order` needs of each, long: … } */
-  plan(gen, aspect, seed) {
+  KEPT: 5000, // ms
+  plan(gl, gen, aspect, seed) {
     const settings = [gen.weave, seed, gen.zoom, gen.amount, gen.density, gen.width];
     const key = JSON.stringify([settings, this.wall ? this.wall.key : aspect.toFixed(2)]);
+    const now = performance.now();
     let plan = this.plans.get(key);
     if (plan) this.plans.delete(key);
-    else plan = this.grow(gen, aspect, seed);
+    if (!plan || (plan.gl !== gl && !plan.data)) plan = this.grow(gen, aspect, seed);
+    plan.used = now;
     this.plans.set(key, plan);
-    if (this.plans.size > 8) {
-      const [[oldest, old]] = this.plans;
+    // (a grid of cells each with its own needs them all, every frame)
+    for (const [oldest, old] of this.plans) {
+      if (this.plans.size <= 8 || (now - old.used < this.KEPT && this.plans.size <= 100)) break;
       this.plans.delete(oldest);
       if (old.texture && !old.gl.isContextLost()) old.gl.deleteTexture(old.texture);
     }
@@ -743,7 +747,7 @@ const GenWeave = {
     const { ages, notch, hit, push, tense } = state.angel;
     const card = this.setup(gl, w, h);
     // (on a wall what the Live view showed of it, whatever Cells says: there is only one)
-    const plan = this.plan(gen, w / h, this.wall ? gen.seed : Math.round(state.uOwn) + gen.seed * 997);
+    const plan = this.plan(gl, gen, w / h, this.wall ? gen.seed : Math.round(state.uOwn) + gen.seed * 997);
     const t = state.uTime;
     const { STEPS, POINTS, RINGS } = this;
     const silent = !!state.silent;
@@ -806,6 +810,7 @@ const GenWeave = {
       data.set(plan.data.subarray(0, plan.count * 12));
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, this.WIDE, high, 0, gl.RGBA, gl.FLOAT, data);
       plan.high = high;
+      plan.data = null; // (it's all on the card now)
     }
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, plan.texture);
