@@ -54,12 +54,14 @@ function check(ok, message) {
         { ...Generators.defaults(), ...GEN_LOOK_BASE, ...GEN_LOOKS[look][1], seed: 77, id: 'test', ...more },
       ])[0];
     return Object.entries(GEN_LOOKS)
-      .filter(([, [, look]]) => ['dots', 'vectors', 'screens', 'bio', 'angels'].includes(look.style))
+      .filter(([, [, look]]) =>
+        ['dots', 'vectors', 'screens', 'bio', 'angels', 'statues'].includes(look.style)
+      )
       .map(([key]) => key);
   });
   check(
     keys.length >= 38,
-    `there are ${keys.length} ready-made pixel, vector, screen, biology and angel sources`
+    `there are ${keys.length} ready-made pixel, vector, screen, biology, angel and statue sources`
   );
   const wrong = await page.evaluate(async (keys) => {
     const wrong = [];

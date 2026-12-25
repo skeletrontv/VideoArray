@@ -114,9 +114,17 @@ function check(ok, message) {
       palette: GEN_PALETTES,
       scenes: GEN_SCENES,
       atLoop: GEN_AT_LOOP,
+      statue: auto(GEN_STATUES),
+      partA: auto(GEN_STATUE_PARTS),
+      partB: auto(GEN_STATUE_PARTS),
+      wander: GEN_STATUE_WAYS,
+      stone: GEN_STATUE_STONES,
+      floats: GEN_STATUE_FLOATS,
+      detail: GEN_STATUE_DETAILS,
+      spin: { 0: 1, 12.5: 1, 40: 1 },
       loopEffect: { ...BLEND_MODES, ...TRANSITIONS },
     };
-    for (const triggers of [GEN_TRIGGERS, GEN_BIO_SOUND, GEN_ANGEL_SOUND])
+    for (const triggers of [GEN_TRIGGERS, GEN_BIO_SOUND, GEN_ANGEL_SOUND, GEN_STATUE_SOUND])
       for (const key of Object.keys(triggers)) tables[key] = GEN_SOURCES;
     const lost = [];
     let tried = 0;
@@ -128,7 +136,7 @@ function check(ok, message) {
       }
     };
     for (const [key, table] of Object.entries(tables))
-      for (const value of Object.keys(table)) opens(value, { [key]: value });
+      for (const value of Object.keys(table)) opens(value, { [key]: key === 'spin' ? Number(value) : value });
     for (const [name, [, look]] of Object.entries(GEN_LOOKS)) opens(name, { ...GEN_LOOK_BASE, ...look });
     return { lost, tried };
   });
