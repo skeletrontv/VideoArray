@@ -85,7 +85,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   (`REACT_PAINTERS`) borrow transition painters with the cell's own picture, copied from what's drawn so far.
 - The sound's block (`js/panels/soundblock.js`, `#sound` in `#transport`, left of the ruler in every view; `js/panels/audio.js` is only
   Sound effects): On / Off is `audio.on` (an input stays open while off; `Sound.liveOn` asks for both), Input and BPM open
-  pop-ups over the left panel, the bars show `Sound.values` from the transport's own loop (`followSound`). Trigger lines:
+  pop-ups above the block (`showSoundPop`), the bars show `Sound.values` from the transport's own loop (`followSound`). Trigger lines:
   `audio.lines[band]`, null until placed, when `AUDIO_LINES` only draws it. A band's hits (`Sound.hitTimes`) come from the line only
   once it's placed, so older projects keep theirs; an effect with `how: 'trigger'` always goes by the line (`Sound.fired`,
   `crossTimes`: once a crossing, again below `REARM` of the line). Live levels are measured against `tops`, which fade slowly

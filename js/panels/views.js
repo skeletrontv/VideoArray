@@ -154,5 +154,6 @@ Object.assign(UI, {
     window.dispatchEvent(new Event('resize')); // the middle column's width changed
     if (view.sequencer) this.refreshSequencer();
     if (key === 'sources' || before === 'sources') this.enterLiveView();
+    if (this.soundUi && this.soundUi.open) this.showSoundPop(this.soundUi.open, true); // (the bar may have moved)
   },
 });

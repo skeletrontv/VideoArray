@@ -2466,16 +2466,19 @@ body.exporting #sound {
   opacity: 0.2;
   pointer-events: none;
 }
-/* the Input and BPM pop-ups: over the left panel, their foot level with the block's */
+/* the Input and BPM pop-ups: above the block, as wide as it is in a wide window, standing on the bar's edge */
 .sound-pop {
   position: fixed;
   z-index: 40;
-  left: 0;
   box-sizing: border-box;
-  width: var(--side);
+  width: 276px;
   padding: 0 12px 12px;
   border: 1px solid var(--line-strong);
-  border-left: 0;
+  border-width: 1px 1px 0 0;
+}
+.sound-pop .blend-grid {
+  grid-template-columns: auto auto;
+  white-space: nowrap;
 }
 .sound-pop h2 {
   position: sticky;

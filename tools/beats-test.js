@@ -422,14 +422,30 @@ function makeMedia() {
   const input = await page.locator('#input-pop').isVisible();
   await page.click('#beat');
   const swapped = [await page.locator('#input-pop').isVisible(), await page.locator('#bpm-pop').isVisible()];
-  const inside = await page.evaluate(() => {
-    const pop = $('#bpm-pop').getBoundingClientRect();
-    return pop.right <= $('#left').getBoundingClientRect().right + 1 && pop.bottom <= innerHeight + 1;
+  const places = await page.evaluate(async () => {
+    const wrong = [];
+    for (const view of Object.keys(UI.VIEWS)) {
+      UI.setView(view);
+      for (const name of ['input', 'bpm']) {
+        UI.showSoundPop(name, true); // (while the view is still on its way)
+        ViewMotion.stop();
+        const pop = $(`#${name}-pop`).getBoundingClientRect();
+        const bar = $('#transport').getBoundingClientRect();
+        const rests = Math.abs(pop.bottom - bar.top) < 1 && Math.abs(pop.left - bar.left) < 1;
+        if (!rests || pop.top < $('#views').getBoundingClientRect().bottom - 1) wrong.push(`${view} ${name}`);
+      }
+    }
+    UI.setView('scenes');
+    ViewMotion.stop();
+    return wrong;
   });
   await page.keyboard.press('Escape');
   const closed = !(await page.locator('#bpm-pop').isVisible());
   check(input && swapped.join() === 'false,true', 'Input and BPM open their pop-ups, one at a time');
-  check(inside && closed, 'over the left panel, and Escape closes them');
+  check(
+    !places.length && closed,
+    `they stand on the block in every view, and Escape closes them (${places.join() || 'all'})`
+  );
 
   // only a BPM: low and mid take turns, high on the half beats, the same in effects and bars
   const made = await page.evaluate(() => {
