@@ -232,7 +232,8 @@ Object.assign(UI, {
         0,
         GenStatues.CLOSEST * 100,
         1,
-        (value) => set((gen) => (gen.zoom = value / 100)),
+        (value) =>
+          set((gen) => (gen.zoom = Math.min(value / 100, gen.style === 'statues' ? GenStatues.CLOSEST : 1))),
         (value) => String(value).padStart(3, ' ')
       ),
       statuePunch: this.amount((value) => set((gen) => (gen.punch = value))),
@@ -1102,6 +1103,7 @@ Object.assign(UI, {
     } else {
       if (value === 'maps' && gen.style === 'maps' && gen.play === 'city') gen.play = 'survey';
       gen.style = value;
+      if (value !== 'statues') gen.zoom = Math.min(gen.zoom, 1); // (only theirs goes further)
       // (what breaks out of the stone needs a colour of its own)
       if (['statues', 'crucifix'].includes(value) && gen.palette === 'one') gen.palette = 'two';
     }
