@@ -41,11 +41,19 @@ const { chromium } = require('playwright');
     };
 
     // its way: no jumps or jerks (in views), the target in sight from the lock on and in the middle once there
-    for (const land of ['mountains', 'islands', 'montreal']) {
-      const gen = make({ land, camMix: 'same', camShake: 0, camSpeed: 0.2 });
+    // (and with a round over the land first and a turn while it is there)
+    const round = { scout: 1, rounds: 1, zoom: 0.7 };
+    for (const [land, name = land, more = {}] of [
+      ['mountains'],
+      ['islands'],
+      ['montreal'],
+      ['mountains', 'mountains, scan and turn', round],
+      ['montreal', 'montreal, scan and turn', round],
+    ]) {
+      const gen = make({ land, camMix: 'same', camShake: 0, camSpeed: 0.2, ...more });
       await settle(gen);
       const when = shotAt(gen, 0).m.when;
-      const worst = { step: 0, jerk: 0, outside: 0, lost: 0, off: 0 };
+      const worst = { step: 0, jerk: 0, outside: 0, lost: 0, off: 0, spun: 0, turn: 0, went: 0 };
       const places = new Set();
       let before = null;
       let speed = null;
@@ -65,6 +73,9 @@ const { chromium } = require('playwright');
         }
         places.add(m.spot.name);
         if (before) {
+          // (a whole turn is none)
+          const spun = m.cam.spin - before.spin;
+          worst.spun = Math.max(worst.spun, Math.abs(Math.sin(spun / 2)));
           const now = [wrap(x - before.x) / span, wrap(y - before.y) / span, Math.log(span / before.span)];
           worst.step = Math.max(worst.step, Math.hypot(...now));
           // (a real place's edge stops it)
@@ -72,9 +83,11 @@ const { chromium } = require('playwright');
             worst.jerk = Math.max(worst.jerk, Math.hypot(...now.map((v, k) => v - speed[k])));
           speed = now;
         }
-        before = { x, y, span };
+        worst.turn = Math.max(worst.turn, Math.abs(m.cam.spin));
+        if (m.at < when.begin) worst.went = Math.max(worst.went, Math.hypot(dx, dy));
+        before = { x, y, span, spin: m.cam.spin };
       }
-      out.cameras[land] = { ...worst, places: places.size };
+      out.cameras[name] = { ...worst, places: places.size };
     }
 
     // nothing on it goes by the beats, whatever they do: the camera's place and the lines' weights the same as with a tempo
@@ -244,11 +257,16 @@ const { chromium } = require('playwright');
   });
 
   for (const [land, one] of Object.entries(got.cameras)) {
-    const { step, jerk, outside, lost, off, places } = one;
+    const { step, jerk, outside, lost, off, places, spun, turn, went } = one;
     check(step < 0.08 && jerk < 0.006, `${land}: the view moves without a jump or a jerk (${step.toFixed(3)}, ${jerk.toFixed(4)})`); // prettier-ignore
     check(
       !outside && !lost && off < 1e-6,
       `${land}: the target is in sight from the lock on, and in the middle all through a zoom`
+    );
+    const turns = /turn/.test(land);
+    check(
+      spun < 0.03 && (turns ? turn > 6.2 && went > 0.6 : turn === 0 && went === 0),
+      `${land}: ${turns ? 'a scan first and a whole turn there, without a jump' : 'no scan and no turn'} (${went.toFixed(2)}, ${turn.toFixed(2)}, ${spun.toFixed(3)})`
     );
     check(places === 6, `${land}: another target each time (${places} of 6)`);
   }

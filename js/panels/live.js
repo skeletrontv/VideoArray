@@ -424,6 +424,8 @@ Object.assign(UI, {
         (value) => set((gen) => (gen.pace = Number(value)))
       ),
       closer: this.amount((value) => set((gen) => (gen.closer = value))),
+      scout: this.amount((value) => set((gen) => (gen.scout = value))),
+      rounds: this.amount((value) => set((gen) => (gen.rounds = value))),
       ...this.lensControls(set),
       finish: this.toggles(Object.entries(GEN_FINISHES), (value) => set((gen) => (gen.finish = value))),
       density: this.amount((value) => set((gen) => (gen.density = value))),
@@ -857,6 +859,22 @@ Object.assign(UI, {
             controls.closer.readout,
             this.info(
               'How close it gets to a target: 3 to 12 times. Zoom, above, says how far off it starts: 0 is the furthest.'
+            )
+          ),
+          this.row(
+            'Scan',
+            controls.scout,
+            controls.scout.readout,
+            this.info(
+              'Before each target the wide view goes round over the land, this far out. 0: it goes straight to the target. Turn Zoom, above, up a little, so there is land left to go over.'
+            )
+          ),
+          this.row(
+            'Turn',
+            controls.rounds,
+            controls.rounds.readout,
+            this.info(
+              'How far the view turns round the target while it is close, always seen from straight above: 100% is once round.'
             )
           ),
           this.lensRows(controls)
@@ -1566,7 +1584,7 @@ Object.assign(UI, {
     const seek = play === 'seek';
     controls.seekRows.hidden = !seek;
     controls.seekEvery.show(String(gen.pace));
-    controls.closer.show(gen.closer);
+    for (const key of ['closer', 'scout', 'rounds']) controls[key].show(gen[key]);
     if (seek) this.refreshLens(gen);
     controls.callSound.hidden = controls.strobeRow.hidden = seek; // (nothing on it flickers)
     controls.wireRows.hidden = !city && play !== 'journey';

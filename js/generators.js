@@ -668,6 +668,8 @@ const Generators = {
           'scrollSpeed',
           'traffic',
           'closer',
+          'scout',
+          'rounds',
         ])
           out[key] = clamp(
             Number(out[key]) || 0,

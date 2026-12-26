@@ -28,12 +28,15 @@ const GenScan = {
     const { lens, wide } = one.m;
     const old = (path) => {
       if (!this.reveals(lens.shot)) return;
-      const { x, y, span } = lens.old;
+      const { x, y, span, spin } = lens.old;
       ctx.save();
       ctx.beginPath();
       path();
       ctx.clip('evenodd');
-      sharp(ctx, box, { cam: { ...one.its.cam, x: mod(x, 1), y: mod(y, 1), span }, closer: wide / span });
+      sharp(ctx, box, {
+        cam: { ...one.its.cam, x: mod(x, 1), y: mod(y, 1), span, spin },
+        closer: wide / span,
+      });
       ctx.restore();
     };
     const from = { all: 'down', tiles: 'right' }[lens.shot.from] || lens.shot.from;

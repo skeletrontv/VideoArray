@@ -289,7 +289,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `random()` calls it leaves alone); a linked follower gets `gen.vast`. Its level lines (`state.smooth` → `view.fine` → `uFine`)
   fade in between each two as it gets closer; `uFine` below 0 draws the other maps as before. `tools/seek-test.js`.
   The target is in the very middle from the moment the view goes in till it's out again (`look`; near a real land's edge the
-  wide view is less wide for it): the test checks.
+  wide view is less wide for it): the test checks. `gen.scout` puts a loop over the land (`round`) before each target, and all the steps
+  come `SCOUT` later then: ask `steps(gen)` / `s.when`, never `STEPS`. `gen.rounds` turns the view while it is close (`cam.spin`, back to
+  none or a whole turn on the way out). Both are 0 by default and then draw as before.
   Its transitions (`js/genlens.js` → `GenLens`, `js/genscan.js` → `GenScan`, panel `js/panels/lens.js`, `gen.cam…`): a shot is
   one of each of `CAM_MOVES`, `CAM_BREAKS`, `CAM_FROM`, `CAM_FOCUS`, `CAM_LIGHT`, `CAM_SCANS` and a shake; `pick` says which for
   a zoom (`camMix`), `times` how long (`GenSeek.when` puts them in the cycle), `way` / `shaken` move the camera, `at` works
