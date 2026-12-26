@@ -93,6 +93,81 @@ const Scenes = {
     if (rest.length) scene.data.spare = rest;
   },
 
+  /* ── several scenes picked in the Scenes list: an edit of the open one goes to the others too ── */
+
+  picked: () => [], // their ids (the list says: panels/scenes.js)
+
+  /* the picked scenes beside the open one; none while the open one isn't among them */
+  others(project) {
+    const ids = this.picked();
+    if (ids.length < 2 || !ids.includes(project.openScene)) return [];
+    return project.scenes.filter((scene) => scene.id !== project.openScene && ids.includes(scene.id));
+  },
+
+  /* What is the cell's place in its scene rather than a setting: an edit of these stays in the open scene. */
+  CELL_OWN: ['source', 'order', 'synced', 'offset', 'matrix', 'seed'],
+
+  /* The edit just made to the working setup (against the open scene, not synced yet), made to `others` as well: only the
+     settings it changed, or all of the keys in `whole` (a preset). Their cells keep what they play; a cell's own settings go
+     to the cell in the same place. `composition`: the shared grid before the edit. */
+  editAll(project, others, whole, composition) {
+    const open = this.find(project, project.openScene);
+    const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const plain = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+    const merge = (target, before, after) => {
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+        if (same(before[key], after[key])) continue;
+        if (plain(before[key]) && plain(after[key]) && plain(target[key]))
+          merge(target[key], before[key], after[key]);
+        else if (after[key] === undefined) delete target[key];
+        else target[key] = clone(after[key]);
+      }
+    };
+    const pick = (data, keys) => Object.fromEntries(keys.map((key) => [key, data[key]]));
+
+    const settings = SCENE_KEYS.filter(
+      (key) => !COMPOSITION_KEYS.includes(key) && !['ownGrid', 'cells', 'spans', ...whole].includes(key)
+    );
+    const [was, is] = [pick(open.data, settings), pick(project, settings)];
+    const gridWas = open.data.ownGrid ? open.data : composition || open.data;
+    const grid = {};
+    for (const key of COMPOSITION_KEYS) if (!same(gridWas[key], project[key])) grid[key] = project[key];
+    const ownGrid = !!open.data.ownGrid !== !!project.ownGrid;
+    const resized = open.data.cells.length !== project.cells.length || 'cols' in grid || 'rows' in grid;
+
+    for (const { data } of others) {
+      // (one from an older project may lack a whole section)
+      if (settings.some((key) => data[key] === undefined && !same(was[key], is[key]))) {
+        const full = Project.normalise(clone(data));
+        for (const key of settings) data[key] ??= clone(full[key]);
+      }
+      merge(data, was, is);
+      for (const key of whole) data[key] = clone(project[key]);
+      if (!resized)
+        project.cells.forEach((cell, i) => {
+          const [before, own] = [open.data.cells[i], data.cells[i]];
+          if (!own || before.seed !== cell.seed || !same(before.source, cell.source)) return; // (another cell came here)
+          const keys = Object.keys(cell).filter((key) => !this.CELL_OWN.includes(key));
+          merge(own, pick(before, keys), pick(cell, keys));
+        });
+      if (ownGrid) {
+        if (project.ownGrid) this.moveGrid(project, data, composition || project);
+        data.ownGrid = project.ownGrid;
+      } else if (data.ownGrid) this.moveGrid(project, data, { ...data, ...grid });
+      else if (project.ownGrid) Object.assign(project.composition, grid); // (its grid is the shared one)
+    }
+  },
+
+  /* a scene's own data on another grid; the cells that don't fit wait in `spare` */
+  moveGrid(project, data, grid) {
+    const { cells, spare = [] } = data;
+    this.regrid(project, data, grid, spare);
+    const rest = [...cells, ...spare].slice(data.cells.length);
+    if (rest.length) data.spare = rest;
+    else delete data.spare;
+  },
+
   /* ── the grid all scenes share ── */
 
   composition: (project) => Object.fromEntries(COMPOSITION_KEYS.map((key) => [key, project[key]])),
@@ -438,8 +513,8 @@ const Scenes = {
 
   /* A cell a 'groups' scene bar puts over another scene: its 'auto' settings follow its own scene, not the
      scene below, as far as a cell can say so (its filter and what is on or off; amounts are the picture's). */
-  ownCell(cell, scene) {
-    const data = Project.normalise(JSON.parse(JSON.stringify(scene.data)));
+  ownCell(cell, sceneData) {
+    const data = Project.normalise(JSON.parse(JSON.stringify(sceneData)));
     const own = JSON.parse(JSON.stringify(cell));
     const set = (key, value) => {
       if (own[key] === 'auto' || own[key] === undefined) own[key] = value;
@@ -512,7 +587,7 @@ const Scenes = {
       if (bar.claim === 'groups' && sameGrid && letters.size) {
         // the scene's groups take letters the cells below don't use (once the cells they replace are gone)
         cells.forEach((cell, index) => {
-          if (cell.matrix) data.cells[index] = Object.assign(this.ownCell(cell, scene), { matrix: '' });
+          if (cell.matrix) data.cells[index] = Object.assign(this.ownCell(cell, own), { matrix: '' });
         });
         for (const letter of letters) {
           const to = free();

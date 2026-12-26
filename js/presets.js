@@ -62,7 +62,8 @@ const Presets = {
      (one undo step). */
   apply(...presets) {
     for (const preset of presets) this.put(preset);
-    Project.changed('preset', { apart: true });
+    const whole = Object.keys(PRESET_PARTS).filter((part) => presets.some((preset) => preset.parts[part]));
+    Project.changed('preset', { apart: true, whole });
   },
 
   put(preset) {

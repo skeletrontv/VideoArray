@@ -162,7 +162,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `Scenes.keepGrid`), and a scene plays and opens on them unless its `ownGrid` is on. Read a scene through `Scenes.dataOf(project, scene)`,
   never `scene.data.cols` / `cells` for what it shows; cells that don't fit wait in `data.spare`.
   Settings a scene keeps are `SCENE_KEYS`; anything new that belongs to the look of a grid goes there too.
-  A scene changes only through edits while it is open in Scenes (`Scenes.syncOpen`, from `Project.changed`) or
+  Several scenes picked in the list: `Project.changed` first makes the open one's edit to the others (`Scenes.editAll`: what differs from the
+  open scene's data, setting by setting; `whole` for a preset; never what a cell plays), so an edit must not touch what it didn't mean to change.
+  A list's names are `UI.nameField` + `nameRow`: a double click edits, a click is the row's.
+  A scene changes only through edits while it is open in Scenes (or picked with it; `Scenes.syncOpen`, from `Project.changed`) or
   the sequencer's bar edits, and `Scenes.at` builds only from scenes (a gap in the base layer is `Scenes.gap`,
   an empty grid, never the working setup). Never hand a scene's `data` (or anything
   in it) to the working setup or another scene without a deep copy; `tools/scenes-test.js` checks all of this.

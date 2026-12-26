@@ -156,9 +156,38 @@ function check(ok, message) {
   });
   const scenes = rows('#scenes');
   const open = () => project('data.scenes.findIndex((scene) => scene.id === data.openScene)');
-  await scenes.nth(0).locator('input').click();
+  await scenes.nth(0).locator('.scene-grid').click();
   check((await open()) === 0, 'a click opens a scene');
-  await scenes.nth(2).locator('input').click(shift);
+  const name = scenes.nth(1).locator('.name-field');
+  const typing = () => page.evaluate(() => document.activeElement.matches('input'));
+  const at = await name.boundingBox();
+  const spot = [at.x + 30, at.y + at.height / 2];
+  await page.mouse.click(...spot);
+  check(
+    (await open()) === 1 && !(await typing()) && (await picked('#scenes')) === '1',
+    'a click on a name opens the scene and edits nothing'
+  );
+  await page.waitForTimeout(600);
+  await scenes.nth(0).locator('.scene-grid').click();
+  await page.mouse.dblclick(...spot);
+  check(
+    (await typing()) && (await open()) === 1,
+    'a double click on another scene opens it and edits its name'
+  );
+  await page.keyboard.type('Renamed');
+  await page.keyboard.press('Enter');
+  const second = () => project('data.scenes[1].name');
+  check((await second()) === 'Renamed' && !(await typing()), 'Enter keeps the name');
+  await undo();
+  check((await second()) === 'Scene 2' && (await name.inputValue()) === 'Scene 2', 'one undo takes it back');
+  await page.waitForTimeout(600);
+  await page.mouse.dblclick(...spot);
+  await page.keyboard.type('Nothing');
+  await page.keyboard.press('Escape');
+  check((await second()) === 'Scene 2' && (await name.inputValue()) === 'Scene 2', 'Escape drops it');
+  await page.waitForTimeout(600);
+  await scenes.nth(0).locator('.scene-grid').click();
+  await scenes.nth(2).locator('.scene-grid').click(shift);
   check(
     (await picked('#scenes')) === '0,1,2' && (await open()) === 0,
     'Shift + click picks, and opens nothing'
@@ -171,8 +200,8 @@ function check(ok, message) {
   );
   await undo();
   asked.length = 0;
-  await scenes.nth(3).locator('input').click(ctrl);
-  await scenes.nth(0).locator('input').click(ctrl);
+  await scenes.nth(3).locator('.scene-grid').click(ctrl);
+  await scenes.nth(0).locator('.scene-grid').click(ctrl);
   await scenes.nth(3).locator('button', { hasText: '×' }).click();
   check(
     (await project('data.scenes.map((s) => s.name).join()')) === 'Scene 1,Scene 5' &&
@@ -182,10 +211,88 @@ function check(ok, message) {
   );
   await undo();
   check((await project('data.scenes.length')) === 5, 'one undo brings them back');
-  await scenes.nth(0).locator('input').click();
-  await scenes.nth(1).locator('input').click(ctrl);
+  await scenes.nth(0).locator('.scene-grid').click();
+  await scenes.nth(1).locator('.scene-grid').click(ctrl);
   await scenes.nth(4).locator('button', { hasText: '×' }).click();
   check((await project('data.scenes.length')) === 4, '× on another row deletes just that one');
+
+  // ── an edit with several scenes picked ──
+  const edits = await page.evaluate(() => {
+    const p = () => Project.data;
+    const on = (n) => p().scenes[n].data;
+    const pick = (...ids) => {
+      UI.scenePicks.only(p().scenes[ids[0]].id);
+      UI.openScene(p().scenes[ids[0]]);
+      UI.scenePicks.ids = ids.map((n) => p().scenes[n].id);
+      UI.scenesPicked();
+    };
+    const tick = (box) => box.click();
+    const say = (values) => values.map(Number).join('');
+    const out = {};
+    const plays = (n) => Scenes.dataOf(p(), p().scenes[n]).fourThree;
+    // scene 3 has a grid of its own
+    pick(2);
+    tick(UI.compositionUi.ownGrid);
+    pick(0, 1);
+    p().look.grain = 0.3; // each its own to begin with
+    Project.changed('look', { apart: true });
+    pick(1);
+    p().look.vignette = 0.7;
+    p().cells[0].source = { kind: 'clip', id: 'mine' };
+    p().cells[4].fourThree = 'off';
+    Project.changed('cells', { apart: true });
+
+    pick(0, 1);
+    tick(UI.compositionUi.fourThree);
+    out.unpickedOwn = say([plays(0), plays(1), plays(2)]) === '110';
+    tick(UI.compositionUi.fourThree);
+    pick(0, 2);
+    Project.history.lastAt = -1e9; // (a step of its own)
+    const steps = Project.history.past.length;
+    tick(UI.compositionUi.fourThree);
+    out.fourThree = say([p().fourThree, plays(0), plays(2)]) === '111';
+    out.oneStep = Project.history.past.length === steps + 1;
+    Project.undo();
+    out.undone = say([p().fourThree, plays(0), plays(2)]) === '000';
+    // the open one is the one with its own grid
+    pick(2, 0);
+    tick(UI.compositionUi.fourThree);
+    out.fromOwn = say([plays(0), plays(2)]) === '11';
+    tick(UI.compositionUi.fourThree);
+    out.back = say([plays(0), plays(2)]) === '00';
+    UI.setGrid(2, 2);
+    const kept = Scenes.dataOf(p(), p().scenes[0]);
+    out.grid = kept.cells.length === 4 && on(2).cells.length === 4 && on(2).spare.length === 12;
+    Project.undo();
+
+    pick(0, 1);
+    p().look.bloom = 0.4;
+    p().cells[2].fourThree = 'on';
+    p().cells[3].source = { kind: 'clip', id: 'new' };
+    Project.changed('look', { apart: true });
+    out.touched = on(1).look.bloom === 0.4 && on(2).look.bloom !== 0.4;
+    out.rest = on(1).look.vignette === 0.7 && on(0).look.vignette !== 0.7;
+    out.cell = on(1).cells[2].fourThree === 'on' && on(1).cells[4].fourThree === 'off';
+    out.content =
+      on(1).cells[0].source.id === 'mine' && !on(1).cells[3].source && on(0).cells[3].source.id === 'new';
+    const preset = Presets.add('All', ['look']);
+    Presets.apply(preset);
+    out.preset = JSON.stringify(on(1).look) === JSON.stringify(on(0).look);
+    Presets.remove(preset);
+    out.note = /2 picked/.test(UI.scenesUi.note.textContent);
+
+    // opening another one is no edit
+    const was = JSON.stringify([on(0), on(1), on(2)]);
+    UI.openScene(p().scenes[1]);
+    UI.openScene(p().scenes[2]);
+    out.opening = JSON.stringify([on(0), on(1), on(2)]) === was;
+    return Object.keys(out).filter((key) => !out[key]);
+  });
+  check(!edits.length, `with several scenes picked an edit goes to all of them, and only that (${edits})`);
+  await scenes.nth(0).locator('.scene-grid').click();
+  await scenes.nth(1).locator('.scene-grid').click(ctrl);
+  await scenes.nth(0).locator('.scene-grid').click(ctrl);
+  check((await open()) === 1 && (await picked('#scenes')) === '1', 'the open scene is always a picked one');
 
   // ── presets ──
   await page.evaluate(() => {
@@ -196,14 +303,23 @@ function check(ok, message) {
     document.querySelector('section[data-key="presets"]').classList.remove('collapsed');
   });
   const presets = rows('#presets');
-  await presets.nth(0).locator('input').click();
-  await presets.nth(1).locator('input').click(ctrl);
+  await presets.nth(0).locator('.scene-grid').click();
+  await presets.nth(1).locator('.scene-grid').click(ctrl);
+  await presets.nth(2).locator('.scene-grid').dblclick();
+  await page.keyboard.type('Edges');
+  await page.keyboard.press('Enter');
+  check(
+    (await page.evaluate(() => Presets.list.map((p) => p.name).join())) === 'Look,Mosh,Edges',
+    'a double click renames a preset too'
+  );
+  await presets.nth(0).locator('.scene-grid').click();
+  await presets.nth(1).locator('.scene-grid').click(ctrl);
   const steps = await page.evaluate(() => Project.history.past.length);
   await presets.nth(0).getByText('Apply').click();
   check((await page.evaluate(() => Project.history.past.length)) - steps <= 1, 'Apply is one undo step');
   await presets.nth(1).locator('button', { hasText: '×' }).click();
   check(
-    (await page.evaluate(() => Presets.list.map((p) => p.name).join())) === 'Frame',
+    (await page.evaluate(() => Presets.list.map((p) => p.name).join())) === 'Edges',
     '× deletes both presets'
   );
 

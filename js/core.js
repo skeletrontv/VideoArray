@@ -570,9 +570,15 @@ const Project = {
 
   /* Call after every edit: saves, and tells the preview and panels to refresh. `apart`: this edit is its own undo
      step even right after another of its kind (a paste, a swap, a drop: one action each, never a slider drag). */
-  changed(what = 'cells', { apart = false } = {}) {
+  changed(what = 'cells', { apart = false, whole = [] } = {}) {
+    const { composition } = this.data;
     Scenes.keepGrid(this.data);
-    if (this.data.openScene && what !== 'scenes') Scenes.syncOpen(this.data);
+    if (this.data.openScene && what !== 'scenes') {
+      // ('all': another scene or project came in, that's no edit)
+      const others = what === 'all' ? [] : Scenes.others(this.data);
+      if (others.length) Scenes.editAll(this.data, others, whole, composition);
+      Scenes.syncOpen(this.data);
+    }
     this.remember(what, apart);
     this.saveSoon();
     if (what === 'marks' || what === 'bins' || what === 'all') {
