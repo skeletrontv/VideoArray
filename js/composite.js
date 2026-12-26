@@ -797,20 +797,32 @@ const Compositor = {
   /* A TV transition: the layers under the incoming clip (`valid[t]`) go into one scratch canvas, the clip into
      another, and Transitions.draw mixes the two into the cell. A side the transition doesn't look at just now isn't
      drawn (Transitions.sides), but the one coming in is until all it needs is there: its shaders, pictures and maps
-     get ready by being drawn, and mustn't start on that at the cut. */
+     get ready by being drawn, and mustn't start on that at the cut. One that's straight (Transitions.STRAIGHT) draws the
+     layers into the cell itself, where it wants them: no copies. */
   isReady: new Set(), // the incoming layers drawn whole once
   drawTransition(ctx, valid, t, rect, cell, index, project, frameNo, filter) {
     const scale = Math.abs(ctx.getTransform().a) || 1; // the preview draws at screen size
-    const from = this.scratch(0, rect, scale);
-    const to = this.scratch(1, rect, scale);
     const incoming = valid[t];
+    const straight = Transitions.STRAIGHT.has(incoming.blend);
     const [old, fresh] = Transitions.sides(incoming.blend, incoming.alpha, project);
-    if (old) this.paintScratch(from, valid.slice(0, t), rect, scale, cell, project, filter);
+    const under = valid.slice(0, t);
+    const over = [{ ...incoming, alpha: 1, blend: 'crossfade' }];
+    const canvas = (which) => this.scratch(which, rect, scale);
+    const paint = (to, layers) => this.paintScratch(to, layers, rect, scale, cell, project, filter);
+    const drawn = (layers) => (x, y) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = project.background || '#000';
+      ctx.fillRect(0, 0, rect.w, rect.h);
+      this.paintLocal(ctx, layers, rect, cell, project, filter);
+      ctx.restore();
+    };
+    const [from, to] = straight ? [drawn(under), drawn(over)] : [canvas(0), canvas(1)];
+    if (old && !straight) paint(from, under);
     const which = `${index}|${incoming.id}`;
-    if (fresh || !this.isReady.has(which)) {
+    if ((fresh && !straight) || !this.isReady.has(which)) {
       const { missing } = Generators;
-      const layers = [{ ...incoming, alpha: 1, blend: 'crossfade' }];
-      this.paintScratch(to, layers, rect, scale, cell, project, filter);
+      paint(canvas(1), over);
       if (this.isReady.size > 200) this.isReady.clear();
       if (Generators.missing === missing) this.isReady.add(which);
     }
@@ -831,7 +843,6 @@ const Compositor = {
 
   /* paint layers into a scratch canvas as the cell would show them, from its top-left corner */
   paintScratch(canvas, layers, rect, scale, cell, project, filter) {
-    const local = { x: 0, y: 0, w: rect.w, h: rect.h };
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -841,6 +852,11 @@ const Compositor = {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.imageSmoothingQuality = this.smoothing();
+    this.paintLocal(ctx, layers, rect, cell, project, filter);
+  },
+  /* the layers, the cell's top-left corner at ctx's origin */
+  paintLocal(ctx, layers, rect, cell, project, filter) {
+    const local = { x: 0, y: 0, w: rect.w, h: rect.h };
     ctx.filter = filter;
     for (const layer of layers) this.drawLayer(ctx, layer, local, cell, project);
     ctx.filter = 'none';

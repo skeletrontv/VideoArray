@@ -191,10 +191,18 @@ Object.assign(UI, {
           Project.changed('scenes');
         },
       }),
-      transition: this.select(Object.entries(SCENE_TRANSITIONS), (value) => {
-        timeline().transition = value;
-        Project.changed('scenes');
-      }),
+      transition: el(
+        'select',
+        {
+          onchange: (event) => {
+            timeline().transition = event.target.value;
+            Project.changed('scenes');
+          },
+        },
+        this.grouped(
+          Object.entries(SCENE_TRANSITIONS).map(([value, [label, group]]) => [value, label, group])
+        )
+      ),
       length: this.number({ min: 0, max: 10, step: 0.1 }, (value) => {
         timeline().length = clamp(value || 0, 0, 10);
         Project.changed('scenes');

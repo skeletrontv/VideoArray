@@ -471,9 +471,9 @@ const UI = {
       const joiner =
         item.matches('.times') || (item.matches('.unit') && /^(to|±|×)$/.test(item.textContent.trim()));
       if (item.matches(".info, button.icon, input[type='color']")) item.style.gridColumn = '4';
-      else if (joiner) (item.style.gridColumn = '2'), (column = 3);
+      else if (joiner) ((item.style.gridColumn = '2'), (column = 3));
       else if (item.matches('.unit'))
-        (item.style.gridColumn = `${column} / ${slotAfter ? 4 : 5}`), (column = 4);
+        ((item.style.gridColumn = `${column} / ${slotAfter ? 4 : 5}`), (column = 4));
       else {
         const at = column === 1 ? 1 : 3;
         item.style.gridColumn = String(at);
@@ -497,6 +497,23 @@ const UI = {
       'select',
       { onchange: (event) => onChange(event.target.value) },
       options.map(([value, label]) => el('option', { value }, label))
+    );
+  },
+
+  /* <optgroup>s for a select from [value, label, group] choices: the groups in the order they first come, those of what
+     transitions cost (TRANSITION_COSTS) cheapest first */
+  grouped(choices) {
+    const names = [...new Set(choices.map(([, , group]) => group))];
+    const cost = (name) => TRANSITION_COSTS.indexOf(name);
+    names.sort((a, b) => (cost(a) >= 0 && cost(b) >= 0 ? cost(a) - cost(b) : 0));
+    return names.map((name) =>
+      el(
+        'optgroup',
+        { label: name },
+        choices
+          .filter(([, , group]) => group === name)
+          .map(([value, label]) => el('option', { value }, label))
+      )
     );
   },
 

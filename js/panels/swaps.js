@@ -1,7 +1,7 @@
 /* panels/swaps.js: the Transitions section (Global group): cells jump to a new clip now and then and blend into it.
  * When they swap (and Sync: only on beats or bass / mid / high hits, on chosen beats of the count), where the new
  * clip comes from, its speed, the blend's length, and which blend modes and TV transitions are picked from (a list
- * with + Add and ✕, like the Sound effects).
+ * with + Add and ✕, like the Sound effects, grouped by what each costs: TRANSITION_COSTS).
  *
  * Adds to UI: buildSwaps, refreshSwaps, refreshMoments, refreshTransitionFolders
  *
@@ -97,7 +97,7 @@ Object.assign(UI, {
     const choices = [
       ...Object.entries(BLEND_MODES).map(([mode, [label]]) => [mode, label, 'Blends']),
       ...Object.entries(TRANSITIONS).map(([mode, [label, group]]) => [mode, label, group]),
-      ['clip', 'Transition clips', 'TV transitions'],
+      ['clip', 'Transition clips', 'Medium'], // (a third clip to decode)
     ];
     const setBlends = (names) =>
       set((swaps) => {
@@ -106,14 +106,20 @@ Object.assign(UI, {
       });
     controls.blendList = el('div.add-list');
     controls.blendRows = {};
-    for (const [mode, label] of choices) {
+    // the rows under what they cost, the cheapest first
+    controls.costs = ['Blends', ...TRANSITION_COSTS].map((group) => {
+      const box = el('div', {}, el('div.cost-head', {}, group === 'Blends' ? 'Blends (light)' : group));
+      controls.blendList.append(box);
+      return { group, box };
+    });
+    for (const [mode, label, group] of choices) {
       const remove = this.takeOutButton(`Take ${label} out`, () =>
         setBlends(Project.data.swaps.blends.filter((name) => name !== mode))
       );
       const row = el('div.row.add-item', {}, el('span.row-label.wide', {}, label), remove);
       row.remove = remove;
       controls.blendRows[mode] = row;
-      controls.blendList.append(row);
+      controls.costs.find((cost) => cost.group === group).box.append(row);
     }
     controls.addBlend = el('select.add-pick', {
       onchange: (event) => {
@@ -219,7 +225,7 @@ Object.assign(UI, {
           el('span', {}, 'Transition effects'),
           (controls.effectsMeta = el('span.fold-meta')),
           this.info(
-            'One of these is picked at random for each swap; with none, cells cut straight to the new clip. + Add puts one in, ✕ takes it out.\n\nLive sources with Scene changes on Your Transitions use them too, for their own changes (not transition clips), with Random transition on or off.\n\nMosh (at the bottom of + Add) is different: datamosh breakups (trails, freezes, stutters, rewinds, smears, block bleed) with settings of their own. It runs on its own timer, every N seconds or beats, whether cells swap or not.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nTV transitions are generated old-TV effects:\nStatic burst: snow over the cut.\nChannel change: the picture loses sync, snow, then the new channel rolls in with a green CH number.\nCRT off / on: the picture collapses to a line and a dot, then opens up again.\nVHS glitch: tearing and colour ghosts.\nVertical roll: the picture rolls up into the next one.\n\nGlitch transitions break the picture up digitally. Pixel sort has settings of its own under it once it is in the list.\n\nTransition clips: your own clips (static, glitches, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.'
+            'One of these is picked at random for each swap; with none, cells cut straight to the new clip. + Add puts one in, ✕ takes it out. They are grouped by what they ask of the computer.\n\nVery light: they show one picture at a time, so a cell costs hardly more than when nothing changes. Static burst, Channel change, CRT off / on and Static storm; No signal (a blue screen), Colour bars, Side collapse, Scanline close, Shutter; Signal skip (jumps), Dropout (missing blocks), Punch in (three hard zooms), Torn signal and Stuck line (streaks pour from one line, a cheap stand-in for Pixel sort).\n\nLight: both pictures at once, like every blend. VHS glitch, Vertical roll, Pixelate, Beam sweep, Interlace.\n\nMedium: both, worked over. Heavy glitch, Noise dissolve, Dither. Transition clips are here too: your own clips (static, light leaks…) from a library folder, played over a cut. Each lasts as long as its clip, up to 4 s. Clips on black work best with Screen or Add.\n\nHeavy: Waves and Pixel sort (it has settings of its own under it). Many cells swapping at once with these can cost frames.\n\nBlend modes (Screen, Difference…) mix the two clips over the first half of the blend, then fade to the clean new clip.\n\nLive sources with Scene changes on Your Transitions use the list too, for their own changes (not transition clips), with Random transition on or off.\n\nMosh (at the bottom of + Add) is different: datamosh breakups with settings of their own. It runs on its own timer, every N seconds or beats, whether cells swap or not.'
           )
         ),
         el(
@@ -266,11 +272,13 @@ Object.assign(UI, {
     for (const [mode, row] of Object.entries(controls.blendRows)) {
       row.hidden = !swaps.blends.includes(mode);
     }
+    for (const { group, box } of controls.costs)
+      box.hidden = !controls.choices.some(([mode, , g]) => g === group && swaps.blends.includes(mode));
     // + Add: the ones not in the list, grouped
     const add = controls.addBlend;
     add.textContent = '';
     add.append(el('option', { value: '' }, '+ Add'));
-    for (const group of ['Blends', 'TV transitions', 'Glitch']) {
+    for (const { group } of controls.costs) {
       const left = controls.choices.filter(([name, , g]) => g === group && !swaps.blends.includes(name));
       if (left.length)
         add.append(
