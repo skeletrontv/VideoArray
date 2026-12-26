@@ -423,8 +423,24 @@ const Sound = {
     // (a BPM goes on for as long as the Live view's preview runs, paused: its own clock knows no end)
     const own = track || this.rendering ? null : UI.liveClock();
     const horizon = Math.max(this.horizon(project), own > 540 ? 3600 * Math.ceil((own + 900) / 3600) : 0);
-    const key = `${this.version}|${track}|${audio.offset}|${audio.beatSource}|${this.typedBpm(project)}|${audio.sensitivity}|${this.downbeat(project)}|${project.exportDuration}|${horizon}`;
-    if (this.beatCache && this.beatCache.key === key) return this.beatCache.times;
+    const { offset, beatSource, sensitivity } = audio;
+    const [typed, downbeat] = [this.typedBpm(project), this.downbeat(project)];
+    const { version } = this;
+    // (asked for a hundred times a frame: compared one by one, not as a text)
+    const kept = this.beatCache;
+    if (
+      kept &&
+      kept.version === version &&
+      kept.track === track &&
+      kept.offset === offset &&
+      kept.beatSource === beatSource &&
+      kept.typed === typed &&
+      kept.sensitivity === sensitivity &&
+      kept.downbeat === downbeat &&
+      kept.length === project.exportDuration &&
+      kept.horizon === horizon
+    )
+      return kept.times;
     const a = this.analysis;
     let times = [];
     if (track && audio.beatSource === 'hits') {
@@ -446,7 +462,8 @@ const Sound = {
         times.push(anchor + k * period);
     }
     if (track) times = this.lapped(project, times);
-    this.beatCache = { key, times };
+    const length = project.exportDuration;
+    this.beatCache = { version, track, offset, beatSource, typed, sensitivity, downbeat, length, horizon, times }; // prettier-ignore
     return times;
   },
 

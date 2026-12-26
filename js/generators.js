@@ -863,7 +863,7 @@ const Generators = {
       const there = this.beatAt(project, hit.time);
       list.push({ index: hit.index, since: now - hit.time, flow: this.flowAt(project, hit.time, there) });
       time = hit.time - 0.001;
-      if (time < 0) break;
+      if (time < 0 || list.length >= count) break;
       before = this.beatAt(project, time);
     }
     return list;

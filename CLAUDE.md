@@ -747,7 +747,9 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   `Compositor.smoothing()`, every cell's colour filter deferred to `paintCells` (below, also for blends),
   `Transitions.grid` half as fine and never finer than the preview's pixels, and the fps cap counts with Mosh on.
   It's the one place the preview may differ from the render. `node tools/bench-preview.js` times 100% against
-  50% (busy 4×4, full screen 1080p: 39 → 17 ms a draw here). Glitch buffers are `willReadFrequently` only when
+  50% (busy 4×4, full screen 1080p: 39 → 17 ms a draw here). Hundreds of small draws a frame cost more
+  than a few big ones on the user's laptop (Waves: 640 a cell took 12 ms; it now lays both pictures into one buffer, twice side by side,
+  and draws each strip once). Glitch buffers are `willReadFrequently` only when
   read back (`buffer(name, w, h, read)`: pixel sort); otherwise every draw into them copies from the graphics
   card to the processor.
 - Quality Auto (the default; `Preview.adapt`, once a second while playing): `Preview.power` counts the steps taken

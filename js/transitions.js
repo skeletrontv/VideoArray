@@ -157,7 +157,7 @@ const Transitions = {
       case 'pixelsort':
         return this.sortSettings(project).change === 'cut' ? cut : fade(0.4, 0.6);
       case 'waves':
-        return [true, amount > 0.35];
+        return [amount < 0.65, amount > 0.35];
     }
     return [true, true];
   },
@@ -384,7 +384,7 @@ const Transitions = {
     },
 
     /* the picture bends in waves running down it, strongest at the cut, as the new one fades through */
-    waves({ ctx, rect, from, to, amount, peak, random, id, img }) {
+    waves({ ctx, rect, from, to, amount, peak, random, id, scale }) {
       const { x, y, w, h } = rect;
       const shape = seededRandom(this.hash(id) ^ 0x3a7e);
       const turns = 2 + shape() * 4; // waves down the picture
@@ -392,23 +392,29 @@ const Transitions = {
       const strips = Math.max(24, Math.round(this.grid(rect, 160).rows));
       const sh = h / strips;
       const swing = w * 0.18 * peak * peak;
-      const mix = this.smooth(0.35, 0.65, amount);
-      ctx.fillRect(x, y, w, h);
-      for (const [picture, alpha] of [
-        [from, 1],
-        [to, mix],
-      ]) {
+      // the new picture comes in a little sooner than that: strips overlap by a pixel, where it used to be laid on twice
+      const faded = this.smooth(0.35, 0.65, amount);
+      const mix = faded + (faded * (1 - faded)) / Math.max(1, sh);
+      // both pictures as one, and that twice side by side: each strip wraps round inside it, so the edge never shows
+      // black, and is a single draw (hundreds of strips a cell are what this costs)
+      const [cols, rows] = [w, h].map((side) => Math.max(1, Math.round(side * scale)));
+      const both = this.buffer('waves', cols * 2, rows);
+      const pictures = [[from, mix < 1 || from === to ? 1 : 0]];
+      if (from !== to) pictures.push([to, mix]);
+      for (const [picture, alpha] of pictures) {
         if (alpha <= 0) continue;
-        ctx.globalAlpha = alpha;
-        for (let i = 0; i < strips; i++) {
-          const sy = i * sh;
-          const off =
-            swing * Math.sin((sy / h) * turns * Math.PI * 2 + amount * speed) +
-            swing * 0.15 * Math.sin((sy / h) * 37 + amount * 40);
-          img(picture, 0, sy, w, sh + 1, x + off, y + sy, w, sh + 1);
-          // wrap round so the edge never shows black
-          img(picture, 0, sy, w, sh + 1, x + off - Math.sign(off) * w, y + sy, w, sh + 1);
-        }
+        both.ctx.globalAlpha = alpha;
+        for (const at of [0, cols])
+          both.ctx.drawImage(picture, 0, 0, w * scale, h * scale, at, 0, cols, rows);
+      }
+      const [across, down] = [cols / w, rows / h];
+      for (let i = 0; i < strips; i++) {
+        const sy = i * sh;
+        const off =
+          swing * Math.sin((sy / h) * turns * Math.PI * 2 + amount * speed) +
+          swing * 0.15 * Math.sin((sy / h) * 37 + amount * 40);
+        const tall = Math.min(sh + 1, h - sy);
+        ctx.drawImage(both.canvas, (off > 0 ? w - off : -off) * across, sy * down, cols, tall * down, x, y + sy, w, tall); // prettier-ignore
       }
       ctx.globalAlpha = 1;
       // the odd bright line where the signal tears
