@@ -584,7 +584,10 @@ const GenWeave = {
     plan.eyes.forEach((E, e) => {
       if (e === rope.a || e === rope.b) return;
       const R = E.s * 1.25 + wide;
-      const far = (i) => Math.hypot(mid[i * 2] - E.x, (mid[i * 2 + 1] - E.y) * 1.25);
+      const far = (i) => {
+        const [x, y] = [mid[i * 2] - E.x, (mid[i * 2 + 1] - E.y) * 1.25];
+        return Math.sqrt(x * x + y * y);
+      };
       // exactly where it comes in or goes out between two points (whole ones would make it twitch) → [there, the angle]
       const edge = (i) => {
         const [d0, d1] = [far(i), far(i + 1)];
@@ -617,31 +620,40 @@ const GenWeave = {
     const { POINTS } = this;
     const { kind, eyes, w } = plan;
     const line = (this.line ||= new Float64Array(POINTS * 2));
+    const across = (this.across ||= new Float64Array(POINTS * 3));
     plan.ropes.forEach((rope, n) => {
       this.smooth(this.route(plan, rope, n, t, tense), rope.middle);
       const mid = rope.middle;
       const loose = kind.spread * plan.size * kind.w * rope.w * (rope.strands > 1 ? 1 : 0);
       const spread = loose * (1 - 0.35 * Math.min(1, tense));
       if (kind !== this.KINDS.body) this.detour(plan, rope, 0.8 * loose + 0.3 * w);
+      // across the rope at each point, and how far a strand may go out there: the same for all its strands
+      for (let i = 0; i < POINTS; i++) {
+        const u = i / (POINTS - 1);
+        const [p, q] = [Math.max(0, i - 1) * 2, Math.min(POINTS - 1, i + 1) * 2];
+        const [dx, dy] = [mid[q] - mid[p], mid[q + 1] - mid[p + 1]];
+        const l = Math.sqrt(dx * dx + dy * dy) || 1;
+        const end = Math.min(1, Math.min(u, 1 - u) * 9);
+        across[i * 3] = dy / l;
+        across[i * 3 + 1] = dx / l;
+        across[i * 3 + 2] = spread * (0.35 + 0.65 * end);
+      }
       for (let k = 0; k < rope.strands; k++) {
         const phase = (k / rope.strands) * 2 * Math.PI + rope.phase + twist[n];
         for (let i = 0; i < POINTS; i++) {
           const u = i / (POINTS - 1);
-          const [p, q] = [Math.max(0, i - 1) * 2, Math.min(POINTS - 1, i + 1) * 2];
-          const [dx, dy] = [mid[q] - mid[p], mid[q + 1] - mid[p + 1]];
-          const l = Math.hypot(dx, dy) || 1;
-          const end = Math.min(1, Math.min(u, 1 - u) * 9);
-          const d = Math.sin(u * rope.turns * 2 * Math.PI + phase) * spread * (0.35 + 0.65 * end);
-          let x = mid[i * 2] - (dy / l) * d;
-          let y = mid[i * 2 + 1] + (dx / l) * d;
+          const d = Math.sin(u * rope.turns * 2 * Math.PI + phase) * across[i * 3 + 2];
+          let x = mid[i * 2] - across[i * 3] * d;
+          let y = mid[i * 2 + 1] + across[i * 3 + 1] * d;
           // kept off the eyes
           for (let e = 0; e < eyes.length; e++) {
             const E = eyes[e];
             const R = E.s * (e === rope.a || e === rope.b ? 1.12 : 1.25) + w * 0.35;
             const O = R * 1.8;
-            const [ex, ey] = [x - E.x, (y - E.y) * 1.25];
+            const ex = x - E.x;
+            const ey = (y - E.y) * 1.25;
             if (ex > O || ex < -O || ey > O || ey < -O) continue;
-            const far = Math.hypot(ex, ey) || 0.01;
+            const far = Math.sqrt(ex * ex + ey * ey) || 0.01;
             if (far >= O) continue;
             // (all that comes near is pressed together outside it, not laid along its edge)
             const out1 = (R + (far * (O - R)) / O) / far;
@@ -665,7 +677,7 @@ const GenWeave = {
         for (let i = 0; i < POINTS; i++, o += 4) {
           const [p, q] = [Math.max(0, i - 1) * 2, Math.min(POINTS - 1, i + 1) * 2];
           const [dx, dy] = [line[q] - line[p], line[q + 1] - line[p + 1]];
-          const l = Math.hypot(dx, dy) || 1;
+          const l = Math.sqrt(dx * dx + dy * dy) || 1;
           out[o] = line[i * 2];
           out[o + 1] = line[i * 2 + 1];
           out[o + 2] = -dy / l;
@@ -675,44 +687,82 @@ const GenWeave = {
     });
   },
 
-  /* The pieces from the back to the front, each with its depth, into plan.sorted. Only the ropes' twist moves them. */
+  /* The pieces from the back to the front, each with its depth, into plan.sorted. Only the ropes' twist moves them, and only
+     those on a rope: the others are sorted once and those that move go in between. */
   order(plan, twist) {
     const key = twist.join();
     if (plan.twisted === key) return false;
     plan.twisted = key;
-    const { count, depth, sorted } = plan;
-    const [LOW, FINE] = [4, 1e5]; // (z is -3 … 7; a hundred-thousandth apart counts)
-    if (!this.keys || this.keys.length < count)
-      Object.assign(this, {
-        keys: new Uint32Array(this.MOST),
-        from: new Uint32Array(this.MOST),
-        to: new Uint32Array(this.MOST),
-        bins: new Uint32Array(1025),
-      });
-    let { from, to } = this;
-    const { keys, bins } = this;
-    const zs = (this.zs ||= new Float32Array(this.MOST));
-    for (let i = 0; i < count; i++) {
-      const rope = depth[i * 4 + 3];
-      const swing = depth[i * 4 + 1];
-      let z = depth[i * 4];
-      if (swing) z += swing * Math.sin(depth[i * 4 + 2] + 2 * (twist[rope] + plan.ropes[rope].phase));
+    const { zs, keys, movers, still, base, sine, cosine, ropes } = this.stand(plan);
+    const { sorted } = plan;
+    const turned = twist.map((by, n) => 2 * (by + plan.ropes[n].phase));
+    const [sin, cos] = [turned.map(Math.sin), turned.map(Math.cos)];
+    for (let k = 0; k < movers.length; k++) {
+      const i = movers[k];
+      const rope = ropes[k];
+      const z = base[k] + sine[k] * cos[rope] + cosine[k] * sin[rope];
       zs[i] = z;
-      keys[i] = Math.max(0, (z + LOW) * FINE);
-      from[i] = i;
+      keys[i] = this.deep(z);
     }
-    for (const shift of [0, 10]) {
-      bins.fill(0);
-      for (let i = 0; i < count; i++) bins[((keys[i] >>> shift) & 1023) + 1]++;
-      for (let i = 0; i < 1024; i++) bins[i + 1] += bins[i];
-      for (let i = 0; i < count; i++) to[bins[(keys[from[i]] >>> shift) & 1023]++] = from[i];
-      [from, to] = [to, from];
-    }
-    for (let i = 0; i < count; i++) {
-      sorted[i * 2] = from[i];
-      sorted[i * 2 + 1] = zs[from[i]];
+    const moved = this.sort(movers, keys);
+    // (at the same depth the first of them stays the first)
+    for (let a = 0, b = 0, o = 0; a < moved.length || b < still.length; o += 2) {
+      const [m, q] = [moved[a], still[b]];
+      const i = b >= still.length || (a < moved.length && (keys[m] < keys[q] || (keys[m] === keys[q] && m < q))) ? m : q; // prettier-ignore
+      if (i === m) a++;
+      else b++;
+      sorted[o] = i;
+      sorted[o + 1] = zs[i];
     }
     return true;
+  },
+  deep: (z) => Math.max(0, (z + 4) * 1e5) & 0xfffff, // (20 bits; z is -3 … 6; a hundred-thousandth apart counts)
+
+  /* what `order` keeps with a plan */
+  stand(plan) {
+    if (!plan.stand) {
+      const { count, depth } = plan;
+      const [zs, keys] = [new Float32Array(count), new Uint32Array(count)];
+      const all = Uint32Array.from({ length: count }, (_, i) => i);
+      const movers = all.filter((i) => depth[i * 4 + 1]);
+      const stills = all.filter((i) => !depth[i * 4 + 1]);
+      for (const i of stills) {
+        zs[i] = depth[i * 4];
+        keys[i] = this.deep(depth[i * 4]);
+      }
+      const each = (made) => Float64Array.from(movers, (i) => made(depth[i * 4 + 1], depth[i * 4 + 2]));
+      plan.stand = {
+        zs,
+        keys,
+        movers,
+        still: this.sort(stills, keys).slice(),
+        base: Float32Array.from(movers, (i) => depth[i * 4]),
+        // the sine of an angle and a twist, from those of each
+        sine: each((swing, angle) => swing * Math.sin(angle)),
+        cosine: each((swing, angle) => swing * Math.cos(angle)),
+        ropes: Uint16Array.from(movers, (i) => depth[i * 4 + 3]),
+      };
+      plan.depth = null;
+    }
+    return plan.stand;
+  },
+
+  /* pieces in the order of their keys (20 bits) → a list that holds till the next call */
+  sort(pieces, keys) {
+    const { length } = pieces;
+    if (!this.from || this.from.length < length)
+      Object.assign(this, { from: new Uint32Array(this.MOST), to: new Uint32Array(this.MOST) });
+    let { from, to } = this;
+    const bins = (this.bins ||= new Uint32Array(1025));
+    from.set(pieces);
+    for (const shift of [0, 10]) {
+      bins.fill(0);
+      for (let k = 0; k < length; k++) bins[((keys[from[k]] >>> shift) & 1023) + 1]++;
+      for (let i = 0; i < 1024; i++) bins[i + 1] += bins[i];
+      for (let k = 0; k < length; k++) to[bins[(keys[from[k]] >>> shift) & 1023]++] = from[k];
+      [from, to] = [to, from];
+    }
+    return from.subarray(0, length);
   },
 
   /* What GenAngels.state keeps for it: all that decides the picture besides the recipe */
