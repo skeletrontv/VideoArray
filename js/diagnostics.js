@@ -139,7 +139,11 @@ const Diagnostics = {
     const { gl } = Generators;
     this.collect();
     const timer =
-      this.watchers.size && gl && !gl.isContextLost() && gl.getExtension('EXT_disjoint_timer_query');
+      !Flame.probing && // (it times each drawing itself, and there can be only one timer at once)
+      this.watchers.size &&
+      gl &&
+      !gl.isContextLost() &&
+      gl.getExtension('EXT_disjoint_timer_query');
     if (!timer || this.queries.length > 8) return draw();
     const query = timer.createQueryEXT();
     timer.beginQueryEXT(timer.TIME_ELAPSED_EXT, query);

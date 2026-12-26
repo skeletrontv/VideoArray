@@ -789,8 +789,11 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 - Flame graph (`flame.js` → `Flame`, window `js/panels/flame.js`, Record in Diagnostics): while recording, every method of the objects in
   `Flame.pieces` / `classes` and the canvases' slow calls is replaced by a stand-in that times it, then put back: nothing else costs
   anything. A new global object with methods goes in that list (the test fails otherwise). Names in it are functions and looks, never the
-  user's. The page's own time only: the graphics card and the decoders don't show, except as missing frames. The user sends
-  its Export from their laptop: read `flame.tree` (an average frame) and `flame.worst` there before guessing what is slow.
+  user's. After the app's part comes the graphics card's
+  (`startCard`, the last third): some frames are drawn step by step (`STAGES`) with a wait for the card after each (`drain`), and each WebGL
+  drawing has Chrome's timer round it; there can be one timer at once, so `Diagnostics.timed` steps aside while `Flame.probing`. A new kind of
+  drawing over the cells goes in `STAGES`. Decoding clips and Chrome's own compositing can't be seen from a page. The user sends
+  its Export from their laptop: read `flame.tree` (an average frame), `flame.gpu.tree`, `flame.slow` and `flame.everySecond` there before guessing what is slow.
 - The Live gallery's pictures are ready-made (`looks/<key>.webp`, 224 × 126, made by `npm run looks`; `js/lookpictures.js` says what
   recipe each is of). **After adding or changing a look, or a shader, run it** (`node tools/look-pictures.js <key>…` for some). A
   look whose recipe changed is drawn in the browser instead (`tendCards`: one now and then, never while playing, kept in
