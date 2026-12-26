@@ -328,32 +328,38 @@ const GenCity = {
 
   box(pen, eye, one, foot, top, wide, colour, line, lit, s) {
     const { ctx } = pen;
-    const [w, d] = [one.wide * wide, one.deep * wide];
-    const corners = [
-      [1, 1],
-      [-1, 1],
-      [-1, -1],
-      [1, -1],
-    ].map(([a, b]) => [one.x + one.ux * a * w - one.uy * b * d, one.y + one.uy * a * w + one.ux * b * d]);
-    if (one.outline) corners.splice(0, 4, ...one.outline);
-    const count = corners.length;
-    const low = corners.map(([x, y]) => eye(x, y, foot));
-    const high = corners.map(([x, y]) => eye(x, y, top));
+    // (a hundred of these a frame: loops, not lists of lists)
+    let { outline } = one;
+    if (!outline) {
+      const [w, d] = [one.wide * wide, one.deep * wide];
+      const [ax, ay, bx, by] = [one.ux * w, one.uy * w, -one.uy * d, one.ux * d];
+      const { x, y } = one;
+      outline = [[x + ax + bx, y + ay + by], [x - ax + bx, y - ay + by], [x - ax - bx, y - ay - by], [x + ax - bx, y + ay - by]]; // prettier-ignore
+    }
+    const count = outline.length;
+    const low = [];
+    const high = [];
+    for (let i = 0; i < count; i++) {
+      low.push(eye(outline[i][0], outline[i][1], foot));
+      high.push(eye(outline[i][0], outline[i][1], top));
+    }
     ctx.beginPath();
-    const face = (points) => {
-      points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.closePath();
-    };
-    const sides = [];
+    const sides = []; // the first corner of each side that looks this way
     for (let i = 0; i < count; i++) {
       const j = (i + 1) % count;
       const [a, b, b2] = [low[i], low[j], high[j]];
-      // the sides that look this way
-      if ((b[0] - a[0]) * (b2[1] - a[1]) - (b[1] - a[1]) * (b2[0] - a[0]) < 0)
-        sides.push([a, b, b2, high[i]]);
+      if ((b[0] - a[0]) * (b2[1] - a[1]) - (b[1] - a[1]) * (b2[0] - a[0]) >= 0) continue;
+      sides.push(i);
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.lineTo(b2[0], b2[1]);
+      ctx.lineTo(high[i][0], high[i][1]);
+      ctx.closePath();
     }
-    for (const side of sides) face(side);
-    face(high);
+    for (let i = 0; i < count; i++)
+      if (i) ctx.lineTo(high[i][0], high[i][1]);
+      else ctx.moveTo(high[0][0], high[0][1]);
+    ctx.closePath();
     ctx.fillStyle = pen.paper;
     ctx.fill();
     if (lit) {
@@ -364,10 +370,11 @@ const GenCity = {
     const tall = Math.abs(high[0][1] - low[0][1]);
     const floors = s.small ? 0 : Math.min(count > 6 || s.fewer ? 6 : 14, Math.floor(tall / (pen.t * 0.42)));
     for (let k = 1; k < floors; k++)
-      for (const [a, b, b2, a2] of sides) {
+      for (const i of sides) {
+        const j = (i + 1) % count;
         const at = k / floors;
-        ctx.moveTo(a[0] + (a2[0] - a[0]) * at, a[1] + (a2[1] - a[1]) * at);
-        ctx.lineTo(b[0] + (b2[0] - b[0]) * at, b[1] + (b2[1] - b[1]) * at);
+        ctx.moveTo(low[i][0] + (high[i][0] - low[i][0]) * at, low[i][1] + (high[i][1] - low[i][1]) * at);
+        ctx.lineTo(low[j][0] + (high[j][0] - low[j][0]) * at, low[j][1] + (high[j][1] - low[j][1]) * at);
       }
     ctx.strokeStyle = colour;
     ctx.lineWidth = line * (lit ? 1.8 : 1);
