@@ -8,7 +8,7 @@
  * Gothic edge's own (Gothic.word), so there is no typeface to wait for, and each word is drawn once and kept.
  *
  * When it comes: every so many seconds (`every`, the first one FIRST seconds in), and each time the sequence comes to a scene (`scene`,
- * `after` seconds into it); where the two would meet, the scene's stands. It gives way to the countdown whenever that matters (blocked):
+ * `after` seconds into it); where the two would meet, or nearly, only the scene's comes. It gives way to the countdown whenever that matters (blocked):
  * its checks, the last ten minutes, midnight and the year. Digits that only flicker by before that wait instead (takes).
  * All of it is a function of the time, the settings and the countdown's clock, so a render matches the preview. `asked` (the panel's
  * Show now) is a visit out of turn: the preview's alone, never saved or rendered.
@@ -129,7 +129,8 @@ const EventName = {
     const every = Math.max(e.every, long + 1);
     const start = this.FIRST + Math.floor((time - this.FIRST) / every) * every;
     if (start < this.FIRST || time >= start + long || !whole(start)) return null;
-    return this.withScene(project, start, start + long).some(whole) ? null : time - start;
+    const near = every / 3; // (no two soon after each other)
+    return this.withScene(project, start - near, start + long + near).some(whole) ? null : time - start;
   },
 
   /* do the screens belong to the countdown at some time in a visit that is `at` seconds old? */
