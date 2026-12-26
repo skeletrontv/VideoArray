@@ -47,6 +47,8 @@ const Masks = {
   LATE: 0.75, //   from this share of the bar on, steps that no hit came for go by themselves
   BACK: 24, //     changes gone back at most to see how far a screen has got
   ERA: 64, //      flashes are picked forward from every 64th
+  /* looks that only take the picture before apart till the cut: from black that would be a wait, so just their second half */
+  HALF: new Set(['squash', 'lines', 'shutter', 'skip', 'dropout', 'punch', 'tear', 'hold']),
   MIX: ['glitch', 'storm', 'pixelate', 'waves', 'channel', 'noise', 'dither', 'vhs'],
 
   defaults() {
@@ -360,7 +362,8 @@ const Masks = {
         const dark = Compositor.scratch(4, box, scale);
         this.fill(dark.getContext('2d'), { x: 0, y: 0, w: dark.width, h: dark.height }, ink, 1);
         const id = `mask${m.salt}.${cell}.${n}`;
-        Transitions.draw(ctx, name, dark, picture, scale, box, open, random(), id, project);
+        const amount = this.HALF.has(name) ? 0.5 + open / 2 : open;
+        Transitions.draw(ctx, name, dark, picture, scale, box, amount, random(), id, project);
       });
     }
     ctx.restore();
