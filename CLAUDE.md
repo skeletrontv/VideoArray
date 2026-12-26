@@ -123,12 +123,15 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   one. Which a scene has is `gothic.on` / `look.edge > 0` (both: they take turns); when they come is `project.borders`, the project's, so a
   visit goes on across scenes. `Borders.now` says what each screen shows of it, a function of the time, the seed and the hits;
   `Compositor.finishOver` asks `Borders.draw` at each one's place, and the painters take a function cell → 0–1. A new border: a
-  painter with that `draw`, a name in `kinds`, `choice` and `draw`. `SAFE` flashes a second at most: keep it so. `asked` (Show now) counts only
+  painter with that `draw`, a name in `kinds`, `choice` and `draw`. `SAFE` flashes a second at most: keep it so. `round` lists the visits of one round, `nth` says the how-manieth of its kind one is; with `brief`
+  (on in new projects, off in older ones) the Outline has its own times: `lasts` s in all (the user's wish: 5 at most, the Gothic edge 20 with
+  coming and going), `pause`, `times` between two Gothic ones. `asked` (Show now) counts only
   while `Countdown.live`. Projects from before `borders` get the defaults, so theirs come and go too. `tools/borders-test.js`.
 - Outline (called Wall edge before; `edge.js` → `WallEdge`, panel `js/panels/edge.js`; settings `look.edge…`, so a scene's own): the
   Wall outline card's drawing (`OutlineCard`, `steps: 'inset'`, a colour a depth from `recipe.colours`) live over the wall's screens, in
   `Compositor.finishOver` before scene transitions and the countdown. Steady and flickering lines keep their sheet and only change
-  its alpha; the flicker is at most one stutter a `SLOT` (under 3 a second: keep it so). `tools/edge-test.js`.
+  its alpha; the flicker is at most one stutter a `SLOT` (under 3 a second: keep it so). The chase lines (`CHASES`, `runs`: which lights are where on the line at a depth, drawn by
+  `OutlineCard.runs` in few strokes) are the Outline's only, not the card's; style 'chases' goes by the visit's `nth`. `tools/edge-test.js`.
 - Swaps with a live input (`Schedule.heard`): no beats can be listed ahead, so cells that swap `when: 'beats'` and play only live
   sources are scheduled in heard beats (`BEAT` s each, `heardTime`). Live sources draw by `now`, so nothing else notices. Clips can't.
 - Midnight (`newyear.js` → `NewYear`, panel `js/panels/newyear.js`; settings in `project.countdown`, `party`): from the

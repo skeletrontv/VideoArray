@@ -4,7 +4,7 @@
  *
  * A border comes, stays, goes, and leaves the screens free; there is never more than one; a glitch comes on hits, one screen
  * after another, till all have it; a strobe never flashes more than three times a second, at any tempo; the same moment is the same
- * whatever was asked before; whole visits fit a seamless loop; Show now is the preview's alone. The panel sets it all, and
+ * whatever was asked before; the Outline's short visits (`brief`) never last longer than they say; whole visits fit a seamless loop; Show now is the preview's alone. The panel sets it all, and
  * the countdown at midnight leaves the composition as it is.
  */
 'use strict';
@@ -29,7 +29,11 @@ const check = (ok, name, more = '') => {
       const project = Project.normalise({ ...Project.defaults(), ...more });
       project.wall = Wall.normalise(Wall.plan('tvs', 16, Wall.PLANS.tvs[2]));
       Borders.choose(project, choice);
-      Object.assign(project.borders, { seed: 5, stay: 10, rest: 20, way: 'glitch', on: 'beat' }, borders);
+      Object.assign(
+        project.borders,
+        { seed: 5, stay: 10, rest: 20, way: 'glitch', on: 'beat', brief: false },
+        borders
+      );
       if (bpm) Object.assign(project.audio, { on: true, input: 'bpm', bpm });
       return project;
     };
@@ -134,6 +138,70 @@ const check = (ok, name, more = '') => {
   check(ways.turns === 'gothic,edge,gothic,edge', 'both: one at a time, a visit each', ways.turns);
   check(ways.loops, 'whole visits fit in a seamless loop', ways);
 
+  const brief = await page.evaluate(() => {
+    const out = {};
+    const layout = Layout.compute(make('turns'));
+    // how long each visit is there, and the seconds between two, over half an hour
+    const list = (project, to = 1800) => {
+      const visits = [];
+      for (let t = 0; t < to; t += 0.05) {
+        const now = Borders.now(project, layout, t);
+        const there = now && Borders.cells(project, layout).some((cell) => now.screen(cell).light > 0);
+        const last = visits.at(-1);
+        if (there && last && last.n === now.n) last.end = t;
+        else if (there) visits.push({ n: now.n, kind: now.kind, start: t, end: t });
+      }
+      return visits;
+    };
+    const most = (visits, kind) =>
+      Math.max(...visits.filter((v) => v.kind === kind).map((v) => v.end - v.start));
+    const mine = { brief: true, stay: 10, rest: 12, lasts: 5, pause: 8, times: 3, way: 'mix' };
+    const turns = make('turns', mine, 128);
+    const visits = list(turns);
+    out.kinds = visits
+      .slice(0, 8)
+      .map((v) => v.kind[0])
+      .join('');
+    out.most = [most(visits, 'gothic'), most(visits, 'edge')];
+    out.often = visits.filter((v) => v.kind === 'edge').length;
+    out.gaps = Math.min(...visits.slice(1).map((v, i) => v.start - visits[i].end));
+    out.nth = visits.filter((v) => v.kind === 'edge').every((v, i) => Borders.nth(turns, v.n) === i);
+    const alone = list(make('edge', mine), 300);
+    out.alone = [alone.length, most(alone, 'edge')];
+    // in a loop none gets longer, and its end meets its start
+    out.loop = [30, 80, 300].map((exportDuration) => {
+      const project = make('turns', mine, 0, { exportDuration, loop: { on: true, blend: 1 } });
+      const ends = [0, exportDuration - 0.001].map((t) => seen(project, t).join());
+      return [
+        most(list(project, exportDuration), 'edge') <= 5.01,
+        ends.every((s) => s === '0,0,0,0,0,0,0'),
+      ].join();
+    });
+    // the strobe is no faster for being short
+    const strobe = make('edge', { ...mine, way: 'strobe', pause: 0, lasts: 3 }, 181);
+    const onsets = [];
+    for (let t = 0, was = 0; t < 60; t += 0.005) {
+      const [light] = seen(strobe, t);
+      if (light > 0 && !was) onsets.push(t);
+      was = light;
+    }
+    out.safe = onsets.every((t, i) => i < 3 || t - onsets[i - 3] >= 0.985);
+    // a project from before keeps its times
+    const older = Borders.normalise({ comes: true, stay: 20, rest: 40 });
+    out.older = [older.brief, older.stay, older.rest].join();
+    return out;
+  });
+  check(
+    brief.kinds === 'geeegeee' && brief.nth,
+    'short visits: three of the Outline to one Gothic edge',
+    brief
+  );
+  check(brief.most[1] <= 5.01 && brief.most[1] > 3.5 && brief.most[0] <= 20.01 && brief.most[0] > 15, 'the Outline is gone in 5 seconds, the Gothic edge in 20', brief); // prettier-ignore
+  check(brief.often > 50 && brief.gaps > 3 && brief.alone[0] > 15 && brief.alone[1] <= 5.01, 'often, with the screens free in between', brief); // prettier-ignore
+  check(brief.loop.join() === 'true,true,true,true,true,true', 'also in a seamless loop', brief.loop);
+  check(brief.safe, 'three flashes a second at most, however short');
+  check(brief.older === 'false,20,40', 'an older project keeps its times', brief.older);
+
   const drawn = await page.evaluate(() => {
     const project = make('gothic', { stay: 10 });
     const layout = Layout.compute(project);
@@ -195,7 +263,7 @@ const check = (ok, name, more = '') => {
   });
   check(panel.shown.join(' ') === 'false,false,false,0 true,false,true,0 false,true,false,1 true,true,true,1', 'the panel picks one, and shows its settings', panel.shown); // prettier-ignore
   check(panel.data === 'false,true,false', 'Borders and Data', panel.data);
-  check(panel.odd === 'mix,bass,20,0,true' && panel.older === 'turns,true', 'odd and older settings', panel);
+  check(panel.odd === 'mix,bass,10,0,true' && panel.older === 'turns,true', 'odd and older settings', panel);
 
   /* ── midnight ── */
   const night = await page.evaluate(() => {
