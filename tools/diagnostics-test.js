@@ -1,8 +1,8 @@
-/* The Diagnostics section (js/diagnostics.js, js/panels/diagnostics.js) and the gallery's kept pictures.
+/* Diagnostics (js/diagnostics.js, js/panels/diagnostics.js: the button in the top bar and its window) and the gallery's kept pictures.
  *
  *   node tools/diagnostics-test.js
  *
- * Checks: the panel shows the graphics card and the speed; what Export writes, and that nothing of the user's is in it;
+ * Checks: the button's figures, the window moved and closed; it shows the graphics card and the speed; what Export writes, and that nothing of the user's is in it;
  * a lost context, an error and a crashed page are noted and outlast a restart; the Live gallery shows its kept
  * pictures after a restart without making a shader for them, and draws them again when the app's version changed; no
  * animation frames while nothing moves.
@@ -82,8 +82,50 @@ const check = (ok, text) => {
   check(first.shaders > 0 && !first.kept, 'a first visit draws looks without one');
   await page.waitForFunction(async () => (await LookStore.all()).length >= 9);
 
-  // ── the panel ──
+  // ── its button and window ──
+  const seen = (name) => page.locator(name).isVisible();
+  const moves = [];
+  await page.hover('#diagnostic');
+  moves.push(await seen('#diagnostic-tip'), /Quality/.test(await page.innerText('#diagnostic-tip')));
+  await page.click('#diagnostic');
+  moves.push(!(await seen('#diagnostic-tip')), await seen('#diagnostics-window'));
+  check(
+    moves.every(Boolean),
+    `pointing at Diagnostic shows the figures, a click the window (${moves.join()})`
+  );
+  const place = () => page.locator('#diagnostics-window').boundingBox();
+  const drag = async (dx, dy) => {
+    const { x, y } = await place();
+    await page.mouse.move(x + 60, y + 15);
+    await page.mouse.down();
+    await page.mouse.move(x + 60 + dx, y + 15 + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  const at = await place();
+  await drag(400, 200);
+  const there = await place();
+  await page.click('#view-tabs button >> nth=4');
+  const stays = await place();
+  await page.keyboard.press('Escape'); // (not in it: it's another thing's)
+  const open1 = await seen('#diagnostics-window');
+  await page.focus('#diagnostics-window button:text-is("Copy")');
+  await page.keyboard.press('Escape');
+  const shut = !(await seen('#diagnostics-window'));
+  await page.click('#diagnostic');
+  const back = await place();
+  await drag(3000, 3000);
+  const corner = await place();
+  check(
+    there.x === at.x + 400 && there.y === at.y + 200 && stays.x === there.x && stays.y === there.y,
+    'it is dragged by its head, and stays there in another view'
+  );
+  check(open1 && shut && back.x === there.x && back.y === there.y, 'Escape in it closes it, and it opens where it was'); // prettier-ignore
+  check(corner.x + corner.width <= 1400.5 && corner.y + corner.height <= 900.5, 'it stays on the page');
+  await drag(-3000, -200);
+
+  // ── the figures ──
   await page.evaluate(() => {
+    UI.setView('sources');
     UI.startLive('voxels');
     Object.assign(UI.liveGen(), { name: 'Secret name', title: 'SECRET TITLE', at: '45.1234, -73.4321' });
     Project.changed('generators');

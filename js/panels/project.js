@@ -1,5 +1,5 @@
 /* panels/project.js: the project, at the left of the top bar in every view: the File menu (start a new composition,
- * open one or a recent one, save it alone as .json or with its clips as .zip), undo and redo. The line under them says what's going on; what
+ * open one or a recent one, save it alone as .json or with its clips as .zip), undo, redo and Diagnostic (diagnostics.js). The line under them says what's going on; what
  * doesn't fit on it drops down under it for a while (#project-note), and again when it's pointed at. At its right end,
  * under the [i], is the time now (#now), by the computer's clock.
  *
@@ -70,11 +70,18 @@ Object.assign(UI, {
     this.bindFileMenu();
     this.tellTime();
     document.addEventListener('visibilitychange', () => this.tellTime());
-    this.undoButton = this.button('↶ Undo', () => Project.undo());
-    this.redoButton = this.button('↷ Redo', () => Project.redo());
+    this.undoButton = this.button('↺', () => Project.undo(), '.arrow');
+    this.redoButton = this.button('↻', () => Project.redo(), '.arrow');
+    this.undoButton.setAttribute('aria-label', 'Undo');
+    this.redoButton.setAttribute('aria-label', 'Redo');
     this.undoButton.title = 'Undo (Ctrl+Z)';
     this.redoButton.title = 'Redo (Ctrl+Shift+Z)';
-    $('#project-row').append(this.undoButton, this.redoButton, this.info(this.SECTION_INFO.project));
+    $('#project-row').append(
+      this.undoButton,
+      this.redoButton,
+      this.buildDiagnosticButton(),
+      this.info(this.SECTION_INFO.project)
+    );
     this.cancelSave = this.button('Cancel', () => this.saveWithClips());
     this.cancelSave.hidden = true;
     $('#now').before(this.cancelSave);
