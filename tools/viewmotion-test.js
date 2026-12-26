@@ -455,6 +455,32 @@ const check = (ok, what) => {
     UI.projectStatus('');
     return out;
   });
+  const clock = await page.evaluate(async () => {
+    const box = (name) => $(name).getBoundingClientRect();
+    const at = () => $('#now').textContent;
+    const late = () => {
+      const now = new Date();
+      const [h, m, s] = at().split(':').map(Number);
+      return (now.getHours() - h) * 3600 + (now.getMinutes() - m) * 60 + now.getSeconds() - s;
+    };
+    const first = at();
+    await T.wait(1050);
+    const text = document.createRange();
+    text.selectNodeContents($('#now'));
+    UI.projectStatus('A line far too long for the place it has beside the time in the top bar', true);
+    const out = {
+      shape: /^\d\d:\d\d:\d\d$/.test(at()),
+      goesOn: at() !== first,
+      right: Math.abs(late()) <= 1,
+      under: box('#now').top >= box('#project-row').bottom,
+      edge: Math.abs(box('#now').right - box('#project-row .info').right) < 0.1,
+      whole: text.getBoundingClientRect().left >= box('#now').left - 0.5,
+      apart: box('#project-status').right <= box('#now').left,
+    };
+    UI.projectStatus('');
+    return Object.keys(out).filter((key) => !out[key]);
+  });
+  check(!clock.length, `the time now is under the [i], whole, and goes on (${clock.join()})`);
   await page.click('#file');
   const file = [await page.locator('#project-actions').innerText()];
   await page.keyboard.press('ArrowDown');

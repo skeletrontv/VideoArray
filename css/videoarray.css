@@ -179,6 +179,17 @@ body {
   font-size: 10px;
   color: var(--muted);
 }
+/* the time now: a box of its own, so a new second lays out nothing else */
+#now {
+  flex: none;
+  contain: strict;
+  width: 8ch;
+  height: 18px;
+  font-size: 14px;
+  line-height: 18px;
+  text-align: right;
+  color: var(--fg);
+}
 /* File's menu, and a line too long for its place: under the bar, over the panel */
 #project-actions {
   position: absolute;
