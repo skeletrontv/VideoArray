@@ -15,6 +15,7 @@
 
 const GenCity = {
   MOST: 640, //  buildings
+  KEPT: 14, //   models kept a land: those shown, and the next of each
   GROUND: 26, // squares of ground each way
   REAL: 0.62, // km round a spot where the buildings are the real ones
   EACH: 6, //    metres round each street kept clear
@@ -25,9 +26,9 @@ const GenCity = {
     land.cities ||= new Map();
     const key = `${spot.x.toFixed(4)},${spot.y.toFixed(4)},${seed},${town}`;
     let city = land.cities.get(key);
-    if (city) return city;
-    city = this.make(land, spot, seed, town);
-    if (land.cities.size > 7) land.cities.delete(land.cities.keys().next().value);
+    if (city) land.cities.delete(key); // (to the end: the first goes first)
+    city ||= this.make(land, spot, seed, town);
+    if (land.cities.size >= this.KEPT) land.cities.delete(land.cities.keys().next().value);
     land.cities.set(key, city);
     return city;
   },
@@ -446,11 +447,11 @@ const GenCity = {
 
   /* the ground as the map it came out of: lines of the same height, every fifth a strong one */
   contours(pen, city, eye, open, s) {
-    city.contours ||= this.trace(city);
+    const lines = this.lines(city);
     const { ctx } = pen;
     for (const strong of [false, true]) {
       ctx.beginPath();
-      for (const [ax, ay, bx, by, z, level] of city.contours) {
+      for (const [ax, ay, bx, by, z, level] of lines) {
         if ((level % 5 === 0) !== strong || Math.hypot(ax, ay) > open) continue;
         const [a, b] = [eye(ax, ay, z), eye(bx, by, z)];
         ctx.moveTo(a[0], a[1]);
@@ -458,6 +459,9 @@ const GenCity = {
       }
       pen.dim(strong ? 0.75 : 0.4, () => pen.stroke(strong ? 0.09 : 0.055, s.colours[strong ? 5 : 3]));
     }
+  },
+  lines(city) {
+    return (city.contours ||= this.trace(city));
   },
   /* → [x0, y0, x1, y1, z, its number] each */
   trace({ heights: rough, squares }) {

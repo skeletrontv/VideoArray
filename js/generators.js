@@ -1318,27 +1318,29 @@ const Generators = {
 
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
-    if (GenSlices.planning) {
-      // (nothing is drawn: Compositor.rehearse)
-      if (gen.style === 'stills') this.state(gen, project, now, { ...look, aspect: rect.w / rect.h });
-      return;
-    }
+    if (Ahead.planning) return Ahead.heard(rect, gen, project, now, look); // (nothing is drawn: Compositor.rehearse)
     this.work.count++;
     if (gen.scenes === 'project' || gen.scenes === 'cut') GenScenes.paint(ctx, rect, gen, project, now, look);
     else this.paintNow(ctx, rect, gen, project, now, look);
   },
 
-  /* …as it is at `now`, without the project's Transitions over its scene changes (GenScenes) */
-  paintNow(ctx, rect, gen, project, now, look) {
+  /* the recipe as it plays at `now` (linked, in its sequence's shot, on its tour) and its state → { gen, state } */
+  playing(gen, project, now, look) {
     const linked = GenLink.follow(gen, project, now, look);
     if (linked) gen = linked.gen;
     if (gen.style === 'maps') {
       gen = MapMotion.shot(gen, project, now, look);
       if (this.silent(project, look)) gen = { ...gen, even: true };
     }
-    if (gen.style === 'stills') look = { ...look, aspect: rect.w / rect.h };
     const state = (linked && linked.state) || this.state(gen, project, now, look);
     if (gen.style === 'maps') gen = this.touring(gen, state);
+    return { gen, state };
+  },
+
+  /* …as it is at `now`, without the project's Transitions over its scene changes (GenScenes) */
+  paintNow(ctx, rect, recipe, project, now, look) {
+    if (recipe.style === 'stills') look = { ...look, aspect: rect.w / rect.h };
+    const { gen, state } = this.playing(recipe, project, now, look);
     if (gen.style === 'screens') {
       GenScreens.paint(ctx, rect, gen, state);
     } else if (gen.style === 'maps' && ((Cameras.live && !GenMaps.ready(gen)) || !GenMaps.land(gen))) {

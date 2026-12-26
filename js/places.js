@@ -250,9 +250,17 @@ const Places = {
     return out;
   },
 
+  /* base64 → bytes (a statue is over a million letters: one by one through Uint8Array.from held a frame up for 80 ms) */
+  bytes(text) {
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
+    const letters = atob(text);
+    const out = new Uint8Array(letters.length);
+    for (let i = 0; i < out.length; i++) out[i] = letters.charCodeAt(i);
+    return out;
+  },
   async inflate(text) {
     if (!text) return null;
-    const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    const bytes = this.bytes(text);
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
     return new Uint8Array(await new Response(stream).arrayBuffer());
   },

@@ -898,6 +898,7 @@ js/genstatueshaders.js (its shaders: marble, blocks, wires, level lines, glow)
 js/gencrucifix.js     GEN_CRUCIFIXES, GenCrucifix: the flat crucifix: which screen shows which part, his bones, the sound
 js/gencrucifixshaders.js (its shaders: Engraved, X-ray, Dithered moon, The eyes open)
 js/genslices.js       GenSlices: the Picture slices style: what the sound does, the flash limit, its shader
+js/ahead.js           Ahead: what live sources about to come on need, made a little a frame before they do
 js/gensliceprep.js    slicePrep: a picture's brightness, outline and windows, worked out once (in a worker)
 js/genslicepictures.js SLICE_PICTURES, SlicePictures: the three drawn churches it plays without a folder
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
