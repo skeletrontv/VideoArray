@@ -8,6 +8,8 @@
  * round each; without a wall, round the cells. Infinity (edgeCopies) sets more lines in behind the first, each a colour of
  * its own with a palette, and the colours step inwards on every hit.
  *
+ * The chases (CHASES) are lights that run along those lines; 'chases' has another one at every visit of the border (Borders.visit).
+ *
  * draw() puts it over the cells, added to their light. It is drawn on a sheet the shape of the wall, and the sheet's part for
  * each screen goes into the cell that feeds it (as a matrix group's). A steady or flickering line's sheet is kept till a
  * colour or a screen changes, with only its light changing; the ones that move are drawn for every frame. All of it
@@ -16,7 +18,16 @@
 'use strict';
 
 const WallEdge = {
-  STYLES: { steady: ['Steady'], ...OUTLINE_STYLES },
+  STYLES: {
+    steady: ['Steady'],
+    ...OUTLINE_STYLES,
+    chases: ['Chase lines: mix'],
+    both: ['Chase lines: both ways'],
+    lag: ['Chase lines: line after line'],
+    tunnel: ['Chase lines: tunnel'],
+    launch: ['Chase lines: on the hits'],
+  },
+  CHASES: ['launch', 'both', 'tunnel', 'lag'], // what 'chases' takes from, in turn
   LAP: 4, //   seconds the moving styles take once round
   SLOT: 0.4, // the flicker: at most one stutter in each stretch of so many seconds
   FLOOR: 0.35, // how much of its light it keeps between hits
@@ -78,19 +89,74 @@ const WallEdge = {
     return { index: hit.index, light: this.FLOOR + (1 - this.FLOOR) * Math.exp(-since * 3.5) };
   },
 
-  /* `shown` (cell → 0–1): how much of it each screen shows (Borders) */
-  draw(ctx, project, layout, time, shown = () => 1) {
+  /* The lights of a chase on the line at depth z (OutlineCard.runs), at `time`. */
+  runs(project, style, time) {
+    const { look } = project;
+    const lights = (count, z, from, way, tail) =>
+      Array.from({ length: count }, (_, i) => ({ from: mod(from + i / count, 1), way, light: 1, tail }));
+    const lap = time / this.LAP;
+    // every other line the other way round
+    if (style === 'both') return (z) => lights(4, z, (z % 2 ? -lap : lap) + z * 0.07, z % 2 ? -1 : 1, 0.16);
+    // each line a little behind the one before it
+    if (style === 'lag') return (z) => lights(4, z, lap * 1.2 - z * 0.028, 1, 0.13);
+    // the lines stream inwards, their lights with them
+    if (style === 'tunnel') {
+      const gone = Math.floor(time / this.STREAM);
+      return (z) => {
+        const line = z ? Math.floor(z) - gone : 0.5; // (the same one as it goes in; the front one stays)
+        return lights(3, z, lap + Countdown.hash(look.seed, line, 0, 75), 1, 0.2);
+      };
+    }
+    // a hit sends two lights off from the top, round both sides to the bottom, on each line a little later than on the one before
+    const heard = look.edgeOn !== 'off' && !Generators.silent(project);
+    const flying = heard
+      ? Gothic.hits(
+          project,
+          Sound.liveOn() && !Clock.playing ? Sound.time() : time,
+          look.edgeOn,
+          8,
+          this.FLIGHT + this.LATER * 20
+        )
+      : Array.from({ length: 3 }, (_, i) => ({ since: mod(time, 1) + i }));
+    return (z, path) => {
+      const top = path.lengths[1] / 2 / path.length; // the middle of the topmost side
+      return flying
+        .map(({ since }) => since - z * this.LATER)
+        .filter((since) => since > 0 && since < this.FLIGHT)
+        .flatMap((since) => {
+          const k = since / this.FLIGHT;
+          const way = 0.5 * (1 - (1 - k) * (1 - k));
+          const light = Math.min(1, (1 - k) * 3);
+          const tail = Math.min(0.16, way);
+          return [
+            { from: mod(top + way, 1), way: 1, light, tail },
+            { from: mod(top - way, 1), way: -1, light, tail },
+          ];
+        });
+    };
+  },
+  STREAM: 0.6, // tunnel: seconds a line takes to where the next one was
+  FLIGHT: 1.6, // on the hits: seconds a light is on its way
+  LATER: 0.05, //  …and how much later it sets off on the next line in
+
+  /* `shown` (cell → 0–1): how much of it each screen shows, `visit`: which visit of the border it is
+     (Borders) */
+  draw(ctx, project, layout, time, shown = () => 1, visit = 0) {
     if (!this.on(project)) return;
     const { look } = project;
     const frame = this.frame(project, layout);
     if (!frame) return;
     const { index, light } = this.heard(project, time);
-    const style = look.edgeStyle in this.STYLES ? look.edgeStyle : 'flicker';
+    let style = look.edgeStyle in this.STYLES ? look.edgeStyle : 'flicker';
+    if (style === 'chases') style = this.CHASES[mod(visit, this.CHASES.length)];
+    const chase = this.CHASES.includes(style);
     const still = style === 'steady' || style === 'flicker';
-    const alpha = clamp(look.edge * light * (style === 'flicker' ? this.flicker(look.seed, time) : 1), 0, 1);
+    // (a chase's lights stay bright between hits)
+    const lit = chase ? 0.65 + 0.35 * light : light;
+    const alpha = clamp(look.edge * lit * (style === 'flicker' ? this.flicker(look.seed, time) : 1), 0, 1);
     const colours = this.colours(look, index);
     const { width, height } = Matrix.size(frame, layout, Math.abs(ctx.getTransform().a) || 1);
-    const t = still ? 0 : mod(time / this.LAP, 1);
+    const t = still ? 0 : chase ? time : mod(time / this.LAP, 1);
     const key = JSON.stringify([
       [
         width,
@@ -110,9 +176,13 @@ const WallEdge = {
     this.sheet ||= new OffscreenCanvas(width, height);
     if (key !== this.drawn || this.sheet.width !== width || this.sheet.height !== height) {
       sizeCanvas(this.sheet, width, height);
-      OutlineCard.draw(this.sheet.getContext('2d', { alpha: false }), width, height, t, {
+      // (a tunnel's t: how far its lines are to the next place in)
+      const along = chase ? mod(time / this.STREAM, 1) : t;
+      OutlineCard.draw(this.sheet.getContext('2d', { alpha: false }), width, height, along, {
         outline: Wall.outline(frame.wall, frame.screens, look.edgeLine === 'each'),
         style: still ? 'steady' : style,
+        runs: chase ? this.runs(project, style, time) : null,
+        flow: style === 'tunnel',
         colour: colours[0],
         colours,
         copies: look.edgeCopies,

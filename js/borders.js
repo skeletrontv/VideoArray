@@ -11,6 +11,8 @@
  *   glitch  one screen after another, in a random order, each breaking up on a hit, till all have it
  *   strobe  all together, flashing in time with the tempo (never more than SAFE a second) for longer and longer
  *   fade    all together, brighter on every hit
+ * With `brief` the Outline has times of its own: it is there for `lasts` seconds in all, coming and going included, and in a scene with
+ * both borders it comes `times` times between two visits of the Gothic edge.
  * All of it is a function of the time, the seed and the sound's hits, never of the frame before, so a render matches the
  * preview. In a seamless loop whole visits fit in the loop. `asked` (the panel's Show now) is a visit out of turn: the preview's
  * alone, never saved or rendered.
@@ -35,9 +37,13 @@ const Borders = {
     return {
       comes: true, // comes and goes; false: always there
       way: 'mix', //  a BORDER_WAYS name
-      stay: 20, //    seconds it stays
-      rest: 40, //    seconds without one
+      stay: 10, //    seconds it stays, once it has come
+      rest: 20, //    seconds without one
       on: 'bass', //  the hits it comes and goes on: a GEN_SOURCES name
+      brief: true, // the Outline has times of its own:
+      lasts: 5, //    …seconds it's there in all
+      pause: 10, //   …seconds without one after it
+      times: 3, //    …how many of its visits come between two of the Gothic edge's
       seed: newSeed(),
     };
   },
@@ -49,6 +55,11 @@ const Borders = {
     if (!GEN_SOURCES[out.on]) out.on = fallback.on;
     out.stay = Number.isFinite(out.stay) ? clamp(out.stay, 1, 3600) : fallback.stay;
     out.rest = Number.isFinite(out.rest) ? clamp(out.rest, 0, 3600) : fallback.rest;
+    // (a project from before the Outline had times of its own keeps to the ones it has)
+    out.brief = saved && typeof saved === 'object' && !('brief' in saved) ? false : !!out.brief;
+    out.lasts = Number.isFinite(out.lasts) ? clamp(out.lasts, 1, 60) : fallback.lasts;
+    out.pause = Number.isFinite(out.pause) ? clamp(out.pause, 0, 3600) : fallback.pause;
+    out.times = Number.isFinite(out.times) ? clamp(Math.round(out.times), 1, 20) : fallback.times;
     if (!Number.isFinite(out.seed)) out.seed = fallback.seed;
     return out;
   },
@@ -70,40 +81,65 @@ const Borders = {
 
   /* ── the visits ── */
 
-  /* The visit going on, or the next one → { n, start, at: the time by the same clock, edge, stay (seconds), end }. */
+  /* The visits of one round, which comes again and again → [{ kind, edge (seconds to come, and to go), stay, rest }]. */
+  round(project) {
+    const b = project.borders;
+    const kinds = this.kinds(project);
+    const usual = (kind) => ({ kind, edge: this.EDGE, stay: b.stay, rest: b.rest });
+    if (!b.brief || !kinds.includes('edge')) return kinds.map(usual);
+    const edge = Math.min(this.EDGE, b.lasts * 0.24);
+    const brief = { kind: 'edge', edge, stay: b.lasts - 2 * edge, rest: b.pause };
+    return kinds.length > 1 ? [usual('gothic'), ...Array(b.times).fill(brief)] : [brief];
+  },
+
+  /* the how-manieth of its kind visit n is */
+  nth(project, n) {
+    const round = this.round(project);
+    const { kind } = round[n % round.length];
+    const before = round.slice(0, n % round.length).filter((one) => one.kind === kind).length;
+    return Math.floor(n / round.length) * round.filter((one) => one.kind === kind).length + before;
+  },
+
+  /* The visit going on, or the next one → { n, kind, start, at: the time by the same clock, edge, stay (seconds), end }. */
   visit(project, time) {
     const b = project.borders;
-    const whole = 2 * this.EDGE + b.stay;
+    const round = this.round(project);
+    const long = ({ edge, stay }) => 2 * edge + stay;
     let next = null;
     if (Countdown.live && this.asked) {
       const { start, n } = this.asked;
+      const { kind, edge, stay, ...one } = round[n % round.length];
       if (time < start - 1e-6)
         this.asked = null; // (gone back)
-      else next = { n, start, at: time, edge: this.EDGE, stay: b.stay, end: start + whole };
+      else next = { n, kind, start, at: time, edge, stay, end: start + long({ edge, stay, ...one }) };
       if (next && time < next.end) return next;
     }
     const after = next ? next.end : -Infinity;
     const length = looping(project) ? project.exportDuration : 0;
     const at = length ? mod(time, length) : time;
-    const cycles = length ? Math.max(1, Math.round(length / (whole + b.rest))) : 0;
-    const cycle = length ? length / cycles : whole + b.rest;
-    const by = cycle / (whole + b.rest); // whole visits in the loop: all a little longer or shorter
-    for (let k = Math.max(0, Math.floor(at / cycle)); ; k++) {
-      const n = length ? k % cycles : k;
+    const whole = round.reduce((sum, one) => sum + long(one) + one.rest, 0);
+    // whole visits in a loop: all a little longer or shorter
+    const same = round.every((one) => long(one) + one.rest === long(round[0]) + round[0].rest);
+    const unit = same ? whole / round.length : whole; // (alike: any number of them, else whole rounds)
+    const cycles = length ? Math.max(1, Math.round(length / unit)) : 0;
+    const by = length ? length / (cycles * unit) : 1;
+    const count = same ? cycles : cycles * round.length;
+    const lap = Math.max(0, Math.floor(at / (whole * by)));
+    let from = lap * whole * by;
+    for (let k = lap * round.length; ; k++) {
+      const n = length ? k % count : k;
+      const one = round[n % round.length];
       // somewhere in the first half of its break, but for the first, which comes at once
-      const late = n ? 0.5 * b.rest * Countdown.hash(b.seed >>> 0, 0, n, 81) : 0;
-      const start = k * cycle + late * by;
-      const end = start + whole * by;
+      const late = n ? 0.5 * one.rest * Countdown.hash(b.seed >>> 0, 0, n, 81) : 0;
+      const start = from + late * by;
+      const own = b.brief ? Math.min(1, by) : by; // (never longer than it says)
+      const end = start + long(one) * own;
       if (at < end && (length || start >= after))
-        return { n, start, at, edge: this.EDGE * by, stay: b.stay * by, end };
+        return { n, kind: one.kind, start, at, edge: one.edge * own, stay: one.stay * own, end };
+      from += (long(one) + one.rest) * by;
     }
   },
 
-  /* which border a visit is */
-  kindOf(project, n) {
-    const kinds = this.kinds(project);
-    return kinds[n % kinds.length];
-  },
   wayOf(b, n) {
     if (b.way !== 'mix') return b.way;
     // each once in every three, in an order of its own
@@ -131,8 +167,7 @@ const Borders = {
   now(project, layout, time) {
     if (!this.on(project)) return null;
     const b = project.borders;
-    const { n, start, at, edge, stay } = this.visit(project, time);
-    const kind = this.kindOf(project, n);
+    const { n, kind, start, at, edge, stay } = this.visit(project, time);
     const all = (light) => ({ kind, n, screen: () => ({ light, broken: null }) });
     if (!b.comes) return all(1);
     if (at < start) return null;
@@ -202,16 +237,17 @@ const Borders = {
     const now = this.now(project, layout, time);
     if (!now || now.kind !== kind) return;
     const painter = kind === 'gothic' ? Gothic : WallEdge;
+    const nth = this.nth(project, now.n);
     const states = new Map(this.cells(project, layout).map((cell) => [cell, now.screen(cell)]));
     const lit = (cell) => (states.has(cell) && states.get(cell).broken === null ? states.get(cell).light : 0);
-    if ([...states.keys()].some((cell) => lit(cell) > 0)) painter.draw(ctx, project, layout, time, lit);
+    if ([...states.keys()].some((cell) => lit(cell) > 0)) painter.draw(ctx, project, layout, time, lit, nth);
     const scale = Math.abs(ctx.getTransform().a) || 1;
     for (const [cell, { broken, coming }] of states) {
       if (broken === null) continue;
       // the screen without it and with it, one breaking up into the other
       const rect = layout.rects[cell];
       const bare = Compositor.copyOf(ctx, rect, 3);
-      painter.draw(ctx, project, layout, time, (other) => (other === cell ? 1 : 0));
+      painter.draw(ctx, project, layout, time, (other) => (other === cell ? 1 : 0), nth);
       const edged = Compositor.copyOf(ctx, rect, 4);
       const { seed } = project.borders;
       const pick = Countdown.hash(seed >>> 0, cell, now.n, coming ? 85 : 86);
@@ -228,8 +264,11 @@ const Borders = {
 
   /* a visit now: as it comes while playing, already there while paused */
   showNow(time) {
-    const start = Clock.playing ? time : time - this.EDGE - 0.01;
-    this.asked = { start, n: Math.floor(Math.random() * 6000) };
+    const n = Math.floor(Math.random() * 6000);
+    const round = this.round(Project.data);
+    const { edge } = round[n % (round.length || 1)] || { edge: this.EDGE };
+    const start = Clock.playing ? time : time - edge - 0.01;
+    this.asked = { start, n };
     Preview.dirty = true;
   },
   /* what is on the screens at `time`, in a few words */
@@ -239,9 +278,9 @@ const Borders = {
     if (!borders.comes) return 'Always there';
     const was = Countdown.live;
     Countdown.live = true;
-    const { n, start, at, edge, stay, end } = this.visit(project, time);
+    const { n, kind, start, at, edge, stay, end } = this.visit(project, time);
     Countdown.live = was;
-    const name = this.kindOf(project, n) === 'gothic' ? 'Gothic' : 'Outline';
+    const name = kind === 'gothic' ? 'Gothic' : 'Outline';
     if (at < start) {
       return `${name} in ${fmtTime(start - at, 0)}`;
     }

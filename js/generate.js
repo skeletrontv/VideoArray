@@ -365,6 +365,8 @@ const OutlineCard = {
       }
     }
     depths.push([0, 1]);
+    if (recipe.runs)
+      return this.runs(ctx, paths, depths, [gapX * screen, gapY * screen], tone, width, screen);
     if (recipe.steps === 'inset') {
       const step = [gapX * screen, gapY * screen];
       const at = (z) => this.inset(paths, step[0] * z, step[1] * z);
@@ -420,6 +422,50 @@ const OutlineCard = {
       );
     }
     this.alpha = 1;
+  },
+
+  /* The Outline's chases (edge.js): lights that run along the lines. recipe.runs(z, path) → { from (0–1 round the loop), way
+     (1 | -1), light, tail (a share of the loop) } for each light on the line at depth z; recipe.base: how lit the lines
+     themselves are. Drawn in few strokes: they're made for every frame of a show. */
+  runs(ctx, paths, depths, step, tone, width, screen) {
+    const PIECES = 8;
+    const { runs, base = 0.4 } = this.recipe;
+    ctx.lineJoin = 'miter';
+    ctx.lineCap = 'butt';
+    ctx.globalCompositeOperation = 'lighter';
+    const stroke = (colour, wide, alpha) => {
+      if (alpha <= 0.004) return;
+      ctx.strokeStyle = colour;
+      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.lineWidth = wide;
+      ctx.stroke();
+    };
+    for (const [z, alpha] of depths) {
+      // (the last step before the shape runs out fades out)
+      const inner = alpha >= 0.004 && this.inset(paths, step[0] * z, step[1] * z);
+      if (!inner) continue;
+      const colour = tone(z);
+      this.whole(ctx, inner);
+      stroke(colour, width * 2.4, alpha * base * 0.3);
+      stroke(colour, width * 0.8, alpha * base);
+      for (const path of inner)
+        for (const { from, way, light, tail } of runs(z, path)) {
+          const head = from * path.length;
+          const long = Math.min(tail * path.length, screen * 4);
+          for (let i = 0; i < PIECES; i++) {
+            const near = (i + 1) / PIECES; // (1 at the head)
+            const [a, b] = [head - way * long * (1 - i / PIECES), head - way * long * (1 - near)];
+            ctx.beginPath();
+            this.slice(ctx, path, Math.min(a, b), Math.max(a, b) + 0.5);
+            const lit = alpha * light * near * near;
+            stroke(colour, width * 2.6, lit * 0.22);
+            stroke(colour, width * (0.7 + 0.5 * near), lit);
+            if (near > 0.6) stroke('#ffffff', width * 0.45 * near, lit * 0.8);
+          }
+        }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   },
 
   /* paths set in by dx from their upright sides and dy from their level ones (each side moved inwards along its

@@ -71,7 +71,13 @@ Object.assign(UI, {
           'div.fold-body',
           {},
           this.row('Light', controls.edge, controls.edge.readout, this.info(UI.SECTION_INFO.edge)),
-          this.row('Style', controls.edgeStyle),
+          this.row(
+            'Style',
+            controls.edgeStyle,
+            this.info(
+              'Chase lines are lights that run along the lines, best with Infinity at 2 or more.\n\nBoth ways: every other line the other way round. Line after line: each a little behind the one before it. Tunnel: the lines stream inwards. On the hits: every hit of Lit by sends lights off from the top, round both sides to the bottom. Mix: another one each time the border comes.'
+            )
+          ),
           this.toggleRow(
             'Round',
             controls.edgeLine,

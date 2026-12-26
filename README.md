@@ -466,6 +466,8 @@ the open scene; the rest is the same for all scenes, so a border stays through a
 
 - _Comes and goes_: it arrives, _Stays_ for so many seconds following the sound, leaves the same way, and then the screens are free for
   the _Break_. Off, it is always there.
+- _Outline: short visits_ gives the Outline times of its own: it _Lasts_ 5 s in all, coming and going included, then the screens are
+  free for _Its break_. With both borders, _Visits_ is how often it comes between two visits of the Gothic edge. New projects have it on.
 - _Comes by_: _Glitch_ puts it on one screen after another, in a random order, until all have it. _Strobe_ flashes it on all together, in
   time with the music and three times a second at most. _Fade_ brings it up on all together, brighter on every hit. _Mix_ takes each in turn.
 - _Comes on_ is what in the sound it waits for. With nothing to hear it comes by itself.
@@ -476,7 +478,8 @@ the open scene; the rest is the same for all scenes, so a border stays through a
 A line of light round the wall's screens, over whatever plays on them (_Overlays_ tab, _Borders_): clips and live sources
 alike. _Round_: one line round the shape the screens make together (_All_), or one round each. _Infinity_ sets more lines in behind
 the first; with a palette each has its own colour, and they step inwards on every hit. _Style_ _Neon flicker_ stutters now and
-then, or it stays steady, chases, pulses… _Lit by_ is what in the sound makes it flare. Every scene has its own.
+then, or it stays steady, chases, pulses… The _Chase lines_ are lights running along all the lines: every other line the other way
+round, line after line, a tunnel streaming inwards, or lights sent off from the top by every hit; _mix_ has another one at each visit. _Lit by_ is what in the sound makes it flare. Every scene has its own.
 
 ### New Year's countdown
 

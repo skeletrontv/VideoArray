@@ -84,6 +84,26 @@ const check = (name, ok, more = '') => {
       picture(7.7);
       return [edgeStyle, same(one, picture(3.13)), light(one).rgb[0] > 0];
     });
+    // the chases: lights that move, also with nothing to hear, and another one each visit
+    set({ edgeStyle: 'chases', edgeCopies: 4 });
+    const visit = (nth, time) => {
+      const canvas = new OffscreenCanvas(480, 270);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.setTransform(0.25, 0, 0, 0.25, 0, 0);
+      WallEdge.draw(ctx, P, Layout.compute(P), time, () => 1, nth);
+      return ctx.getImageData(0, 0, 480, 270).data;
+    };
+    const four = [0, 1, 2, 3].map((n) => visit(n, 4.3));
+    out.mixed = four.every((one, i) => four.slice(i + 1).every((other) => !same(one, other)));
+    out.again = same(visit(4, 4.3), four[0]);
+    P.audio.on = false;
+    Project.changed('audio');
+    out.moves = WallEdge.CHASES.map((edgeStyle) => {
+      set({ edgeStyle });
+      return !same(picture(3), picture(3.3)) && light(picture(3)).rgb[0] > 0;
+    });
+    P.audio.on = true;
+    Project.changed('audio');
     // the flicker: how many times it starts to dip in each second of a minute
     let most = 0;
     let dips = 0;
@@ -125,6 +145,8 @@ const check = (name, ok, more = '') => {
     drawn.styles.every(([, same, lit]) => same && lit),
     drawn.styles
   );
+  check('Chase lines, mix: another one each visit', drawn.mixed && drawn.again);
+  check('the chases run on in silence', drawn.moves.every(Boolean), drawn.moves);
   check('the flicker stutters now and then, at most 3 times a second', drawn.most <= 3 && drawn.dips > 20, [
     drawn.most,
     drawn.dips,

@@ -18,9 +18,9 @@ Object.assign(UI, {
       change(Project.data.borders);
       Project.changed('borders', options);
     };
-    const seconds = (key, min) =>
-      this.number({ min, max: 3600, step: 1 }, (value) =>
-        set((b) => (b[key] = clamp(Math.round(value || 0), min, 3600)))
+    const seconds = (key, min, max = 3600) =>
+      this.number({ min, max, step: 1 }, (value) =>
+        set((b) => (b[key] = clamp(Math.round(value || 0), min, max)))
       );
     this.overlayTabs = this.toggles(
       [
@@ -52,6 +52,13 @@ Object.assign(UI, {
       on: this.select(Object.entries(GEN_SOURCES), (value) => set((b) => (b.on = value))),
       stay: seconds('stay', 1),
       rest: seconds('rest', 0),
+      brief: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((b) => (b.brief = event.target.checked), { apart: true }),
+      }),
+      lasts: seconds('lasts', 1, 60),
+      pause: seconds('pause', 0),
+      times: seconds('times', 1, 20),
       status: el('div.note'),
     });
     ui.visits = el(
@@ -65,13 +72,52 @@ Object.assign(UI, {
         )
       ),
       this.row('Comes on', ui.on, this.info('The hits in the sound it comes and goes on.')),
-      this.row('Stays', ui.stay, el('span.unit', {}, 's')),
-      this.row(
-        'Break',
-        ui.rest,
-        el('span.unit', {}, 's'),
-        this.info('How long the screens are free between two.')
-      ),
+      (ui.usual = el(
+        'div',
+        {},
+        this.row(
+          'Stays',
+          ui.stay,
+          el('span.unit', {}, 's'),
+          this.info('How long it is all there. It takes 5 seconds more to come, and 5 to go.')
+        ),
+        this.row(
+          'Break',
+          ui.rest,
+          el('span.unit', {}, 's'),
+          this.info('How long the screens are free between two.')
+        )
+      )),
+      (ui.outline = el(
+        'div',
+        {},
+        this.check(
+          ui.brief,
+          'Outline: short visits',
+          "The Outline has times of its own, so it can come more often and go again soon. Stays and Break above are then the Gothic edge's."
+        ),
+        (ui.briefly = el(
+          'div',
+          {},
+          this.row(
+            'Lasts',
+            ui.lasts,
+            el('span.unit', {}, 's'),
+            this.info('How long the Outline is there in all, coming and going included.')
+          ),
+          this.row(
+            'Its break',
+            ui.pause,
+            el('span.unit', {}, 's'),
+            this.info('How long the screens are free after it.')
+          ),
+          (ui.often = this.row(
+            'Visits',
+            ui.times,
+            this.info('With both borders: how often the Outline comes between two visits of the Gothic edge.')
+          ))
+        ))
+      )),
       el(
         'div.buttons',
         {},
@@ -120,7 +166,13 @@ Object.assign(UI, {
     ui.visits.hidden = !borders.comes;
     ui.way.value = borders.way;
     ui.on.value = borders.on;
-    for (const key of ['stay', 'rest']) if (document.activeElement !== ui[key]) ui[key].value = borders[key];
+    ui.brief.checked = borders.brief;
+    ui.usual.hidden = borders.brief && choice === 'edge';
+    ui.outline.hidden = !['edge', 'turns'].includes(choice);
+    ui.briefly.hidden = !borders.brief;
+    ui.often.hidden = choice !== 'turns';
+    for (const key of ['stay', 'rest', 'lasts', 'pause', 'times'])
+      if (document.activeElement !== ui[key]) ui[key].value = borders[key];
     this.gothicUi.fold.hidden = !['gothic', 'turns'].includes(choice);
     this.edgeUi.fold.hidden = !['edge', 'turns'].includes(choice);
     this.showBorderStatus();
