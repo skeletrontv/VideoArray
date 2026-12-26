@@ -87,7 +87,8 @@ Object.assign(UI, {
       speed ? `${speed.fps.toFixed(0)} fps · worst ${Math.round(speed.gap.worst)} ms` : 'Shown while playing',
       late
     );
-    const cards = speed && (speed.card ? ` · card ${speed.card.average.toFixed(1)}` : '');
+    const cards =
+      speed && (speed.card && !speed.card.unsure ? ` · card ${speed.card.average.toFixed(1)}` : '');
     say(shown.frame, speed ? `app ${speed.script.average.toFixed(1)}${cards} ms` : '–');
     const { power } = Preview;
     const { quality } = Preview.settings;

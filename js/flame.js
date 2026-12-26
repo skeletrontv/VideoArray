@@ -91,7 +91,19 @@ const Flame = {
       Matrix,
       Media,
     },
-    ...{ MidnightGrid, Moments, Mosh, NewYear, OutlineCard, PlaceLists, Places, Presets, Preview, Project },
+    ...{
+      MidnightGrid,
+      Moments,
+      Mosh,
+      NewYear,
+      OutlineCard,
+      PixelReader,
+      PlaceLists,
+      Places,
+      Presets,
+      Preview,
+      Project,
+    },
     ...{ ProxyMaker, Recents, Scenes, Schedule, ScrollHints, SecondScreen, SlicePictures, Sound, Statues },
     ...{ TestTracks, Tip, Tracking, Transitions, UI, ViewMotion, Wall, WallEdge, ZipReader },
     'Transitions.painters': Transitions.painters,
@@ -360,7 +372,7 @@ const Flame = {
     const tree = this.picture(this.root, (node) => [node.ms / frames, node.calls / frames]);
     const calls = this.stands.reduce((sum, one) => sum + one.calls, 0) / frames;
     const live = UI.liveShown();
-    const card = Diagnostics.spread(Diagnostics.card[live ? 'live' : 'grid']);
+    const card = Diagnostics.cardTime(live ? 'live' : 'grid');
     const busy = (kids) => Math.round(kids.reduce((sum, kid) => sum + kid.ms, 0) * 1000) / 1000;
     const rate = live ? Math.min(60, Preview.rate()) : Preview.rate();
     this.noting = false;
@@ -374,7 +386,8 @@ const Flame = {
       budget: 1000 / rate, //           ms there are for one
       busy: busy(tree.kids), //         ms of a frame in the app's own code
       page: Math.round((page / frames) * 100) / 100, // … in Chrome's layout and painting, about
-      card: card ? card.average : null, // … the graphics card worked on live sources, where Chrome says
+      card: card ? card.average : null, // … the graphics card worked on live sources, where Chrome says…
+      cardUnsure: !!card && card.unsure, // …but that is no more than the time between two frames
       power: Preview.power, //          Quality Auto's steps
       cost: Math.round(calls * this.price() * 100) / 100, // ms a frame that recording itself added, about
       leftOut: [...hot], //             called too often to be recorded
@@ -435,7 +448,7 @@ const Flame = {
   },
 
   step(name) {
-    return { name, kids: new Map(), wait: 0, drains: 0, gl: 0 };
+    return { name, kids: new Map(), wait: 0, drains: 0, gl: 0, wall: 0 };
   },
 
   tickCard(time) {
@@ -467,6 +480,7 @@ const Flame = {
     card.touched.add(shown);
     card.base.push(this.drain());
     card.now = card.root;
+    card.mark = performance.now();
     this.drew = false;
     this.probing = true;
   },
@@ -493,9 +507,13 @@ const Flame = {
   /* the wait for what has been drawn so far goes to the step under way */
   settleStep() {
     const { card } = this;
-    if (!card.touched.size) return;
-    card.now.wait += this.drain();
-    card.now.drains++;
+    if (card.touched.size) {
+      card.now.wait += this.drain();
+      card.now.drains++;
+    }
+    const now = performance.now();
+    card.now.wall += now - card.mark;
+    card.mark = now;
   },
 
   /* a call while a frame is drawn step by step */
@@ -529,6 +547,7 @@ const Flame = {
       return draw();
     } finally {
       timer.endQueryEXT(timer.TIME_ELAPSED_EXT);
+      gl.flush(); // (as in Diagnostics.timed)
       card.queries.push({ gl, timer, query, step: card.now });
     }
   },
@@ -548,9 +567,10 @@ const Flame = {
     made.gpu = null;
     if (!none && frames) {
       const asking = [...base].sort((a, b) => a - b)[base.length >> 2];
-      const picture = ({ name, kids, wait, drains, gl }) => {
+      const picture = ({ name, kids, wait, drains, gl, wall }) => {
         const under = [...kids.values()].map(picture);
-        const own = Math.max(0, wait - drains * asking, gl) / frames;
+        // (a timer can't have more than went by from the step's start to the end of its wait: Diagnostics.cardTime)
+        const own = Math.max(0, wait - drains * asking, Math.min(gl, wall)) / frames;
         const ms = under.reduce((sum, kid) => sum + kid.ms, own);
         const raw = [wait, drains, gl].map((value) => Math.round((value / frames) * 1000) / 1000);
         return {

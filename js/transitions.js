@@ -5,7 +5,8 @@
  * The Glitch group (heavy glitch, static storm, noise dissolve, waves, pixelate, pixel sort, dither) works on small
  * copies of the pictures (Transitions.buffer) whose size comes from the output size, never the preview's, so
  * the blocks, strips and sorted streaks fall in the same places in the preview and the render (except at the
- * preview's Quality Low, which works them out on fewer pixels: see grid). Only pixel sort reads its buffer back;
+ * preview's Quality Low, which works them out on fewer pixels: see grid). Only pixel sort reads its buffer back (in a
+ * preview that plays, the frame before's: pixelreader.js, since waiting for the graphics card stops the page);
  * the others stay where the graphics card draws (a buffer made for reading makes every draw into it a copy
  * from the graphics card to the processor).
  *
@@ -137,6 +138,28 @@ const Transitions = {
       });
     } else whole(picture); // 'clip': a cut (the transition clip is its own layer on top)
     ctx.restore();
+  },
+
+  /* Which of the two pictures transition `name` looks at when it is at `amount` → [from, to]: one that isn't need not
+     be drawn (Compositor.drawTransition). It must say so of every picture its painter reads. */
+  sides(name, amount, project = null) {
+    const cut = [amount < 0.5, amount >= 0.5];
+    const fade = (a, b) => [amount < b, amount > a]; // (smooth(a, b, amount) is 1, is 0)
+    switch (name) {
+      case 'static':
+      case 'power':
+      case 'storm':
+        return cut;
+      case 'channel':
+        return [amount < 0.3, amount >= 0.6];
+      case 'pixelate':
+        return fade(0.4, 0.6);
+      case 'pixelsort':
+        return this.sortSettings(project).change === 'cut' ? cut : fade(0.4, 0.6);
+      case 'waves':
+        return [true, amount > 0.35];
+    }
+    return [true, true];
   },
 
   /* One function per transition. Each gets { ctx, rect, from, to, picture, amount, peak, random, id, img,
@@ -450,8 +473,22 @@ const Transitions = {
       const mix = s.change === 'cut' ? (amount < 0.5 ? 0 : 1) : this.smooth(0.4, 0.6, amount);
       if (strength < 0.02) return whole(mix < 0.5 ? from : to);
       const { cols, rows } = this.grid(rect, s.detail);
-      const buffer = this.small('sort', from, rect, cols, rows, to, mix, true);
-      const image = buffer.ctx.getImageData(0, 0, cols, rows);
+      // shrunk on the graphics card first, so only a small picture is read back from it, once
+      const small = this.small('sorting', from, rect, cols, rows, to, mix);
+      const buffer = this.buffer('sort', cols, rows, true);
+      let image;
+      // a preview that plays doesn't wait for the card: it sorts the picture of the frame before (PixelReader)
+      const late =
+        Cameras.live && Clock.playing
+          ? PixelReader.read(`${id}|${Math.round(x)}|${Math.round(y)}`, small.canvas)
+          : undefined;
+      if (late) image = new ImageData(new Uint8ClampedArray(late), cols, rows);
+      else if (late === null)
+        return void ctx.drawImage(small.canvas, x, y, w, h); // (its first frame: nothing to sort yet)
+      else {
+        buffer.ctx.drawImage(small.canvas, 0, 0);
+        image = buffer.ctx.getImageData(0, 0, cols, rows);
+      }
       const px = new Uint32Array(image.data.buffer);
       const d = image.data;
       const bright = new Uint8Array(cols * rows); // 0–255: picks the runs
@@ -627,12 +664,12 @@ const Transitions = {
   },
 
   /* `picture` (a scratch canvas, rect.w × scale wide) shrunk into buffer `name`, cols × rows; with `other` and
-     `mix` > 0, `other` faded in over it; `read`: see buffer */
-  small(name, picture, rect, cols, rows, other = null, mix = 0, read = false) {
-    const buffer = this.buffer(name, cols, rows, read);
+     `mix` > 0, `other` faded in over it (at 1 it's all there is) */
+  small(name, picture, rect, cols, rows, other = null, mix = 0) {
+    const buffer = this.buffer(name, cols, rows);
     const sw = rect.w * this.scale;
     const sh = rect.h * this.scale;
-    buffer.ctx.drawImage(picture, 0, 0, sw, sh, 0, 0, cols, rows);
+    if (!other || mix < 1) buffer.ctx.drawImage(picture, 0, 0, sw, sh, 0, 0, cols, rows);
     if (other && mix > 0) {
       buffer.ctx.globalAlpha = Math.min(1, mix);
       buffer.ctx.drawImage(other, 0, 0, sw, sh, 0, 0, cols, rows);

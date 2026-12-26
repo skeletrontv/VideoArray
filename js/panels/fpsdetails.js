@@ -46,7 +46,7 @@ Object.assign(UI, {
     const frames = Diagnostics.frames[where].slice(-Math.round(target * this.FPS_SECONDS));
     const gaps = Diagnostics.spread(frames.map((one) => one.gap));
     const script = Diagnostics.spread(frames.map((one) => one.ms));
-    const card = Diagnostics.spread(Diagnostics.card[where].slice(-frames.length));
+    const card = Diagnostics.cardTime(where, frames.length);
     const late = frames.filter((one) => one.gap > budget * 1.5).length;
     const ms = (value) => value.toFixed(1);
     const { width, height } = where === 'live' ? this.liveViewUi.canvas : Preview.canvas;
@@ -63,6 +63,7 @@ Object.assign(UI, {
       script && row('App', `${ms(script.average)} of ${ms(budget)} ms`, script.average > budget),
       count > 0 &&
         card &&
+        !card.unsure &&
         row('Card', `${ms(card.average)} of ${ms(budget)} ms, live sources`, card.average > budget),
       count > 0 &&
         row(

@@ -763,23 +763,26 @@ const Compositor = {
   },
 
   /* A TV transition: the layers under the incoming clip (`valid[t]`) go into one scratch canvas, the clip into
-     another, and Transitions.draw mixes the two into the cell */
+     another, and Transitions.draw mixes the two into the cell. A side the transition doesn't look at just now isn't
+     drawn (Transitions.sides), but the one coming in is until all it needs is there: its shaders, pictures and maps
+     get ready by being drawn, and mustn't start on that at the cut. */
+  isReady: new Set(), // the incoming layers drawn whole once
   drawTransition(ctx, valid, t, rect, cell, index, project, frameNo, filter) {
     const scale = Math.abs(ctx.getTransform().a) || 1; // the preview draws at screen size
     const from = this.scratch(0, rect, scale);
     const to = this.scratch(1, rect, scale);
-    this.paintScratch(from, valid.slice(0, t), rect, scale, cell, project, filter);
-    this.paintScratch(
-      to,
-      [{ ...valid[t], alpha: 1, blend: 'crossfade' }],
-      rect,
-      scale,
-      cell,
-      project,
-      filter
-    );
-    ctx.filter = 'none';
     const incoming = valid[t];
+    const [old, fresh] = Transitions.sides(incoming.blend, incoming.alpha, project);
+    if (old) this.paintScratch(from, valid.slice(0, t), rect, scale, cell, project, filter);
+    const which = `${index}|${incoming.id}`;
+    if (fresh || !this.isReady.has(which)) {
+      const { missing } = Generators;
+      const layers = [{ ...incoming, alpha: 1, blend: 'crossfade' }];
+      this.paintScratch(to, layers, rect, scale, cell, project, filter);
+      if (this.isReady.size > 200) this.isReady.clear();
+      if (Generators.missing === missing) this.isReady.add(which);
+    }
+    ctx.filter = 'none';
     Transitions.draw(
       ctx,
       incoming.blend,
