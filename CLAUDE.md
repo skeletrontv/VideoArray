@@ -195,6 +195,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `now` (`liveNow`); the preview's `CellPlayer` and `Exporter.readCells` open no deck or reader for a `clip.live`
   layer and draw it with `Generators.picture` (a 1920 × 1080 picture whose `paint` draws the recipe, cropped like
   a clip). `tools/live-test.js` checks all this.
+  Over a video matrix group from a folder, styles that give each screen a part of its own (`Generators.FIT_WALL`) are drawn at the
+  group's shape (`Compositor.drawLayer`), not cropped from 16:9: their screens are shares of the whole picture. A new one goes in that list.
   4:3 mode: `Generators.stretched` draws the recipe three quarters as wide and stretches that, for cells and layers alike; whatever
   else draws a recipe into a cell must go through it (a matrix group's picture is never stretched).
   Shaders must get through Direct3D's compiler (Chrome on Windows). Shaded relief didn't (23 December): `ways()` returned

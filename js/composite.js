@@ -916,7 +916,11 @@ const Compositor = {
   /* A blend mode on its own would leave the mix on screen at the end of the transition, so: the first half
      blends the incoming clip in with the mode, the second half crossfades from that mix to the clean clip. */
   drawLayer(ctx, layer, rect, cell, project) {
-    const p = this.placement(layer.width, layer.height, rect, cell, project);
+    // (a live source that fits the wall's screens takes the shape of them all, whatever Fit says: Generators.FIT_WALL)
+    const p =
+      layer.fitsWall && GenWeave.wall
+        ? { sx: 0, sy: 0, sw: layer.width, sh: layer.height, dx: rect.x, dy: rect.y, dw: rect.w, dh: rect.h }
+        : this.placement(layer.width, layer.height, rect, cell, project);
     const paint = () => layer.paint(ctx, p.sx, p.sy, p.sw, p.sh, p.dx, p.dy, p.dw, p.dh);
     const alpha = layer.alpha === undefined ? 1 : layer.alpha;
     if (alpha <= 0) return;

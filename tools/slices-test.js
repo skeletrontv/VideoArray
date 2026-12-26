@@ -220,6 +220,56 @@ const check = (ok, what, more) => {
   });
   check(!walls.length, 'on the cross and the row: one each, one across, or in turn', walls);
 
+  /* a video matrix group playing it from a folder (a clip's layer) shows what it shows as the cells' own source: to every edge */
+  const played = await page.evaluate(async () => {
+    const wrong = [];
+    const project = withBeat(120, { fourThree: false, playback: 'show' });
+    const crucifix = { ...recipe({}), ...GEN_LOOK_BASE, style: 'crucifix', crucifix: 'engraved' };
+    Object.assign(project.wall, Wall.plan('tvs', 7, Wall.PLANS.tvs[2]));
+    project.wall.screens.forEach((screen, i) => (screen.cell = i));
+    const [w, h] = [480, 270];
+    const small = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+    const draw = (layersFor, time) => {
+      const scale = w / project.width;
+      small.setTransform(scale, 0, 0, scale, 0, 0);
+      Compositor.cells(small, project, Layout.compute(project), layersFor, true, time);
+      return small.getImageData(0, 0, w, h).data.slice();
+    };
+    for (const gen of [
+      recipe({ acrossWall: 'one', flashLimit: false, outlines: 'always' }),
+      recipe({ acrossWall: 'each', flashLimit: false, outlines: 'always' }),
+      crucifix,
+    ]) {
+      project.generators = [gen];
+      await Generators.settle(project);
+      for (const fit of ['cover', 'contain', 'stretch'])
+        for (const time of [4.2, 5.3]) {
+          project.cells.forEach((cell, i) => {
+            Object.assign(cell, {
+              fit,
+              offset: 0,
+              filter: 'none',
+              matrix: i < 7 ? 'A' : '',
+              source: i < 7 ? { kind: 'gen', id: gen.id } : null,
+            });
+          });
+          const own = draw(() => [], time);
+          project.cells.forEach((cell) => (cell.source = { kind: 'bin', id: 'any' }));
+          const layer = { clip: Generators.clipFor(project, gen.id), time, now: time, alpha: 1 };
+          const drawn = draw(
+            (index) => (index < 7 ? [Generators.picture(layer, project, project.cells[index])] : null),
+            time
+          );
+          let off = 0;
+          for (let i = 0; i < own.length; i += 4) if (Math.abs(own[i] - drawn[i]) > 8) off++;
+          if (off || !own.some((v, i) => i % 4 === 0 && v > 70))
+            wrong.push(`${gen.style} ${gen.acrossWall} ${fit} ${time}: ${off} pixels differ`);
+        }
+    }
+    return wrong;
+  });
+  check(!played.length, 'over a cross from a folder: every screen filled, as when it is their own source', played); // prettier-ignore
+
   /* a source that is about to come on: its flash limit's run is there before it is */
   const ready = await page.evaluate(() => {
     const project = withBeat(128, { exportDuration: 60, playback: 'clip' });
