@@ -549,7 +549,7 @@ const GenSlices = {
   MOST_FLASHES: 3, // a second, on any part of any screen
   ERA: 20, //     seconds: played forward from every one of these…
   BEFORE: 8, //   …beginning this much earlier
-  runs: [], //    [{ key, tick, screens: Map(unit → Flashes), frame }], the last used last
+  runs: [], //    [{ key, era, tick, screens: Map(unit → Flashes), frame, next }], the last used last
 
   POINTS: [36, 24], // measured on a screen, in parts of
   PART: [6, 6],
@@ -655,39 +655,123 @@ const GenSlices = {
 
   /* The frame at `tick`, every unit with its `share` of the brightness. `make(tick)`: units() there; `again`: a run can start anywhere
      (a live input's hits can't be played again: from here on, then). While it plays the run of the next era gets ready, a little
-     a frame, so nothing holds up as it begins. */
+     a frame, so nothing holds up as it begins; one that comes on later has been made ready before (getReady). */
   limited(gen, key, tick, rate, again, make) {
+    const run = this.run(key, tick, rate, again);
+    if (run.tick === tick && run.version !== this.version) run.tick--; // (a picture has arrived since)
+    while (run.tick < tick) this.step(gen, run, rate, make(run.tick + 1));
+    const next = again && Cameras.live && this.following(run, tick, rate);
+    for (let n = 0; next && n < 2 && next.tick < next.end; n++)
+      this.step(gen, next, rate, make(next.tick + 1));
+    return run.frame;
+  },
+  /* the run for `key` at `tick`, now the last used: its era's, from wherever that has got to, else a new one from the era's start.
+     (One that can't be played again, `again` false, goes on for up to 3 s without being asked for.) */
+  run(key, tick, rate, again) {
+    const long = Math.floor(this.ERA * rate);
+    const era = again ? Math.floor(tick / long) : null;
+    const fits = (one) =>
+      !!one && one.era === era && tick >= one.tick && (again || tick - one.tick <= 3 * rate);
+    const at = this.runs.findIndex((one) => one.key === key && (fits(one) || fits(one.next)));
+    let run = at < 0 ? null : this.runs.splice(at, 1)[0];
+    if (run && !fits(run)) run = run.next;
+    run ||= this.begin(key, era, again ? Math.max(0, era * long - Math.floor(this.BEFORE * rate)) : tick);
+    this.runs.push(run);
+    if (this.runs.length > 80) this.runs.shift();
+    return run;
+  },
+  begin(key, era, from) {
+    return { key, era, tick: from - 1, screens: new Map(), frame: null, next: null };
+  },
+  /* the next era's run, once it's time to begin it (`end`: how far it may go), or null */
+  following(run, tick, rate) {
     const long = Math.floor(this.ERA * rate);
     const before = Math.floor(this.BEFORE * rate);
-    const era = (n) => Math.floor(n / long);
-    const start = (from) => ({ key, tick: from - 1, screens: new Map(), frame: null, next: null });
-    let run = this.runs.find((one) => one.key === key && tick >= one.tick && tick - one.tick <= 3 * rate);
-    if (run) this.runs.splice(this.runs.indexOf(run), 1);
-    if (run && again && era(run.tick) !== era(tick))
-      run = run.next && run.next.tick <= tick ? run.next : null;
-    run ||= start(again ? Math.max(0, era(tick) * long - before) : tick);
-    if (run.tick === tick && run.version !== this.version) run.tick--; // (a picture has arrived since)
-    const step = (one) => {
-      one.tick++;
-      one.frame = make(one.tick);
-      for (const unit of one.frame.units) {
-        const light = this.measure(gen, unit);
-        const which = `${unit.screens.length}:${unit.seed}`;
-        if (!one.screens.has(which)) one.screens.set(which, new Flashes(light.light.length, rate));
-        const allowed = one.screens.get(which).allow(light, one.tick, unit.moment.id);
-        unit.share = Math.pow(allowed, 1 / 2.2);
-      }
-    };
-    while (run.tick < tick) step(run);
-    const end = (era(tick) + 1) * long;
-    if (again && Cameras.live && end - tick < before) {
-      run.next ||= start(end - before);
-      for (let n = 0; n < 2 && run.next.tick < end - 1; n++) step(run.next);
-    }
+    const end = (run.era + 1) * long;
+    if (end - tick >= before) return null;
+    run.next ||= this.begin(run.key, run.era + 1, end - before);
+    run.next.end = end - 1;
+    return run.next;
+  },
+  /* a run's next tick: `frame` is units() there */
+  step(gen, run, rate, frame) {
+    run.tick++;
     run.version = this.version;
-    this.runs.push(run);
-    if (this.runs.length > 40) this.runs.shift();
-    return run.frame;
+    run.frame = frame;
+    for (const unit of frame.units) {
+      const light = this.measure(gen, unit);
+      const which = `${unit.screens.length}:${unit.seed}`;
+      if (!run.screens.has(which)) run.screens.set(which, new Flashes(light.light.length, rate));
+      const allowed = run.screens.get(which).allow(light, run.tick, unit.moment.id);
+      unit.share = Math.pow(allowed, 1 / 2.2);
+    }
+  },
+
+  /* ── ready before it comes on ──
+     A run begins up to ERA + BEFORE seconds back: hundreds of ticks at once, a hitch as a source comes on (up to 330 ms for five of them on
+     the user's laptop). So while the preview plays it looks LEAD seconds ahead for the ones coming, and keeps their runs up with
+     the time from then on, SHARE ms a frame. They end up with the same as without. */
+  LEAD: 8,
+  EVERY: 400, // ms between two looks ahead
+  SHARE: 2, //  ms a frame
+  planning: null, // while Compositor.rehearse runs: the jobs found, key → { gen, rate, make, until }
+  jobs: new Map(),
+  lookedAt: 0,
+  getReady(project, { time, lap = 0 }, scale) {
+    const started = performance.now();
+    if (!Generators.sent(project).some((gen) => gen.style === 'stills' && gen.flashLimit) || Sound.liveOn()) {
+      this.jobs.clear();
+      return;
+    }
+    if (started - this.lookedAt >= this.EVERY || started < this.lookedAt) {
+      this.lookedAt = started;
+      this.plan(project, time, lap, scale);
+    }
+    if (!this.jobs.size) return;
+    for (const [key, job] of this.jobs) {
+      if (started > job.until) {
+        this.jobs.delete(key);
+        continue;
+      }
+      if (performance.now() - started > this.SHARE) break;
+      const tick = Math.floor(time * job.rate + 1e-4);
+      const run = this.run(key, tick, job.rate, true);
+      const catchUp = (one, to) => {
+        while (one.tick < to) {
+          if (performance.now() - started > this.SHARE) return false;
+          const frame = job.make(one.tick + 1);
+          if (frame.late) return true; // (its picture is being prepared: on with it when that's there)
+          this.step(job.gen, one, job.rate, frame);
+        }
+        return true;
+      };
+      const next = catchUp(run, tick) && this.following(run, tick, job.rate);
+      if (next) catchUp(next, next.end);
+      // (the others first the next time)
+      this.jobs.delete(key);
+      this.jobs.set(key, job);
+    }
+    this.ahead.clear();
+  },
+  /* the limited sources on screen LEAD seconds from now → jobs */
+  plan(project, time, lap, scale) {
+    let at = time + this.LEAD;
+    if (!showing(project) && at >= project.exportDuration) {
+      at -= project.exportDuration;
+      lap++;
+      if (at >= project.exportDuration) return;
+    }
+    const seen = Scenes.lap;
+    this.planning = new Map();
+    try {
+      const shown = Scenes.at(project, at, lap);
+      Compositor.rehearse(shown, Layout.compute(shown), at, scale);
+      const until = performance.now() + (this.LEAD + 2) * 1000;
+      for (const [key, job] of this.planning) this.jobs.set(key, { ...job, until });
+    } finally {
+      this.planning = null;
+      Scenes.lap = seen;
+    }
   },
 
   /* ── what the style adds to Generators.state ── */
@@ -724,8 +808,14 @@ const GenSlices = {
     if (gen.flashLimit) {
       const settings = GEN_SLICE_KEYS.map((key) => gen[key]).join();
       const key = [gen.id, which, settings, own.cell, own.seed, u.wall, aspect.toFixed(3), sound].join('|');
+      if (this.planning) {
+        const { wall } = GenWeave;
+        this.planning.set(key, { gen, rate, make: (n) => GenWeave.with(wall, () => make(n)) });
+        return;
+      }
       frame = this.limited(gen, key, tick, rate, !Sound.liveOn(), make);
-    } else frame = make(tick);
+    } else if (this.planning) return;
+    else frame = make(tick);
     // (for the next picture: prepared, and on the graphics card, before its beat)
     for (const one of this.ahead) this.get(one);
     u.late = frame.late;

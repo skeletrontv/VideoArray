@@ -92,10 +92,13 @@ const GenWeave = {
   /* draw a picture for these screens: `box` what the whole picture covers of the wall, `aspect` its width ÷ height */
   over(screens, box, aspect, draw) {
     const list = screens.map((s) => [(s.x - box.x) / box.w, (s.y - box.y) / box.h, s.w / box.w, s.h / box.h]);
+    this.with({ aspect, screens: list, key: JSON.stringify([aspect, list]) }, draw);
+  },
+  with(wall, draw) {
     const before = this.wall;
-    this.wall = { aspect, screens: list, key: JSON.stringify([aspect, list]) };
+    this.wall = wall;
     try {
-      draw();
+      return draw();
     } finally {
       this.wall = before;
     }

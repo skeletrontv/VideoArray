@@ -792,7 +792,7 @@ its clips are missing then, and the line under _File_ says so. **File › Recent
 that must come up by itself, open `index.html#continue`: no window.
 
 The composition is kept in the browser between visits. The **File** menu
-(_New_, _Open_, _Recent…_, _Save_, _Save with clips_), _Undo_ and _Redo_ are at the left of the top bar in every view, with the time now under them. To move the composition to another browser or
+(_New_, _Open_, _Recent…_, _Save_, _Save with clips_), _Undo_ and _Redo_ (the loop arrows) and _Diagnostic_ are at the left of the top bar in every view, with the time now under them. Point at _Diagnostic_ for how the computer copes; click it for a window you can drag anywhere, with the flame graph and Export. To move the composition to another browser or
 computer, or keep a copy:
 
 - **Save with clips** writes one `.zip` with everything: the project, every clip and picture in the library (the
@@ -885,7 +885,7 @@ js/borders.js         Borders: when the borders (Gothic edge, Outline) come and 
 js/gothic.js          Gothic: the Gothic edge round the screens (stone, limbs, red signs)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
 js/flame.js           Flame: a few seconds recorded piece by piece, for the flame graph (panels/flame.js)
-js/diagnostics.js     Diagnostics: speeds, shader times and what went wrong, for the Diagnostics section and its export
+js/diagnostics.js     Diagnostics: speeds, shader times and what went wrong, for Diagnostics and its export
 js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel and vector shapes
 js/genbio.js          GEN_BIO, GEN_SCOPES, GenBio: their biology: colonies, dishes, branches, the sound, the readouts
 js/genbioshaders.js   (its shaders, one per specimen, and the microscopes)

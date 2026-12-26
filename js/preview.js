@@ -767,6 +767,7 @@ const Preview = {
       still = feed = reuse = false;
     }
     const layout = this.drawLayout;
+    if (Clock.playing) GenSlices.getReady(Project.data, at, this.scale);
     if (feed && !this.clearAll && this.source && !Matrix.wallMode(project)) this.drawFeeds(project, layout);
     else if (!still || this.clearAll || !this.source)
       this.drawCells(project, layout, reuse && !this.clearAll);

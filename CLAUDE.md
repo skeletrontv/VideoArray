@@ -371,7 +371,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   spot): brightness, outline, a number per window in one texture. Time goes in ticks (`rate`, about 30 a second); `moment` is what one picture shows at a
   tick, a function of the recipe, the hits and the tick (`hash`: another salt changes saved looks). The one thing that needs
   what came before is the flash limit: `limited` plays the ticks from fixed places (`ERA`, `BEFORE`), so a jump and a render agree, and
-  the next era's run gets ready a little a frame. It goes by an estimate (`measure`): whatever else comes to light a screen up must be in
+  the next era's run gets ready a little a frame. A source
+  about to come on too (`getReady`, from `Preview.drawFrame`: `Compositor.rehearse` walks what will be on screen in `LEAD` s, drawing nothing, and the runs it
+  asks for are played up to now, `SHARE` ms a frame): whatever comes to decide a run's key there must be the same in the real drawing. It goes by an estimate (`measure`): whatever else comes to light a screen up must be in
   it. `tools/slices-test.js` counts the flashes on the pixels; keep the limit on by default. The pictures of the user's mockup have no known
   licence: only drawn ones in the repo. What a live source plays from the image library goes in `Library.usage` and `Bundle.missing`.
 - Nothing to listen to (`Generators.silent`: no track, BPM or live input): `beatAt` still counts 120 a minute for what
@@ -659,7 +661,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `Exporter.view.canvas` (the render's output canvas, set after each finished frame; between awaits it always
   holds a whole frame) at most `RENDER_VIEW_RATE` times a second. Don't draw into the preview from anything else
   while suspended, and don't let `resize` call `draw` then (that wakes the players).
-- The top bar (`#views`): File, Undo and Redo (`#project`, `js/panels/project.js`; under the [i] the time now, `#now`) as wide as the left panel, the tabs, the
+- The top bar (`#views`): File, Undo and Redo (↺ ↻) and Diagnostic (`#project`, `js/panels/project.js`; under the [i] the time now, `#now`) as wide as the left panel, the tabs, the
   name, version and themes as wide as the right one. The tabs are all equally wide
   and fill the room between, with a gap (`.tab-gap`) at either end and between their groups; they shrink by container queries
   down to a window of 1000. `tools/viewmotion-test.js` checks it all fits.
@@ -789,9 +791,10 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
 - The FPS box's hover details (`js/panels/fpsdetails.js`): built only while the pointer is on it, once a second. `UI.pace()` is how
   the preview on screen does (the grid's or the Live view's). Whoever shows the graphics card's time says so with
   `Diagnostics.watch(who, on)`. `Generators.work` counts the pictures and pixels of a frame.
-- Diagnostics (`diagnostics.js`, panel `js/panels/diagnostics.js`): the pieces report to it (`frame`, `timed`, `note`); it
-  never asks for frames itself. The graphics card's time (`EXT_disjoint_timer_query`) is taken only while the panel is
-  open. The export names nothing of the user's: put no names, titles, places or error texts in it
+- Diagnostics (`diagnostics.js`; `js/panels/diagnostics.js`: a button in the top bar, not a section: pointed at it shows the figures, clicked
+  a window that can be dragged and stays open in every view, the user's wish): the pieces report to it (`frame`, `timed`, `note`); it
+  never asks for frames itself. The graphics card's time (`EXT_disjoint_timer_query`) is taken only while its figures
+  are on screen. The export names nothing of the user's: put no names, titles, places or error texts in it
   (`tools/diagnostics-test.js` checks). What can go wrong on a graphics card should `note` itself.
 - Flame graph (`flame.js` → `Flame`, window `js/panels/flame.js`, Record in Diagnostics): while recording, every method of the objects in
   `Flame.pieces` / `classes` and the canvases' slow calls is replaced by a stand-in that times it, then put back: nothing else costs

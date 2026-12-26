@@ -1,6 +1,6 @@
 /* Picture slices test: every setting draws, the same after a jump as played through; the slices, windows and outline each listen to
  * their own band; with nothing to hear nothing flashes; no part of a screen flashes more than three times a second, measured on
- * the pixels; on walls each screen its own picture or one across all; a folder of the image library, an empty one, one that isn't
+ * the pixels; one about to come on is made ready before, a little a frame; on walls each screen its own picture or one across all; a folder of the image library, an empty one, one that isn't
  * there; the panel. No clips: the pictures are drawn here.
  *
  * node tools/slices-test.js (npm test runs it)
@@ -219,6 +219,82 @@ const check = (ok, what, more) => {
     return wrong;
   });
   check(!walls.length, 'on the cross and the row: one each, one across, or in turn', walls);
+
+  /* a source that is about to come on: its flash limit's run is there before it is */
+  const ready = await page.evaluate(() => {
+    const project = withBeat(128, { exportDuration: 60, playback: 'clip' });
+    project.generators = [1, 2].map((n) => ({
+      ...recipe({ every: 2, id: `s${n}` }),
+      seed: n * 40,
+      vary: 'own',
+    }));
+    Object.assign(project.wall, Wall.plan('row4', 4, {}));
+    project.cells.forEach((cell, i) => {
+      cell.source = i < 5 ? { kind: 'gen', id: i < 4 ? 's1' : 's2' } : null;
+      cell.matrix = i < 4 ? 'A' : '';
+    });
+    project.wall.screens.forEach((screen, i) => (screen.cell = i));
+    const layout = Layout.compute(project);
+    const small = new OffscreenCanvas(480, 270).getContext('2d');
+    let steps = 0;
+    const kept = [];
+    const { step, limited, SHARE } = GenSlices;
+    GenSlices.step = function (...args) {
+      steps++;
+      return step.apply(this, args);
+    };
+    GenSlices.limited = function (...args) {
+      const frame = limited.apply(this, args);
+      kept.push(frame.units.map(({ share }) => share).join());
+      return frame;
+    };
+    const draw = (time) => {
+      steps = kept.length = 0;
+      small.setTransform(0.25, 0, 0, 0.25, 0, 0);
+      Compositor.cells(small, project, layout, () => [], true, time);
+      return { steps, shares: kept.join('|') };
+    };
+    const { live } = Cameras;
+    const out = {};
+    try {
+      GenSlices.runs = [];
+      // (at a moment when the limit has something to do)
+      let time = 34;
+      while (time < 39.5 && !/0\./.test(draw(time).shares)) time += 1 / 30;
+      const end = time;
+      GenSlices.runs = [];
+      out.cold = draw(end);
+      out.dimmed = /0\./.test(out.cold.shares) ? end : 0;
+      GenSlices.runs = [];
+      GenSlices.jobs.clear();
+      GenSlices.lookedAt = 0;
+      Cameras.live = true;
+      let longest = 0;
+      for (time = end - 7.5; time < end; time += 1 / 30) {
+        const from = performance.now();
+        GenSlices.getReady(project, { time }, 0.25);
+        if (GenSlices.lookedAt < from) longest = Math.max(longest, performance.now() - from);
+      }
+      out.jobs = GenSlices.jobs.size;
+      out.longest = longest;
+      // (a slow computer may need more frames than these: the rest of them, without a look ahead)
+      GenSlices.SHARE = 1000;
+      GenSlices.getReady(project, { time: end - 0.05 }, 0.25);
+      out.warm = draw(end);
+      out.planning = GenSlices.planning;
+    } finally {
+      Cameras.live = live;
+      Object.assign(GenSlices, { step, limited, SHARE });
+      GenSlices.jobs.clear();
+      GenSlices.runs = [];
+    }
+    return out;
+  });
+  check(
+    ready.jobs === 2 && ready.planning === null && ready.cold.steps > 600 && ready.warm.steps < 20 && ready.warm.shares === ready.cold.shares && ready.dimmed > 0, // prettier-ignore
+    'one about to come on is made ready a little a frame, and is the same',
+    ready
+  );
 
   /* a folder */
   const folder = await page.evaluate(async () => {

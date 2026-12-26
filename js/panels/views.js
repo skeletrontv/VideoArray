@@ -41,8 +41,8 @@ Object.assign(UI, {
       right: ['g-global', 'g-cell'],
       gap: true,
     },
-    sources: { label: 'Live', left: ['sources', 'send', 'diagnostics'], right: ['live'] },
-    cameras: { label: 'Cameras', left: ['cameras', 'preview', 'diagnostics'], right: ['g-cell'] },
+    sources: { label: 'Live', left: ['sources', 'send'], right: ['live'] },
+    cameras: { label: 'Cameras', left: ['cameras', 'preview'], right: ['g-cell'] },
     sequencer: {
       label: 'Sequencer',
       left: ['sequence'],
@@ -50,7 +50,7 @@ Object.assign(UI, {
       sequencer: true,
       gap: true,
     },
-    render: { label: 'Render', left: ['preview', 'diagnostics'], right: ['g-output'] },
+    render: { label: 'Render', left: ['preview'], right: ['g-output'] },
   },
 
   buildViews() {

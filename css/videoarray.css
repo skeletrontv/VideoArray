@@ -1801,7 +1801,7 @@ body.exporting #playback {
   display: none;
 }
 .transport-row > button.on,
-#project-row #file.on,
+#project-row > button.on,
 #keys.on {
   background: var(--fg);
   border-color: var(--fg);
@@ -1931,16 +1931,16 @@ body.tabbing .transport-row > .gauge:focus-within {
   white-space: normal;
   text-align: left;
 }
-.gauge-tip .gauge-row {
+:is(.gauge-tip, #diagnostic-tip) .gauge-row {
   display: flex;
   gap: 8px;
 }
-.gauge-tip .gauge-row small {
+:is(.gauge-tip, #diagnostic-tip) .gauge-row small {
   flex: 0 0 52px;
   font-size: 10px;
   line-height: 17px;
 }
-.gauge-tip .gauge-row.warn {
+:is(.gauge-tip, #diagnostic-tip) .gauge-row.warn {
   color: var(--danger);
 }
 .gauge-graph {
@@ -4194,6 +4194,71 @@ body[data-view='sources'] .not-in-live {
 /* the preview gets the ruler's room: a live source runs on by itself */
 body[data-view='sources'] #ruler {
   display: none;
+}
+/* ── Diagnostic: its button's figures, and its window (panels/diagnostics.js) ── */
+#project-row .arrow {
+  flex: none;
+  width: var(--bar);
+  min-width: 0;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+#project-row #diagnostic {
+  flex: 1.6 1 0;
+}
+#diagnostic-tip {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  right: -1px;
+  z-index: 40;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  font-size: 11.5px;
+  pointer-events: none;
+}
+#diagnostic-tip > small {
+  display: block;
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--muted);
+}
+#diagnostic-tip[hidden],
+#diagnostics-window[hidden] {
+  display: none;
+}
+#diagnostics-window {
+  position: fixed;
+  z-index: 50;
+  box-sizing: border-box;
+  width: var(--side);
+  padding: 0 12px 12px;
+  border: 1px solid var(--fg);
+  background: var(--panel);
+  box-shadow: 6px 6px 0 color-mix(in srgb, var(--fg) 25%, transparent);
+}
+.window-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.window-head > span {
+  flex: 1;
+}
+#diagnostics > .buttons button {
+  flex: 1;
 }
 /* the Diagnostics figures: nothing to click, so they use the end slot too */
 #diagnostics .row-controls {

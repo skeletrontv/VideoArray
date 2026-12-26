@@ -1318,6 +1318,11 @@ const Generators = {
 
   /* Draw `gen` into `rect` with the context's own alpha and compositing (a layer's blend sets them). */
   paint(ctx, rect, gen, project, now, look) {
+    if (GenSlices.planning) {
+      // (nothing is drawn: Compositor.rehearse)
+      if (gen.style === 'stills') this.state(gen, project, now, { ...look, aspect: rect.w / rect.h });
+      return;
+    }
     this.work.count++;
     if (gen.scenes === 'project' || gen.scenes === 'cut') GenScenes.paint(ctx, rect, gen, project, now, look);
     else this.paintNow(ctx, rect, gen, project, now, look);
