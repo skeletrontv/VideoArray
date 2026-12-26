@@ -110,7 +110,7 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   whatever else comes to show by the clock must count there, and in `key`. `over` 'row': three screens instead (`Countdown.row`: the wall's
   highest three side by side), the year on the outer two. `again`: after `hold` the state has `rest` (ms till the year is back, 0 while
   it is): `since` is still ≥ 0 then, so whatever is only for the year's own time must ask `rest === undefined`. `scene`: what plays from midnight (`nightScene`, asked by `Scenes.at` before the
-  sequence, so preview and render agree; on the grid that is there already, `Scenes.regrid`, never its own; `prepare` makes its shaders in the last minute). The digits' colours and how solid they are: `Countdown.skin`
+  sequence, so preview and render agree; with `border` that one is forced on in the built copy; on the grid that is there already, `Scenes.regrid`, never its own; `prepare` makes its shaders in the last minute). The digits' colours and how solid they are: `Countdown.skin`
   (a function of the project, the clock and the composition time); following the sound they are the reactions `countColour` and
   `countClear` (`REACT_ELSEWHERE`: no other effect draws those), which may never take the digits below `SOLID` in a check, from `LATE` on
   or after midnight.
@@ -157,6 +157,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   the sequencer's bar edits, and `Scenes.at` builds only from scenes (a gap in the base layer is `Scenes.gap`,
   an empty grid, never the working setup). Never hand a scene's `data` (or anything
   in it) to the working setup or another scene without a deep copy; `tools/scenes-test.js` checks all of this.
+  A random bar takes over cells (`rule.source`) or, `rule.takes` 'scenes', the whole picture with `rule.scenes` in turn (`event.scene`): ask
+  `Scenes.takes`, not `rule.source`, whether it plays. Two such bars take turns (`events` over `roll`). `Scenes.prepare` makes those scenes' shaders ready while the sequence plays.
   A whole-picture bar draws with its own scene's SCENE_KEYS; a 'groups' bar's cells carry their scene's 'auto'
   choices (`Scenes.ownCell`).
 - Live sources (`generators.js`, panel `js/panels/live.js`, Global group): `project.generators` are recipes; a cell

@@ -104,6 +104,14 @@ Object.assign(UI, {
         onchange: (event) => set((c) => (c.year = event.target.value.trim())),
       }),
       scene: this.select([['', 'What was playing']], (value) => set((c) => (c.scene = value))),
+      border: this.toggles(
+        [
+          ['', 'As usual'],
+          ['gothic', 'Gothic'],
+          ['edge', 'Outline'],
+        ],
+        (value) => set((c) => (c.border = value), { apart: true })
+      ),
       buildup: minutes('buildup', [0.5, 1, 2, 5, 10, 20, 30, 60]),
       checksFor: this.toggles(
         [
@@ -217,6 +225,11 @@ Object.assign(UI, {
             'What plays under the year from midnight, whatever was playing before: one of your scenes. When the year goes (Shown for), what was playing comes back.'
           )
         ),
+        (controls.borderRow = this.toggleRow(
+          'Its border',
+          controls.border,
+          'Gothic or Outline: that border is there for as long as the scene plays. As usual: borders come and go as they do before midnight (Borders).'
+        )),
         this.row(
           'Shown for',
           controls.hold,
@@ -367,6 +380,8 @@ Object.assign(UI, {
         ...[['', 'What was playing'], ...scenes].map(([value, label]) => el('option', { value }, label))
       );
     ui.scene.value = Scenes.find(Project.data, c.scene) ? c.scene : '';
+    ui.border.show(c.border);
+    ui.borderRow.hidden = !ui.scene.value;
     ui.fourThree.checked = c.fourThree;
     ui.clock.show(c.clock);
     ui.glitch.value = c.glitch;

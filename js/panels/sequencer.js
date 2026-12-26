@@ -25,11 +25,11 @@
 'use strict';
 
 UI.SECTION_INFO.sequence =
-  'Drag a scene onto a layer of the timeline under the preview (or click it: it goes on the selected layer at the playhead).\n\nThe sequence plays scenes, never the setup you are editing: what you change in the open scene in Scenes changes it here too.\n\nThe bottom layer (Base) plays one scene at a time over the whole grid; where it has no bar the grid is empty. A scene on a higher layer covers all of it (its cells and look) or only its matrix groups, and the layers below show through the rest. The top layer wins.\n\n+ Random takeover adds a bar that is a rule, not a fixed clip: every so often, for a while, it takes over some cells with one source. The seed decides when, how long and which cells.';
+  'Drag a scene onto a layer of the timeline under the preview (or click it: it goes on the selected layer at the playhead).\n\nThe sequence plays scenes, never the setup you are editing: what you change in the open scene in Scenes changes it here too.\n\nThe bottom layer (Base) plays one scene at a time over the whole grid; where it has no bar the grid is empty. A scene on a higher layer covers all of it (its cells and look) or only its matrix groups, and the layers below show through the rest. The top layer wins.\n\n+ Random takeover adds a bar that is a rule, not a fixed clip: every so often, for a while, it takes over some cells with one source, or the whole picture with one of your scenes. The seed decides when, how long and which cells.';
 UI.SECTION_INFO.bar =
-  "The bar selected on the timeline. Start and Length are in seconds.\n\nCovers (higher layers): All cells, or only the cells in the scene's matrix groups, so the layers below show in the others.\n\nA random takeover rolls, from the seed: a wait (Every), a length (Lasts), how many cells (Cells) and whether it happens (Chance), over and over until the bar ends. The die rolls this bar again without changing the seed.";
+  "The bar selected on the timeline. Start and Length are in seconds.\n\nCovers (higher layers): All cells, or only the cells in the scene's matrix groups, so the layers below show in the others.\n\nA random takeover rolls, from the seed: a wait (Every), a length (Lasts), how many cells (Cells) and whether it happens (Chance), over and over until the bar ends. Takes over: Scenes puts one of the ticked scenes over the whole picture, each in its turn. The die rolls this bar again without changing the seed.";
 UI.SECTION_INFO['sequence-settings'] =
-  'Play the sequence: the preview and the render play the sequence (the Scenes view always shows the open scene).\n\nChange: what happens wherever a scene starts or ends, on any layer (a cut, a dip, or a TV transition), over this many seconds. A bar cut in two plays on without one. Random takeovers always cut in and out.\n\nSeed: everything random on the sequence comes from it, so the same seed always gives the same render. Click it to copy one you liked; type it back to get that render again. The die picks a new one.\n\nNew roll each lap: in the preview, random bars roll afresh every time the preview loops (for a wall running live). The render always uses the seed as it is.\n\nThe sequence repeats after its last bar. Fit render length makes the render one pass of it.';
+  'Play the sequence: the preview and the render play the sequence (the Scenes view always shows the open scene).\n\nChange: what happens wherever a scene starts or ends, on any layer (a cut, a dip, or a TV transition), over this many seconds. A bar cut in two plays on without one. Takeovers of some cells always cut in and out; those by whole scenes come and go with it.\n\nSeed: everything random on the sequence comes from it, so the same seed always gives the same render. Click it to copy one you liked; type it back to get that render again. The die picks a new one.\n\nNew roll each lap: in the preview, random bars roll afresh every time the preview loops (for a wall running live). The render always uses the seed as it is.\n\nThe sequence repeats after its last bar. Fit render length makes the render one pass of it.';
 
 Object.assign(UI, {
   SEQ_LABEL: 96, // px: the layer names on the left of the lanes (.seq-name, .seq-corner)
@@ -543,7 +543,12 @@ Object.assign(UI, {
         const start = p * total + bar.start;
         if (p === 0) lane.append(this.barNode(bar, win));
         else if (shows(start, bar.length)) lane.append(this.barNode(bar, win, start));
-        if (bar.kind !== 'random' || !bar.rule.source || bar.length <= 0 || !shows(start, bar.length))
+        if (
+          bar.kind !== 'random' ||
+          !Scenes.takes(project, bar.rule) ||
+          bar.length <= 0 ||
+          !shows(start, bar.length)
+        )
           continue;
         for (const event of Scenes.events(
           project,
@@ -553,8 +558,8 @@ Object.assign(UI, {
         ))
           lane.append(
             el('div.seq-roll', {
-              style: `left: ${this.seqPct(p * total + event.start, win)}%; width: ${((event.end - event.start) / win.length) * 100}%; height: ${4 + (event.cells.length / cells) * 12}px`,
-              title: `${plural(event.cells.length, 'cell')} for ${(event.end - event.start).toFixed(1)} s`,
+              style: `left: ${this.seqPct(p * total + event.start, win)}%; width: ${((event.end - event.start) / win.length) * 100}%; height: ${4 + (event.scene ? 1 : event.cells.length / cells) * 12}px`,
+              title: `${event.scene ? Scenes.find(project, event.scene).name : plural(event.cells.length, 'cell')} for ${(event.end - event.start).toFixed(1)} s`,
             })
           );
       }
@@ -569,10 +574,12 @@ Object.assign(UI, {
   /* a bar on its lane; with `repeat`, a copy of it where a later pass of the sequence plays it (not editable) */
   barNode(bar, win, repeat = null) {
     const scene = bar.kind === 'scene' ? Scenes.find(Project.data, bar.scene) : null;
-    const name = bar.kind === 'random' ? 'Random takeover' : scene ? scene.name : '(deleted scene)';
+    const taken = bar.kind === 'random' && Scenes.takes(Project.data, bar.rule);
+    const name =
+      bar.kind === 'random' ? this.takeoverName(bar, taken) : scene ? scene.name : '(deleted scene)';
     const meta =
       bar.kind === 'random'
-        ? `${bar.rule.source ? bar.rule.source.id : 'pick a source'} · every ${bar.rule.every[0]}–${bar.rule.every[1]} s · ${bar.rule.chance}%`
+        ? `${taken ? (bar.rule.takes === 'scenes' ? plural(taken.length, 'scene') : taken.id) : bar.rule.takes === 'scenes' ? 'tick a scene' : 'pick a source'} · every ${bar.rule.every[0]}–${bar.rule.every[1]} s · ${bar.rule.chance}%`
         : (bar.layer || 0) > 0
           ? bar.claim === 'groups'
             ? 'its matrix groups'
@@ -623,6 +630,15 @@ Object.assign(UI, {
       this.refreshSequencer();
     });
     return node;
+  },
+
+  /* a random bar's name: by scenes that all start alike ("Iris: One body", "Iris: Plait") what they start with */
+  takeoverName(bar, taken) {
+    if (bar.rule.takes !== 'scenes' || !taken) return 'Random takeover';
+    const names = taken.map((id) => Scenes.find(Project.data, id).name);
+    if (names.length === 1) return names[0];
+    const kinds = [...new Set(names.map((name) => name.split(':')[0]))];
+    return `Takeover: ${kinds.slice(0, 2).join(', ')}${kinds.length > 2 ? '…' : ''}`;
   },
 
   /* Dragging a bar ('move'), or its right edge, and letting go ('up': one undo step). */
@@ -883,12 +899,47 @@ Object.assign(UI, {
         el('span.unit', {}, unit)
       );
     const cells = Project.data.cells.length;
-    const rolls = rule.source ? Scenes.events(Project.data, bar, 0, cells).length : 0;
+    const byScene = rule.takes === 'scenes';
+    const taken = Scenes.takes(Project.data, rule);
+    const rolls = taken ? Scenes.events(Project.data, bar, 0, cells).length : 0;
+    const takes = this.toggles(
+      [
+        ['cells', 'Cells'],
+        ['scenes', 'Scenes'],
+      ],
+      (value) => {
+        if (value === rule.takes) return;
+        rule.takes = value;
+        // (some cells every few seconds is one thing, the whole picture another)
+        if (value === 'scenes' && !rule.scenes.length)
+          Object.assign(rule, { every: [60, 120], last: [20, 20], chance: 100 });
+        Project.changed('scenes', { apart: true });
+      }
+    );
+    takes.show(rule.takes);
+    const tick = (scene) => {
+      const input = el('input', {
+        type: 'checkbox',
+        onchange: () => {
+          const ticked = new Set(rule.scenes);
+          ticked[input.checked ? 'add' : 'delete'](scene.id);
+          rule.scenes = Project.data.scenes.map((one) => one.id).filter((id) => ticked.has(id));
+          Project.changed('scenes', { apart: true });
+        },
+      });
+      input.checked = rule.scenes.includes(scene.id);
+      return this.check(input, scene.name);
+    };
     return [
-      this.row('Source', source),
+      this.toggleRow(
+        'Takes over',
+        takes,
+        'Cells: some cells, with one source. Scenes: the whole picture, with the scenes ticked below, one after another. Every is the wait from one to the next, Lasts how long each stays.'
+      ),
+      ...(byScene ? Project.data.scenes.map(tick) : [this.row('Source', source)]),
       pair('Every', 'every', 's', 1, 600),
       pair('Lasts', 'last', 's', 1, 600),
-      pair('Cells', 'screens', `of ${cells}`, 1, Math.max(1, cells)),
+      byScene ? '' : pair('Cells', 'screens', `of ${cells}`, 1, Math.max(1, cells)),
       this.row(
         'Chance',
         field(rule.chance, { min: 0, max: 100, step: 5 }, (v) => (rule.chance = clamp(v || 0, 0, 100))),
@@ -901,7 +952,7 @@ Object.assign(UI, {
           rule.salt = (rule.salt || 0) + 1;
           Project.changed('scenes', { apart: true });
         }, 'Reroll this bar'),
-        el('span.unit', {}, rule.source ? `${plural(rolls, 'takeover')} in the first pass` : '')
+        el('span.unit', {}, taken ? `${plural(rolls, 'takeover')} in the first pass` : '')
       ),
     ];
   },

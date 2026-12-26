@@ -1020,12 +1020,12 @@ const Generators = {
       if (hit && since < length) {
         const fade = 1 - since / length;
         if (kind === 'invert') u.uInvert = 1;
-        if (kind === 'threshold') ((u.uThresh = 1), (u.uCorrupt = 0.1));
-        if (kind === 'blackout') ((u.uBlack = 1), (u.uThresh = 1));
+        if (kind === 'threshold') (u.uThresh = 1), (u.uCorrupt = 0.1);
+        if (kind === 'blackout') (u.uBlack = 1), (u.uThresh = 1);
         if (kind === 'whiteout') u.uWhite = fade;
         if (kind === 'corrupt') u.uCorrupt = 0.35 + 0.4 * fade;
         if (kind === 'freeze')
-          ((u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6));
+          (u.uFreeze = (beat.time - now + time) * gen.speed + seed + vary.time), (u.uThresh = 0.6);
       }
     }
     return u;
@@ -1150,6 +1150,22 @@ const Generators = {
   },
 
   warm: false, // the WebGL canvas's pictures have been seen to arrive
+
+  /* A scene's live sources drawn small and thrown away, so that their shaders are there when it plays → nothing missing? */
+  warm(project, scene, time) {
+    const before = this.missing;
+    this.missing = 0;
+    const ctx = (this.tiny ||= new OffscreenCanvas(64, 36)).getContext('2d');
+    const seen = new Set();
+    scene.data.cells.forEach((cell, index) => {
+      if (!this.isSource(cell.source) || seen.has(cell.source.id)) return;
+      seen.add(cell.source.id);
+      this.drawCell(ctx, { x: 0, y: 0, w: 64, h: 36 }, cell, index, project, time);
+    });
+    const ready = !this.missing;
+    this.missing = before;
+    return ready;
+  },
 
   /* Do they yet? On a busy machine the first ones can come out blank while the graphics process starts up: a white
      pixel sent through says. */

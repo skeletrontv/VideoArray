@@ -822,6 +822,77 @@ function check(ok, message) {
     `the grid set in Composition is every scene's, but one with its own (${JSON.stringify(grids)})`
   );
 
+  // a random bar that takes the whole picture with scenes: each in its turn, as often as it says, with the Change
+  const whole = await page.evaluate(() => {
+    const p = () => Project.data;
+    const data = (id, n) => ({
+      ...Scenes.snapshot(p()),
+      cols: 2,
+      rows: 2,
+      ownGrid: false,
+      cells: Array.from({ length: 4 }, () => ({ ...newCell(), source: { kind: 'clip', id } })),
+      look: { ...p().look, grain: n },
+    });
+    UI.setGrid(2, 2);
+    p().scenes = ['base', 'x', 'y', 'z'].map((id, n) => ({ id, name: `T: ${id}`, data: data(id, n / 10) }));
+    p().openScene = null;
+    const rule = { ...Scenes.ruleDefaults(), takes: 'scenes', scenes: ['x', 'y', 'z'], every: [20, 30], last: [10, 10], chance: 100 }; // prettier-ignore
+    const bar = { id: 'r', kind: 'random', layer: 1, start: 0, length: 300, rule };
+    Object.assign(p().timeline, { on: true, layers: 2, seed: 5, transition: 'glitch', length: 1 });
+    p().timeline.bars = [{ id: 'b', kind: 'scene', scene: 'base', layer: 0, start: 0, length: 300, claim: 'all' }, bar]; // prettier-ignore
+    p().playback = 'show';
+    Project.changed('all');
+    const events = Scenes.events(p(), p().timeline.bars[1], 0, 4);
+    const at = (t) => Scenes.at(p(), t);
+    const middle = events.map((e) => at(e.start + 5));
+    const change = (t) => (Scenes.transitionAt(at(t), t) || { amount: -1 }).amount;
+    const out = {
+      count: events.length,
+      gaps: events.slice(1).map((e, i) => e.start - events[i].end),
+      right: middle.every((d, i) => d.cells.every((c) => c.source.id === events[i].scene) && d.sceneName.endsWith(events[i].scene)), // prettier-ignore
+      looks: middle.every((d, i) => d.look.grain === { x: 0.1, y: 0.2, z: 0.3 }[events[i].scene]),
+      turns: events.every((e, i) => i < 3 || e.scene === events[i - 3].scene) && new Set(events.slice(0, 3).map((e) => e.scene)).size === 3, // prettier-ignore
+      between: at(events[0].end + 5).cells[0].source.id,
+      changes: [change(events[1].start), change(events[1].end), change(events[1].start + 5)],
+      second: JSON.stringify(Scenes.events(p(), p().timeline.bars[1], 1, 4).map((e) => e.start)) !== JSON.stringify(events.map((e) => e.start)), // prettier-ignore
+      cells: JSON.stringify(Scenes.events(p(), p().timeline.bars[1], 0, 16)) === JSON.stringify(events),
+    };
+    const second = JSON.parse(JSON.stringify(bar));
+    Object.assign(second, { id: 'r2', layer: 2 });
+    second.rule.salt = 3;
+    p().timeline.bars.push(second);
+    Project.changed('scenes');
+    const both = [1, 2].flatMap((n) => Scenes.events(p(), p().timeline.bars[n], 0, 4)).sort((a, b) => a.start - b.start); // prettier-ignore
+    out.apart = both.length > events.length + 3 && both.every((e, i) => !i || e.start - both[i - 1].end >= Scenes.APART - 1e-6); // prettier-ignore
+    p().timeline.bars.pop();
+    Project.changed('scenes');
+    UI.setView('sequencer');
+    UI.seq.selected = 'r';
+    UI.refreshSequencer();
+    out.panel = [...document.querySelectorAll('#bar .row')].map((row) => row.textContent.trim()).join('|');
+    out.bar = document.querySelector('.seq-bar.random b').textContent;
+    p().scenes = p().scenes.filter((scene) => scene.id !== 'y');
+    Project.changed('scenes');
+    out.deleted = Scenes.events(p(), p().timeline.bars[1], 0, 4).every((e) => e.scene !== 'y');
+    p().timeline.bars[1].rule.scenes = [];
+    Project.changed('scenes');
+    out.none = Scenes.playing(p(), events[0].start + 1, 0).over.length;
+    return out;
+  });
+  check(
+    whole.count > 5 && whole.gaps.every((gap) => gap >= 20 && gap <= 30) && whole.right && whole.looks && whole.turns && whole.between === 'base' && whole.second && whole.cells, // prettier-ignore
+    `takeovers by scenes: the whole picture, each scene in its turn, as often as set (${JSON.stringify(whole)})`
+  );
+  check(
+    whole.changes[0] === 0.5 && whole.changes[1] === 0.5 && whole.changes[2] === -1,
+    'they come and go with the Change'
+  );
+  check(whole.apart, 'two bars of them never cover each other');
+  check(
+    whole.panel.includes('T: x') && whole.panel.includes('Every') && !whole.panel.includes('Source') && whole.bar === 'Takeover: T' && whole.deleted && whole.none === 0, // prettier-ignore
+    'their panel, a deleted scene, and none ticked'
+  );
+
   await browser.close();
   console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
   process.exit(failures.length ? 1 : 0);
