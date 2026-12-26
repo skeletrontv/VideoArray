@@ -1,6 +1,6 @@
 /* transitions.js: TV-style transitions between two clips in a cell, drawn instead of a blend mode.
  *
- * Defines: TRANSITIONS, PIXEL_SORT, Transitions
+ * Defines: TRANSITION_COSTS, TRANSITIONS, PIXEL_SORT, Transitions
  *
  * The Glitch group (heavy glitch, static storm, noise dissolve, waves, pixelate, pixel sort, dither) works on small
  * copies of the pictures (Transitions.buffer) whose size comes from the output size, never the preview's, so
@@ -10,6 +10,10 @@
  * the others stay where the graphics card draws (a buffer made for reading makes every draw into it a copy
  * from the graphics card to the processor).
  *
+ * What one costs is mostly how many of its two pictures it needs: on the user's laptop making one took about 1 ms, what a
+ * Very light one then does with it under 0.1 ms. So those look at one picture at a time, draw it about once and lay plain
+ * rectangles over it, and never read pixels back; the ones in STRAIGHT need no copy of it either.
+ *
  * A swap's blend can be a canvas blend mode (BLEND_MODES in schedule.js), one of these, or 'clip': a clip from
  * the transition folder played over a cut (Schedule.addSegment). Compositor.cells paints what's under the
  * incoming clip into one scratch canvas and the incoming clip into another, then hands both to
@@ -18,21 +22,38 @@
  */
 'use strict';
 
+/* What transitions cost, the cheapest first: the groups they are listed in. Very light: one picture at a time and a few
+   rectangles. Light: both pictures. Medium: both, worked over on small copies or in dots. Heavy: hundreds of strips, or
+   pixels read back and sorted. */
+const TRANSITION_COSTS = ['Very light', 'Light', 'Medium', 'Heavy'];
+
 /* name → [label, group]. New ones go at the end: a project's swaps.blends keeps this order (the seeded picks
    read it). */
 const TRANSITIONS = {
-  static: ['Static burst', 'TV transitions'],
-  channel: ['Channel change', 'TV transitions'],
-  power: ['CRT off / on', 'TV transitions'],
-  vhs: ['VHS glitch', 'TV transitions'],
-  roll: ['Vertical roll', 'TV transitions'],
-  glitch: ['Heavy glitch', 'Glitch'],
-  storm: ['Static storm', 'Glitch'],
-  noise: ['Noise dissolve', 'Glitch'],
-  waves: ['Waves', 'Glitch'],
-  pixelate: ['Pixelate', 'Glitch'],
-  pixelsort: ['Pixel sort', 'Glitch'],
-  dither: ['Dither', 'Glitch'],
+  static: ['Static burst', 'Very light'],
+  channel: ['Channel change', 'Very light'],
+  power: ['CRT off / on', 'Very light'],
+  vhs: ['VHS glitch', 'Light'],
+  roll: ['Vertical roll', 'Light'],
+  glitch: ['Heavy glitch', 'Medium'],
+  storm: ['Static storm', 'Very light'],
+  noise: ['Noise dissolve', 'Medium'],
+  waves: ['Waves', 'Heavy'],
+  pixelate: ['Pixelate', 'Light'],
+  pixelsort: ['Pixel sort', 'Heavy'],
+  dither: ['Dither', 'Medium'],
+  signal: ['No signal', 'Very light'],
+  bars: ['Colour bars', 'Very light'],
+  squash: ['Side collapse', 'Very light'],
+  lines: ['Scanline close', 'Very light'],
+  shutter: ['Shutter', 'Very light'],
+  skip: ['Signal skip', 'Very light'],
+  dropout: ['Dropout', 'Very light'],
+  punch: ['Punch in', 'Very light'],
+  tear: ['Torn signal', 'Very light'],
+  hold: ['Stuck line', 'Very light'],
+  sweep: ['Beam sweep', 'Light'],
+  interlace: ['Interlace', 'Light'],
 };
 
 /* Pixel sort's settings (a project's swaps.pixelsort, set in Transitions → Transition effects under Pixel sort):
@@ -90,12 +111,17 @@ const PIXEL_SORT = {
 };
 
 const Transitions = {
+  /* Those that only ever draw a picture whole, at its own size (moved at most): Compositor.drawTransition hands them its
+     layers to draw straight into the cell, instead of canvases to copy from. */
+  STRAIGHT: new Set(['signal', 'bars', 'lines', 'shutter', 'skip', 'dropout', 'sweep']),
+
   /* 'clip' is a hard cut at the midpoint; the transition clip itself is drawn as its own layer on top */
   isTransition(blend) {
     return !!TRANSITIONS[blend] || blend === 'clip';
   },
 
-  /* from, to: canvases holding the two pictures at `scale` pixels per output pixel, the size of `rect`.
+  /* from, to: canvases holding the two pictures at `scale` pixels per output pixel, the size of `rect` (for one that is
+     STRAIGHT, functions (x, y) that draw them into ctx with their corner there).
      amount: 0 (all `from`) → 1 (all `to`). id: names this transition (the incoming layer's key). project: the
      project drawn, for transitions with settings (Pixel sort); without it they draw with their defaults. */
   draw(ctx, name, from, to, scale, rect, amount, random, id, project = null) {
@@ -107,7 +133,8 @@ const Transitions = {
       ctx.drawImage(picture, sx * scale, sy * scale, sw * scale, sh * scale, dx, dy, dw, dh);
     };
     // draw a whole picture, by default over the whole rect
-    const whole = (picture, dx = x, dy = y, dw = w, dh = h) => img(picture, 0, 0, w, h, dx, dy, dw, dh);
+    const whole = (picture, dx = x, dy = y, dw = w, dh = h) =>
+      typeof picture === 'function' ? picture(dx, dy) : img(picture, 0, 0, w, h, dx, dy, dw, dh);
     const picture = amount < 0.5 ? from : to; // the side showing: before or after the cut
 
     ctx.save();
@@ -149,7 +176,19 @@ const Transitions = {
       case 'static':
       case 'power':
       case 'storm':
+      case 'squash':
+      case 'lines':
+      case 'shutter':
+      case 'skip':
+      case 'dropout':
+      case 'punch':
+      case 'tear':
+      case 'hold':
         return cut;
+      case 'signal':
+        return [amount < 0.3, amount >= 0.7];
+      case 'bars':
+        return [amount < 0.42, amount >= 0.58];
       case 'channel':
         return [amount < 0.3, amount >= 0.6];
       case 'pixelate':
@@ -157,7 +196,7 @@ const Transitions = {
       case 'pixelsort':
         return this.sortSettings(project).change === 'cut' ? cut : fade(0.4, 0.6);
       case 'waves':
-        return [true, amount > 0.35];
+        return [amount < 0.65, amount > 0.35];
     }
     return [true, true];
   },
@@ -384,7 +423,7 @@ const Transitions = {
     },
 
     /* the picture bends in waves running down it, strongest at the cut, as the new one fades through */
-    waves({ ctx, rect, from, to, amount, peak, random, id, img }) {
+    waves({ ctx, rect, from, to, amount, peak, random, id, scale }) {
       const { x, y, w, h } = rect;
       const shape = seededRandom(this.hash(id) ^ 0x3a7e);
       const turns = 2 + shape() * 4; // waves down the picture
@@ -392,23 +431,29 @@ const Transitions = {
       const strips = Math.max(24, Math.round(this.grid(rect, 160).rows));
       const sh = h / strips;
       const swing = w * 0.18 * peak * peak;
-      const mix = this.smooth(0.35, 0.65, amount);
-      ctx.fillRect(x, y, w, h);
-      for (const [picture, alpha] of [
-        [from, 1],
-        [to, mix],
-      ]) {
+      // the new picture comes in a little sooner than that: strips overlap by a pixel, where it used to be laid on twice
+      const faded = this.smooth(0.35, 0.65, amount);
+      const mix = faded + (faded * (1 - faded)) / Math.max(1, sh);
+      // both pictures as one, and that twice side by side: each strip wraps round inside it, so the edge never shows
+      // black, and is a single draw (hundreds of strips a cell are what this costs)
+      const [cols, rows] = [w, h].map((side) => Math.max(1, Math.round(side * scale)));
+      const both = this.buffer('waves', cols * 2, rows);
+      const pictures = [[from, mix < 1 || from === to ? 1 : 0]];
+      if (from !== to) pictures.push([to, mix]);
+      for (const [picture, alpha] of pictures) {
         if (alpha <= 0) continue;
-        ctx.globalAlpha = alpha;
-        for (let i = 0; i < strips; i++) {
-          const sy = i * sh;
-          const off =
-            swing * Math.sin((sy / h) * turns * Math.PI * 2 + amount * speed) +
-            swing * 0.15 * Math.sin((sy / h) * 37 + amount * 40);
-          img(picture, 0, sy, w, sh + 1, x + off, y + sy, w, sh + 1);
-          // wrap round so the edge never shows black
-          img(picture, 0, sy, w, sh + 1, x + off - Math.sign(off) * w, y + sy, w, sh + 1);
-        }
+        both.ctx.globalAlpha = alpha;
+        for (const at of [0, cols])
+          both.ctx.drawImage(picture, 0, 0, w * scale, h * scale, at, 0, cols, rows);
+      }
+      const [across, down] = [cols / w, rows / h];
+      for (let i = 0; i < strips; i++) {
+        const sy = i * sh;
+        const off =
+          swing * Math.sin((sy / h) * turns * Math.PI * 2 + amount * speed) +
+          swing * 0.15 * Math.sin((sy / h) * 37 + amount * 40);
+        const tall = Math.min(sh + 1, h - sy);
+        ctx.drawImage(both.canvas, (off > 0 ? w - off : -off) * across, sy * down, cols, tall * down, x, y + sy, w, tall); // prettier-ignore
       }
       ctx.globalAlpha = 1;
       // the odd bright line where the signal tears
@@ -541,7 +586,7 @@ const Transitions = {
         }
         if (s.runs === 'random') {
           // runs of random lengths, longer as the transition peaks
-          for (let start = 0; start < length; ) {
+          for (let start = 0; start < length;) {
             const run = Math.max(2, Math.round(fixed(line, start + 1) * longest * strength));
             sortRun(start, Math.min(length, start + run));
             start += run;
@@ -571,6 +616,254 @@ const Transitions = {
       }
       buffer.ctx.putImageData(image, 0, 0);
       ctx.drawImage(buffer.canvas, x, y, w, h);
+    },
+
+    /* ── the very light ones: one picture at a time, and plain rectangles ── */
+
+    /* the picture slips and is gone: the blue screen of a set without a signal; then the next one locks in */
+    signal({ ctx, rect, from, to, amount, random, whole }) {
+      const { x, y, w, h } = rect;
+      ctx.fillRect(x, y, w, h);
+      if (amount >= 0.3 && amount < 0.7) {
+        ctx.fillStyle = '#1a22b8';
+        ctx.fillRect(x, y, w, h);
+        this.osd(ctx, rect, 'NO SIGNAL');
+      } else {
+        const k = amount < 0.3 ? amount / 0.3 : (1 - amount) / 0.3; // 0: steady, 1: lost
+        whole(
+          amount < 0.3 ? from : to,
+          x + (random() - 0.5) * w * 0.08 * k,
+          y + (random() - 0.5) * h * 0.2 * k * k
+        );
+      }
+      const band = h * 0.1;
+      Effects.noiseBand(
+        ctx,
+        x,
+        y + random() * (h - band),
+        w,
+        band,
+        Math.min(1, 3 * Math.min(amount, 1 - amount)),
+        random
+      );
+    },
+
+    /* a test card's colour bars drop over the picture one by one, and drop away from the next */
+    bars({ ctx, rect, from, to, amount, id, whole }) {
+      const { x, y, w, h } = rect;
+      if (amount < 0.42) whole(from);
+      else if (amount >= 0.58) whole(to);
+      const swap = this.hash(id);
+      const colours = ['#c0c0c0', '#c0c000', '#00c0c0', '#00c000', '#c000c0', '#c00000', '#0000c0'];
+      const edge = (i) => x + Math.round((w * i) / colours.length);
+      colours.forEach((colour, i) => {
+        const late = ((this.mixHash(swap, i, 0) >>> 8) / 16777216) * 0.2; // each sets off at its own time
+        const down = clamp((amount - late) / 0.2, 0, 1);
+        const away = clamp((amount - 0.6 - late) / 0.2, 0, 1);
+        const [top, bottom] = [h * away * away, h * down * down];
+        if (bottom <= top) return;
+        ctx.fillStyle = colour;
+        ctx.fillRect(edge(i), y + top, edge(i + 1) - edge(i), bottom - top);
+      });
+    },
+
+    /* the picture is squeezed from the sides to a bright upright line; the next one opens out of it */
+    squash({ ctx, rect, picture, peak, whole }) {
+      const { x, y, w, h } = rect;
+      ctx.fillRect(x, y, w, h);
+      const wide = Math.max(h * 0.008, w * (1 - peak) * (1 - peak));
+      const left = x + (w - wide) / 2;
+      whole(picture, left, y, wide, h);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = peak * peak;
+      ctx.fillStyle = '#d8e8ff';
+      ctx.fillRect(left, y, wide, h);
+    },
+
+    /* the gaps between the picture's lines grow till they meet, from the top down */
+    lines({ ctx, rect, picture, peak, whole }) {
+      const { x, y, w, h } = rect;
+      whole(picture);
+      const count = Math.max(1, Math.min(40, Math.floor(h / 4)));
+      const at = (i) => Math.round((h * i) / count);
+      for (let i = 0; i < count; i++) {
+        const shut = clamp(peak * 1.7 - (0.6 * i) / count, 0, 1);
+        const tall = Math.round((at(i + 1) - at(i)) * shut);
+        if (tall > 0) ctx.fillRect(x, y + at(i), w, tall);
+      }
+    },
+
+    /* two black halves with lit edges slam shut over the picture, and open on the next: up and down, or from the sides */
+    shutter({ ctx, rect, picture, peak, id, whole }) {
+      const { x, y, w, h } = rect;
+      whole(picture);
+      const sideways = this.hash(id) & 1;
+      const long = sideways ? w : h;
+      const shut = (long / 2) * peak * peak;
+      const line = Math.min(shut, Math.max(1, h * 0.008));
+      const box = (at, size) =>
+        sideways ? ctx.fillRect(x + at, y, size, h) : ctx.fillRect(x, y + at, w, size);
+      box(0, shut);
+      box(long - shut, shut);
+      ctx.fillStyle = '#d8e8ff';
+      box(shut - line, line);
+      box(long - shut, line);
+    },
+
+    /* the picture jumps from place to place in hard steps, black where it isn't, further and further out */
+    skip({ ctx, rect, picture, amount, peak, random, id, whole }) {
+      const { x, y, w, h } = rect;
+      const step = Math.floor(amount * 14);
+      const roll = (n) => (this.mixHash(this.hash(id), step, n) >>> 8) / 16777216;
+      const far = step === 0 || step >= 13 ? 0 : 0.15 + 0.85 * peak;
+      const upright = roll(0) < 0.4;
+      const dx = (roll(1) - 0.5) * w * far * (upright ? 0.08 : 1.1);
+      const dy = (roll(2) - 0.5) * h * far * (upright ? 1.1 : 0.04);
+      ctx.fillRect(x, y, w, h);
+      whole(picture, x + Math.round(dx), y + Math.round(dy));
+      // the seam: a line of noise where the picture ends
+      const thick = h * 0.05;
+      if (far)
+        Effects.noiseBand(
+          ctx,
+          x,
+          clamp(y + dy + (dy > 0 ? -thick : h), y, y + h - thick),
+          w,
+          thick,
+          peak,
+          random
+        );
+    },
+
+    /* blocks of the picture go missing till none is left, a few in hard colours as they go; the next comes back in blocks */
+    dropout({ ctx, rect, picture, amount, peak, id, whole }) {
+      const { x, y, w, h } = rect;
+      whole(picture);
+      const block = Math.max(1, Math.min(w, h) / 9);
+      const [cols, rows] = [Math.max(1, Math.round(w / block)), Math.max(1, Math.round(h / block))];
+      const order = seededRandom(this.hash(id) ^ (amount < 0.5 ? 0x2b1d : 0x7c93));
+      const reach = peak * 1.15;
+      const edge = (i, n, long) => Math.round((long * i) / n);
+      const flashed = [];
+      for (let r = 0; r < rows; r++) {
+        const top = edge(r, rows, h);
+        const tall = edge(r + 1, rows, h) - top;
+        let start = -1; // blocks side by side are one rectangle
+        for (let c = 0; c <= cols; c++) {
+          const at = c < cols ? order() : 2;
+          if (at < reach) {
+            if (start < 0) start = c;
+            if (at > reach - 0.12) flashed.push([c, top, tall, at]);
+          } else if (start >= 0) {
+            ctx.fillRect(x + edge(start, cols, w), y + top, edge(c, cols, w) - edge(start, cols, w), tall);
+            start = -1;
+          }
+        }
+      }
+      for (const [c, top, tall, at] of flashed) {
+        const pick = Math.floor(at * 997) % 7;
+        if (pick > 3) continue; // (the rest go black at once)
+        ctx.fillStyle = ['#ff00c8', '#00e5ff', '#39ff14', '#e8e8e8'][pick];
+        ctx.fillRect(x + edge(c, cols, w), y + top, edge(c + 1, cols, w) - edge(c, cols, w), tall);
+      }
+    },
+
+    /* closer in three hard steps, cut, and back out in three */
+    punch({ rect, picture, amount, peak, id, whole }) {
+      const { x, y, w, h } = rect;
+      const swap = this.hash(id) ^ (amount < 0.5 ? 0 : 0x5bd1);
+      const step = Math.min(3, Math.floor(peak * 4));
+      const zoom = [1, 1.4, 2.2, 4][step];
+      // towards a spot of its own for each side
+      const across = 0.25 + ((this.mixHash(swap, 1, 0) >>> 8) / 16777216) * 0.5;
+      const down = 0.25 + ((this.mixHash(swap, 2, 0) >>> 8) / 16777216) * 0.5;
+      whole(picture, x - w * (zoom - 1) * across, y - h * (zoom - 1) * down, w * zoom, h * zoom);
+    },
+
+    /* the picture tears into a few bands that slip sideways and come round again, a new tear every few frames */
+    tear({ ctx, rect, picture, amount, peak, id, img }) {
+      const { x, y, w, h } = rect;
+      const step = Math.floor(amount * 12);
+      const random = seededRandom(this.hash(id) ^ Math.imul(step + 1, 0x9e3779b1));
+      const line = Math.max(1, h * 0.005);
+      const seams = [];
+      for (let top = 0; top < h - 0.5;) {
+        const tall = Math.min(h - top, Math.ceil(h * (0.08 + random() * 0.24)));
+        const off = (((random() - 0.5) * 1.2 * peak + 1) % 1) * w; // (to the right, round the edge)
+        img(picture, 0, top, w - off, tall, x + off, y + top, w - off, tall);
+        img(picture, w - off, top, off, tall, x, y + top, off, tall);
+        if (random() < peak * 0.6) seams.push([x + off, y + top, w * (0.1 + random() * 0.5), line]);
+        top += tall;
+      }
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = '#fff';
+      for (const seam of seams) ctx.fillRect(...seam);
+    },
+
+    /* the picture sticks at one line and pours on from there in streaks, till it's all streaks; the next one draws
+       itself out of them. Down, or to the right */
+    hold({ ctx, rect, picture, peak, id, img }) {
+      const { x, y, w, h } = rect;
+      const sideways = this.hash(id) & 1;
+      const long = sideways ? w : h;
+      const thin = Math.min(long, 1 / this.scale); // one line of the picture's own pixels
+      const at = Math.min(long - thin, Math.round(long * (1 - this.smooth(0, 0.92, peak))));
+      if (sideways) {
+        img(picture, 0, 0, at, h, x, y, at, h);
+        img(picture, at, 0, thin, h, x + at, y, w - at, h);
+      } else {
+        img(picture, 0, 0, w, at, x, y, w, at);
+        img(picture, 0, at, w, thin, x, y + at, w, h - at);
+      }
+      const line = Math.max(1, h * 0.006);
+      ctx.globalAlpha = 0.7 * Math.min(1, peak * 4);
+      ctx.fillStyle = '#fff';
+      if (sideways) ctx.fillRect(x + at, y, line, h);
+      else ctx.fillRect(x, y + at, w, line);
+    },
+
+    /* ── light: both pictures ── */
+
+    /* a bright beam runs down the screen and writes the new picture over the old one */
+    sweep({ ctx, rect, from, to, amount, whole }) {
+      const { x, y, w, h } = rect;
+      const beam = h * 0.16;
+      const at = Math.round(amount * (h + beam)); // where the beam is; its glow trails above it
+      if (at < h) whole(from);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, Math.min(h, at));
+      ctx.clip();
+      whole(to);
+      ctx.restore();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = '#bcd4ff';
+      ctx.globalAlpha = 0.07;
+      for (let i = 1; i <= 10; i++) ctx.fillRect(x, y + at - (beam * i) / 10, w, (beam * i) / 10);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x, y + at, w, Math.max(1, h * 0.008));
+    },
+
+    /* the new picture comes in on every other line going down, then on the rest coming back up */
+    interlace({ ctx, rect, from, to, amount, img, whole }) {
+      const { x, y, w, h } = rect;
+      whole(from);
+      const count = 2 * Math.max(1, Math.min(18, Math.floor(h / 8)));
+      const at = (i) => Math.round((h * i) / count);
+      const done = amount * count; // lines there so far
+      for (let n = 0; n < done; n++) {
+        const i = n < count / 2 ? n * 2 : 2 * count - 1 - n * 2;
+        const [top, tall] = [at(i), at(i + 1) - at(i)];
+        const last = n + 1 > done;
+        const wide = last ? w * (done - n) : w; // the last one is still being drawn
+        img(to, 0, top, wide, tall, x, y + top, wide, tall);
+        if (!last && done - n > 2) continue;
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(x, y + top, wide, tall);
+        ctx.globalAlpha = 1;
+      }
     },
   },
 

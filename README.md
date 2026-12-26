@@ -149,11 +149,18 @@ and write video, which other browsers don't fully support yet.
    - _Blend_: how long each blend takes (0 = hard cuts). _Blends_: one of the ticked modes is picked at
      random for each swap. A blend mode (screen, difference…) mixes the new clip in over the first half of the
      blend, then crossfades to the clean clip, so every swap ends on the new clip.
-   - _TV transitions_, picked the same way: static burst, channel change (snow, then the new channel rolls in
-     with a green CH number), CRT off / on (the picture collapses to a line and a dot and opens up again), VHS
-     glitch, vertical roll. They're generated, so they need no files.
-   - _Glitch_ transitions, the same way: heavy glitch, static storm, noise dissolve, waves, pixelate and
-     _Pixel sort_ (runs of pixels sorted into streaks that pour over the cut), _Dither_ (the new clip comes through in dots). Pixel sort has its own settings
+   - _TV and glitch transitions_, picked the same way and generated, so they need no files. _+ Add_ and the list group
+     them by what they cost the computer, and _All very light_ (and so on) puts a whole group in:
+     - _Very light_: one picture at a time, so a cell costs hardly more than when nothing changes. Static burst,
+       Channel change (snow, then the new channel rolls in with a green CH number), CRT off / on (the picture collapses
+       to a line and a dot and opens up again), Static storm, No signal (a blue screen), Colour bars (a test card drops
+       over the picture and falls away), Side collapse, Scanline close, Shutter, Signal skip (the picture jumps about),
+       Dropout (blocks go missing), Punch in (three hard zooms), Torn signal, Stuck line (streaks pour from one line).
+     - _Light_: both pictures, as in a blend. VHS glitch, Vertical roll, Pixelate, Beam sweep, Interlace.
+     - _Medium_: Heavy glitch, Noise dissolve, Dither (the new clip comes through in dots), and transition clips.
+     - _Heavy_: Waves, and Pixel sort (runs of pixels sorted into streaks that pour over the cut).
+
+     Pixel sort has its own settings
      under its row once it's in the list: _Direction_ (down, up, right, left, or mixed: one per swap), _Sort
      by_ (brightness, hue, saturation), _Runs_ (bright parts, dark parts, between edges, random lengths, whole
      lines), _Reach_, _Lines_ (and _Same lines for the whole swap_ instead of flickering), _Longest_ streak,

@@ -1389,16 +1389,7 @@ Object.assign(UI, {
       if (!controls.loopEffect.options.length) {
         const blends = Object.entries(BLEND_MODES).map(([value, [label]]) => [value, label, 'Blends']);
         const tv = Object.entries(TRANSITIONS).map(([value, [label, group]]) => [value, label, group]);
-        for (const [label, options] of Object.entries(
-          Object.groupBy([...tv, ...blends], ([, , group]) => group)
-        ))
-          controls.loopEffect.append(
-            el(
-              'optgroup',
-              { label },
-              options.map(([value, text]) => el('option', { value }, text))
-            )
-          );
+        controls.loopEffect.append(...this.grouped([...tv, ...blends]));
       }
     }
     const way = GenLoop.way(gen, project);

@@ -59,19 +59,10 @@ Object.assign(UI, {
     soft.show(m.soft);
     const safe = el('input', { type: 'checkbox', onchange: () => set('safe')(safe.checked) });
     safe.checked = m.safe;
-    const looks = Object.entries(MASK_LOOKS);
     const look = el(
       'select',
       { onchange: (event) => set('look')(event.target.value) },
-      [...new Set(looks.map(([, [, group]]) => group))].map((group) =>
-        el(
-          'optgroup',
-          { label: group },
-          looks
-            .filter(([, one]) => one[1] === group)
-            .map(([value, [label]]) => el('option', { value }, label))
-        )
-      )
+      this.grouped(Object.entries(MASK_LOOKS).map(([value, [label, group]]) => [value, label, group]))
     );
     look.value = m.look;
     const die = () =>

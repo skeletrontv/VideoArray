@@ -859,6 +859,14 @@ select.add-pick {
   flex: 1 1 auto;
   color: var(--text);
 }
+/* what the transition effects under it cost */
+.cost-head {
+  margin: 6px 0 2px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
 /* Mosh and Pixel sort in Transition effects: a block of their own with their settings under them; Mosh bold at
    the bottom of + Add */
 .mosh-item,
@@ -1554,7 +1562,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px

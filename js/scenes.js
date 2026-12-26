@@ -61,10 +61,10 @@ const COMPOSITION_KEYS = ['cols', 'rows', 'cellShape', 'cellsFill', 'gap', 'four
 const average = ([a, b]) => (a + b) / 2;
 
 const SCENE_TRANSITIONS = {
-  cut: 'Cut',
-  black: 'Dip to black',
-  white: 'Dip to white',
-  ...Object.fromEntries(Object.entries(TRANSITIONS).map(([name, [label]]) => [name, label])),
+  cut: ['Cut', 'Plain'],
+  black: ['Dip to black', 'Plain'],
+  white: ['Dip to white', 'Plain'],
+  ...TRANSITIONS,
 };
 
 const Scenes = {

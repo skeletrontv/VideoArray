@@ -703,9 +703,21 @@ const Gothic = {
         if (r < rows - 1) edge[i] = Math.min(edge[i], edge[i + cols] + 1);
         near[i] = edge[i] < span ? Math.round(255 * (1 - edge[i] / span)) : 0;
       }
-    // the dots there is ever anything on
+    // the dots there is ever anything on, row by row: where each is in its row, where a row starts, and all that compose()
+    // reads of one side by side: its threshold, `near`, the stone's light and glow, both limbs' needs, light and glow
     const dots = new Uint32Array(count).map((_, i) => i).filter((i) => stone.light[i] || near[i] || back.needs[i] < 255 || front.needs[i] < 255); // prettier-ignore
-    return { cols, rows, middle, stone, back, front, near, dots, flames };
+    const places = new Uint16Array(dots.length);
+    const starts = new Uint32Array(rows + 1);
+    const looks = new Uint8Array(dots.length * 10);
+    dots.forEach((i, k) => {
+      const [r, c] = [Math.floor(i / cols), i % cols];
+      places[k] = c;
+      starts[r + 1] = k + 1;
+      const limb = (layer) => [layer.needs[i], layer.light[i], layer.glow[i]];
+      looks.set([this.BAYER[(r & 3) * 4 + (c & 3)], near[i], stone.light[i], stone.glow[i], ...limb(back), ...limb(front)], k * 10); // prettier-ignore
+    });
+    for (let r = 0; r < rows; r++) starts[r + 1] = Math.max(starts[r], starts[r + 1]); // (a row of none)
+    return { cols, rows, middle, places, starts, looks, flames };
   },
 
   /* ── a frame ── */
@@ -720,7 +732,6 @@ const Gothic = {
     const ink = this.rgba(g.stone);
     const BLACK = 0xff000000;
     const grown = Math.round(state.grown * 254);
-    const { BAYER } = this;
     const lift = new Float32Array(rows); // the light running up the stone
     for (let r = 0; r < rows; r++) {
       const y = r / rows;
@@ -731,42 +742,27 @@ const Gothic = {
       }
       lift[r] = v;
     }
+    const { shade } = g;
+    const inks = new Uint32Array([BLACK, ink]);
     halves.forEach((half, mirrored) => {
-      const { back, front, near, dots } = half;
-      const layers = [half.stone, back, front];
-      const [light0, light1, light2] = layers.map((layer) => layer.light);
-      const [glow0, glow1, glow2] = layers.map((layer) => layer.glow);
-      const [needs1, needs2] = [back.needs, front.needs];
-      const wide = half.cols;
-      for (let k = 0; k < dots.length; k++) {
-        const i = dots[k];
-        const r = (i / wide) | 0;
-        const c = i - r * wide;
-        const x = mirrored ? cols - 1 - c : c;
-        const dot = BAYER[(r & 3) * 4 + (c & 3)];
-        const at = r * cols + x;
-        let light = 0;
-        let glow = 0;
-        let needs = 0;
-        if (needs2[i] <= grown) {
-          light = light2[i];
-          glow = glow2[i];
-          needs = needs2[i];
-        } else if (needs1[i] <= grown) {
-          light = light1[i];
-          glow = glow1[i];
-          needs = needs1[i];
-        } else {
-          light = light0[i];
-          glow = glow0[i];
+      const { places, starts, looks } = half;
+      const across = mirrored ? -1 : 1;
+      for (let r = 0, k = 0, j = 0; r < rows; r++) {
+        const first = r * cols + (mirrored ? cols - 1 : 0);
+        const lit = lift[r];
+        for (const end = starts[r + 1]; k < end; k++, j += 10) {
+          const dot = looks[j];
+          // the nearest layer that has come this far: a limb in front, one behind, the stone
+          const l = looks[j + 7] <= grown ? j + 7 : looks[j + 4] <= grown ? j + 4 : j + 1;
+          const light = looks[l + 1];
+          if (light) {
+            // an end that has just come is black round its edge
+            const needs = l > j + 1 ? looks[l] : 0;
+            const fresh = needs > 8 && needs > grown - 5;
+            // (looked up, not chosen: half the dots are lit, and guessing which is what took the time)
+            out[first + across * places[k]] = inks[+(light + looks[l + 2] * lit > dot) & +!fresh];
+          } else if (looks[j + 1] * shade > dot) out[first + across * places[k]] = BLACK;
         }
-        if (!light) {
-          if (near[i] * g.shade > dot) out[at] = BLACK;
-          continue;
-        }
-        // an end that has just come is black round its edge
-        const fresh = needs > 8 && needs > grown - 5;
-        out[at] = !fresh && light + glow * lift[r] > dot ? ink : BLACK;
       }
     });
   },
@@ -1001,19 +997,27 @@ const Gothic = {
       const x = Math.round(h(42) < 0.5 ? 0.04 * X : cols - 0.04 * X - w);
       const y = Math.round((h(3) < 0.62 ? 0.8 - 0.05 * h(43) : 0.2 + 0.04 * h(43)) * Y);
       ctx.fillStyle = ink;
-      for (let c = 0; c < w; c++)
-        if (this.hash(seed, index, n, Math.floor((c + state.crawl) / 2), 44) < 0.52)
-          ctx.fillRect(x + c, y, 1, t);
+      const bar = (c) => c < w && this.hash(seed, index, n, Math.floor((c + state.crawl) / 2), 44) < 0.52;
+      for (let c = 0, from = -1; c <= w; c++) {
+        if (bar(c)) {
+          if (from < 0) from = c;
+        } else if (from >= 0) {
+          ctx.fillRect(x + from, y, c - from, t);
+          from = -1;
+        }
+      }
     });
     put(0.6, () => {
       const [w, t] = [Math.round(0.16 * X), Math.round(0.12 * Y)];
       const right = h(50) < 0.5;
       const x = right ? cols - w : 0;
       const y = Math.round((0.12 + 0.6 * h(51)) * Y);
-      ctx.fillStyle = ink;
-      for (let r = 0; r < t; r++)
-        for (let c = 0; c < w; c++)
-          if (this.BAYER[(r & 3) * 4 + (c & 3)] / 256 < (right ? c / w : 1 - c / w) * 0.95) ctx.fillRect(x + c, y + r, 1, 1); // prettier-ignore
+      const block = this.sprite(`${ink} dots ${w} ${t} ${right}`, w, t, (dots) => {
+        for (let r = 0; r < t; r++)
+          for (let c = 0; c < w; c++)
+            if (this.BAYER[(r & 3) * 4 + (c & 3)] / 256 < (right ? c / w : 1 - c / w) * 0.95) dots.fillRect(c, r, 1, 1); // prettier-ignore
+      });
+      ctx.drawImage(block, x, y);
     });
     // small print along the edges
     for (let i = 0; g.text && i < 5; i++)
