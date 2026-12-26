@@ -116,6 +116,11 @@ function check(ok, message) {
       atLoop: GEN_AT_LOOP,
       statue: auto(GEN_STATUES),
       crucifix: auto(GEN_CRUCIFIXES),
+      pictureOrder: GEN_SLICE_ORDERS,
+      blackFor: GEN_SLICE_GAPS,
+      outlines: GEN_SLICE_LINES,
+      fillTone: GEN_SLICE_TONES,
+      acrossWall: GEN_SLICE_WALLS,
       partA: auto(GEN_STATUE_PARTS),
       partB: auto(GEN_STATUE_PARTS),
       wander: GEN_STATUE_WAYS,
@@ -131,6 +136,7 @@ function check(ok, message) {
       GEN_ANGEL_SOUND,
       GEN_STATUE_SOUND,
       GEN_CRUCIFIX_SOUND,
+      GEN_SLICE_SOUND,
     ])
       for (const key of Object.keys(triggers)) tables[key] = GEN_SOURCES;
     const lost = [];
