@@ -64,12 +64,9 @@ Object.assign(UI, {
   presetRow(preset) {
     const parts = Object.entries(PRESET_PARTS);
     const holds = parts.filter(([part]) => preset.parts[part]);
-    const name = el('input', {
-      type: 'text',
-      value: preset.name,
-      spellcheck: false,
-      maxLength: 40,
-      onchange: (event) => Presets.rename(preset, event.target.value.trim() || preset.name),
+    const name = this.nameField(preset.name, (typed) => {
+      if (typed) Presets.rename(preset, typed);
+      return preset.name;
     });
     const ids = () => this.presetPicks.on(preset.id);
     const all = () => ids().map((id) => Presets.list.find((one) => one.id === id));
@@ -91,7 +88,7 @@ Object.assign(UI, {
       this.button('Update', update, '.small'),
       this.button('×', () => this.removePresets(ids()), '.small.quiet')
     );
-    return this.presetPicks.row(row, preset.id);
+    return this.presetPicks.row(this.nameRow(row, name), preset.id);
   },
 
   removePresets(ids) {

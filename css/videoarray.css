@@ -2740,6 +2740,17 @@ select.react-input {
 .scene-row .unit {
   margin-left: -2px;
 }
+/* a name in a list: only a double click on its row makes it a field to type in */
+.name-field:read-only {
+  pointer-events: none;
+}
+.scene-row:has(> .name-field:read-only) {
+  cursor: default;
+  user-select: none;
+}
+.scene-row:has(> .name-field):hover > .name-field {
+  border-color: var(--fg);
+}
 .scene-grid {
   flex: 0 0 auto;
   min-width: 26px;
@@ -4023,6 +4034,9 @@ button.live-item + button.live-item {
 /* picked with others (Ctrl / Shift + click, picks.js), in every list */
 :is(.live-item, .scene-row, .folder, .clip, .br-bin, .wall-setup).picked {
   background: color-mix(in srgb, var(--fg) 18%, var(--ink));
+}
+.scene-row.picked > .name-field:read-only {
+  background: color-mix(in srgb, var(--fg) 28%, var(--ink));
 }
 button.live-item.on,
 button.live-item.on .live-mark {
