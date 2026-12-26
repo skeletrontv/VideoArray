@@ -153,7 +153,7 @@ and write video, which other browsers don't fully support yet.
      with a green CH number), CRT off / on (the picture collapses to a line and a dot and opens up again), VHS
      glitch, vertical roll. They're generated, so they need no files.
    - _Glitch_ transitions, the same way: heavy glitch, static storm, noise dissolve, waves, pixelate and
-     _Pixel sort_ (runs of pixels sorted into streaks that pour over the cut). Pixel sort has its own settings
+     _Pixel sort_ (runs of pixels sorted into streaks that pour over the cut), _Dither_ (the new clip comes through in dots). Pixel sort has its own settings
      under its row once it's in the list: _Direction_ (down, up, right, left, or mixed: one per swap), _Sort
      by_ (brightness, hue, saturation), _Runs_ (bright parts, dark parts, between edges, random lengths, whole
      lines), _Reach_, _Lines_ (and _Same lines for the whole swap_ instead of flickering), _Longest_ streak,
@@ -285,7 +285,13 @@ and write video, which other browsers don't fully support yet.
     cells (_Cells_, with a _Chance_) over with one source, as a matrix group when the wall has screens. With _Takes over_
     on _Scenes_ it is the whole picture instead, by one of the scenes you tick, each in its turn (two such bars never
     cover each other: one waits for the other). The
-    marks along its bottom show where this seed's takeovers land; _Reroll_ rolls that bar again. Drag bars to
+    marks along its bottom show where this seed's takeovers land; _Reroll_ rolls that bar again. _+ Mask_ adds a bar that is
+    black over the layers below it. _Reveal_ opens it onto them (or _Closes_): _One by one_, _Row by row_, _Random_ or as a
+    _Gradient_ over all the screens, in a direction or from the centre, by the rows of the wall set up in Scenes (without a wall,
+    the grid's). The steps come evenly over the bar, or on beats, bass, mid or high hits of the sound input; what no hit came for opens
+    by itself in the bar's last quarter. _Flashes_ keep some screens open at a time, others every so many seconds or hits, three
+    changes a second at most unless you say so. _Look_ is how each screen opens: a fade, a cut, dither, or any TV or glitch
+    transition. Layers above the mask, the countdown and midnight are never covered. Drag bars to
     move them, either end to trim them. Alt + drag drags a copy; `Ctrl+C` / `Ctrl+V` paste the selected bar at
     the playhead on the selected layer, `Ctrl+D` puts a copy right after it; `B` cuts the selected bar in two
     at the playhead (both halves play on as before). Wherever a scene starts or ends, on any layer, _Change_
@@ -858,6 +864,7 @@ js/combined.js        Combined: the preview's effects in one pass on the graphic
 js/mosh.js            MOSH_EVENTS, TRAIL_BLENDS, Mosh: trails, freeze, stutter, rewind, smear, block bleed
 js/scenes.js          SCENE_KEYS, SCENE_TRANSITIONS, Scenes: saved setups, the sequence (layers, random takeovers),
                       scene changes
+js/masks.js           Masks: the sequence's mask bars: black that opens screen by screen, evenly or on the sound
 js/wall.js            Wall: the screens on the wall photo, straightening, saved walls, Wall view
 js/walldetect.js      Wall.detect: finding the screens in the photo and squaring it up
 js/matrix.js          MATRIX_GROUPS, Matrix: video matrix groups (one picture cropped to each member's screen)

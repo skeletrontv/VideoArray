@@ -326,7 +326,7 @@ const Project = {
   timelineDefaults() {
     return {
       on: false, //          play the sequence (the preview in the Sequencer view, and the render)
-      bars: [], //           { id, layer (0 = base), kind: 'scene' | 'random', scene, start, length, claim, rule }
+      bars: [], //           { id, layer (0 = base), kind: 'scene' | 'random' | 'mask', scene, start, length, claim, rule, mask }
       layers: 3, //          how many layers the Sequencer shows
       seed: newSeed() % 100000, // rolls every random bar (Scenes.events)
       live: false, //        the preview rolls random bars afresh each lap
@@ -457,9 +457,12 @@ const Project = {
     }
     for (const bar of timeline.bars) {
       bar.layer = bar.layer || 0;
-      bar.kind = bar.kind === 'random' ? 'random' : 'scene';
+      bar.kind = ['random', 'mask'].includes(bar.kind) ? bar.kind : 'scene';
       if (bar.kind === 'random') bar.rule = Object.assign(Scenes.ruleDefaults(), bar.rule);
-      else bar.claim = bar.claim === 'groups' ? 'groups' : 'all';
+      else if (bar.kind === 'mask') {
+        bar.mask = Masks.normalise(bar.mask);
+        bar.layer = Math.max(1, bar.layer);
+      } else bar.claim = bar.claim === 'groups' ? 'groups' : 'all';
     }
     timeline.layers = clamp(Math.round(timeline.layers) || 3, 1, 8);
     // the layers' names, bottom first ('' for the default: Base, Layer 2…)

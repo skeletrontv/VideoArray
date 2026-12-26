@@ -430,7 +430,9 @@ const UI = {
         input.matches("input[type='number']") &&
         unit instanceof Element &&
         unit.matches('span.unit:not(.readout)') &&
-        /^(s|px|%|×|beats|frames|fps|W÷H|margin|of \d+)(?: (±|to))?$/.exec(unit.textContent.trim());
+        /^(s|px|%|×|beats|hits?|steps?|frames|fps|W÷H|margin|of \d+)(?: (±|to))?$/.exec(
+          unit.textContent.trim()
+        );
       if (!match) {
         out.push(input);
         continue;

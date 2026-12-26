@@ -603,6 +603,10 @@ body[data-view='sequencer'] #right {
   border-color: #a57cff;
   background: color-mix(in srgb, #a57cff 40%, var(--ink));
 }
+.seq-legend i.mask {
+  border-color: var(--muted);
+  background: linear-gradient(90deg, #000 30%, var(--muted));
+}
 .seq-legend i.random {
   border-color: var(--muted);
   background: repeating-linear-gradient(
@@ -625,6 +629,26 @@ body[data-view='sequencer'] #right {
 }
 .seq-bar span {
   color: var(--muted);
+}
+/* a mask: black, opening */
+.seq-bar.mask {
+  --bar: #b9c4c4;
+  border-color: color-mix(in srgb, var(--bar) 60%, var(--ink));
+  background: linear-gradient(90deg, #000 25%, color-mix(in srgb, var(--bar) 34%, var(--ink)));
+}
+.seq-bar.mask.closes {
+  background: linear-gradient(270deg, #000 25%, color-mix(in srgb, var(--bar) 34%, var(--ink)));
+}
+.seq-bar.mask.flash {
+  background: repeating-linear-gradient(
+    90deg,
+    #000 0 9px,
+    color-mix(in srgb, var(--bar) 34%, var(--ink)) 9px 14px
+  );
+}
+.seq-bar.mask.on {
+  border-color: var(--bar);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--bar) 60%, transparent);
 }
 /* stripes: random (the colour still says what kind: takeovers play as matrix groups on the wall, so violet) */
 .seq-bar.random {
@@ -1530,8 +1554,7 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background:
-    repeating-linear-gradient(
+  background: repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
