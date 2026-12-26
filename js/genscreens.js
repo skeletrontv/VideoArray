@@ -11,6 +11,8 @@
  * A desk lays itself out by the cell's output pixels: `d.t` is the text's height, `d.small` a cell under 360 px high
  * (less of everything, the letters bigger for its size), `d.tall` one higher than wide.
  *
+ * The Code grid takes words of the user's own (gen.words, gen.wordShare): `worded` puts them in place of whole words and numbers.
+ *
  * Then the monitor (gen.crt): the picture goes through a WebGL pass that bulges it, pulls the colours apart towards the
  * edges and lays scan lines over it. The typefaces load when a desk is first drawn; a render waits (Generators.settle).
  */
@@ -85,6 +87,7 @@ const GenScreens = {
     const h = clamp(Math.ceil(rect.h * scale), 1, 4096);
     const { desk, style, title, zoom, density, amount, glow, crt, palette, colour, colour2, back, every } =
       gen;
+    const { words, wordShare } = gen;
     const look = [
       desk,
       style,
@@ -99,6 +102,8 @@ const GenScreens = {
       colour2,
       back,
       every,
+      words,
+      wordShare,
     ];
     const key = JSON.stringify([state, look, rect.w, rect.h, w, h, this.font]);
     const own = this.canvas('scratch', w, h);
@@ -1214,7 +1219,7 @@ const GenScreens = {
         for (let j = 0; j <= 40; j++) {
           const p = point(j / 40);
           if (p[2] > 0) path.push(p);
-          else if (path.length) (d.path(path, 1, 0.35), (path = []));
+          else if (path.length) d.path(path, 1, 0.35), (path = []);
         }
         if (path.length > 1) d.path(path, 1, 0.35);
       };
@@ -1390,6 +1395,31 @@ const GenScreens = {
     });
   },
 
+  /* ── the code grid's own words ── */
+
+  WORDS_MOST: 600, // characters of them kept
+  given: { from: '', list: [] },
+  /* gen.words as a list */
+  wordList(gen) {
+    const from = gen.words || '';
+    if (this.given.from !== from) {
+      const list = from.split(/[,\n]/).map((word) => word.trim().slice(0, 60));
+      this.given = { from, list: list.filter(Boolean) };
+    }
+    return this.given.list;
+  },
+  /* the one that takes the place of whatever is number n there, or '' (salts 106 and 107 are theirs) */
+  wordAt(d, n) {
+    const list = d.gen.wordShare > 0 ? this.wordList(d.gen) : [];
+    if (!list.length || d.hash(n, 106) >= d.gen.wordShare) return '';
+    return list[Math.floor(d.hash(n, 107) * list.length)];
+  },
+  /* a line with them in it (n: which line) */
+  worded(d, line, n) {
+    let i = 0;
+    return line.replace(/\S+/g, (one) => this.wordAt(d, n * 32 + i++) || one);
+  },
+
   /* one panel of the code grid */
   panel(d, state, kind, x, y, w, h, id, size) {
     const k = size / d.t;
@@ -1402,7 +1432,7 @@ const GenScreens = {
     if (kind === 'type') {
       // code being typed: line after line, the window following the last
       const speed = 26 * (0.5 + d.gen.amount); // characters a beat
-      const lines = this.CODE;
+      const lines = this.CODE.map((line, i) => this.worded(d, line, id * 64 + i));
       const start = Math.floor(d.hash(id, 102) * lines.length);
       const total = lines.reduce((n, line) => n + line.length + 6, 0);
       let left = (beats * speed) % total;
@@ -1434,7 +1464,7 @@ const GenScreens = {
       const [hit, since] = state.hits[['bass', 'mid', 'high'][id % 3]];
       const from = Math.floor(beats * 1.5);
       for (let i = 0; i < rows; i++) {
-        const line = this.NOTES[(from + i) % this.NOTES.length].slice(0, cols);
+        const line = this.worded(d, this.NOTES[(from + i) % this.NOTES.length], from + i).slice(0, cols);
         if (!line) continue;
         const ly = y + i * row;
         const indent = line.length - line.trimStart().length;
@@ -1453,11 +1483,12 @@ const GenScreens = {
       const typed = kind === 'dense' ? Math.floor(((beats * 5) % 1) * cols) : cols;
       for (let i = 0; i < rows; i++) {
         const n = from + i;
-        let line = String(n % 1000).padStart(3);
+        const word = (j) => this.wordAt(d, n * 32 + j);
+        let line = (word(20) || String(n % 1000)).padStart(3);
         for (let j = 0; line.length < cols && j < 14; j++) {
           const v = d.hash(n * 16 + j, 105);
-          line += v < 0.12 ? '     ' : ` ${String(Math.floor(v * 1500)).padStart(4)}`;
-          if (j === 5) line += `  ${this.WORDS[Math.floor(v * 10)].padEnd(11)}`;
+          line += v < 0.12 ? '     ' : ` ${(word(j) || String(Math.floor(v * 1500))).padStart(4)}`;
+          if (j === 5) line += `  ${(word(21) || this.WORDS[Math.floor(v * 10)]).padEnd(11)}`;
         }
         line = line.slice(0, i === rows - 1 ? typed : cols);
         const ly = y + i * row;
@@ -1867,18 +1898,18 @@ class DeskPen {
     if (kind === 2) ctx.arc(x + s / 2, y + s / 2, s * 0.42, 0, 7);
     if (kind === 3) ctx.arc(x + s * 0.1, y + s * 0.9, s * 0.75, -Math.PI / 2, 0);
     if (kind === 4) p([0.05, 0.9], [0.35, 0.2], [0.6, 0.7], [0.95, 0.1]);
-    if (kind === 5) (p([0.5, 0], [0.5, 1]), p([0, 0.5], [1, 0.5]), p([0.35, 0.15], [0.5, 0], [0.65, 0.15]));
-    if (kind === 6) (ctx.rect(x, y, s * 0.6, s * 0.6), ctx.rect(x + s * 0.4, y + s * 0.4, s * 0.6, s * 0.6));
+    if (kind === 5) p([0.5, 0], [0.5, 1]), p([0, 0.5], [1, 0.5]), p([0.35, 0.15], [0.5, 0], [0.65, 0.15]);
+    if (kind === 6) ctx.rect(x, y, s * 0.6, s * 0.6), ctx.rect(x + s * 0.4, y + s * 0.4, s * 0.6, s * 0.6);
     if (kind === 7) p([0.5, 0.05], [0.95, 0.9], [0.05, 0.9], [0.5, 0.05]);
     if (kind === 8)
-      (ctx.arc(x + s / 2, y + s / 2, s * 0.4, 0.6, 5.6), p([0.7, 0.05], [0.85, 0.28], [0.6, 0.35]));
+      ctx.arc(x + s / 2, y + s / 2, s * 0.4, 0.6, 5.6), p([0.7, 0.05], [0.85, 0.28], [0.6, 0.35]);
     if (kind === 9) for (const a of [0.1, 0.4, 0.7]) p([0, a + 0.1], [1, a + 0.1]);
     if (kind === 10)
       for (const a of [0, 0.4, 0.8])
         for (const b of [0, 0.4, 0.8]) ctx.rect(x + a * s, y + b * s, s * 0.2, s * 0.2);
     if (kind === 11)
-      (ctx.ellipse(x + s / 2, y + s / 2, s * 0.48, s * 0.26, 0, 0, 7),
-        ctx.rect(x + s * 0.4, y + s * 0.4, s * 0.2, s * 0.2));
+      ctx.ellipse(x + s / 2, y + s / 2, s * 0.48, s * 0.26, 0, 0, 7),
+        ctx.rect(x + s * 0.4, y + s * 0.4, s * 0.2, s * 0.2);
     this.stroke(c, 0.95, 0.08);
   }
   pointer(x, y, s) {
