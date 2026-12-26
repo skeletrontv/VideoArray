@@ -29,6 +29,8 @@
  * (nightScene, asked by Scenes.at; `border`: with that one round the screens all the while; on the grid that is there already; with the new year's sequence, once that is black).
  * With `again`, once it is no longer up (`hold`) the year comes back now and then through the NIGHT, over what plays then
  * (`rest` in state); the countdown to the next midnight waits till that is over.
+ * With `grid` a code grid takes over every screen from a second before midnight, then black, and the new year starts after that
+ * (midnightgrid.js).
  */
 'use strict';
 
@@ -91,6 +93,7 @@ const Countdown = {
       border: '', //     over that scene: '' (as it has them) | 'gothic' | 'edge': that border, all the time
       seed: newSeed(),
       ...NewYear.defaults(), // at midnight
+      ...MidnightGrid.defaults(), // …and just before
     };
   },
 
@@ -124,18 +127,26 @@ const Countdown = {
 
   /* Where the clock stands: { ms, left (ms to the next midnight), since (ms after the last, or -1),
      midnight (the one counted to or celebrated) }. After the year has been up, while it only comes back now and then, also
-     rest: ms until it's there again (0: now) and part: ms into this time. */
+     rest: ms until it's there again (0: now) and part: ms into this time. While the code grid has the screens (MidnightGrid), also
+     grid: ms from midnight; `since` counts from when that is over. */
   state(c, ms) {
     const hold = Math.max(0, c.hold * 60000, NewYear.length(c));
     const today = this.midnightOn(ms, c.at);
+    const wait = MidnightGrid.after(c);
     for (const t of [today - this.DAY, today]) {
-      if (ms >= t && ms < t + Math.max(hold, 1)) return { ms, since: ms - t, left: 0, midnight: t };
+      const since = ms - t - wait;
+      if (ms >= t && since < 0) return { ms, since: -1, left: 0, midnight: t, grid: ms - t };
+      if (since >= 0 && since < Math.max(hold, 1)) return { ms, since, left: 0, midnight: t };
     }
     if (c.again > 0)
-      for (const t of [today - this.DAY, today])
-        if (ms >= t && ms < t + this.NIGHT) return { ms, since: ms - t, left: 0, midnight: t, ...this.visit(c, ms - t - hold, t) }; // prettier-ignore
+      for (const t of [today - this.DAY, today]) {
+        const since = ms - t - wait;
+        if (since >= 0 && since < this.NIGHT) return { ms, since, left: 0, midnight: t, ...this.visit(c, since - hold, t) }; // prettier-ignore
+      }
     const next = this.nextMidnight(ms, c.at);
-    return { ms, since: -1, left: next - ms, midnight: next };
+    const left = next - ms;
+    if (c.grid && left <= MidnightGrid.BEFORE) return { ms, since: -1, left, midnight: next, grid: -left };
+    return { ms, since: -1, left, midnight: next };
   },
 
   /* The year coming back, `t` ms after it went: once in each `again` minutes, somewhere in their later part, so it never
@@ -289,7 +300,8 @@ const Countdown = {
   /* In the last minute, the midnight scene's live sources drawn small and thrown away until nothing is missing: a
      shader made at midnight itself would leave the screens empty for seconds. */
   prepare(project, s, time) {
-    const { scene: id } = project.countdown;
+    const { scene: id, grid } = project.countdown;
+    if (grid && s.since < 0 && s.left <= 60000) MidnightGrid.prepare(project);
     if (!id || s.since >= 0 || s.left > 60000 || this.prepared === `${id}${s.midnight}`) return;
     const now = performance.now();
     if (now < (this.prepareAt || 0)) return;
@@ -445,8 +457,9 @@ const Countdown = {
       : shown;
   },
   shown(c, s) {
+    if (s.grid !== undefined) return MidnightGrid.key(s.grid);
     const party = NewYear.phase(c, s.since);
-    if (party) return NewYear.key(c, party, s.ms);
+    if (party) return NewYear.key(c, party, s.ms) + (c.grid && s.since < MidnightGrid.BACK ? s.ms : '');
     if (s.since >= 0 && s.since < this.TURN) return `turn${s.ms}`;
     if (s.rest > 0) return '';
     if (s.since >= 0 && c.over === 'row') return `pulse${s.ms}`;
@@ -471,8 +484,15 @@ const Countdown = {
 
   /* the rectangles of the layout it draws in, and those it drew in last (output pixels) */
   rects(project, layout) {
-    const party = NewYear.phase(project.countdown, this.liveState(project).since);
-    if (this.drawnAll || (party && project.countdown.partyAll)) return layout.rects.filter(Boolean);
+    const s = this.liveState(project);
+    const party = NewYear.phase(project.countdown, s.since);
+    if (
+      this.drawnAll ||
+      (party && project.countdown.partyAll) ||
+      s.grid !== undefined ||
+      MidnightGrid.returning(project, layout, s).length
+    )
+      return layout.rects.filter(Boolean);
     return this.cells(project)
       .map((index) => (index >= 0 ? layout.rects[index] : null))
       .filter(Boolean);
@@ -484,6 +504,7 @@ const Countdown = {
     const s = this.liveState(project);
     const texts = this.texts(c, s);
     const year = texts.join('');
+    if (s.grid !== undefined) return 'Midnight · code grid';
     const party = NewYear.phase(c, s.since);
     if (party) return `${year} · ${{ out: 'to black', fade: 'clips back' }[party.name] || party.name}`;
     if (s.rest !== undefined)
@@ -502,10 +523,23 @@ const Countdown = {
     const s = this.state(c, this.clockAt(project, time));
     const party = NewYear.phase(c, s.since);
     const skin = this.skin(project, s, time);
+    const returning = MidnightGrid.returning(project, layout, s);
     if (this.live) {
       this.drawnKey = this.key(c, s, skin);
-      this.drawnAll = !!party && c.partyAll;
+      this.drawnAll = (!!party && c.partyAll) || s.grid !== undefined || returning.length > 0;
     }
+    if (s.grid !== undefined && MidnightGrid.covers(s.grid)) {
+      MidnightGrid.draw(ctx, project, layout, s);
+      return;
+    }
+    this.drawScreens(ctx, project, layout, time, s, party, skin);
+    if (s.grid !== undefined) MidnightGrid.draw(ctx, project, layout, s);
+    if (returning.length) MidnightGrid.drawBack(ctx, project, returning, s);
+  },
+
+  /* …what the digits' own screens show */
+  drawScreens(ctx, project, layout, time, s, party, skin) {
+    const c = project.countdown;
     const texts = this.texts(c, s);
     if (party && NewYear.draw(ctx, project, layout, s, party, texts, skin)) return;
     // the fireworks are the year's backdrop, until the clips fade back in
@@ -524,8 +558,8 @@ const Countdown = {
       const rect = index >= 0 && layout.rects[index];
       if (!rect || (s.since >= 0 && !texts[i])) return;
       const own = { ...look, paint: skin.paints[i], solid: skin.solid * (0.7 + 0.3 * pulse), pulse };
-      if (s.since >= 0 && s.since < this.TURN && !c.party) {
-        // midnight: a glitch from 00 to the year
+      if (s.since >= 0 && s.since < this.TURN && !c.party && !c.grid) {
+        // midnight: a glitch from 00 to the year (after the code grid it comes with the rest, out of the black)
         const under = Compositor.copyOf(ctx, rect, 3);
         const from = Compositor.copyOf(ctx, rect, 4);
         this.screen(from.getContext('2d'), rect, scale, own, '00', true);

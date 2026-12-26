@@ -46,7 +46,12 @@ const NewYear = {
   /* its parts' lengths, in ms */
   parts(c) {
     const ms = (value, most) => clamp(Number(value) || 0, 0, most) * 1000;
-    return { out: ms(c.partyOut, 30), strobe: ms(c.strobe, 120), fireworks: ms(c.fireworks, 3600) };
+    // (the code grid has gone to black already: midnightgrid.js)
+    return {
+      out: c.grid ? 0 : ms(c.partyOut, 30),
+      strobe: ms(c.strobe, 120),
+      fireworks: ms(c.fireworks, 3600),
+    };
   },
 
   /* ms from midnight until it's over (0: off) */

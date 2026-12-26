@@ -482,6 +482,9 @@ and the clips fade back in under the year, which stays for as long as _Shown for
   screens, such as the arms of a cross. From midnight the year is then on the outer two (20 and 27), pulsing on the beat, and the middle
   one is left to the picture. _Its scene_ (under _After midnight_) is a scene that plays under the year, whatever was playing before, on the grid that is
   there already.
+- _Code grid takes over_ (under _Midnight_, off by default): one second before midnight a code grid glitches in hard over every screen,
+  until half a second after; then it glitches to black, _Stay black_ is for how long (half a second), and the new year starts from there.
+  _Grid_ picks one of your own Code grid live sources, with its words and colours.
 - _After midnight_: _Its border_ keeps the Gothic edge or the outline round the screens while that scene plays. _Shown for_ is how long the year and its scene stay; then what was playing comes back. With _Comes back_ the
   year still shows for 20 seconds every few minutes, over whatever plays, for eight hours.
 - _Time check every 10 min_ (off by default): at 10, 20, 30… minutes before midnight the time left flashes on screens 1–4
@@ -600,7 +603,9 @@ there a change shows in the cells at once.
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
   code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
-  (curve, lines, colour fringe, 0 = clean). Nothing on them is real data.
+  (curve, lines, colour fringe, 0 = clean). Nothing on them is real data. In the code grid, _Words_ takes your own words or
+  phrases, with commas between them, and _Frequency_ is how much of the code and numbers they take the place of: 0 none, 100 nothing
+  but your words.
 - _Style_ **Maps**: invented land on a retro terminal, black and white unless you pick colours. _Map_: a contour survey
   (level lines, grid, section line, cursor), stacked slices turning round, height bands (with Finish ASCII, a map in
   characters), shaded relief in dots, or a fly-over low across a net laid on the land. _Land_: mountains, a volcano, islands
@@ -859,6 +864,7 @@ js/images.js          Images: the logos & images library
 js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
+js/midnightgrid.js    MidnightGrid: the code grid over every screen just before that, and the black after it
 js/borders.js         Borders: when the borders (Gothic edge, Outline) come and go, one at a time
 js/gothic.js          Gothic: the Gothic edge round the screens (stone, limbs, red signs)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
