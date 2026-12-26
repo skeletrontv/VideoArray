@@ -724,6 +724,10 @@ const Generators = {
     return this.sent(project).map((gen) => this.clipFor(project, gen.id));
   },
 
+  /* Styles that give every screen of a wall its own part of the picture. Played from a folder over a video matrix group they are
+     drawn at the group's own shape: in the middle of a 16:9 picture, the outer screens of a cross got only strips. */
+  FIT_WALL: ['stills', 'crucifix'],
+
   /* a layer showing a recipe (or a camera: Cameras.picture) → a picture for Compositor.cells (in place of a deck's or a decoded frame) */
   picture(layer, project, cell) {
     if (layer.clip.camera) return Cameras.picture(layer, project, cell);
@@ -737,8 +741,9 @@ const Generators = {
     // (a scene change of its own, mixed by a TV transition, is one to the colour filter too)
     const mixing = gen && gen.scenes === 'project' && cell && Effects.filterFor(cell, project) !== 'none';
     const transition = layer.transition || (mixing && GenScenes.mixing(gen, project, now, look));
+    const fitsWall = !!gen && this.FIT_WALL.includes(gen.style);
     // drawn at the size the source rect maps to, clipped to the destination (a crop shows its part)
-    return Compositor.picture({ ...layer, transition }, W, H, (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
+    const picture = Compositor.picture({ ...layer, transition }, W, H, (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
       if (!gen || !this.setup()) {
         ctx.fillStyle = '#000';
         ctx.fillRect(dx, dy, dw, dh);
@@ -752,7 +757,8 @@ const Generators = {
       // 4:3 mode (Compositor.placement) asks for the middle of the picture, a third wider than it is; the recipe is
       // drawn for that shape instead, so nothing of it is cut off. (Not every cell in 4:3 mode does: a matrix group's
       // picture isn't stretched. With Fit: stretch nothing else crops.)
-      const fourThree = cell && cell.fit === 'stretch' ? sw < W - 0.5 : kx / ky > 1.2;
+      const over = fitsWall && GenWeave.wall; // (the whole of it, at the group's shape: Compositor.drawLayer)
+      const fourThree = !over && (cell && cell.fit === 'stretch' ? sw < W - 0.5 : kx / ky > 1.2);
       if (fourThree) Object.assign(rect, { x: rect.x + rect.w / 8, w: rect.w * 0.75 });
       if (crop) {
         ctx.save();
@@ -765,6 +771,7 @@ const Generators = {
       );
       if (crop) ctx.restore();
     });
+    return Object.assign(picture, { fitsWall });
   },
 
   /* A recipe in 4:3 mode: `paint(ctx, rect)` draws it as wide as a 4:3 monitor shows `rect`, three quarters, and that is
