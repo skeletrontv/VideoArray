@@ -1,8 +1,9 @@
 /* panels/project.js: the project, at the left of the top bar in every view: the File menu (start a new composition,
  * open one or a recent one, save it alone as .json or with its clips as .zip), undo and redo. The line under them says what's going on; what
- * doesn't fit on it drops down under it for a while (#project-note), and again when it's pointed at.
+ * doesn't fit on it drops down under it for a while (#project-note), and again when it's pointed at. At its right end,
+ * under the [i], is the time now (#now), by the computer's clock.
  *
- * Adds to UI: buildProject, bindFileMenu, showFileMenu, projectStatus, showProjectNote, nameList, saveProjectFile, saveWithClips, pickProject, projectFileName,
+ * Adds to UI: buildProject, tellTime, bindFileMenu, showFileMenu, projectStatus, showProjectNote, nameList, saveProjectFile, saveWithClips, pickProject, projectFileName,
  *             openProjectFile, refreshMissing, refreshUndo
  *
  * The project itself is Project's (core.js): kept in this browser after every change, with its undo history. The
@@ -67,6 +68,8 @@ Object.assign(UI, {
       withClips
     );
     this.bindFileMenu();
+    this.tellTime();
+    document.addEventListener('visibilitychange', () => this.tellTime());
     this.undoButton = this.button('↶ Undo', () => Project.undo());
     this.redoButton = this.button('↷ Redo', () => Project.redo());
     this.undoButton.title = 'Undo (Ctrl+Z)';
@@ -74,7 +77,7 @@ Object.assign(UI, {
     $('#project-row').append(this.undoButton, this.redoButton, this.info(this.SECTION_INFO.project));
     this.cancelSave = this.button('Cancel', () => this.saveWithClips());
     this.cancelSave.hidden = true;
-    $('#project-line').append(this.cancelSave);
+    $('#now').before(this.cancelSave);
     $('#project').append(fileInput);
     $('#project-status').onmouseenter = () => this.showProjectNote(true);
     $('#project-status').onmouseleave = () => this.showProjectNote(false);
@@ -86,6 +89,17 @@ Object.assign(UI, {
     // folders a project just opened still lacks: the line goes as they're added
     for (const name of ['media', 'images'])
       Bus.on(name, () => this.missingShown && this.nextFrame('missing', () => this.refreshMissing()));
+  },
+
+  /* The time now, HH:MM:SS: once a second, as the second changes. It stops while the page is hidden. */
+  tellTime() {
+    clearTimeout(this.nowTimer);
+    if (document.hidden) return;
+    const now = new Date();
+    $('#now').textContent = [now.getHours(), now.getMinutes(), now.getSeconds()]
+      .map((part) => String(part).padStart(2, '0'))
+      .join(':');
+    this.nowTimer = setTimeout(() => this.tellTime(), 1000 - now.getMilliseconds());
   },
 
   /* File: its menu drops down under the bar. A click elsewhere, Escape or a choice closes it. */

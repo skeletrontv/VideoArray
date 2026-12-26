@@ -186,6 +186,37 @@ const check = (ok, what) => {
     ViewMotion.rate = 1;
   });
 
+  /* ── no empty strip under the transport ── */
+  const strips = [];
+  const size = page.viewportSize();
+  await page.evaluate(() => {
+    T.motion(false);
+    UI.addRandomBar(); // (its settings make the right panel tall)
+  });
+  for (const [width, height] of [
+    [1917, 950],
+    [1366, 768],
+  ]) {
+    await page.setViewportSize({ width, height });
+    strips.push(
+      ...(await page.evaluate(() =>
+        Object.keys(UI.VIEWS).flatMap((view) => {
+          UI.setView(view);
+          const bar = [$('#sequencer'), $('#browser')].find((node) => node.offsetParent);
+          const under = bar ? bar.getBoundingClientRect().top : innerHeight;
+          const gap = Math.round(under - $('#transport').getBoundingClientRect().bottom);
+          return gap ? [`${view} at ${innerWidth}: ${gap} px`] : [];
+        })
+      ))
+    );
+  }
+  check(!strips.length, `in every view the transport stands on what is under it ${strips.join(', ')}`);
+  await page.setViewportSize(size);
+  await page.evaluate(() => {
+    Project.undo();
+    UI.setView('scenes');
+  });
+
   /* ── the composition goes on in the Library, and Wall opens on it ── */
   const middle = await page.evaluate(async () => {
     ViewMotion.stop();
@@ -424,6 +455,32 @@ const check = (ok, what) => {
     UI.projectStatus('');
     return out;
   });
+  const clock = await page.evaluate(async () => {
+    const box = (name) => $(name).getBoundingClientRect();
+    const at = () => $('#now').textContent;
+    const late = () => {
+      const now = new Date();
+      const [h, m, s] = at().split(':').map(Number);
+      return (now.getHours() - h) * 3600 + (now.getMinutes() - m) * 60 + now.getSeconds() - s;
+    };
+    const first = at();
+    await T.wait(1050);
+    const text = document.createRange();
+    text.selectNodeContents($('#now'));
+    UI.projectStatus('A line far too long for the place it has beside the time in the top bar', true);
+    const out = {
+      shape: /^\d\d:\d\d:\d\d$/.test(at()),
+      goesOn: at() !== first,
+      right: Math.abs(late()) <= 1,
+      under: box('#now').top >= box('#project-row').bottom,
+      edge: Math.abs(box('#now').right - box('#project-row .info').right) < 0.1,
+      whole: text.getBoundingClientRect().left >= box('#now').left - 0.5,
+      apart: box('#project-status').right <= box('#now').left,
+    };
+    UI.projectStatus('');
+    return Object.keys(out).filter((key) => !out[key]);
+  });
+  check(!clock.length, `the time now is under the [i], whole, and goes on (${clock.join()})`);
   await page.click('#file');
   const file = [await page.locator('#project-actions').innerText()];
   await page.keyboard.press('ArrowDown');

@@ -3,8 +3,8 @@
  *   node tools/synced-test.js
  *
  * Every cell shows one and the same picture, whatever the recipe's Cells says, on cells and in folders, at the loop point,
- * hours into a Show and through swaps; it is drawn once a frame and copied, in spans and 4:3 cells too; a cell's own colours
- * go over it; the project keeps it; Staggered and older projects are as before; a render shows the same.
+ * hours into a Show and through swaps; it is drawn once a frame and copied, in spans too; a cell's own colours go over it; 4:3 mode
+ * stretches a recipe drawn for 4:3; the project keeps it; Staggered and older projects are as before; a render shows the same.
  */
 'use strict';
 const path = require('path');
@@ -185,12 +185,7 @@ const check = (name, ok, more = '') => {
     P.cells[6].filter = Object.keys(FILTERS).find((name) => FILTERS[name][2]); // (one with a tint)
     const one = frame(5);
     const plain = cellOf(one, 0);
-    // the middle 4:3 of the picture, stretched across
-    const { x, y, w, h } = one.layout.rects[0];
-    const crop = new OffscreenCanvas(w, h).getContext('2d');
-    const side = (w - (h * 4) / 3) / 2;
-    crop.drawImage(one.ctx.canvas, x + side, y, (h * 4) / 3, h, 0, 0, w, h);
-    const fourThree = apart(cellOf(one, 5), crop.getImageData(0, 0, w, h).data);
+    const { w, h } = one.layout.rects[0];
     const done = new OffscreenCanvas(P.width, P.height).getContext('2d');
     Compositor.finish(done, one.ctx.canvas, 1, P, one.layout, 5, null);
     const finished = { ctx: done, layout: one.layout };
@@ -211,11 +206,75 @@ const check = (name, ok, more = '') => {
     small.imageSmoothingQuality = 'high';
     small.drawImage(span.ctx.canvas, 0, 0, w * 2, h * 2, 0, 0, w, h);
     const scaled = apart(cellOf(span, 2), small.getImageData(0, 0, w, h).data);
-    return { fourThree, coloured, other, drawn: one.drawn, spanDrawn: span.drawn, scaled };
+    return { coloured, other, drawn: one.drawn, spanDrawn: span.drawn, scaled };
   });
-  check('4:3 is the middle of the same picture', shapes.fourThree < 6 && shapes.other > 10, shapes);
+  check('a 4:3 cell has a picture of its own', shapes.other > 10, shapes);
+
+  // 4:3 mode: the recipe as a cell three quarters as wide has it, stretched across; on a cell, in a folder, synced or not
+  const fourThree = await page.evaluate(() => {
+    const P = Project.data;
+    const out = {};
+    for (const [name, look] of Object.entries({
+      lines: { style: 'lines' },
+      screens: { style: 'screens' },
+      map: 'Endless map',
+      statues: { style: 'statues' },
+    }))
+      for (const each of ['clip', 'folder'])
+        for (const start of ['synced', 'staggered']) {
+          use([['a', look]]);
+          Fill.apply({ folder: Generators.FOLDER, each, start });
+          const cell = P.cells[5];
+          const wide = cellOf(frame(5), 5);
+          cell.fourThree = 'on';
+          const one = frame(5);
+          const { w, h } = one.layout.rects[5];
+          const narrow = new OffscreenCanvas(w * 0.75, h).getContext('2d');
+          const at = { t: 5 + (cell.offset || 0), cell: start === 'synced' ? null : cell.seed };
+          Generators.paint(narrow, { x: 0, y: 0, w: w * 0.75, h }, P.generators[0], P, 5, at);
+          const across = new OffscreenCanvas(w, h).getContext('2d');
+          across.drawImage(narrow.canvas, 0, 0, w, h);
+          const should = across.getImageData(0, 0, w, h).data;
+          const was = apart(cellOf(one, 5), wide);
+          // the project's setting does the same as the cell's; Fit: stretch as well
+          cell.fourThree = 'auto';
+          P.fourThree = true;
+          const all = apart(cellOf(frame(5), 5), should);
+          cell.fit = 'stretch';
+          const fit = apart(cellOf(frame(5), 5), should);
+          P.fourThree = false;
+          out[`${name}, ${each}, ${start}`] = { off: apart(cellOf(one, 5), should), all, fit, was };
+        }
+    return out;
+  });
+  for (const [name, { off, all, fit, was }] of Object.entries(fourThree))
+    check(`4:3 mode (${name})`, Math.max(off, all, fit) < 1.5 && was > 3 * off && was > 0.3, { off, all, fit, was }); // prettier-ignore
+
+  // a matrix group is the wall as it is: 4:3 mode changes nothing there
+  const group = await page.evaluate(() => {
+    const out = [];
+    for (const each of ['clip', 'folder']) {
+      use([['a', 'Endless map']]);
+      Fill.apply({ folder: Generators.FOLDER, each, start: 'staggered' });
+      const P = Project.data;
+      const wall = P.wall;
+      P.wall = { ...wall, ...Wall.plan('row4', 16, { fourThree: true, gapX: 8, gapY: 8 }) };
+      for (let i = 0; i < 4; i++) P.cells[i].matrix = 'A';
+      const before = frame(5);
+      P.fourThree = true;
+      const after = frame(5);
+      out.push([Matrix.groups(P, after.layout).length, apart(cellOf(before, 1), cellOf(after, 1))]);
+      Object.assign(P, { fourThree: false, wall });
+    }
+    return out;
+  });
+  check(
+    'a matrix group is never stretched',
+    group.every(([count, differs]) => count === 1 && differs === 0),
+    group
+  );
   check('a cell keeps its own colour filter', shapes.coloured[0] > 0.2 && shapes.coloured[1] === 0, shapes);
-  check('a span shares it too', shapes.drawn === 1 && shapes.spanDrawn === 1 && shapes.scaled < 6, shapes);
+  check('a span shares it too', shapes.drawn === 2 && shapes.spanDrawn === 1 && shapes.scaled < 6, shapes);
 
   /* ── Cells: Same, as before but drawn once ── */
   const same = await page.evaluate(() => {

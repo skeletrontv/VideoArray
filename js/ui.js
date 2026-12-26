@@ -326,6 +326,57 @@ const UI = {
     return true;
   },
 
+  /* A row's name in a list: a click on it is the row's (it picks, it opens), a double click edits it. Enter or a click
+     elsewhere keeps what's typed, Escape doesn't. `rename(name)` → the name it has now. The row starts it: see nameRow. */
+  nameField(value, rename) {
+    const field = el('input.name-field', {
+      type: 'text',
+      value,
+      spellcheck: false,
+      maxLength: 40,
+      readOnly: true, // (no pointer events then: videoarray.css)
+      tabIndex: -1,
+      onblur: () => {
+        if (field.readOnly) return;
+        field.readOnly = true;
+        window.getSelection().removeAllRanges();
+        const typed = field.value.trim();
+        if (typed !== value) value = rename(typed);
+        field.value = value;
+      },
+      onkeydown: (event) => {
+        if (event.key === 'Escape') field.value = value;
+        if (event.key !== 'Enter' && event.key !== 'Escape') return;
+        event.stopPropagation();
+        event.preventDefault();
+        field.blur();
+      },
+    });
+    field.edit = () => {
+      if (!field.readOnly) return;
+      field.readOnly = false;
+      field.focus();
+      field.select();
+    };
+    return field;
+  },
+
+  /* the row such a name is in: double click or F2 edits it, Enter does what a click does */
+  nameRow(row, field) {
+    row.tabIndex = 0;
+    row.title = 'Double click to rename';
+    row.addEventListener('dblclick', (event) => {
+      if (!event.target.closest('button') && !Picks.adds(event)) field.edit();
+    });
+    row.addEventListener('keydown', (event) => {
+      if (event.target !== row || !['Enter', 'F2'].includes(event.key)) return;
+      event.preventDefault();
+      if (event.key === 'F2') field.edit();
+      else row.click();
+    });
+    return row;
+  },
+
   /* Run `fn` on the next frame, once however often it's asked for before then (one wait per `name`). */
   nextFrame(name, fn) {
     this.waiting ||= new Set();

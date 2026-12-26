@@ -747,6 +747,11 @@ const Generators = {
       const rect = { x: dx - sx * kx, y: dy - sy * ky, w: W * kx, h: H * ky };
       const moment = [now.toFixed(4), look.t.toFixed(4), rate];
       const crop = sx > 0.5 || sy > 0.5 || sw < W - 0.5 || sh < H - 0.5;
+      // 4:3 mode (Compositor.placement) asks for the middle of the picture, a third wider than it is; the recipe is
+      // drawn for that shape instead, so nothing of it is cut off. (Not every cell in 4:3 mode does: a matrix group's
+      // picture isn't stretched. With Fit: stretch nothing else crops.)
+      const fourThree = cell && cell.fit === 'stretch' ? sw < W - 0.5 : kx / ky > 1.2;
+      if (fourThree) Object.assign(rect, { x: rect.x + rect.w / 8, w: rect.w * 0.75 });
       if (crop) {
         ctx.save();
         ctx.beginPath();
@@ -754,10 +759,23 @@ const Generators = {
         ctx.clip();
       }
       GenCopies.draw(ctx, rect, gen, cell, true, moment, (to, box) =>
-        this.paint(to, box, gen, project, now, look)
+        this.stretched(fourThree, to, box, gen, (on, its) => this.paint(on, its, gen, project, now, look))
       );
       if (crop) ctx.restore();
     });
+  },
+
+  /* A recipe in 4:3 mode: `paint(ctx, rect)` draws it as wide as a 4:3 monitor shows `rect`, three quarters, and that is
+     stretched across, so it is right once the monitor squeezes it. (By way of a canvas: what a recipe is drawn with
+     goes by one scale both ways.) Not `on`: straight into `rect`. */
+  stretched(on, ctx, rect, gen, paint) {
+    if (!on) return paint(ctx, rect);
+    const m = ctx.getTransform();
+    const scale = Math.hypot(m.a, m.b);
+    const [w, h] = [rect.w * 0.75, rect.h].map((v) => clamp(Math.round(v * scale), 1, 4096));
+    const own = GenScenes.scratch('fourThree', w, h, scale, gen.back, ctx);
+    paint(own, { x: 0, y: 0, w: w / scale, h: h / scale });
+    ctx.drawImage(own.canvas, 0, 0, w, h, rect.x, rect.y, rect.w, rect.h);
   },
 
   /* ── what to draw: a function of the recipe, the time and the sound ── */
@@ -1265,9 +1283,11 @@ const Generators = {
     if (!gen || !this.setup()) return;
     const own = GenCopies.view(cell);
     const paint = (to, box) =>
-      looping(project)
-        ? GenLoop.draw(to, box, gen, project, time, own)
-        : GenLoop.onward(to, box, gen, project, time, own);
+      this.stretched(Compositor.fourThreeOn(cell, project), to, box, gen, (on, its) =>
+        looping(project)
+          ? GenLoop.draw(on, its, gen, project, time, own)
+          : GenLoop.onward(on, its, gen, project, time, own)
+      );
     if (cell.synced || !GenLoop.apart(gen, project, time, cell))
       GenCopies.draw(ctx, rect, gen, cell, false, [], paint);
     else paint(ctx, rect);
