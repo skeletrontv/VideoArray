@@ -366,6 +366,38 @@ const Compositor = {
     return ctx.canvas;
   },
 
+  /* What cells() will ask of the live sources at `time`, without drawing any of it: for GenSlices.plan, which listens in
+     Generators.paint. `scale`: as it will be drawn. */
+  rehearse(project, layout, time, scale) {
+    const ctx = (this.rehearsal ||= new OffscreenCanvas(1, 1).getContext('2d'));
+    const groups = Matrix.groups(project, layout);
+    const wallMode = groups.length > 0 && Matrix.wallMode(project);
+    const grouped = new Set(groups.flatMap((group) => group.members.map((member) => member.index)));
+    const cellAt = (index, rect, cell) => {
+      if (Generators.isSource(cell.source)) return Generators.drawCell(ctx, rect, cell, index, project, time);
+      const state = Schedule.at(project.cells[index], time, project);
+      for (const layer of state ? state.layers : []) {
+        if (!layer.clip.live || layer.clip.camera) continue;
+        const picture = Generators.picture(layer, project, cell);
+        this.drawLayer(ctx, { ...picture, alpha: 1, blend: 'crossfade' }, rect, cell, project);
+      }
+    };
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    layout.rects.forEach((rect, index) => {
+      if (rect && project.cells[index] && (wallMode || !grouped.has(index)))
+        cellAt(index, rect, project.cells[index]);
+    });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const group of groups) {
+      const { width, height } = Matrix.size(group, layout, scale);
+      const cell = { ...project.cells[group.lead], fourThree: 'off' };
+      const screens = group.members.map((member) => member.screen);
+      GenWeave.over(screens, group.box, group.aspect, () =>
+        cellAt(group.lead, { x: 0, y: 0, w: width, h: height }, cell)
+      );
+    }
+  },
+
   /* image cells and live sources: drawn by Logos.drawCell / Generators.drawCell, not from clip layers */
   drawsItself(source) {
     return Logos.isImageSource(source) || Generators.isSource(source);

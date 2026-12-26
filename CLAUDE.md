@@ -371,7 +371,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   spot): brightness, outline, a number per window in one texture. Time goes in ticks (`rate`, about 30 a second); `moment` is what one picture shows at a
   tick, a function of the recipe, the hits and the tick (`hash`: another salt changes saved looks). The one thing that needs
   what came before is the flash limit: `limited` plays the ticks from fixed places (`ERA`, `BEFORE`), so a jump and a render agree, and
-  the next era's run gets ready a little a frame. It goes by an estimate (`measure`): whatever else comes to light a screen up must be in
+  the next era's run gets ready a little a frame. A source
+  about to come on too (`getReady`, from `Preview.drawFrame`: `Compositor.rehearse` walks what will be on screen in `LEAD` s, drawing nothing, and the runs it
+  asks for are played up to now, `SHARE` ms a frame): whatever comes to decide a run's key there must be the same in the real drawing. It goes by an estimate (`measure`): whatever else comes to light a screen up must be in
   it. `tools/slices-test.js` counts the flashes on the pixels; keep the limit on by default. The pictures of the user's mockup have no known
   licence: only drawn ones in the repo. What a live source plays from the image library goes in `Library.usage` and `Bundle.missing`.
 - Nothing to listen to (`Generators.silent`: no track, BPM or live input): `beatAt` still counts 120 a minute for what
