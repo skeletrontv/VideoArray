@@ -3,9 +3,10 @@
  * vectors, lines, 3D shapes, screens or maps, played by any cell as its source and reacting to the track. This section
  * makes, names and tunes them; the cell's source picker plays them.
  *
- * Defines: TRIGGER_INFO, BIO_INFO, ANGEL_INFO, STATUE_INFO, CRUCIFIX_INFO
+ * Defines: TRIGGER_INFO, BIO_INFO, ANGEL_INFO, STATUE_INFO, CRUCIFIX_INFO, SLICE_INFO
  * Adds to UI: buildLive, refreshLive, applyLiveLook, liveGen, liveEditable, addLive, removeLive, deleteLive, openLive,
- * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges, refreshAtLoop
+ * useLive, liveToBin, refreshPlace, refreshCity, sayCity, findCity, mapControls, mapFolds, setPlay, openTransitions, refreshSceneChanges,
+ * refreshAtLoop, sliceRows, refreshSlices
  *
  * The recipes are Project.data.generators (normalised by Generators.normalise); Generators (generators.js)
  * draws them. UI.liveId is the one being edited (the interface's, not the project's). In the Live view edits go to a
@@ -14,7 +15,7 @@
 'use strict';
 
 UI.SECTION_INFO.live =
-  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; Angels, feathered wheels of eyes that strike on the bass; Statues, marble ones that break into blocks and wireframe; Crucifix, a flat, spooky one made for a cross of screens; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise. Cells filled with Start: Synced (in Fill) all show one and the same picture instead.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM nothing pulses: movement goes on evenly, and only changes, Glitch, Hits and Highlights keep to 120 a minute (on maps not Glitch and Hits).\n\nThe preview in the Live view goes by the Input beside the timeline and shows only what is heard: a music file while it plays, a BPM, device or tab all the time. Pause the music, and the source just moves on evenly.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
+  "Live sources: pictures made fresh every frame instead of played from a file. Make and preview them in the Live view (Open in Live), then send them here. The styles: ASCII glitch patterns; Pixels, Vectors, Lines and 3D shapes; Screens, whole interfaces that run by themselves; Biology, cells and plants under a microscope and colonies in a dish; Angels, feathered wheels of eyes that strike on the bass; Statues, marble ones that break into blocks and wireframe; Crucifix, a flat, spooky one made for a cross of screens; Picture slices, stills from a folder of yours cut by their brightness, each hit another slice; and Maps: invented land surveyed on a terminal, with Movement on Survey for camera moves, focus pulls and displays full of data. Ready-made has some to start from. Each is a file in the Library too, in its Live sources folder: drag it onto cells or into your folders, pick it as a cell's source, or select cells and press Use in selected cells.\n\nCells: how cells playing the same one differ. Same: all alike. Offset: each cell at its own moment, with its own hits, its auto changes on different beats. Own: each also picks its own patterns and noise. Cells filled with Start: Synced (in Fill) all show one and the same picture instead.\n\nScene changes: when it goes on to another pattern, shot or place by itself, the effects picked in Transitions can play over the change.\n\nPut in folder adds it to one of your folders (or drag it there in the Library view), next to clips: swaps and playlists then pick it like a clip, so a folder can mix clips and live sources.\n\nThey react to the track: patterns pulse and tear on the beats, hits flash moments of high contrast, and highlights (the only bright parts) appear in small patches just after a beat. With no track or BPM nothing pulses: movement goes on evenly, and only changes, Glitch, Hits and Highlights keep to 120 a minute (on maps not Glitch and Hits).\n\nThe preview in the Live view goes by the Input beside the timeline and shows only what is heard: a music file while it plays, a BPM, device or tab all the time. Pause the music, and the source just moves on evenly.\n\nEverything comes from the recipe, the time and the sound, so the render matches the preview.";
 
 /* what each trigger does, for its [i] */
 const TRIGGER_INFO = (key) =>
@@ -74,6 +75,17 @@ const STATUE_INFO = (key) =>
       snapOn: 'Each hit turns the statue an eighth of the way round, on top of its slow turning.',
       wingsOn:
         "Each hit throws Satan's wings open until they stretch, then they fold again. Off, or with nothing to hear: they open and close slowly.",
+    }[key]
+  );
+
+/* …and for the Picture slices' (GEN_SLICE_SOUND) */
+const SLICE_INFO = (key) =>
+  UI.info(
+    {
+      cutOn:
+        'Each hit shows another slice of the picture: only its bright parts, only the middle ones, only the dark ones. Bright for a moment, then dull. The rest is black.',
+      fillOn: 'Some of the windows, the bright closed shapes in a picture, fill in for a few frames.',
+      lineOn: 'One frame of the thin outline of the picture.',
     }[key]
   );
 
@@ -747,6 +759,7 @@ Object.assign(UI, {
           )
         )
       ),
+      only('stills', ...this.sliceRows(controls)),
       only(
         'dots vectors lines forms bio angels statues',
         this.toggleRow(
@@ -1011,14 +1024,14 @@ Object.assign(UI, {
       ),
       (controls.loopEffectRow = this.row('Loop effect', controls.loopEffect)),
       controls.atLoopNote,
-      this.row(
+      (controls.amountRow = this.row(
         'Amount',
         controls.amount,
         controls.amount.readout,
         this.info(
           'ASCII: how strong the pattern is. Pixels, Vectors, Lines, 3D and Biology: how far things bend, move and rise. Screens: how much the sound moves them. Maps: how high the land stands, how deep its shadows are. Angels: how long the feathers, spikes and hairs are; Under the land: how steep it looks. Statues: how much of them breaks into parts. Crucifix: how much blood, how far the eyes open.'
         )
-      ),
+      )),
       only(
         'dots vectors screens lines forms maps bio angels statues crucifix',
         this.row('Density', controls.density, controls.density.readout)
@@ -1037,22 +1050,22 @@ Object.assign(UI, {
         )
       ),
       (controls.glowRow = this.row('Glow', controls.glow, controls.glow.readout)),
-      this.row('Speed', controls.speed, controls.speed.readout),
-      this.row(
+      (controls.speedRow = this.row('Speed', controls.speed, controls.speed.readout)),
+      (controls.glitchRow = this.row(
         'Glitch',
         controls.glitch,
         controls.glitch.readout,
         this.info(
           'Rows torn sideways for a moment after each beat. On maps only when there is sound or a BPM.'
         )
-      ),
-      this.row(
+      )),
+      (controls.hitsRow = this.row(
         'Hits',
         controls.hits,
         this.info(
           'Moments of high contrast on beats: invert, threshold, blackout, a white flash, corruption or a freeze, for a fraction of a second. On maps only when there is sound or a BPM.'
         )
-      ),
+      )),
       only(
         'ascii',
         this.row(
@@ -1087,7 +1100,7 @@ Object.assign(UI, {
         controls.rows,
         this.info('Characters or pixels down a cell: more rows, finer ones.')
       )),
-      this.row('Colours', controls.palette),
+      (controls.paletteRow = this.row('Colours', controls.palette)),
       (controls.colourRow = this.row('Colour', controls.colour, controls.colour2)),
       (controls.paletteRows = el(
         'div',
@@ -1133,7 +1146,198 @@ Object.assign(UI, {
       if (value !== 'statues') gen.zoom = Math.min(gen.zoom, 1); // (only theirs goes further)
       // (what breaks out of the stone needs a colour of its own)
       if (['statues', 'crucifix'].includes(value) && gen.palette === 'one') gen.palette = 'two';
+      if (value === 'stills') Object.assign(gen, { palette: 'one', finish: 'plain', every: 4 });
     }
+  },
+
+  /* The Picture slices' rows: the folder, when the next picture comes, what the sound does, the film. Each control sits in
+     controls.slices under its setting's name, with how to show a value in it. → the rows */
+  sliceRows(controls) {
+    const set = (edit) => {
+      const gen = this.liveEditable();
+      if (!gen) return;
+      edit(gen);
+      Project.changed('generators');
+    };
+    const keep = (key) => (value) => set((gen) => (gen[key] = value));
+    const slices = (controls.slices = {});
+    const pick = (key, options) => {
+      const node = this.select(Object.entries(options), keep(key));
+      slices[key] = { node, show: (value) => (node.value = value) };
+      return node;
+    };
+    const some = (key, options) => {
+      const node = this.toggles(Object.entries(options), keep(key));
+      slices[key] = { node, show: (value) => node.show(value) };
+      return node;
+    };
+    const slider = (key, label, info) => {
+      const node = this.amount(keep(key));
+      slices[key] = { node, show: (value) => node.show(value) };
+      return this.row(label, node, node.readout, ...(info ? [this.info(info)] : []));
+    };
+    const onOff = (key, label, info) => {
+      const node = this.toggles(
+        [
+          ['on', 'On'],
+          ['off', 'Off'],
+        ],
+        (value) => keep(key)(value === 'on')
+      );
+      slices[key] = { node, show: (value) => node.show(value ? 'on' : 'off') };
+      return this.toggleRow(label, node, info);
+    };
+    const fold = (key, name, ...rows) =>
+      el(
+        'div.fold.starts-open',
+        { dataset: { key } },
+        el('div.fold-head', {}, el('span', {}, name)),
+        el('div.fold-body', {}, ...rows)
+      );
+
+    // a folder added from here is the one it plays
+    controls.pictures = this.select([], keep('pictures'));
+    const taken = () => new Set(Images.folders.keys());
+    const use = (before) => {
+      const added = Images.folderList().find(({ id }) => !before.has(id));
+      if (added) set((gen) => (gen.pictures = added.id));
+    };
+    const files = el('input', {
+      type: 'file',
+      hidden: true,
+      multiple: true,
+      webkitdirectory: true,
+      onchange: (event) => {
+        const before = taken();
+        Images.add(Library.fromInput(event.target.files));
+        event.target.value = '';
+        use(before);
+      },
+    });
+    controls.every2 = this.select(
+      [1, 2, 4, 8, 16, 32].map((n) => [String(n), plural(n, 'beat')]),
+      (value) => set((gen) => (gen.every = Number(value)))
+    );
+    return [
+      this.row(
+        'Pictures',
+        controls.pictures,
+        this.info(
+          'A folder of the image library (Logos & images, in the Library view). Photos with strong light work best: windows, arches, silhouettes. Upright ones get their sides filled. Without a folder it plays three drawn churches that come with the app.\n\nSave with clips takes the pictures along.'
+        )
+      ),
+      (controls.picturesNote = el('p.hint')),
+      el(
+        'div.buttons',
+        {},
+        files,
+        this.button('Add folder', async () => {
+          const before = taken();
+          await this.addFolder('images', files);
+          use(before);
+        })
+      ),
+      this.toggleRow('Order', some('pictureOrder', GEN_SLICE_ORDERS)),
+      this.row(
+        'Next after',
+        controls.every2,
+        this.info('How many beats each picture stays. A few black frames come before the next one.')
+      ),
+      this.toggleRow(
+        'Black for',
+        some('blackFor', GEN_SLICE_GAPS),
+        'How many black frames before each new picture.'
+      ),
+      onOff('closeUp', 'Close-up', 'Halfway through, each picture is shown again from closer by.'),
+      this.row(
+        'On a wall',
+        pick('acrossWall', GEN_SLICE_WALLS),
+        this.info(
+          'For cells in one video matrix group. One each: every screen has a picture of its own. Across: one picture over all of them. In turn: first one each, then one across.'
+        )
+      ),
+      fold(
+        'live-slices-sound',
+        'What the sound does',
+        ...Object.entries(GEN_SLICE_SOUND).map(([key, label]) =>
+          this.row(label, pick(key, GEN_SOURCES), SLICE_INFO(key))
+        )
+      ),
+      fold(
+        'live-slices',
+        'Slices',
+        slider('cutWidth', 'Width', 'How much of the brightness one slice takes.'),
+        slider('cutPlace', 'Position', 'Darker or brighter parts of the picture.'),
+        slider('cutSlide', 'Slide', 'How far a slice wanders through the brightness while it shows.'),
+        slider(
+          'cutHold',
+          'Hold',
+          'What happens between hits. Every few frames the slice stays (Hold), jumps to another (Swap) or goes black (Drop): the three sliders say how often each.'
+        ),
+        slider('cutSwap', 'Swap', 'How often it jumps to another slice between hits.'),
+        slider('cutDrop', 'Drop', 'How often it goes black for a few frames between hits.'),
+        slider('dull', 'Dull', 'How bright it stays after the first frames of a hit.')
+      ),
+      fold(
+        'live-slices-lines',
+        'Windows and outline',
+        slider('fillShare', 'How many', 'How many of the windows fill in on a hit.'),
+        this.toggleRow(
+          'Windows',
+          some('fillTone', GEN_SLICE_TONES),
+          'White on black, or black in the bright picture.'
+        ),
+        this.toggleRow(
+          'Outline',
+          some('outlines', GEN_SLICE_LINES),
+          'Hits: for one frame on each hit. All: over the whole picture all the time, brighter on hits.'
+        )
+      ),
+      fold(
+        'live-slices-film',
+        'Film',
+        slider(
+          'filmGrain',
+          'Grain',
+          'Fine noise, which crumbles the edges of a slice more the longer it shows.'
+        ),
+        slider('clumps', 'Clumps', 'Soft patches that eat into the edges of a slice.'),
+        onOff('whiteFlash', 'White flash', 'One white frame as each picture comes.'),
+        onOff(
+          'flashLimit',
+          'Flash limit',
+          'No part of a screen flashes more than three times in a second: what would go over is dimmed. Fast flashing can set off seizures in some people, so leave this on in front of an audience.'
+        )
+      ),
+    ];
+  },
+
+  refreshSlices(gen) {
+    const controls = this.liveUi;
+    const on = gen.style === 'stills';
+    const rows = ['amountRow', 'speedRow', 'glitchRow', 'hitsRow', 'paletteRow'];
+    for (const row of rows) controls[row].hidden = on;
+    if (!on) return;
+    const folders = Images.folderList().map(({ id, name, imageIds }) => [id, name, imageIds.length]);
+    if (this.whenChanged('live-pictures', [folders, gen.pictures])) {
+      const { pictures } = controls;
+      pictures.textContent = '';
+      pictures.append(
+        el('option', { value: '' }, 'Drawn churches (built in)'),
+        ...folders.map(([value, name, count]) => el('option', { value }, `${name} (${count})`))
+      );
+      if (gen.pictures && !Images.folder(gen.pictures))
+        pictures.append(el('option', { value: gen.pictures }, `${gen.pictures.split('/').pop()} (not loaded)`)); // prettier-ignore
+    }
+    controls.pictures.value = gen.pictures;
+    controls.picturesNote.textContent = GenSlices.problem(gen);
+    controls.picturesNote.hidden = !controls.picturesNote.textContent;
+    controls.every2.value = String(gen.every);
+    for (const [key, { show }] of Object.entries(controls.slices)) show(gen[key]);
+    controls.slices.fillTone.node.parentNode.hidden = gen.fillOn === 'off';
+    controls.scenesRows.hidden = controls.changes.hidden = controls.glowRow.hidden = true;
+    controls.paletteRows.hidden = controls.colour2.hidden = true;
+    controls.colourRow.hidden = false;
   },
 
   /* to where the effects are picked: the Transitions section, in the Scenes view */
@@ -1732,5 +1936,6 @@ Object.assign(UI, {
     controls.bin.value = '';
     controls.bin.disabled = !bins.length;
     controls.blend.disabled = controls.mix.disabled = gen.pattern2 === 'none';
+    this.refreshSlices(gen);
   },
 });

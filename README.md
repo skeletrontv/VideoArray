@@ -606,6 +606,13 @@ there a change shows in the cells at once.
   nails that glow), **Dithered moon** or **The eyes open**. Light flares on the bass, blood runs (nails burn, eyes tear open) on the mid,
   and the picture jerks on the high; pick others under _What the sound does_. _Amount_ is how much blood and how far the eyes open,
   _Density_ how fine the lines and dots are. Drawn after the same scan as Jesus on the cross: the same credit, and only where nobody makes money.
+- _Style_ **Picture slices**: stills from a folder of yours, nearly all black. Each bass hit shows another slice of the picture's
+  brightness (only the sky, only the stone, only the shadows), its edge crumbling into grain; mids fill in some windows, highs flash
+  the thin outline; every few beats the next picture comes. _Pictures_ is a folder of the image library (**Add folder** loads
+  one, Save with clips takes it along); without one it plays three drawn churches. _What the sound does_ says which hits do what,
+  _Slices_ how wide and how restless, _Film_ has grain, clumps, a white flash and the **Flash limit**: no part of a screen flashes
+  more than three times a second. _On a wall_ (cells in one video matrix group): a picture for each screen, one across all of
+  them, or in turn. Photos with strong light work best. With nothing to hear one slice slides through each picture, and nothing flashes.
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
   code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
@@ -888,6 +895,9 @@ js/genstatues.js      GEN_STATUES, GenStatues: the live sources' statues: how th
 js/genstatueshaders.js (its shaders: marble, blocks, wires, level lines, glow)
 js/gencrucifix.js     GEN_CRUCIFIXES, GenCrucifix: the flat crucifix: which screen shows which part, his bones, the sound
 js/gencrucifixshaders.js (its shaders: Engraved, X-ray, Dithered moon, The eyes open)
+js/genslices.js       GenSlices: the Picture slices style: what the sound does, the flash limit, its shader
+js/gensliceprep.js    slicePrep: a picture's brightness, outline and windows, worked out once (in a worker)
+js/genslicepictures.js SLICE_PICTURES, SlicePictures: the three drawn churches it plays without a folder
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)

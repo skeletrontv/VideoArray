@@ -12,7 +12,7 @@
  * Each shape is a program of its own, made when first needed: one big shader takes seconds to compile on some
  * graphics cards. The preview doesn't wait for one (Chrome compiles in the background); a render does.
  * The Maps style's shapes are in genmaps.js, Biology's in genbioshaders.js, Angels' in genangelshaders.js, the
- * Statues' in genstatueshaders.js, the Crucifix's in gencrucifixshaders.js.
+ * Statues' in genstatueshaders.js, the Crucifix's in gencrucifixshaders.js, the Picture slices' in genslices.js.
  */
 'use strict';
 
@@ -28,6 +28,7 @@ const GEN_STYLES = {
   angels: 'Angels',
   statues: 'Statues',
   crucifix: 'Crucifix',
+  stills: 'Picture slices',
 };
 
 /* the styles by kind, for the Live view's gallery and the Style picker: [label, the styles in it] */
@@ -37,6 +38,7 @@ const GEN_GROUPS = {
   biology: ['Biology', ['bio']],
   angels: ['Angels', ['angels']],
   statues: ['Statues', ['statues', 'crucifix']],
+  pictures: ['Pictures', ['stills']],
   interface: ['Interface', ['screens']],
   maps: ['Maps', ['maps']],
 };
@@ -1120,6 +1122,7 @@ vec3 shape(vec2 q, float t){
     if (style === 'angels') return GenWeave.on(gen) ? { woven: '' } : GEN_ANGELS;
     if (style === 'statues') return GEN_STATUES;
     if (style === 'crucifix') return GEN_CRUCIFIXES;
+    if (style === 'stills') return { stills: '' };
     return (
       { lines: GEN_LINEWORK, maps: GEN_MAPS, dots: GEN_DOTS, vectors: GEN_VECTORS, screens: GEN_DESKS }[
         style
@@ -1132,6 +1135,7 @@ vec3 shape(vec2 q, float t){
     if (gen.style === 'angels') return GenWeave.on(gen) ? 'woven' : gen.angel;
     if (gen.style === 'statues') return gen.statue;
     if (gen.style === 'crucifix') return gen.crucifix;
+    if (gen.style === 'stills') return 'stills';
     return (
       { lines: gen.line, maps: gen.map, dots: gen.dots, vectors: gen.vector, screens: gen.desk }[gen.style] ||
       gen.form
