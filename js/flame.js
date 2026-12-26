@@ -50,7 +50,20 @@ const Flame = {
 
   /* the app's objects whose methods are recorded, and the classes (tools/flame-test.js finds what's missing) */
   pieces: () => ({
-    ...{ Batch, Borders, Bulge, Bundle, CameraFx, CameraMemory, Cameras, Cities, CityMap, ClipWriter, Clock },
+    ...{
+      Ahead,
+      Batch,
+      Borders,
+      Bulge,
+      Bundle,
+      CameraFx,
+      CameraMemory,
+      Cameras,
+      Cities,
+      CityMap,
+      ClipWriter,
+      Clock,
+    },
     ...{ Combined, Compositor, Countdown, Drive, Effects, Exporter, FaceClips, FaceFocus, FaceTricks, Fill },
     ...{
       FfmpegHelper,

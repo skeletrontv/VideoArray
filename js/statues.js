@@ -157,6 +157,75 @@ const Statues = {
     return out;
   },
 
+  /* ── its blocks ── */
+
+  made: new Map(), // "id many" → blocks()'s answer, the last used last
+  MADE: 14,
+  asked: new Set(),
+  worker: null,
+  noWorker: false,
+
+  /* blocks(), kept: on the page it takes up to a quarter of a second */
+  cubes(id, many) {
+    const key = `${id} ${many}`;
+    const out = this.made.get(key) || this.blocks(id, many);
+    this.keep(key, out);
+    return out;
+  },
+  keep(key, blocks) {
+    this.made.delete(key);
+    this.made.set(key, blocks);
+    if (this.made.size > this.MADE) this.made.delete(this.made.keys().next().value);
+  },
+  /* …made by a worker, for a scan that's there and will be shown soon */
+  getReady(id, many) {
+    const key = `${id} ${many}`;
+    if (this.made.has(key) || this.asked.has(key) || this.noWorker) return;
+    try {
+      this.worker ||= this.startWorker();
+    } catch {
+      this.noWorker = true;
+      return;
+    }
+    this.asked.add(key);
+    const scan = this.scans.get(id);
+    const level = scan.levels.at(-1);
+    const bytes = scan.bytes.slice(level.at);
+    this.worker.postMessage(
+      [key, id, many, { ...scan, levels: [{ ...level, at: 0 }], bytes }],
+      [bytes.buffer]
+    );
+  },
+  /* (from the functions' own source, as `file://` can't load worker files: `mesh` and `blocks` may use nothing else) */
+  startWorker() {
+    const source = `'use strict';
+      const maker = { scans: new Map(), STRIDE: ${this.STRIDE}, ${this.mesh}, ${this.blocks} };
+      onmessage = ({ data: [key, id, many, scan] }) => {
+        maker.scans.set(id, scan);
+        const blocks = maker.blocks(id, many);
+        maker.scans.clear();
+        postMessage([key, blocks], [blocks.buffer]);
+      };`;
+    const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    const end = () => {
+      worker.terminate();
+      this.worker = null;
+      this.asked.clear();
+    };
+    worker.onmessage = ({ data: [key, blocks] }) => {
+      if (!this.made.has(key)) this.keep(key, blocks);
+      this.asked.delete(key);
+      if (!this.asked.size) end();
+    };
+    worker.onerror = () => {
+      this.noWorker = true; // made as they're drawn instead
+      end();
+    };
+    return worker;
+  },
+
   /* its surface in cubes, `many` to its height → numbers for each: middle, normal, how much light reaches it */
   blocks(id, many) {
     const { points, index, scale, from } = this.mesh(id, this.scans.get(id).levels.length - 1);

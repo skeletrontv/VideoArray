@@ -366,7 +366,7 @@ const Compositor = {
     return ctx.canvas;
   },
 
-  /* What cells() will ask of the live sources at `time`, without drawing any of it: for GenSlices.plan, which listens in
+  /* What cells() will ask of the live sources at `time`, without drawing any of it: for Ahead.plan, which listens in
      Generators.paint. `scale`: as it will be drawn. */
   rehearse(project, layout, time, scale) {
     const ctx = (this.rehearsal ||= new OffscreenCanvas(1, 1).getContext('2d'));

@@ -394,9 +394,14 @@ const GenStatues = {
   },
   blocksOf(gl, scan, many) {
     return this.thing(gl, `${scan} blocks ${many}`, () => {
-      const data = Statues.blocks(scan, many);
+      const data = Statues.cubes(scan, many);
       return { buffer: this.buffer(gl, data), count: data.length / 7 };
     });
+  },
+  /* the blocks it will show, made by a worker (Ahead) */
+  getReady(gen, { statue }) {
+    for (const { scan, parts } of statue.figures)
+      if (parts.some((part) => part.made === 2)) Statues.getReady(scan, this.many(gen));
   },
   /* three faces of a cube: corner (3), which face (3); the shader turns them to the eye */
   cube(gl) {

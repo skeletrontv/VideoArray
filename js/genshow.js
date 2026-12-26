@@ -254,6 +254,32 @@ const GenShow = {
     return { x: x + column * m.side, y: y + row * m.side, side: m.side, column, row };
   },
 
+  /* What `scene` will need of the land at a moment, made as far as it goes before `over()` → is it all there? (Ahead) */
+  getReady(gen, state, rect, over) {
+    const { map, size } = this.layout(gen, state, rect);
+    const shot = this.shot(gen, state, state.flow, map || { w: 16, h: 9 }, size);
+    const { land, seed, m, frame } = shot;
+    gen = shot.gen;
+    if (over()) return false;
+    if (gen.play === 'city' || m.stage === 'city') {
+      const model = GenCity.of(land, m.spot, seed, gen.play === 'city');
+      if (over()) return false;
+      if (gen.play === 'city' || gen.traffic > 0) GenTraffic.routes(model);
+      if (over()) return false;
+      if (gen.ground === 'lines') GenCity.lines(model);
+      if (over()) return false;
+    }
+    if (land.city && GenSeek.on(gen)) CityMap.begin(land, GenSeek.target(land, seed, m.n));
+    if (gen.lettering === 'off') return true;
+    const { wide, close, square, aspect } = frame;
+    for (const k of [0, 1]) {
+      const half = Math.floor(state.flow * 2) + k;
+      this.measure(land, this.area(land, seed, half, gen.pace, wide, close, square, aspect, gen));
+      if (over()) return false;
+    }
+    return true;
+  },
+
   /* the numbers of a square of the land (kept with it) */
   measure(land, { x, y, side }) {
     const key = [x, y, side].map((v) => Math.round(v * 2000)).join();

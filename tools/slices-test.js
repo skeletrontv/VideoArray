@@ -238,7 +238,8 @@ const check = (ok, what, more) => {
     const small = new OffscreenCanvas(480, 270).getContext('2d');
     let steps = 0;
     const kept = [];
-    const { step, limited, SHARE } = GenSlices;
+    const { step, limited } = GenSlices;
+    const { SHARE } = Ahead;
     GenSlices.step = function (...args) {
       steps++;
       return step.apply(this, args);
@@ -267,31 +268,32 @@ const check = (ok, what, more) => {
       out.dimmed = /0\./.test(out.cold.shares) ? end : 0;
       GenSlices.runs = [];
       GenSlices.jobs.clear();
-      GenSlices.lookedAt = 0;
+      Ahead.reached = -1;
       Cameras.live = true;
       let longest = 0;
-      for (time = end - 7.5; time < end; time += 1 / 30) {
+      for (time = end - Ahead.LEAD + 0.5; time < end; time += 1 / 30) {
         const from = performance.now();
-        GenSlices.getReady(project, { time }, 0.25);
-        if (GenSlices.lookedAt < from) longest = Math.max(longest, performance.now() - from);
+        Ahead.getReady(project, { time }, 0.25);
+        longest = Math.max(longest, performance.now() - from);
       }
       out.jobs = GenSlices.jobs.size;
       out.longest = longest;
       // (a slow computer may need more frames than these: the rest of them, without a look ahead)
-      GenSlices.SHARE = 1000;
-      GenSlices.getReady(project, { time: end - 0.05 }, 0.25);
+      Ahead.SHARE = 1000;
+      Ahead.getReady(project, { time: end - 0.05 }, 0.25);
       out.warm = draw(end);
-      out.planning = GenSlices.planning;
+      out.planning = Ahead.planning;
     } finally {
       Cameras.live = live;
-      Object.assign(GenSlices, { step, limited, SHARE });
+      Object.assign(GenSlices, { step, limited });
+      Ahead.SHARE = SHARE;
       GenSlices.jobs.clear();
       GenSlices.runs = [];
     }
     return out;
   });
   check(
-    ready.jobs === 2 && ready.planning === null && ready.cold.steps > 600 && ready.warm.steps < 20 && ready.warm.shares === ready.cold.shares && ready.dimmed > 0, // prettier-ignore
+    ready.jobs === 2 && !ready.planning && ready.cold.steps > 600 && ready.warm.steps < 20 && ready.warm.shares === ready.cold.shares && ready.dimmed > 0, // prettier-ignore
     'one about to come on is made ready a little a frame, and is the same',
     ready
   );

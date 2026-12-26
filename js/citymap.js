@@ -674,6 +674,14 @@ const CityMap = {
     this.worker.postMessage([n, this.parts(land, pick)]);
   },
 
+  /* …and the very first one's, before the map comes on (Ahead): after that each is asked for while the one before is shown */
+  begin(land, pick) {
+    const { gl } = Generators;
+    if (land.closer && land.closer.gl === gl) return;
+    land.closer = { gl, all: new Map(), next: new Map() };
+    this.soon(land, pick);
+  },
+
   /* what a zoom goes to, as a texture → { x, y, size, texture } */
   CLOSE_KEPT: 4,
   texture(gl, land, pick) {
