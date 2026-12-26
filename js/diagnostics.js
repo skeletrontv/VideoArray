@@ -109,6 +109,7 @@ const Diagnostics = {
   },
 
   frame(where, gen, now, ms) {
+    Flame.drew = true;
     const gap = now - this.last[where];
     this.last[where] = now;
     if (gap < 1000) this.keep(this.frames[where], { gap, ms }); // (else it was asleep)
@@ -292,6 +293,7 @@ const Diagnostics = {
           },
         ])
       ),
+      flame: Flame.result, // the last recording, if one was made
       shaders: this.shaders(),
       skippedShaders: this.skipped(),
       project: {

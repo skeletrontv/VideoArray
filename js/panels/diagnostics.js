@@ -9,7 +9,7 @@
 'use strict';
 
 UI.SECTION_INFO.diagnostics =
-  "How this computer copes, for finding out why something is slow or stays black.\n\nCard: what Chrome draws live sources and effects with. In red when it's software: Chrome has no graphics card then, and everything is worked out on the processor.\n\nSpeed: frames a second over the last few seconds, and the slowest frame.\n\nFrame: the time one takes, in the app's own code and on the graphics card (measured while this is open, where Chrome allows it). At 60 fps there are 16.7 ms for both.\n\nQuality: how far Quality Auto has eased off.\n\nShaders: how many live sources' programs are ready, and the one that took longest to prepare.\n\nTrouble: how often the graphics card was lost, a look was left out or the page crashed, kept from one visit to the next.\n\nExport saves all of it, with more detail (each look's speed, each shader's time, this browser's version and settings), as one file to send along with a problem. It has none of your file, folder, project or source names in it. Copy puts the same on the clipboard.";
+  "How this computer copes, for finding out why something is slow or stays black.\n\nCard: what Chrome draws live sources and effects with. In red when it's software: Chrome has no graphics card then, and everything is worked out on the processor.\n\nSpeed: frames a second over the last few seconds, and the slowest frame.\n\nFrame: the time one takes, in the app's own code and on the graphics card (measured while this is open, where Chrome allows it). At 60 fps there are 16.7 ms for both.\n\nQuality: how far Quality Auto has eased off.\n\nShaders: how many live sources' programs are ready, and the one that took longest to prepare.\n\nTrouble: how often the graphics card was lost, a look was left out or the page crashed, kept from one visit to the next.\n\nFlame graph: Record plays what's on screen for seven seconds and shows which parts of the app a frame's time goes to, and how much of it is left. Play the part that is slow, then record. The graphics card and the video decoders work beside the app: they aren't in the graph, but it says so when frames are missing though the app had time.\n\nExport saves all of it, with more detail (each look's speed, each shader's time, the flame graph, this browser's version and settings), as one file to send along with a problem. It has none of your file, folder, project or source names in it. Copy puts the same on the clipboard.";
 
 Object.assign(UI, {
   buildDiagnostics() {
@@ -36,6 +36,7 @@ Object.assign(UI, {
       this.row('Quality', shown.quality),
       this.row('Shaders', shown.shaders),
       this.row('Trouble', shown.trouble),
+      this.buildFlame(),
       el(
         'div.buttons',
         {},
@@ -92,7 +93,11 @@ Object.assign(UI, {
     const { quality } = Preview.settings;
     say(
       shown.quality,
-      quality !== 'auto' ? `Set to ${quality}%` : power ? `Auto: ${Preview.POWER_STEPS[power]}` : 'Auto: full',
+      quality !== 'auto'
+        ? `Set to ${quality}%`
+        : power
+          ? `Auto: ${Preview.POWER_STEPS[power]}`
+          : 'Auto: full',
       power > 0
     );
 
@@ -140,11 +145,7 @@ Object.assign(UI, {
       const text = JSON.stringify(await Diagnostics.report(), null, 1);
       const when = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
       if (copy) await navigator.clipboard.writeText(text);
-      else
-        saveAs(
-          new Blob([text], { type: 'application/json' }),
-          `videoarray-diagnostics-${when}.json`
-        );
+      else saveAs(new Blob([text], { type: 'application/json' }), `videoarray-diagnostics-${when}.json`);
       said.textContent = copy ? 'Copied.' : 'Saved to your downloads.';
     } catch (error) {
       said.textContent = errorText(error);

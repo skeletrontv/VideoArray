@@ -1,0 +1,258 @@
+/* panels/flame.js: Record in the Diagnostics section, and the window with the flame graph it makes (flame.js).
+ *
+ * Adds to UI: FLAME_CHROME, FLAME_WORDS, buildFlame, recordFlame, toggleFlame, drawFlame, flameBlock, flameHeaviest, sayFlame
+ *
+ * The graph is as wide as the time there is for a frame, so what the app leaves free shows as the empty part on the
+ * right. Under each piece lies what it called; a click on one makes it as wide as the window, a click on a wider one
+ * above it goes back.
+ */
+'use strict';
+
+Object.assign(UI, {
+  FLAME_CHROME: "Chrome's own layout and painting",
+  /* what the pieces are that mostly come up, in plain words */
+  FLAME_WORDS: {
+    'Preview.loop': 'one turn of the preview',
+    'Preview.draw': 'drawing one frame of the grid',
+    'Preview.drawCells': "every cell's picture",
+    'Preview.measure': 'the figures once a second, and letting go of what nothing uses',
+    'Compositor.cells': "every cell's picture onto the canvas",
+    'Compositor.finish': 'everything that goes over the cells: Mosh, the Look, borders, countdown',
+    'Compositor.finishOver': 'the Look, borders, masks, countdown',
+    'Compositor.paintCells': 'the colour filters',
+    'Transitions.draw': 'a transition between two pictures',
+    'Mosh.apply': 'Mosh',
+    'Schedule.at': 'working out what a cell shows now',
+    'Scenes.at': 'working out which scene plays now',
+    'CellPlayer.update': "a cell's players: opening, following and closing its clips",
+    'FrameDeck.pump': 'decoding clips on the processor',
+    'UI.liveTick': 'one turn of the Live view',
+    'UI.followTransport': 'the play bar and the playhead',
+    'Generators.paint': 'a live source',
+    'Generators.paintNow': 'a live source',
+    'Tracking.frame': 'faces and hands',
+    'canvas.drawImage': 'copying a picture (a video frame, a canvas) onto another',
+    'canvas.getImageData': 'reading pixels back from the graphics card: slow',
+    'graphics card.readPixels': 'reading pixels back from the graphics card: slow',
+    'graphics card.drawArrays': 'handing a drawing to the graphics card',
+    'graphics card.texImage2D': 'sending a picture to the graphics card',
+    'graphics card.linkProgram': 'making a shader',
+    'graphics card.getProgramParameter': 'waiting for a shader to be made',
+  },
+
+  /* → the row for the Diagnostics section */
+  buildFlame() {
+    const record = this.button('Record', () => (Flame.recording ? Flame.stop() : this.recordFlame()));
+    const show = this.button('Show', () => this.toggleFlame(true));
+    record.title = `Play ${Flame.WARM + Flame.SECONDS} seconds and note where each frame's time goes`;
+    show.disabled = true;
+    const ui = (this.flameUi = { record, show, worst: false, path: [] });
+    const which = this.toggles(
+      [
+        ['average', 'Average frame'],
+        ['worst', 'Longest frame'],
+      ],
+      (value) => {
+        ui.worst = value === 'worst';
+        ui.path = [];
+        this.drawFlame();
+      }
+    );
+    which.show('average');
+    Object.assign(ui, {
+      sums: el('div.flame-sums'),
+      graph: el('div.flame-graph'),
+      says: el('div.flame-says'),
+      list: el('div.flame-list'),
+    });
+    ui.sheet = el(
+      'div',
+      {
+        id: 'flame',
+        hidden: true,
+        role: 'dialog',
+        'aria-label': 'Flame graph',
+        onclick: (event) => event.target === ui.sheet && this.toggleFlame(false),
+      },
+      el(
+        'div.shortcut-box',
+        {},
+        el(
+          'div.shortcut-title',
+          {},
+          el('span', {}, '[ FLAME GRAPH ]'),
+          this.button('✕', () => this.toggleFlame(false), '.small.quiet')
+        ),
+        el('div.flame-head', {}, which, ui.sums),
+        ui.graph,
+        ui.says,
+        el('div.shortcut-head', {}, 'TAKES LONGEST ITSELF'),
+        ui.list,
+        el(
+          'div.shortcut-foot',
+          {},
+          'click a piece to widen it · Export in Diagnostics takes all of it along · Esc'
+        )
+      )
+    );
+    document.body.append(ui.sheet);
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Escape' || ui.sheet.hidden) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.toggleFlame(false);
+      },
+      true
+    );
+    return this.toggleRow('Flame graph', [record, show]);
+  },
+
+  /* Records what's on screen, played for it if it stands still, and shows the graph. */
+  async recordFlame() {
+    const ui = this.flameUi;
+    const { said } = this.diagUi;
+    const live = this.liveShown();
+    const stage = this.liveStage;
+    const [playing, running] = [Clock.playing, stage.running];
+    if (live) {
+      stage.running = true;
+      this.wakeLive();
+    } else if (!playing) Clock.play();
+    said.textContent = '';
+    ui.record.classList.add('on');
+    const result = await Flame.start((left) => (ui.record.textContent = `${left} s`));
+    ui.record.classList.remove('on');
+    ui.record.textContent = 'Record';
+    if (live) stage.running = running;
+    else if (!playing && Clock.playing) Clock.pause();
+    if (!result) {
+      said.textContent = 'Stopped: nothing recorded.';
+      return;
+    }
+    ui.show.disabled = false;
+    ui.path = [];
+    this.toggleFlame(true);
+  },
+
+  toggleFlame(show) {
+    this.flameUi.sheet.hidden = !show;
+    if (show) this.drawFlame();
+  },
+
+  /* ── the graph ── */
+
+  drawFlame() {
+    const ui = this.flameUi;
+    const { result } = Flame;
+    if (!result) return;
+    const part = ui.worst ? result.worst : { ...result, gap: 1000 / result.fps };
+    const ms = (value) => value.toFixed(1);
+    const budget = result.budget;
+    const free = budget - part.busy - part.page;
+    const fact = (name, text, warn) =>
+      el(`span${warn ? '.warn' : ''}`, {}, el('small', {}, name), ` ${text}`);
+    ui.sums.replaceChildren(
+      ui.worst
+        ? fact('CAME AFTER', `${ms(part.gap)} ms`, part.gap > budget * 1.5)
+        : fact('DRAWN', `${result.fps} of ${result.rate} a second`, result.fps < result.rate * 0.9),
+      fact('APP', `${ms(part.busy)} of ${ms(budget)} ms`, part.busy > budget),
+      fact('CHROME', `about ${ms(part.page)} ms`),
+      ...(result.card === null
+        ? []
+        : [fact('CARD', `${ms(result.card)} ms, live sources`, result.card > budget)]),
+      fact('FREE', `${ms(Math.max(0, free))} ms`, free <= 0)
+    );
+
+    const width = Math.max(budget, part.busy + part.page);
+    const page = { name: this.FLAME_CHROME, ms: part.page, calls: 0, kids: [] };
+    const all = { name: 'All', ms: width, calls: 0, kids: [...part.tree, page] };
+    // (the path is kept by place, so it holds only for the tree it was picked in)
+    const path = [all, ...ui.path];
+    const open = path.at(-1);
+    const rows = [];
+    const put = (node, depth, from, share, above) => {
+      if (share < 0.0012) return;
+      (rows[depth] = rows[depth] || []).push(this.flameBlock(node, from, share, above, budget));
+      let x = from;
+      for (const kid of node.kids) {
+        const part = (kid.ms / node.ms) * share;
+        put(kid, depth + 1, x, part, [...above, kid]);
+        x += part;
+      }
+    };
+    path
+      .slice(0, -1)
+      .forEach((node, i) => (rows[i] = [this.flameBlock(node, 0, 1, ui.path.slice(0, i), budget)]));
+    put(open, path.length - 1, 0, 1, ui.path);
+    ui.graph.replaceChildren(...rows.map((blocks) => el('div.flame-row', {}, blocks)));
+    ui.list.replaceChildren(...this.flameHeaviest(part.tree, budget));
+    this.sayFlame(null);
+  },
+
+  /* one piece: `from` and `share` of the width; `above`: the pieces it lies under, itself last */
+  flameBlock(node, from, share, above, budget) {
+    const ui = this.flameUi;
+    const own = node.ms - node.kids.reduce((sum, kid) => sum + kid.ms, 0);
+    const ours = above.length && above[0].name !== this.FLAME_CHROME;
+    const heat = ours ? Math.round(18 + 60 * Math.min(1, own / budget / 0.15)) : 8;
+    return el(
+      `button.flame-block${heat > 45 ? '.hot' : ''}`,
+      {
+        type: 'button',
+        style: `left:${(from * 100).toFixed(3)}%;width:${(share * 100).toFixed(3)}%;--heat:${heat}%`,
+        onclick: () => {
+          ui.path = above;
+          this.drawFlame();
+        },
+        onpointerenter: () => this.sayFlame(node, own, budget),
+        onfocus: () => this.sayFlame(node, own, budget),
+      },
+      above.length ? node.name : `${node.ms.toFixed(1)} ms`
+    );
+  },
+
+  sayFlame(node, own, budget) {
+    const { says } = this.flameUi;
+    if (!node) {
+      const { leftOut, cost, seconds, frames, fps, rate, busy, page, budget: length } = Flame.result;
+      // (what the graphics card and the video decoders do isn't the page's time: it only shows as frames missing)
+      const elsewhere = fps < rate * 0.9 && busy + page < length * 0.7;
+      says.textContent = elsewhere
+        ? `Frames are missing though the app has time left: the graphics card or decoding the clips holds them up.`
+        : `${frames} frames in ${seconds} s · recording added about ${cost} ms a frame`;
+      says.title = leftOut.length ? `Called too often to be shown by themselves: ${leftOut.join(', ')}` : '';
+      return;
+    }
+    const words = this.FLAME_WORDS[node.name.split(' · ')[0]];
+    const times = node.calls ? ` · ${node.calls} calls` : '';
+    says.title = '';
+    says.textContent = `${node.name}${words ? ` (${words})` : ''}: ${node.ms.toFixed(2)} ms, ${Math.round((node.ms / budget) * 100)}% of a frame · itself ${Math.max(0, own).toFixed(2)} ms${times}`;
+  },
+
+  /* the pieces whose own work (without what they call) adds up to most, wherever they were called */
+  flameHeaviest(tree, budget) {
+    const sums = new Map();
+    const add = (node) => {
+      const own = node.ms - node.kids.reduce((sum, kid) => sum + kid.ms, 0);
+      sums.set(node.name, (sums.get(node.name) || 0) + Math.max(0, own));
+      node.kids.forEach(add);
+    };
+    tree.forEach(add);
+    const longest = [...sums].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    return longest.map(([name, ms]) =>
+      el(
+        'div.flame-line',
+        { title: this.FLAME_WORDS[name.split(' · ')[0]] || '' },
+        el('span.flame-name', {}, name),
+        el(
+          'span.flame-bar',
+          {},
+          el('i', { style: `width:${Math.min(100, (ms / budget) * 100).toFixed(1)}%` })
+        ),
+        el('span', {}, `${ms.toFixed(2)} ms`)
+      )
+    );
+  },
+});
