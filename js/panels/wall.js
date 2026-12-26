@@ -1,7 +1,7 @@
 /* panels/wall.js: the Wall section (left panel) and the wall editor over the preview: a photo of the monitor
  * stack, straightened, with a box for each monitor's screen, its label and the cell that feeds it; saved walls.
  *
- * Adds to UI: buildWall, buildWallEditor, refreshWall, wallScreenRow, refreshWallSetups, loadWallPhoto, detectWall,
+ * Adds to UI: buildWall, buildWallEditor, refreshWall, wallScreenRow, removeScreens, refreshWallSetups, removeSetups, loadWallPhoto, detectWall,
  *             squareUpWall, layOutWall, wallHint, openWallEditor, closeWallEditor, setWallMode, drawWallEditor,
  *             wallBoxCorners, wallPointer, numberWallScreens, clearWall, saveWallSetup
  *
@@ -12,7 +12,7 @@
 'use strict';
 
 UI.SECTION_INFO.wall =
-  "Map your monitor wall from a photo, so each cell lands on the screen it feeds.\n\nPhoto… loads a picture of the monitor stack, with every screen lit (white or any bright picture). The app squares the photo up and boxes every screen it finds, numbered in reading order; Detect does it again. Then refine by hand: Edit wall opens the editor over the composition; Done, or Edit wall again, closes it. Corners: drag the four corners onto the outer corners of the wall; the photo is straightened to them (Square up finds them from the screens). Screens: drag on the photo to draw a box over each screen's visible picture (the glass, not the bezel); drag a box to move it, its corners to resize it.\n\nEach screen has a label and the cell whose signal feeds that monitor. Number numbers the screens in reading order and gives screen N cell N. Turn: how far the monitor is turned clockwise.\n\nShape: the wall's width ÷ height, guessed from the corners. If the wall is 240 cm × 135 cm, type 1.78.\n\nWall view (▦ Wall under the preview, or W) shows each cell on its screen in the photo. The render is unchanged: it stays the grid signal, one cell per monitor.\n\nSave wall keeps the wall (with a thumbnail) in this browser, to load into any project. The photo stays in this browser too, not in the project file.";
+  "Map your monitor wall from a photo, so each cell lands on the screen it feeds.\n\nPhoto… loads a picture of the monitor stack, with every screen lit (white or any bright picture). The app squares the photo up and boxes every screen it finds, numbered in reading order; Detect does it again. Then refine by hand: Edit wall opens the editor over the composition; Done, or Edit wall again, closes it. Corners: drag the four corners onto the outer corners of the wall; the photo is straightened to them (Square up finds them from the screens). Screens: drag on the photo to draw a box over each screen's visible picture (the glass, not the bezel); drag a box to move it, its corners to resize it.\n\nEach screen has a label and the cell whose signal feeds that monitor. Number numbers the screens in reading order and gives screen N cell N. Turn: how far the monitor is turned clockwise.\n\nShape: the wall's width ÷ height, guessed from the corners. If the wall is 240 cm × 135 cm, type 1.78.\n\nWall view (▦ Wall under the preview, or W) shows each cell on its screen in the photo. The render is unchanged: it stays the grid signal, one cell per monitor.\n\nSave wall keeps the wall (with a thumbnail) in this browser, to load into any project. The photo stays in this browser too, not in the project file.\n\nCtrl + click picks one more screen in the list, Shift + click a run: Turn and × on one of them then do all. Saved walls pick the same way, for ×.";
 
 Object.assign(UI, {
   buildWall() {
@@ -59,6 +59,11 @@ Object.assign(UI, {
         () => {}
       ),
     });
+    this.wallPicks = new Picks(controls.screens, {
+      remove: (ids) => this.removeScreens(ids),
+      changed: () => this.drawWallEditor(),
+    });
+    this.setupPicks = new Picks(controls.setups, { remove: (keys) => this.removeSetups(keys) });
     $('#wall').append(
       el(
         'div.buttons',
@@ -175,10 +180,12 @@ Object.assign(UI, {
     const order = new Intl.Collator(undefined, { numeric: true });
     const rows = [...wall.screens].sort((a, b) => order.compare(a.label, b.label));
     controls.screens.append(...rows.map((screen) => this.wallScreenRow(screen, cells)));
+    this.wallPicks.follow(this.wallEdit.selected || '');
     this.refreshWallSetups();
   },
 
-  /* A screen: its label, the cell that feeds it, how the monitor is turned, ×. Clicking it selects it. */
+  /* A screen: its label, the cell that feeds it, how the monitor is turned, ×. Clicking it selects it. On one of several
+     picked ones (Ctrl / Shift + click), the turn and × go for all of them. */
   wallScreenRow(screen, cellCount) {
     const edit = (change) => {
       change();
@@ -192,7 +199,11 @@ Object.assign(UI, {
     cell.title = 'The cell whose signal feeds this monitor';
     const turn = this.select(
       Wall.ROTATIONS.map((r) => [String(r), `${r}°`]),
-      (value) => edit(() => (screen.rotate = Number(value)))
+      (value) =>
+        edit(() => {
+          const ids = this.wallPicks.on(screen.id);
+          for (const one of Project.data.wall.screens) if (ids.includes(one.id)) one.rotate = Number(value);
+        })
     );
     turn.value = String(screen.rotate);
     turn.title = 'How far the monitor is turned clockwise';
@@ -204,11 +215,6 @@ Object.assign(UI, {
       title: 'Label',
       onchange: (event) => edit(() => (screen.label = event.target.value.trim())),
     });
-    const remove = () =>
-      edit(() => {
-        const wall = Project.data.wall;
-        wall.screens = wall.screens.filter((other) => other !== screen);
-      });
     const row = el(
       'div.scene-row',
       {
@@ -221,10 +227,16 @@ Object.assign(UI, {
       label,
       cell,
       turn,
-      this.button('×', remove, '.small.quiet')
+      this.button('×', () => this.removeScreens(this.wallPicks.on(screen.id)), '.small.quiet')
     );
     row.classList.toggle('selected', this.wallEdit.selected === screen.id);
-    return row;
+    return this.wallPicks.row(row, screen.id);
+  },
+
+  removeScreens(ids) {
+    const { wall } = Project.data;
+    wall.screens = wall.screens.filter((screen) => !ids.includes(screen.id));
+    Project.changed('wall', { apart: true });
   },
 
   refreshWallSetups() {
@@ -246,29 +258,35 @@ Object.assign(UI, {
       const update = async () => {
         await Wall.saveSetup(Project.data.wall, setup.name, setup);
       };
-      const remove = () =>
-        confirm(`Delete the saved wall "${setup.name}"?`) && Wall.removeSetup(setup, Project.data);
-      list.append(
+      const row = el(
+        'div.wall-setup',
+        {},
+        el('img.wall-thumb', { src: setup.thumb, alt: '' }),
         el(
-          'div.wall-setup',
+          'div.wall-setup-side',
           {},
-          el('img.wall-thumb', { src: setup.thumb, alt: '' }),
+          name,
           el(
-            'div.wall-setup-side',
+            'div.buttons',
             {},
-            name,
-            el(
-              'div.buttons',
-              {},
-              this.button('Load', load, '.small'),
-              this.button('Update', update, '.small'),
-              this.button('×', remove, '.small.quiet')
-            )
+            this.button('Load', load, '.small'),
+            this.button('Update', update, '.small'),
+            this.button('×', () => this.removeSetups(this.setupPicks.on(setup.key)), '.small.quiet')
           )
         )
       );
+      list.append(this.setupPicks.row(row, setup.key));
     }
+    this.setupPicks.show();
     if (!Wall.setups.length) list.append(el('div.note', {}, 'No saved walls yet.'));
+  },
+
+  async removeSetups(keys) {
+    const setups = Wall.setups.filter((setup) => keys.includes(setup.key));
+    if (!setups.length) return;
+    const what = setups.length === 1 ? `the saved wall "${setups[0].name}"` : `${setups.length} saved walls`;
+    if (!confirm(`Delete ${what}?`)) return;
+    for (const setup of setups) await Wall.removeSetup(setup, Project.data);
   },
 
   /* A photo of the wall: kept in this browser and put on the wall (the old one stays kept, for Undo and saved
@@ -445,12 +463,13 @@ Object.assign(UI, {
       const w = screen.w * area.w;
       const h = screen.h * area.h;
       const selected = screen.id === edit.selected;
+      const lit = selected || this.wallPicks.ids.includes(screen.id);
       ctx.fillStyle = fg;
-      ctx.globalAlpha = selected ? 0.3 : 0.16;
+      ctx.globalAlpha = lit ? 0.3 : 0.16;
       ctx.fillRect(x, y, w, h);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = fg;
-      ctx.lineWidth = selected ? 2 : 1;
+      ctx.lineWidth = lit ? 2 : 1;
       ctx.strokeRect(x, y, w, h);
       ctx.fillStyle = '#000';
       ctx.font = `bold ${size}px ui-monospace, monospace`;
@@ -526,6 +545,7 @@ Object.assign(UI, {
         .find((s) => u >= s.x && u <= s.x + s.w && v >= s.y && v <= s.y + s.h);
       if (hit) {
         edit.selected = hit.id;
+        this.wallPicks.only(hit.id);
         edit.drag = { kind: 'move', screen: hit, from: [u, v], start: [hit.x, hit.y], moved: false };
         this.refreshWall();
       } else {

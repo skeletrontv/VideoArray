@@ -267,8 +267,8 @@ and write video, which other browsers don't fully support yet.
     history at frame 0 carry on from the end.
 15. **Views, scenes and the sequencer.** The bar along the top switches between six views (or the keys 1 to 6, the numbers on the tabs): **Library** (the file browser and your folders, adding clips, proxies, test cards, loop finder); **Scenes** (the scene builder: the clips on the left, the scenes, and the
     Global and Cell settings on the right; its left panel has two more tabs: _Wall_, for the wall photo and its screens, set up once per venue, and _Overlays_, what's drawn over the screens: the New Year countdown and Midnight), **Live** (making live sources), **Cameras** (live camera inputs, and the Cell settings); **Sequencer**
-    (scenes arranged over time) and **Render** (the export). The composition stays in the middle of all of them and plays on; only the panels round it change, with a flick of static (none where the system asks for less motion). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene's name to open
-    it, type in it to rename it, ⧉ copies it, × deletes it. The open scene is what the preview shows, and every
+    (scenes arranged over time) and **Render** (the export). The composition stays in the middle of all of them and plays on; only the panels round it change, with a flick of static (none where the system asks for less motion). In _Scenes_, _+ New scene_ makes what you see a scene and opens it; click a scene to open
+    it, double click it to rename it, ⧉ copies it, × deletes it. With several picked (Ctrl / Shift + click), what you change on the right goes to all of them: only the settings you touch, not what their cells play. The open scene is what the preview shows, and every
     change you make is kept in it (cells, sources, matrix groups, Transitions, Look, Frame, Logos, Mosh). The grid is the exception: what _Composition_ sets (the grid, _Cells_,
     _4:3 mode_) counts for every scene, also in the Sequencer. Each scene's cells keep their numbers; on a smaller grid the last ones
     wait till it grows again. _Grid for this scene only_ gives the open scene one of its own. In
@@ -779,7 +779,7 @@ its clips are missing then, and the line under _File_ says so. **File › Recent
 that must come up by itself, open `index.html#continue`: no window.
 
 The composition is kept in the browser between visits. The **File** menu
-(_New_, _Open_, _Recent…_, _Save_, _Save with clips_), _Undo_ and _Redo_ are at the left of the top bar in every view. To move the composition to another browser or
+(_New_, _Open_, _Recent…_, _Save_, _Save with clips_), _Undo_ and _Redo_ are at the left of the top bar in every view, with the time now under them. To move the composition to another browser or
 computer, or keep a copy:
 
 - **Save with clips** writes one `.zip` with everything: the project, every clip and picture in the library (the
@@ -843,6 +843,7 @@ own formats), and only writes into its output folder. To save somewhere else, st
 ```
 index.html            markup + the ordered <script> tags (plain scripts, one shared scope: works from file://)
 css/videoarray.css    all styles
+js/picks.js           Picks: Ctrl / Shift + click picks several rows, the same in every list
 js/store.js           Saved (settings) and BrowserStore (files and records) this browser keeps between visits
 js/core.js            helpers, seeded random, Bus (events), Project (the composition, undo), Media (loaded clips)
 js/recents.js         RecentStore, Recents: the projects before this one, kept in the browser (the launch window's list)

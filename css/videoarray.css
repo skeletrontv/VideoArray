@@ -179,6 +179,17 @@ body {
   font-size: 10px;
   color: var(--muted);
 }
+/* the time now: a box of its own, so a new second lays out nothing else */
+#now {
+  flex: none;
+  contain: strict;
+  width: 8ch;
+  height: 18px;
+  font-size: 14px;
+  line-height: 18px;
+  text-align: right;
+  color: var(--fg);
+}
 /* File's menu, and a line too long for its place: under the bar, over the panel */
 #project-actions {
   position: absolute;
@@ -379,6 +390,7 @@ body[data-view='sequencer'] #preview-area {
 }
 body[data-view='sequencer'] #left,
 body[data-view='sequencer'] #right {
+  contain: size; /* (as tall as the middle, whatever is in them: they left a gap over the lanes, which had to give the room) */
   min-height: 0;
   overflow-y: auto;
 }
@@ -2728,6 +2740,17 @@ select.react-input {
 .scene-row .unit {
   margin-left: -2px;
 }
+/* a name in a list: only a double click on its row makes it a field to type in */
+.name-field:read-only {
+  pointer-events: none;
+}
+.scene-row:has(> .name-field:read-only) {
+  cursor: default;
+  user-select: none;
+}
+.scene-row:has(> .name-field):hover > .name-field {
+  border-color: var(--fg);
+}
 .scene-grid {
   flex: 0 0 auto;
   min-width: 26px;
@@ -3963,13 +3986,20 @@ button.live-card[hidden] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the list keeps to half the panel and scrolls by itself, so its buttons and Send to Scenes stay in view */
+body[data-view='sources'] #left {
+  container-type: size;
+}
 .live-list {
   display: flex;
   flex-direction: column;
+  max-height: 50cqh;
   margin-bottom: 8px;
+  overflow-y: auto;
 }
 button.live-item {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -3994,6 +4024,19 @@ button.live-item + button.live-item {
 .live-item.draft .live-mark,
 .live-item.edited .live-mark {
   color: var(--fg);
+}
+@container (max-height: 760px) {
+  /* (the little grid of cells needs the room) */
+  body:has(.live-grid:not([hidden])) .live-list {
+    max-height: 28cqh;
+  }
+}
+/* picked with others (Ctrl / Shift + click, picks.js), in every list */
+:is(.live-item, .scene-row, .folder, .clip, .br-bin, .wall-setup).picked {
+  background: color-mix(in srgb, var(--fg) 18%, var(--ink));
+}
+.scene-row.picked > .name-field:read-only {
+  background: color-mix(in srgb, var(--fg) 28%, var(--ink));
 }
 button.live-item.on,
 button.live-item.on .live-mark {

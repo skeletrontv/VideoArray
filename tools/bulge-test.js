@@ -186,7 +186,7 @@ function check(ok, message) {
   check(Math.abs(once[0] - once[1]) <= 2 && once[0] > 0, `a Screens source is bent once (${once})`);
 
   const kept = await page.evaluate(() => {
-    const scene = { data: Scenes.snapshot(Project.data) };
+    const scene = Scenes.snapshot(Project.data);
     const own = Scenes.ownCell({ ...newCell() }, scene);
     const old = JSON.parse(JSON.stringify(Project.data));
     delete old.look.bulge;

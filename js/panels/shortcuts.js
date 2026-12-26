@@ -130,6 +130,24 @@ Object.assign(UI, {
       run: (event) => UI.browserStep(event.key === 'ArrowUp' ? -1 : 1, event.shiftKey),
     },
     {
+      group: 'Lists',
+      keys: 'Ctrl+click  Shift+click',
+      does: 'pick one more / a run in a list (scenes, live sources, folders, presets…); a button on one of them does all',
+      match: () => false, // (the mouse: picks.js)
+      run: () => false,
+    },
+    {
+      group: 'Lists',
+      keys: 'Delete',
+      does: 'with several picked in the list clicked last: take them all out, as their ✕ does',
+      match: (event) =>
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        !!Picks.last &&
+        Picks.last.several &&
+        !!Picks.last.box.offsetParent,
+      run: () => Picks.last.remove([...Picks.last.ids]),
+    },
+    {
       group: 'Library',
       keys: 'Delete',
       does: 'take the picked files out of the folder (its list) or out of the project (All files)',
