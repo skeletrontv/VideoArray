@@ -765,7 +765,7 @@ clips.
 ### 16:9 → 4:3 mode
 
 For 4:3 monitors fed by devices that only send 16:9: each clip's centre 4:3 is cropped and stretched across the
-full 16:9 frame. It looks too wide on a 16:9 screen and right on a 4:3 monitor that squeezes the signal. Turn it
+full 16:9 frame. A live source is drawn in 4:3 and stretched the same way, so nothing of it is cut off. It looks too wide on a 16:9 screen and right on a 4:3 monitor that squeezes the signal. Turn it
 on for the whole composition, or per cell.
 
 ### Saving

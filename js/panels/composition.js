@@ -196,7 +196,7 @@ Object.assign(UI, {
       this.check(
         controls.fourThree,
         '4:3 mode',
-        'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
+        'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell; a live source is drawn for 4:3 and stretched the same way, with nothing cut off. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
       ),
       controls.info,
       controls.fitHeight

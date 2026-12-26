@@ -5,7 +5,8 @@
  * Which cells show the same: those filled with Start: Synced (cell.synced, saved with the project: whatever the recipe's Cells
  * says, they show the recipe itself, without the cell's own offset or picks) and those playing a recipe whose Cells is Same.
  * Two of them ask for one picture when recipe, moment and size agree (the key in `draw`). Synced cells of other sizes
- * (a span among them, 4:3 cells) copy the picture made for the largest one, scaled. What is a cell's own goes over the copy, as
+ * (a span among them) copy the picture made for the largest one, scaled; those in 4:3 mode have one of their own
+ * (Generators.stretched). What is a cell's own goes over the copy, as
  * over a clip: its crop, colours, blends, labels.
  *
  * Compositor.cells calls `begin` before its cells and `end` after them; nothing is kept from one frame to the next, so a
@@ -16,7 +17,7 @@
 
 const GenCopies = {
   NEAR: 1.5, // pixels: sizes this close are one (cells on whole pixels differ by one), and are copied without scaling
-  frame: null, // while Compositor.cells draws: { scale, cells: Map(what a cell plays → its rects), made: Map(key → canvas), used }
+  frame: null, // while Compositor.cells draws: { project, scale, cells: Map(what a cell plays → its rects), made: Map(key → canvas), used }
   canvases: [],
 
   /* the cell as a live source should see it: a synced one has no seed, so nothing of its own */
@@ -25,7 +26,10 @@ const GenCopies = {
   },
 
   /* what a cell plays and from where: cells with the same may show the same */
-  playing: (cell) => `${cell.source.kind}:${cell.source.id}|${cell.offset || 0}|${!!cell.synced}`,
+  playing(cell, project) {
+    const { kind, id } = cell.source;
+    return `${kind}:${id}|${cell.offset || 0}|${!!cell.synced}|${Compositor.fourThreeOn(cell, project)}`;
+  },
 
   begin(project, layout, scale) {
     const cells = new Map();
@@ -35,11 +39,11 @@ const GenCopies = {
       const direct = Generators.isSource(cell.source);
       // (cells of a folder that aren't synced differ as soon as they swap or shuffle)
       if (!cell.synced && !direct && (cell.order === 'shuffle' || Schedule.swapsOn(cell, project))) return;
-      const key = this.playing(cell);
+      const key = this.playing(cell, project);
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(rect);
     });
-    this.frame = { scale, cells, made: new Map(), used: 0 };
+    this.frame = { project, scale, cells, made: new Map(), used: 0 };
   },
   end() {
     this.frame = null;
@@ -48,7 +52,6 @@ const GenCopies = {
   /* The size (output pixels) a picture for `rect` is made at. `wide`: it is a clip's 16:9 picture, whatever part of it the
      cell shows. */
   size(rect, rects, cell, wide) {
-    // (4:3 mode stretches a clip across: its own shape is what counts)
     if (wide)
       rects = rects.map((one) => {
         const w = Math.max(one.w, (one.h * 16) / 9);
@@ -75,7 +78,7 @@ const GenCopies = {
      decides it besides the recipe, the cell's being synced and the size. */
   draw(ctx, rect, gen, cell, wide, moment, paint) {
     const { frame } = this;
-    const rects = frame && cell && cell.source && frame.cells.get(this.playing(cell));
+    const rects = frame && cell && cell.source && frame.cells.get(this.playing(cell, frame.project));
     if (!rects || rects.length < 2 || !(cell.synced || gen.vary === 'off')) return paint(ctx, rect);
     const m = ctx.getTransform();
     const { scale } = frame;
@@ -90,6 +93,7 @@ const GenCopies = {
     const key = JSON.stringify([
       gen.id,
       !!cell.synced,
+      Compositor.fourThreeOn(cell, frame.project),
       wide,
       w,
       h,
