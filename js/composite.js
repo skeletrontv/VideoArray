@@ -568,8 +568,23 @@ const Compositor = {
   colourOver(ctx, project, layout) {
     const scale = Math.abs(ctx.getTransform().a) || 1;
     const at = (value) => Math.round(value * scale) / scale; // whole pixels, so neighbours don't overlap
-    let leads = null; // cell → the lead of its group
     const items = [];
+    const over = this.filtersOver(project, layout);
+    layout.rects.forEach((rect, index) => {
+      if (!rect) return;
+      if (!over.has(index)) return;
+      const [, filter, tint] = FILTERS[over.get(index)];
+      const [x, y] = [at(rect.x), at(rect.y)];
+      const box = { x, y, w: at(rect.x + rect.w) - x, h: at(rect.y + rect.h) - y };
+      items.push({ rect: box, filter, tint });
+    });
+    if (items.length) this.paintFilters(ctx, ctx.canvas, items, scale);
+  },
+
+  /* cell → the FILTERS name that colours everything on it, for those that have one */
+  filtersOver(project, layout) {
+    const over = new Map();
+    let leads = null; // cell → the lead of its group
     layout.rects.forEach((rect, index) => {
       if (!rect) return;
       if (!leads) {
@@ -579,13 +594,10 @@ const Compositor = {
             for (const member of members) leads.set(member.index, lead);
       }
       const cell = project.cells[leads.get(index) ?? index];
-      const [, filter, tint] = FILTERS[Effects.filterFor(cell, project)];
-      if (filter === 'none' || !Effects.colours(cell, project).all) return;
-      const [x, y] = [at(rect.x), at(rect.y)];
-      const box = { x, y, w: at(rect.x + rect.w) - x, h: at(rect.y + rect.h) - y };
-      items.push({ rect: box, filter, tint });
+      const name = Effects.filterFor(cell, project);
+      if (FILTERS[name][1] !== 'none' && Effects.colours(cell, project).all) over.set(index, name);
     });
-    if (items.length) this.paintFilters(ctx, ctx.canvas, items, scale);
+    return over;
   },
 
   /* `source` itself, or a copy of it with its filters painted, for what reads the cells' picture again */
@@ -627,7 +639,7 @@ const Compositor = {
         (cell) =>
           Effects.filterFor(cell, project) === 'none' && Effects.cssFilter(cell, project, null) === 'none'
       ) &&
-      (project.sceneItem === undefined || !Scenes.transitionAt(project, time))
+      (project.sceneItem === undefined || (!Scenes.transitionAt(project, time) && !Masks.any(project, time)))
     );
   },
 
@@ -858,6 +870,7 @@ const Compositor = {
     }
     Borders.draw(ctx, project, layout, time, 'gothic'); // stone, thorns and red signs round the screens' edges
     Scenes.drawTransition(ctx, project, time); // the timeline's scene changes, over everything
+    Masks.draw(ctx, project, layout, time); // the timeline's masks: black where they're closed, but never over what follows
     Countdown.draw(ctx, project, layout, time); // the New Year countdown on screens 1–4, over even that
     this.colourOver(ctx, project, layout); // the filters that colour all of it
     Bulge.draw(ctx, project, layout); // and all of it bends with the cell
