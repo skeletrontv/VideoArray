@@ -265,6 +265,8 @@ Object.assign(UI, {
       }
       await Recents.attach(file, handle);
       this.closeLaunch();
+      // saved while its sequence played: on to where it does (Scenes shows the open scene alone)
+      if (Scenes.on(Project.data) && this.view === 'scenes') this.setView('sequencer');
       this.refreshMissing();
     } catch (error) {
       this.projectStatus('');

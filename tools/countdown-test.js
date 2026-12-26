@@ -376,6 +376,13 @@ const check = (name, ok, more = '') => {
     }
     const gaps = visits.slice(1).map((t, i) => t - visits[i]);
     const first = visits[0];
+    c.border = 'gothic';
+    P.gothic.on = false;
+    Project.changed('all');
+    const drawn = Scenes.at(P, 100);
+    const lit = Borders.now(drawn, Layout.compute(drawn), 100);
+    const forced = [Borders.choice(drawn), lit && lit.kind, lit && lit.screen(0).light, Borders.choice(P), Borders.choice(Scenes.at(P, 181))]; // prettier-ignore
+    c.border = '';
     const flickers = (from, to) => Array.from({ length: 100 }, (_, i) => shows(from + ((to - from) * i) / 100)).filter(Boolean).length; // prettier-ignore
     const out = {
       up: [shows(100), Scenes.at(P, 179).sceneName, Scenes.at(P, 181).sceneName || ''],
@@ -384,6 +391,7 @@ const check = (name, ok, more = '') => {
       visit: [flickers(first - 5, first - 1), flickers(first, first + 1.2), flickers(first + 3, first + 17)],
       blank,
       night,
+      forced,
       morning: s(8 * 3600 + 1).since,
       never: Countdown.state({ ...c, again: 0 }, Countdown.clockAt(P, 200)).since,
     };
@@ -393,6 +401,7 @@ const check = (name, ok, more = '') => {
     return out;
   });
   check('after Shown for the scenes come back', back.up.join() === 'true,Night,' && back.night, back);
+  check('its border is there all the while, and only then', back.forced.join() === 'gothic,gothic,1,,', back.forced); // prettier-ignore
   check('…and the year now and then, till the morning', back.count > 150 && back.gaps[0] > 60 && back.gaps[1] < 300 && back.gaps[2] > 40 && back.blank && back.morning === -1 && back.never === -1, back); // prettier-ignore
   check('…flickering in, then steady', back.visit[0] === 0 && back.visit[1] > 5 && back.visit[1] < 95 && back.visit[2] === 100, back.visit); // prettier-ignore
 

@@ -14,7 +14,8 @@
  * whole picture (claim 'all': its cells, look and settings) or only the cells of its matrix groups ('groups';
  * those cells carry the scene's filter and on/off choices, see ownCell; a scene without groups, or on another grid,
  * covers all); a random bar is a rule (every, lasts, screens, chance, source) that the seed rolls into takeovers,
- * each claiming some cells for a while with one source, as a matrix group when the wall has screens. Higher layers
+ * each claiming some cells for a while with one source, as a matrix group when the wall has screens, or (rule.takes 'scenes')
+ * the whole picture with one of its scenes, each in turn, coming and going with the sequence's Change. Higher layers
  * win. The sequence repeats after its last bar. Its random rolls come only from timeline.seed, the bar's salt and
  * the pass (Scenes.events), never from Math.random(), so a render matches the preview and the same seed gives the
  * same file. With timeline.live the preview adds its lap count, so each lap rolls fresh.
@@ -27,7 +28,7 @@
  * built from what plays then, cached until the project changes. Clips keep counting the project's time, so a
  * scene that comes back carries on where its clips would be. Base scene changes get a whole-frame transition (a
  * cut, a dip to black or white, or a TV transition, drawn by Compositor.finish through Scenes.drawTransition);
- * takeovers cut in and out. Past midnight the countdown's own scene plays instead (Countdown.nightScene), on the grid that is
+ * takeovers of cells cut in and out. Past midnight the countdown's own scene plays instead (Countdown.nightScene), on the grid that is
  * there already.
  */
 'use strict';
@@ -55,6 +56,8 @@ const SCENE_KEYS = [
 /* what the Composition section sets of those: the same for every scene without `ownGrid` (project.composition), and for the
    midnight scene (Countdown.nightScene) */
 const COMPOSITION_KEYS = ['cols', 'rows', 'cellShape', 'cellsFill', 'gap', 'fourThree'];
+
+const average = ([a, b]) => (a + b) / 2;
 
 const SCENE_TRANSITIONS = {
   cut: 'Cut',
@@ -133,7 +136,24 @@ const Scenes = {
 
   /* a new bar's rule for random takeovers */
   ruleDefaults() {
-    return { every: [10, 30], last: [5, 15], screens: [2, 6], chance: 70, source: null, salt: 0 };
+    return {
+      every: [10, 30],
+      last: [5, 15],
+      screens: [2, 6],
+      chance: 70,
+      source: null,
+      salt: 0,
+      takes: 'cells',
+      scenes: [],
+    };
+  },
+
+  /* what a random bar takes over with: its scenes that are still there ('scenes'), or its source; null: nothing yet */
+  takes(project, rule) {
+    if (!rule) return null;
+    if (rule.takes !== 'scenes') return rule.source;
+    const scenes = rule.scenes.filter((id) => this.find(project, id));
+    return scenes.length ? scenes : null;
   },
 
   /* The sequence's playable bars: a length, and a scene that exists (scene bars) or a source (random bars). */
@@ -143,7 +163,7 @@ const Scenes = {
     return timeline.bars.filter(
       (bar) =>
         bar.length > 0 &&
-        (bar.kind === 'random' ? bar.rule && bar.rule.source : this.find(project, bar.scene))
+        (bar.kind === 'random' ? this.takes(project, bar.rule) : this.find(project, bar.scene))
     );
   },
 
@@ -208,13 +228,52 @@ const Scenes = {
   },
 
   /* A random bar's takeovers in one pass → [{ start, end, cells: [indices], index }], in the pass's time.
+     With 'scenes' each also has its `scene`: all of them once, in an order of the seed's, before any comes again.
      The order of the random() calls below decides what a saved sequence shows: keep it. */
   events(project, bar, pass, cellCount) {
+    const rolled = this.roll(project, bar, pass, cellCount);
+    if (bar.rule.takes !== 'scenes') return rolled;
+    // two bars of scenes: never one over the other, a takeover waits till the one before has been gone for a while
+    const bars = this.bars(project).filter((one) => one.kind === 'random' && one.rule.takes === 'scenes');
+    if (bars.length < 2 || !bars.includes(bar)) return rolled;
+    const lists = bars.map((one) => (one === bar ? rolled : this.roll(project, one, pass, 1)));
+    const key = JSON.stringify(['turns', bars.map((one) => one.start + one.length), lists]);
+    const cache = this.cache.events;
+    if (!cache.has(key)) {
+      const all = lists.flatMap((list, n) => list.map((event) => ({ ...event, n })));
+      let free = 0;
+      const out = bars.map(() => []);
+      for (const event of all.sort((a, b) => a.start - b.start || a.n - b.n)) {
+        const start = Math.max(event.start, free);
+        const end = Math.min(start + event.end - event.start, bars[event.n].start + bars[event.n].length);
+        if (end - start < 1) continue;
+        free = end + this.APART;
+        out[event.n].push({ ...event, start, end });
+      }
+      cache.set(key, out);
+    }
+    return cache.get(key)[bars.indexOf(bar)];
+  },
+  APART: 8, // seconds between two takeovers by scenes
+
+  /* …as the bar's own rule has them */
+  roll(project, bar, pass, cellCount) {
     const rule = bar.rule;
+    const scenes = rule.takes === 'scenes' ? this.takes(project, rule) || [] : null;
+    if (scenes) cellCount = 1; // (it takes them all: when must not hang on how many there are)
     // a random bar cut or trimmed from the left keeps rolling from where it first started (`rollIn` seconds
     // before its start), so its takeovers stay where they were
     const from = bar.start - (bar.rollIn || 0);
-    const key = JSON.stringify([project.timeline.seed, from, bar.start, bar.length, rule, pass, cellCount]);
+    const key = JSON.stringify([
+      project.timeline.seed,
+      from,
+      bar.start,
+      bar.length,
+      rule,
+      pass,
+      cellCount,
+      scenes,
+    ]);
     const cache = this.cache.events;
     if (cache.has(key)) return cache.get(key);
     const random = seededRandom(
@@ -245,6 +304,17 @@ const Scenes = {
         });
       t += length + Math.max(0.5, between(rule.every));
     }
+    if (scenes && scenes.length) {
+      // on from pass to pass, so a short sequence gets round to all of them as well
+      const pick = seededRandom((project.timeline.seed ^ Math.imul((rule.salt || 0) + 5, 0x27d4eb2d)) >>> 0);
+      const order = [...scenes];
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(pick() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      const usual = Math.max(1, Math.round(bar.length / (average(rule.every) + average(rule.last))));
+      out.forEach((event, i) => (event.scene = order[mod(pass * usual + i, order.length)]));
+    }
     if (cache.size > 500) cache.clear();
     cache.set(key, out);
     return out;
@@ -274,6 +344,7 @@ const Scenes = {
   /* the project to draw at `time` (`lap`: the preview's count of laps, for live rolls) */
   at(project, time, lap = 0) {
     if (project.sceneItem !== undefined) return project;
+    this.lap = lap;
     const night = Countdown.nightScene(project, time);
     if (!night && !this.on(project)) return project;
     const cache = this.cache;
@@ -294,10 +365,15 @@ const Scenes = {
           ? base.data
           : (!base && this.gap(project)) || project.composition || project;
       const kept = COMPOSITION_KEYS.map((name) => grid[name] ?? project[name]);
-      const key = `midnight ${night.id} ${kept.join()}`;
+      const { border } = project.countdown;
+      const key = `midnight ${night.id} ${border} ${kept.join()}`;
       let made = cache.items.get(key);
       if (!made) {
         made = this.build(project, { base: { scene: night.id }, over: [] }, 0, grid);
+        if (border) {
+          Borders.choose(made, border);
+          made.borders.comes = false; // (there all the time)
+        }
         made.timeline.on = false; // (no scene changes of the sequence's over it)
         cache.items.set(key, made);
       }
@@ -306,7 +382,9 @@ const Scenes = {
     const bars = project.timeline.bars;
     const key = [
       bars.indexOf(now.base),
-      ...now.over.map((o) => `${bars.indexOf(o.bar)}.${o.event ? `${pass}.${o.event.index}` : ''}`),
+      ...now.over.map(
+        (o) => `${bars.indexOf(o.bar)}.${o.event ? o.event.scene || `${pass}.${o.event.index}` : ''}`
+      ),
     ].join('|');
     let made = cache.items.get(key);
     if (!made) {
@@ -316,6 +394,28 @@ const Scenes = {
     }
     return made;
   },
+
+  lap: 0, // the preview's lap that at() was asked for last (transitionAt)
+
+  /* While the sequence plays, its takeovers' scenes made ready before they come (Generators.warm), one after the other: a
+     shader first made as a scene comes in leaves the screens empty for seconds. */
+  prepare(project, time) {
+    if (!this.on(project)) return;
+    const now = performance.now();
+    if (now < this.preparing.at) return;
+    this.preparing.at = now + 500;
+    const { done } = this.preparing;
+    for (const bar of this.bars(project)) {
+      if (bar.kind !== 'random' || bar.rule.takes !== 'scenes') continue;
+      const id = bar.rule.scenes.find((id) => this.find(project, id) && !(done.get(id) >= this.TRIES));
+      if (!id) continue;
+      const ready = Generators.warm(project, this.find(project, id), time);
+      done.set(id, ready ? this.TRIES : (done.get(id) || 0) + 1);
+      return;
+    }
+  },
+  preparing: { at: 0, done: new Map() }, // scene id → how often it was tried (TRIES: enough)
+  TRIES: 40,
 
   /* Where no base bar plays: an empty grid (nothing from the working setup), the shape of the first base
      scene (the first scene on any layer, or the working grid when the sequence has no scenes at all), so
@@ -384,7 +484,7 @@ const Scenes = {
     const names = [baseScene ? baseScene.name : 'gap'];
     const free = () => MATRIX_GROUPS.find((name) => !data.cells.some((cell) => cell.matrix === name)) || '';
     for (const { bar, event } of now.over) {
-      if (event) {
+      if (event && !event.scene) {
         const group = event.cells.length > 1 ? free() : '';
         for (const index of event.cells) {
           if (index >= data.cells.length) continue;
@@ -404,7 +504,7 @@ const Scenes = {
         names.push('takeover');
         continue;
       }
-      const scene = this.find(project, bar.scene);
+      const scene = this.find(project, event ? event.scene : bar.scene);
       const own = this.dataOf(project, scene);
       const { cells } = own;
       const sameGrid = cells.length === data.cells.length && own.cols === data.cols;
@@ -436,33 +536,41 @@ const Scenes = {
   },
 
   /* The scene change around `time` → { name, amount (0 → 1 across the change), length } or null. Changes are
-     the edges of scene bars (any layer) where the scenes playing before differ from those playing after. */
+     the edges of scene bars (any layer) and of takeovers by scenes where the scenes playing before differ from those playing after. */
   transitionAt(project, time) {
     const timeline = project.timeline;
     if (!timeline || timeline.transition === 'cut' || !(timeline.length > 0) || !this.on(project))
       return null;
     const { total, cycle, t } = this.passAt(project, time);
     const loop = looping(project);
-    // the edges of every scene bar, on any layer (random takeovers cut in and out)
+    const rolls = this.pass(project, cycle, this.lap);
+    // the edges of every scene bar, on any layer, and of the takeovers by scenes (those of cells cut in and out)
     const edges = new Set([0, total]);
     for (const bar of this.bars(project)) {
+      if (bar.kind === 'random' && bar.rule.takes === 'scenes')
+        for (const event of this.events(project, bar, rolls, 1)) edges.add(event.start).add(event.end);
       if (bar.kind !== 'scene') continue;
       edges.add(bar.start);
       edges.add(Math.min(total, bar.start + bar.length));
     }
     // what the scene bars show at `at`: a change is where this differs on the two sides of an edge, so a bar cut
     // in two (B in the Sequencer) or two bars of the same scene end to end play on without one
-    const look = (at) => {
-      const now = this.playing(project, at, 0);
+    const look = (at, pass) => {
+      const now = this.playing(project, at, pass);
       return [
         now.base ? now.base.scene : '',
-        ...now.over.filter((o) => !o.event).map((o) => `${o.bar.layer}:${o.bar.scene}:${o.bar.claim}`),
+        ...now.over
+          .filter((o) => !o.event || o.event.scene)
+          .map(
+            (o) => `${o.bar.layer}:${o.event ? o.event.scene : o.bar.scene}:${o.event ? 'all' : o.bar.claim}`
+          ),
       ].join('|');
     };
     const half = timeline.length / 2;
     for (const edge of edges) {
       if (Math.abs(t - edge) >= half) continue;
-      if (look(edge === 0 ? total - 1e-6 : edge - 1e-6) === look(edge === total ? 0 : edge)) continue;
+      const before = edge === 0 ? look(total - 1e-6, rolls - 1) : look(edge - 1e-6, rolls);
+      if (before === (edge === total ? look(0, rolls + 1) : look(edge, rolls))) continue;
       const at = cycle * total + edge;
       // the very start and end of the render only get a transition when it loops
       if (!loop && (at < 1e-6 || (!showing(project) && at > project.exportDuration - 1e-6))) continue;

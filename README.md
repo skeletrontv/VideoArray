@@ -282,12 +282,14 @@ and write video, which other browsers don't fully support yet.
     groups (_Covers_, the default for a scene that has groups; those cells keep its filter), and the layers below
     show through the rest. Delete removes the selected bar. _+ Random
     takeover_ adds a striped bar that is a rule: every so often (_Every_), for a while (_Lasts_), it takes some
-    cells (_Cells_, with a _Chance_) over with one source, as a matrix group when the wall has screens. The
+    cells (_Cells_, with a _Chance_) over with one source, as a matrix group when the wall has screens. With _Takes over_
+    on _Scenes_ it is the whole picture instead, by one of the scenes you tick, each in its turn (two such bars never
+    cover each other: one waits for the other). The
     marks along its bottom show where this seed's takeovers land; _Reroll_ rolls that bar again. Drag bars to
     move them, either end to trim them. Alt + drag drags a copy; `Ctrl+C` / `Ctrl+V` paste the selected bar at
     the playhead on the selected layer, `Ctrl+D` puts a copy right after it; `B` cuts the selected bar in two
     at the playhead (both halves play on as before). Wherever a scene starts or ends, on any layer, _Change_
-    plays (cut, dip to black or white, or a TV transition); takeovers cut. **Seed**: everything random on the sequence comes from it (Sequencer and Render
+    plays (cut, dip to black or white, or a TV transition); takeovers of cells cut. **Seed**: everything random on the sequence comes from it (Sequencer and Render
     show the same one), so the same seed always renders the same file, and its number goes into the file name.
     _New roll each lap_ makes the preview roll afresh each time it loops, for a wall running live. The sequence
     repeats after its last bar; _Fit render length_ makes the render one pass. In _Render_, _Render_ picks the
@@ -480,7 +482,7 @@ and the clips fade back in under the year, which stays for as long as _Shown for
   screens, such as the arms of a cross. From midnight the year is then on the outer two (20 and 27), pulsing on the beat, and the middle
   one is left to the picture. _Its scene_ (under _After midnight_) is a scene that plays under the year, whatever was playing before, on the grid that is
   there already.
-- _After midnight_: _Shown for_ is how long the year and its scene stay; then what was playing comes back. With _Comes back_ the
+- _After midnight_: _Its border_ keeps the Gothic edge or the outline round the screens while that scene plays. _Shown for_ is how long the year and its scene stay; then what was playing comes back. With _Comes back_ the
   year still shows for 20 seconds every few minutes, over whatever plays, for eight hours.
 - _Time check every 10 min_ (off by default): at 10, 20, 30… minutes before midnight the time left flashes on screens 1–4
   for ten seconds, once a second and clear of glitches, also while the digits are otherwise hidden. Then the screens go

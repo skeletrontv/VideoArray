@@ -26,7 +26,7 @@
  * With `over` 'row' it is three screens instead: hours, minutes and seconds over the wall's row of three (the arms of a cross).
  * From midnight the year is on the outer two (20 · 27), pulsing on the beat, and the middle one shows its picture.
  * `scene` is a scene (project.scenes) that plays from midnight for as long as the year is up, whatever played before
- * (nightScene, asked by Scenes.at; on the grid that is there already; with the new year's sequence, once that is black).
+ * (nightScene, asked by Scenes.at; `border`: with that one round the screens all the while; on the grid that is there already; with the new year's sequence, once that is black).
  * With `again`, once it is no longer up (`hold`) the year comes back now and then through the NIGHT, over what plays then
  * (`rest` in state); the countdown to the next midnight waits till that is over.
  */
@@ -88,6 +88,7 @@ const Countdown = {
       clear: 0, //       0–0.9: how see-through the digits are
       lead: 30, //       a render (and Clock: timeline) starts this many seconds before midnight
       scene: '', //      a scene's id: what plays from midnight while the year is up ('': what was playing)
+      border: '', //     over that scene: '' (as it has them) | 'gothic' | 'edge': that border, all the time
       seed: newSeed(),
       ...NewYear.defaults(), // at midnight
     };
@@ -295,17 +296,7 @@ const Countdown = {
     this.prepareAt = now + 500;
     const scene = Scenes.find(project, id);
     if (!scene) return;
-    const before = Generators.missing;
-    Generators.missing = 0;
-    const ctx = (this.tiny ||= new OffscreenCanvas(64, 36)).getContext('2d');
-    const seen = new Set();
-    scene.data.cells.forEach((cell, index) => {
-      if (!Generators.isSource(cell.source) || seen.has(cell.source.id)) return;
-      seen.add(cell.source.id);
-      Generators.drawCell(ctx, { x: 0, y: 0, w: 64, h: 36 }, cell, index, project, time);
-    });
-    if (!Generators.missing) this.prepared = `${id}${s.midnight}`;
-    Generators.missing = before;
+    if (Generators.warm(project, scene, time)) this.prepared = `${id}${s.midnight}`;
   },
 
   /* The transition a glitch uses: the chosen one, or one of GLITCHES picked by the hash. */

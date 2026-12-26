@@ -17,6 +17,7 @@ Object.assign(UI, {
     const controls = (this.scenesUi = {
       list: el('div.scene-list'),
       note: el('div.note'),
+      play: this.button('▶ Play the whole show', () => this.setView('sequencer')), // (there is a sequence)
       now: el('div.note'), // which scene the sequence is playing (Sequencer view)
     });
     $('#scenes').append(
@@ -27,6 +28,7 @@ Object.assign(UI, {
         this.button('+ New scene', () => this.newScene())
       ),
       controls.note,
+      el('div.buttons', {}, controls.play),
       controls.now
     );
     Bus.on('tick', () => this.refreshSceneNow());
@@ -134,6 +136,7 @@ Object.assign(UI, {
     const project = Project.data;
     const on = Scenes.on(project);
     controls.now.hidden = !on;
+    controls.play.hidden = on || !Scenes.bars(project).length;
     if (on) {
       const shown = Preview.shown && Preview.shown.sceneName; // (the preview knows whether it's past midnight)
       controls.now.textContent = `▶ ${shown || Scenes.at(project, Clock.time, Clock.lap).sceneName}`;

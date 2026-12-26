@@ -749,6 +749,7 @@ const Preview = {
   },
 
   drawFrame({ still = false, feed = false, reuse = false, at = Clock }) {
+    if (Clock.playing) Scenes.prepare(Project.data, at.time);
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
     this.time = at.time;
     const project = Scenes.at(Project.data, at.time, at.lap);
