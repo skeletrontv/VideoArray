@@ -96,6 +96,7 @@ const GenLoop = {
   /* what it does at the loop point: 'fit' | 'transition' | 'cut' */
   way(gen, project) {
     if (gen.atLoop === 'cut' || gen.atLoop === 'transition') return gen.atLoop;
+    if (gen.style === 'stills' && gen.atLoop === 'auto') return 'cut'; // (it is all cuts)
     if (gen.atLoop === 'fit') return this.fits(gen, project) ? 'fit' : 'transition';
     return this.suits(gen, project) ? 'fit' : 'transition';
   },
@@ -198,7 +199,7 @@ const GenLoop = {
       Generators.paint(to, box, gen, project, time, { t: Math.max(0, t), cell: cell.seed });
     const own = time + (cell.offset || 0);
     const long = this.LONG / Math.max(1, gen.speed);
-    if (own < long * 0.75 || ['maps', 'screens'].includes(gen.style)) return paint(own);
+    if (own < long * 0.75 || ['maps', 'screens', 'stills'].includes(gen.style)) return paint(own);
     const first = long * (1 - 0.25 * seededRandom(Number(cell.seed) * 3 + 77)());
     if (own < first) return paint(own);
     const laps = Math.floor((own - first) / long);

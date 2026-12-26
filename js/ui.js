@@ -238,6 +238,7 @@ const UI = {
       this.refreshSourceLists();
       this.refreshLogos();
       this.refreshCell();
+      this.refreshLive(); // (a folder of pictures)
     });
     // the project changed: an edit, undo / redo, or ('all') a project opened
     Bus.on('project', (what) => {

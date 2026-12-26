@@ -529,6 +529,7 @@ const Bundle = {
       if (data.logos) source(data.logos.source);
     }
     for (const bar of project.timeline.bars) if (bar.rule) source(bar.rule.source);
+    for (const gen of project.generators) if (gen.style === 'stills') folder(gen.pictures);
     return [...names].sort();
   },
 };

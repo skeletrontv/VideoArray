@@ -358,7 +358,7 @@ const GenScenes = {
   never(gen) {
     if (gen.style === 'maps') return 'This one never changes scene. Try a tour, a sequence, or Map on Auto.';
     if (gen.style === 'screens') return 'This screen never changes scene. Try another, or Auto.';
-    if (gen.style === 'angels') return 'This one never changes scene.';
+    if (['angels', 'stills'].includes(gen.style)) return 'This one never changes scene.';
     const what =
       { forms: 'Shape', bio: 'Specimen', statues: 'Statue', crucifix: 'Design' }[gen.style] || 'Pattern';
     return `This one never changes scene. Set ${what} to Auto.`;

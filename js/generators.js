@@ -2,7 +2,7 @@
  * highlights, characters, colour) that a cell plays instead of clips: a source of kind 'gen' whose id is one of
  * project.generators. Nothing is written to disk; every frame is drawn from the recipe, the composition time and
  * the track's sound: as ASCII characters (this file's patterns), lines and 3D shapes (`style`; genshapes.js), maps
- * (genmaps.js), things under a microscope (genbio.js) or angels (genangels.js).
+ * (genmaps.js), things under a microscope (genbio.js), angels (genangels.js) or slices of your own pictures (genslices.js).
  *
  * Defines: GEN_PATTERNS, GEN_BLENDS, GEN_HITS, GEN_HIGHLIGHTS, GEN_CHARSETS, GEN_VARY, Generators
  *
@@ -496,6 +496,7 @@ const Generators = {
       ...GEN_WEAVE_DEFAULTS, // the Feather iris over a wall (genweave.js)
       ...GEN_ANGEL_DEFAULTS, // Angels: which, its ink, what the sound does (genangels.js)
       ...GEN_CRUCIFIX_DEFAULTS, // Crucifix: which design, what the sound does (gencrucifix.js)
+      ...GEN_SLICE_DEFAULTS, // Picture slices: whose pictures, what the sound does, the film (genslices.js)
       ...GEN_STATUE_DEFAULTS, // Statues: which, what breaks out of them, how much work (genstatues.js)
       ...MAP_DEFAULTS, //   Maps: how they move, their readouts (mapmotion.js)
       finish: 'plain', //   Lines and 3D: a GEN_FINISHES name
@@ -645,6 +646,7 @@ const Generators = {
         GenCrucifix.normalise(out, pick);
         GenField.normalise(out, pick);
         out.finish = pick(out.finish, GEN_FINISHES, 'plain');
+        GenSlices.normalise(out, pick);
         out.palette = pick(out.palette, GEN_PALETTES, 'one');
         out.colourBy = pick(out.colourBy, GEN_COLOUR_BY, 'shape');
         out.rows = clamp(Math.round(out.rows) || 36, 6, 200);
@@ -871,7 +873,8 @@ const Generators = {
   },
 
   /* a moment that shows a recipe of `style` well, with the test beat, for its small pictures (seconds) */
-  cardTime: (style) => ({ bio: 6.4, angels: 3.36, statues: 9.55, crucifix: 7.05 })[style] || 3.1,
+  cardTime: (style) =>
+    ({ bio: 6.4, angels: 3.36, statues: 9.55, crucifix: 7.05, stills: 1.02 })[style] || 3.1,
 
   /* How one cell differs from the others playing `gen` (gen.vary), from a hash of its seed (`cellSeed`; null:
      none) → { time (s added), beats (added to the beat's number), phase (beats the auto changes move by), seed }. */
@@ -958,12 +961,13 @@ const Generators = {
     // (uSeed, but running on smoothly while there's nothing to listen to: what changes at random does it one by one)
     u.uTurns = u.uSeed + (silent ? clamp(since * 2, 0, 0.999) : 0);
     if (ascii && (set === 'auto') !== (layer === 'auto')) u.next = this.picks(gen, vary.seed, turn + 1); // (its shader is made ahead)
-    if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens', 'crucifix'].includes(gen.style))
+    if (gen.mirror !== 'off' && !['ascii', 'maps', 'screens', 'crucifix', 'stills'].includes(gen.style))
       u.uMirror = Object.keys(GEN_MIRRORS).indexOf(gen.mirror);
     if (gen.style === 'bio') GenBio.state(gen, project, now, time, beat, vary, u);
     if (gen.style === 'angels') GenAngels.state(gen, project, now, time, beat, vary, u);
     if (gen.style === 'statues') GenStatues.state(gen, project, now, time, beat, vary, u);
     if (gen.style === 'crucifix') GenCrucifix.state(gen, project, now, beat, vary, u);
+    if (gen.style === 'stills') GenSlices.state(gen, project, now, look, vary, u);
     if (gen.style === 'screens') {
       u.flow = 64 + vary.beats + this.flowAt(project, now, beat); // (beats, as in a survey)
       // the latest hit of each band: [which one, seconds since]
@@ -1218,6 +1222,7 @@ const Generators = {
     if (used.some((gen) => gen.style === 'screens')) await GenScreens.loadFonts();
     await Places.ready(used.flatMap((gen) => GenTour.all(gen)));
     if (used.some((gen) => gen.style === 'crucifix')) await GenCrucifix.ready();
+    for (const gen of used) if (gen.style === 'stills') await GenSlices.ready(gen);
     await Statues.ready(used.flatMap((gen) => (gen.style === 'statues' ? GenStatues.scans(gen) : [])));
   },
 
@@ -1326,6 +1331,7 @@ const Generators = {
       gen = MapMotion.shot(gen, project, now, look);
       if (this.silent(project, look)) gen = { ...gen, even: true };
     }
+    if (gen.style === 'stills') look = { ...look, aspect: rect.w / rect.h };
     const state = (linked && linked.state) || this.state(gen, project, now, look);
     if (gen.style === 'maps') gen = this.touring(gen, state);
     if (gen.style === 'screens') {
@@ -1342,6 +1348,11 @@ const Generators = {
       this.missing++; // (Statues.load draws again when they are there)
       ctx.fillStyle = gen.back;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    } else if (gen.style === 'stills' && !(state.slices && state.slices.length)) {
+      this.missing++; // (GenSlices.keep draws again when a picture is there)
+      ctx.fillStyle = gen.back;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      GenSlices.say(ctx, rect, gen);
     } else if (gen.style === 'maps' && gen.play !== 'drift')
       GenShow.paint(ctx, rect, gen, state, (own, box, its, of) => this.paintPicture(own, box, of, its));
     else if (gen.style === 'maps')
@@ -1392,6 +1403,10 @@ const Generators = {
     if (gen.style === 'statues')
       return [Statues.has(GenStatues.scans(gen)), GenStatues.made(gl, false)].every(Boolean);
     if (gen.style === 'crucifix' && !GenCrucifix.has()) return false;
+    if (gen.style === 'stills') {
+      const { slices, late } = this.state(gen, project, time, { t: time, test: true });
+      if (!slices || late) return false;
+    }
     return made(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },
 
@@ -1488,7 +1503,9 @@ const Generators = {
             ? 3
             : gen.style === 'crucifix'
               ? 2 / GenCrucifix.share()
-              : 1; // (a flat map is a few look-ups a pixel; a statue, triangles)
+              : gen.style === 'stills'
+                ? 3 / GenCrucifix.share()
+                : 1; // (a flat map is a few look-ups a pixel; a statue, triangles)
       const most = (this.MOST[Math.min(Preview.power, this.MOST.length - 1)] * light) / this.lastShapes;
       scale *= Math.min(1, Math.sqrt(most / Math.max(1, rect.w * rect.h * scale * scale)));
     }
@@ -1594,6 +1611,7 @@ const Generators = {
     else if (gen.style === 'bio') GenBio.bind(gl, u, shape.name, gen, state, w, h);
     else if (gen.style === 'angels') GenAngels.bind(gl, u, gen, state, w, h);
     else if (gen.style === 'crucifix') return GenCrucifix.draw(gl, u, gen, cols, rows, w, h, !!target);
+    else if (gen.style === 'stills') return GenSlices.draw(gl, u, gen, state, cols, rows);
     else if (scene) GenStatues.bind(gl, shape, gen, state, w, h, scene);
     else GenArt.bind(gl, u, shape.name, gen, state, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

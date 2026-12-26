@@ -222,6 +222,9 @@ const Library = {
       if (data.swaps && folderIds.includes(data.swaps.transitionFolder)) settings++;
       if (data.logos && data.logos.source && match(data.logos.source)) settings++;
     }
+    // (Picture slices play a folder of images)
+    for (const gen of Project.data.generators)
+      if (gen.style === 'stills' && match({ kind: 'images', id: gen.pictures })) settings++;
     return { cells, settings };
   },
 

@@ -55,13 +55,13 @@ function check(ok, message) {
       ])[0];
     return Object.entries(GEN_LOOKS)
       .filter(([, [, look]]) =>
-        ['dots', 'vectors', 'screens', 'bio', 'angels', 'statues', 'crucifix'].includes(look.style)
+        ['dots', 'vectors', 'screens', 'bio', 'angels', 'statues', 'crucifix', 'stills'].includes(look.style)
       )
       .map(([key]) => key);
   });
   check(
     keys.length >= 38,
-    `there are ${keys.length} ready-made pixel, vector, screen, biology, angel, statue and crucifix sources`
+    `there are ${keys.length} ready-made pixel, vector, screen, biology, angel, statue, crucifix and picture sources`
   );
   const wrong = await page.evaluate(async (keys) => {
     const wrong = [];
@@ -72,11 +72,12 @@ function check(ok, message) {
         generators: [gen],
         cells: [{ source: { kind: 'gen', id: 'test' } }],
       });
-      const first = shot(gen, 2.3);
+      const at = gen.style === 'stills' ? 2.9 : 2.3; // (Picture slices are black now and then: one that isn't)
+      const first = shot(gen, at);
       const later = shot(gen, 5.9);
-      const again = shot(gen, 2.3);
-      const other = shot({ ...gen, seed: 78 }, 2.3);
-      const tall = shot(gen, 2.3, 160, 420);
+      const again = shot(gen, at);
+      const other = shot({ ...gen, seed: 78 }, at);
+      const tall = shot(gen, at, 160, 420);
       if (!(first.lit > 0.005)) wrong.push(`${key} is empty (${first.lit})`);
       if (!(tall.lit > 0.005)) wrong.push(`${key} is empty on a tall screen`);
       if (first.hash !== again.hash) wrong.push(`${key} doesn't repeat`);
