@@ -186,6 +186,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `now` (`liveNow`); the preview's `CellPlayer` and `Exporter.readCells` open no deck or reader for a `clip.live`
   layer and draw it with `Generators.picture` (a 1920 × 1080 picture whose `paint` draws the recipe, cropped like
   a clip). `tools/live-test.js` checks all this.
+  4:3 mode: `Generators.stretched` draws the recipe three quarters as wide and stretches that, for cells and layers alike; whatever
+  else draws a recipe into a cell must go through it (a matrix group's picture is never stretched).
   Shaders must get through Direct3D's compiler (Chrome on Windows). Shaded relief didn't (23 December): `ways()` returned
   early inside a shape that returned early, the compiler never finished and overflowed its stack, the GPU process went down
   six times, and then Chrome gives no WebGL at all. SwiftShader here shows none of this. So: no early `return` in the maps'
