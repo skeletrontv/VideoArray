@@ -883,6 +883,7 @@ js/midnightgrid.js    MidnightGrid: the code grid over every screen just before 
 js/borders.js         Borders: when the borders (Gothic edge, Outline) come and go, one at a time
 js/gothic.js          Gothic: the Gothic edge round the screens (stone, limbs, red signs)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
+js/flame.js           Flame: a few seconds recorded piece by piece, for the flame graph (panels/flame.js)
 js/diagnostics.js     Diagnostics: speeds, shader times and what went wrong, for the Diagnostics section and its export
 js/genart.js          GEN_DOTS, GEN_VECTORS, GEN_MIRRORS, GenArt: their pixel and vector shapes
 js/genbio.js          GEN_BIO, GEN_SCOPES, GenBio: their biology: colonies, dishes, branches, the sound, the readouts
