@@ -864,6 +864,7 @@ js/schedule.js        Schedule.at(cell, time): which clips a cell shows (two whi
                       the seeded random swap timelines; BLEND_MODES
 js/composite.js       Layout (grid geometry), Compositor (draws a frame: fit modes, 4:3 mode, filters, blends)
 js/effects.js         FILTERS, BORDERS, Effects: grain, dust, scanlines, VHS, vignette, border, camera text
+js/pixelreader.js     PixelReader: small pictures read back from the graphics card without waiting, for the preview
 js/transitions.js     TRANSITIONS, PIXEL_SORT, Transitions: the generated TV and glitch transitions
 js/edge.js            WallEdge: the line of light round the wall's screens (Overlays)
 js/bulge.js           Bulge: cells bent like the glass of an old monitor

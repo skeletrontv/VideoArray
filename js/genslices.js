@@ -556,13 +556,16 @@ const GenSlices = {
 
   looks: new Map(), // a picture and a view → its brightness, outline and windows at the points
   look(picture, view, folds) {
-    const key = `${folds}|${picture.key}|${view.map((v) => v.toFixed(4)).join()}`;
+    // (the view to the last digit: two that only nearly agree would each get whichever came first)
+    const key = `${folds}|${picture.key}|${view.join()}`;
     let look = this.looks.get(key);
     if (look && look.small === picture.small) return look;
     const [across, down] = this.POINTS;
     const { small, sides } = picture;
     const N = this.COARSE;
-    look = { small, light: new Float32Array(across * down), line: new Float32Array(across * down), own: new Uint8Array(across * down) }; // prettier-ignore
+    // (`part`: which part of the screen a point is in; `light` 0–255, or 256 and up: past the picture's nth side; `line` 0–255)
+    look = { small, light: new Uint16Array(across * down), line: new Uint8Array(across * down), own: new Uint8Array(across * down), part: new Uint8Array(across * down) }; // prettier-ignore
+    look.sides = Float32Array.from(sides, (v) => (v > this.FILL ? v : 0));
     for (let j = 0; j < down; j++)
       for (let i = 0; i < across; i++) {
         const place = [view[0] + ((i + 0.5) / across) * view[2], view[1] + ((j + 0.5) / down) * view[3]];
@@ -571,16 +574,24 @@ const GenSlices = {
         const [px, py] = [x, y].map((v) => clamp(Math.floor(v * N), 0, N - 1));
         const at = (py * N + px) * 3;
         const n = j * across + i;
-        if (beside >= 0) look.light[n] = sides[beside] > this.FILL ? sides[beside] : 0;
+        look.part[n] = Math.floor(j / this.PART[1]) * (across / this.PART[0]) + Math.floor(i / this.PART[0]);
+        if (beside >= 0) look.light[n] = 256 + beside;
         else {
-          look.light[n] = small[at] / 255;
-          look.line[n] = small[at + 1] / 255;
+          look.light[n] = small[at];
+          look.line[n] = small[at + 1];
           look.own[n] = small[at + 2];
         }
       }
     if (this.looks.size > 80) this.looks.clear();
     this.looks.set(key, look);
     return look;
+  },
+  kinds: {
+    lights: Float32Array.from({ length: 256 }, (_, n) => n / 255),
+    slices: new Float64Array(260),
+    peaks: new Float64Array(260),
+    overs: new Float64Array(256),
+    fills: new Uint8Array(256),
   },
   /* how bright each part of a unit's screens is, before its dimming (linear, 0–1) → { light, most (with what lies just outside the slice) } */
   measure(gen, { moment, picture, screens, folds }) {
@@ -590,27 +601,49 @@ const GenSlices = {
     const parts = cols * (down / ph);
     const out = new Float32Array(parts * screens.length);
     const peak = new Float32Array(parts * screens.length);
-    const { low, high, level, fill, line, white } = moment;
+    const { low, high, level, fill, fillFrom, fillShare, line, white } = moment;
     if (!(level || fill || line || white)) return { light: out, most: peak };
     const { grain, clump } = this.noise(gen, moment.age);
     const top = Math.min(high, 1) - low;
+    const size = pw * ph;
+    const near = 0.02 + 0.15 * clump;
+    // every point is one of a few kinds, so what each comes to is worked out once: this runs for thousands of points a frame,
+    // and for all the frames of an era when a render or a jump begins
+    const { lights, slices, peaks, overs, fills } = this.kinds;
+    const flash = Math.pow(white, 2.2);
+    const drawn = Math.pow(line, 2.2);
+    for (let n = 0; n < 256; n++) overs[n] = Math.max(lights[n] * drawn, flash);
+    if (fill) for (let n = 1; n < 256; n++) fills[n] = (n / 256 + fillFrom) % 1 < fillShare ? 1 : 0;
+    else fills.fill(0);
+    const filled = fill > 0 ? Math.pow(fill, 2.2) : 0;
+    const slice = (light, n) => {
+      slices[n] = peaks[n] = 0;
+      if (!(light > 0.05 && level)) return;
+      // the share of its pixels the noise leaves in the slice
+      const loose = Math.max(0.02, 0.6 * grain + 0.6 * clump * (light * 0.6 + 0.4));
+      const inside = (near) => clamp((light - low + near) / loose + 0.5, 0, 1) * clamp((high - light + near) / loose + 0.5, 0, 1); // prettier-ignore
+      const share = inside(near);
+      if (!share) return; // (nor without `near` then; most are outside, and Math.pow is what takes long)
+      const tone = Math.min(1, level * (0.62 + 0.38 * clamp((light - low) / top, 0, 1)));
+      const bright = Math.pow(tone, 2.2);
+      slices[n] = bright * inside(0);
+      peaks[n] = bright * share;
+    };
+    for (let n = 0; n < 256; n++) slice(lights[n], n);
     screens.forEach(({ view }, s) => {
       const look = this.look(picture, view, folds);
-      for (let n = 0; n < look.light.length; n++) {
-        const light = look.light[n];
-        // the share of its pixels the noise leaves in the slice
-        const loose = Math.max(0.02, 0.6 * grain + 0.6 * clump * (light * 0.6 + 0.4));
-        const inside = (near) => clamp((light - low + near) / loose + 0.5, 0, 1) * clamp((high - light + near) / loose + 0.5, 0, 1); // prettier-ignore
-        const own = look.own[n];
-        const filled = fill && own > 0 && (own / 256 + moment.fillFrom) % 1 < moment.fillShare;
-        const tone = Math.min(1, level * (0.62 + 0.38 * clamp((light - low) / top, 0, 1)));
-        const over = Math.max(look.line[n] * Math.pow(line, 2.2), Math.pow(white, 2.2));
-        const slice = light > 0.05 && level ? Math.pow(tone, 2.2) : 0;
-        const lit = (near) => Math.max(filled ? (fill > 0 ? Math.pow(fill, 2.2) : 0) : slice && slice * inside(near), over); // prettier-ignore
-        const i = n % across;
-        const part = s * parts + Math.floor((n - i) / across / ph) * cols + Math.floor(i / pw);
-        out[part] += lit(0) / (pw * ph);
-        peak[part] += lit(0.02 + 0.15 * clump) / (pw * ph);
+      look.sides.forEach((light, n) => slice(light, 256 + n));
+      const { light, line, own, part } = look;
+      const from = s * parts;
+      for (let n = 0; n < light.length; n++) {
+        const over = overs[line[n]];
+        const window = fills[own[n]];
+        const most = window ? filled : peaks[light[n]];
+        if (!(most > 0 || over > 0)) continue; // (dark: most of a picture)
+        const lit = window ? filled : slices[light[n]];
+        const to = from + part[n];
+        out[to] += (lit > over ? lit : over) / size;
+        peak[to] += (most > over ? most : over) / size;
       }
     });
     return { light: out, most: peak };
@@ -755,6 +788,7 @@ const GenSlices = {
       const [left, right] = [at[0], at[0] + at[2]].map((v) => Math.round(v * cols));
       const [low, high] = [1 - at[1] - at[3], 1 - at[1]].map((v) => Math.round(v * rows));
       if (right <= left || high <= low) continue;
+      if (!(values[4] > 0 || values[5] > 0 || values[6] > 0 || values[7] > 0)) continue; // (black: it is cleared to that)
       const made = this.prepared.get(picture);
       const texture = this.texture(gl, made);
       gl.activeTexture(gl.TEXTURE1);
@@ -843,9 +877,14 @@ void main(){
 
   vec2 dots = floor((gl_FragCoord.xy - uAt.xy) / uDot);
   float grain = hash(dots + uNoise.x * vec2(3.1, 7.7) + 11.), fine = hash(dots.yx + uNoise.x * vec2(5.3, 2.9) + 51.);
-  vec2 c = p * vec2(uAt.z / uAt.w, 1.) + uNoise.y * vec2(.37, .73);
-  float cloud = .4 * soft(c * 6.) + .28 * soft(c * 13. + 31.) + .19 * soft(c * 29. + 67.) + .13 * soft(c * 61. + 113.);
-  cloud = clamp((cloud - .5) * 1.7, -.6, .6);
+  // the clouds, half of all the work, only where they can put a point in the slice or out of it
+  float most = .5 * abs(uSlice.z) + .6 * abs(uSlice.w) * (light * .6 + .4) + .01;
+  float cloud = 0.;
+  if (uLight.x > 0. && light >= .05 && light + most > uSlice.x && light - most < uSlice.y && !(light - most > uSlice.x && light + most < uSlice.y)) {
+    vec2 c = p * vec2(uAt.z / uAt.w, 1.) + uNoise.y * vec2(.37, .73);
+    cloud = .4 * soft(c * 6.) + .28 * soft(c * 13. + 31.) + .19 * soft(c * 29. + 67.) + .13 * soft(c * 61. + 113.);
+    cloud = clamp((cloud - .5) * 1.7, -.6, .6);
+  }
 
   float v = light + uSlice.z * (grain - .5) + uSlice.w * cloud * (light * .6 + .4);
   float m = clamp((v - uSlice.x) / .012 + .5, 0., 1.) * clamp((uSlice.y - v) / .012 + .5, 0., 1.) * step(.05, light);

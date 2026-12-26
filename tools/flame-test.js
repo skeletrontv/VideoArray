@@ -70,6 +70,7 @@ const all = (kids) => kids.flatMap((kid) => [kid, ...all(kid.kids)]);
   // ── the grid: two live sources, a look over them ──
   await page.evaluate(() => {
     Flame.SECONDS = 3;
+    Flame.CARD_SECONDS = 2.5;
     Preview.setSetting('quality', '50');
     const p = Project.data;
     const recipe = (look, id) => ({
@@ -174,6 +175,75 @@ const all = (kids) => kids.flatMap((kid) => [kid, ...all(kid.kids)]);
   );
   console.log(`     app ${grid.busy}, Chrome about ${grid.page} of ${grid.budget.toFixed(1)} ms`);
 
+  check(
+    grid.each.length === grid.frames && grid.slow.length > 1 && grid.worst.busy >= grid.slow[0].busy,
+    `every frame's times are there, and the ${grid.slow.length + 1} longest whole`
+  );
+  check(
+    grid.everySecond.length >= 2 && grid.settings.look.scanlines === 0.5,
+    'how things stood each second, and the effects in use'
+  );
+  console.log(
+    `     long frames ${JSON.stringify(grid.longFrames)}, processor ${JSON.stringify(grid.processor)}`
+  );
+
+  // ── the graphics card's part ──
+  const { gpu } = grid;
+  check(
+    gpu && gpu.frames > 1 && gpu.software,
+    `${gpu.frames} frames drawn step by step; it says there is no card here`
+  );
+  check(
+    all(gpu.tree).some((one) => /^Generators\.paintNow · forms voxels/.test(one.name)),
+    `with the live sources among the steps: ${gpu.busy} ms, asking ${gpu.asking} ms`
+  );
+  const off = [];
+  adds(gpu.tree, gpu.busy, off);
+  check(!off.length, 'and times that add up');
+  check((await page.evaluate(() => Flame.card)) === null, 'its own WebGL picture is gone');
+
+  // does waiting find work on the card? The same picture by a light and a heavy shader, handed over but not asked for
+  const waits = await page.evaluate(() => {
+    Object.assign(Flame, { stands: [], hot: [] });
+    Flame.startCard(0, {});
+    const draw = (loops) => {
+      const canvas = new OffscreenCanvas(512, 512);
+      const gl = canvas.getContext('webgl');
+      const program = gl.createProgram();
+      const add = (type, code) => {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, code);
+        gl.compileShader(shader);
+        gl.attachShader(program, shader);
+      };
+      add(gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }');
+      add(
+        gl.FRAGMENT_SHADER,
+        `precision highp float; void main() { float s = 0.; for (int i = 0; i < ${loops}; i++) s += sin(gl_FragCoord.x + float(i)); gl_FragColor = vec4(s); }`
+      );
+      gl.linkProgram(program);
+      gl.useProgram(program);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3); // (made ready)
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      const from = performance.now();
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const handed = performance.now() - from;
+      Flame.card.touched.add(canvas);
+      return [handed, Flame.drain()];
+    };
+    const result = { light: draw(1), heavy: draw(400) };
+    Flame.closeCard();
+    return result;
+  });
+  check(
+    waits.heavy[1] > 5 * waits.light[1] && waits.heavy[1] > 5 * waits.heavy[0],
+    `waiting finds what handing over doesn't show: heavy ${waits.heavy.map((ms) => ms.toFixed(1))} ms, light ${waits.light.map((ms) => ms.toFixed(1))} ms`
+  );
+
   // ── the window ──
   if (shots) await page.screenshot({ path: path.join(shots, 'flame-grid.png') });
   const shown = () =>
@@ -205,15 +275,36 @@ const all = (kids) => kids.flatMap((kid) => [kid, ...all(kid.kids)]);
     /% of a frame/.test(await page.textContent('.flame-says')),
     `pointing says: ${await page.textContent('.flame-says')}`
   );
-  await page.click('#flame button:text-is("Longest frame")');
+  await page.click('#flame button:text-is("App, longest")');
   check(/CAME AFTER/.test(await page.textContent('.flame-sums')), 'the longest frame has its own graph');
+  await page.click('#flame button:text-is("Graphics card")');
+  check(
+    /No graphics card here/.test(await page.textContent('.flame-says')),
+    'the graphics card has its own, and says what is missing'
+  );
+  if (shots) await page.screenshot({ path: path.join(shots, 'flame-card.png') });
   await page.keyboard.press('Escape');
   check(await page.evaluate(() => UI.flameUi.sheet.hidden), 'Esc closes it');
 
   const report = await page.evaluate(async () => JSON.stringify(await Diagnostics.report()));
   check(
-    JSON.parse(report).flame.tree.length > 0 && !/secret/i.test(report),
+    JSON.parse(report).flame.tree.length > 0 && !/secret|file:|\/home|index\.html/i.test(report),
     'Export takes it along, without names of yours'
+  );
+
+  const lengths = await page.evaluate(() => {
+    const { length } = UI.flameUi;
+    const kept = [Flame.SECONDS, Flame.CARD_SECONDS];
+    const start = length.value;
+    length.value = '60';
+    length.dispatchEvent(new Event('change'));
+    const sum = Flame.WARM + Flame.SECONDS + Flame.CARD_SECONDS;
+    [Flame.SECONDS, Flame.CARD_SECONDS] = kept;
+    return { start, sum, saved: Saved.read('videoarray.flame') };
+  });
+  check(
+    lengths.start === '30' && lengths.sum === 60 && lengths.saved === 60,
+    'the length can be chosen, and is kept'
   );
 
   // ── stopped half way ──
@@ -234,8 +325,30 @@ const all = (kids) => kids.flatMap((kid) => [kid, ...all(kid.kids)]);
     'stopped, all is put back, it plays on and the last recording stays'
   );
 
-  // ── the Live view ──
+  // ── the Live view, with a stand-in for Chrome's timer: 4 ms a drawing, a frame late ──
   await page.evaluate(() => {
+    const { gl } = Generators;
+    const real = gl.getExtension.bind(gl);
+    const asked = [];
+    window.wrongTimer = 0;
+    let open = false;
+    const timer = {
+      TIME_ELAPSED_EXT: 1,
+      QUERY_RESULT_AVAILABLE_EXT: 2,
+      QUERY_RESULT_EXT: 3,
+      GPU_DISJOINT_EXT: gl.DITHER,
+      createQueryEXT: () => ({ at: performance.now() }),
+      beginQueryEXT: (_, query) => {
+        if (open) window.wrongTimer++; // (two at once: WebGL refuses)
+        open = true;
+        asked.push(query);
+      },
+      endQueryEXT: () => (open = false),
+      deleteQueryEXT: () => {},
+      getQueryObjectEXT: (query, what) => (what === 2 ? performance.now() - query.at > 30 : 4e6),
+    };
+    gl.disable(gl.DITHER);
+    gl.getExtension = (name) => (name === 'EXT_disjoint_timer_query' ? timer : real(name));
     Clock.pause();
     UI.setView('sources');
     UI.startLive('voxels');
@@ -253,6 +366,12 @@ const all = (kids) => kids.flatMap((kid) => [kid, ...all(kid.kids)]);
     live.where === 'live' && !!under(live.tree, ['UI.liveTick', 'UI.drawLive']),
     `the Live view too: ${live.frames} frames`
   );
+  const drawn4 = all(live.gpu.tree).find((one) => /^Generators\.paintNow/.test(one.name));
+  check(
+    live.gpu.timer && drawn4 && drawn4.ms >= 3.9,
+    `Chrome's timer counts where it says more: ${drawn4 && drawn4.ms} ms`
+  );
+  check((await page.evaluate(() => window.wrongTimer)) === 0, 'never two timers at once');
   check(!live.changed.length && !live.running, 'put back, and held again');
   await page.keyboard.press('Escape');
 

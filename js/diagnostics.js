@@ -139,7 +139,11 @@ const Diagnostics = {
     const { gl } = Generators;
     this.collect();
     const timer =
-      this.watchers.size && gl && !gl.isContextLost() && gl.getExtension('EXT_disjoint_timer_query');
+      !Flame.probing && // (it times each drawing itself, and there can be only one timer at once)
+      this.watchers.size &&
+      gl &&
+      !gl.isContextLost() &&
+      gl.getExtension('EXT_disjoint_timer_query');
     if (!timer || this.queries.length > 8) return draw();
     const query = timer.createQueryEXT();
     timer.beginQueryEXT(timer.TIME_ELAPSED_EXT, query);
@@ -148,6 +152,7 @@ const Diagnostics = {
     } finally {
       if (Generators.gl === gl) {
         timer.endQueryEXT(timer.TIME_ELAPSED_EXT);
+        gl.flush(); // (or the end of it may only reach the card with the next frame's work)
         this.queries.push({ gl, timer, query, where, look: where === 'live' && gen ? this.look(gen) : '' });
       }
     }
@@ -183,6 +188,16 @@ const Diagnostics = {
     };
   },
 
+  /* The card's time over the last `count` frames, as spread() has it, or null. `unsure`: it's as long as the frames are
+     apart. On the user's RTX 2070 it read 33 ms at a steady 30 a second and 41 ms at 24: that is the time from one frame to
+     the next, not work, and nothing is to be concluded from it. */
+  cardTime(where, count = this.WINDOW) {
+    const card = this.spread(this.card[where].slice(-count));
+    const gap = this.spread(this.frames[where].slice(-count).map((one) => one.gap));
+    if (card) card.unsure = !!gap && card.average > gap.average * 0.9 && card.average < gap.average * 1.1;
+    return card;
+  },
+
   /* 'live' | 'grid' → { fps, gap, script, card } over the last frames, or null */
   speed(where) {
     const frames = this.frames[where];
@@ -193,7 +208,7 @@ const Diagnostics = {
       fps: Math.round(10000 / gap.average) / 10,
       gap,
       script,
-      card: this.spread(this.card[where]),
+      card: this.cardTime(where),
       frames: frames.length,
     };
   },

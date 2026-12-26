@@ -1,6 +1,6 @@
 /* panels/flame.js: Record in the Diagnostics section, and the window with the flame graph it makes (flame.js).
  *
- * Adds to UI: FLAME_CHROME, FLAME_WORDS, buildFlame, recordFlame, toggleFlame, drawFlame, flameBlock, flameHeaviest, sayFlame
+ * Adds to UI: FLAME_CHROME, FLAME_LENGTHS, FLAME_WORDS, buildFlame, recordFlame, toggleFlame, drawFlame, flameBlock, flameHeaviest, sayFlame
  *
  * The graph is as wide as the time there is for a frame, so what the app leaves free shows as the empty part on the
  * right. Under each piece lies what it called; a click on one makes it as wide as the window, a click on a wider one
@@ -10,6 +10,8 @@
 
 Object.assign(UI, {
   FLAME_CHROME: "Chrome's own layout and painting",
+  FLAME_LENGTHS: [10, 30, 60, 120], // s
+
   /* what the pieces are that mostly come up, in plain words */
   FLAME_WORDS: {
     'Preview.loop': 'one turn of the preview',
@@ -44,16 +46,28 @@ Object.assign(UI, {
   buildFlame() {
     const record = this.button('Record', () => (Flame.recording ? Flame.stop() : this.recordFlame()));
     const show = this.button('Show', () => this.toggleFlame(true));
-    record.title = `Play ${Flame.WARM + Flame.SECONDS} seconds and note where each frame's time goes`;
+    record.title = "Play this long and note where each frame's time goes";
     show.disabled = true;
-    const ui = (this.flameUi = { record, show, worst: false, path: [] });
+    const length = this.select(
+      this.FLAME_LENGTHS.map((seconds) => [seconds, seconds < 120 ? `${seconds} s` : `${seconds / 60} min`]),
+      (value) => {
+        Flame.length(Number(value));
+        Saved.write('videoarray.flame', Number(value));
+      }
+    );
+    const kept = Saved.read('videoarray.flame', 30);
+    length.value = this.FLAME_LENGTHS.includes(kept) ? kept : 30;
+    length.title = 'How long to record';
+    Flame.length(Number(length.value));
+    const ui = (this.flameUi = { record, show, length, part: 'average', path: [] });
     const which = this.toggles(
       [
-        ['average', 'Average frame'],
-        ['worst', 'Longest frame'],
+        ['average', 'App'],
+        ['worst', 'App, longest'],
+        ['card', 'Graphics card'],
       ],
       (value) => {
-        ui.worst = value === 'worst';
+        ui.part = value;
         ui.path = [];
         this.drawFlame();
       }
@@ -106,7 +120,7 @@ Object.assign(UI, {
       },
       true
     );
-    return this.toggleRow('Flame graph', [record, show]);
+    return this.toggleRow('Flame graph', [length, record, show]);
   },
 
   /* Records what's on screen, played for it if it stands still, and shows the graph. */
@@ -122,8 +136,10 @@ Object.assign(UI, {
     } else if (!playing) Clock.play();
     said.textContent = '';
     ui.record.classList.add('on');
+    ui.length.disabled = true;
     const result = await Flame.start((left) => (ui.record.textContent = `${left} s`));
     ui.record.classList.remove('on');
+    ui.length.disabled = false;
     ui.record.textContent = 'Record';
     if (live) stage.running = running;
     else if (!playing && Clock.playing) Clock.pause();
@@ -147,27 +163,34 @@ Object.assign(UI, {
     const ui = this.flameUi;
     const { result } = Flame;
     if (!result) return;
-    const part = ui.worst ? result.worst : { ...result, gap: 1000 / result.fps };
+    const { gpu } = result;
+    const onCard = ui.part === 'card';
+    const part =
+      ui.part === 'worst'
+        ? result.worst
+        : onCard
+          ? { busy: gpu ? gpu.busy : 0, page: 0, tree: gpu ? gpu.tree : [] }
+          : result;
     const ms = (value) => value.toFixed(1);
     const budget = result.budget;
     const free = budget - part.busy - part.page;
     const fact = (name, text, warn) =>
       el(`span${warn ? '.warn' : ''}`, {}, el('small', {}, name), ` ${text}`);
     ui.sums.replaceChildren(
-      ui.worst
+      ui.part === 'worst'
         ? fact('CAME AFTER', `${ms(part.gap)} ms`, part.gap > budget * 1.5)
         : fact('DRAWN', `${result.fps} of ${result.rate} a second`, result.fps < result.rate * 0.9),
-      fact('APP', `${ms(part.busy)} of ${ms(budget)} ms`, part.busy > budget),
-      fact('CHROME', `about ${ms(part.page)} ms`),
-      ...(result.card === null
-        ? []
-        : [fact('CARD', `${ms(result.card)} ms, live sources`, result.card > budget)]),
-      fact('FREE', `${ms(Math.max(0, free))} ms`, free <= 0)
+      onCard ? '' : fact('APP', `${ms(part.busy)} of ${ms(budget)} ms`, part.busy > budget),
+      onCard ? '' : fact('CHROME', `about ${ms(part.page)} ms`),
+      gpu
+        ? fact('CARD', `about ${ms(gpu.busy)} of ${ms(budget)} ms`, gpu.busy > budget)
+        : fact('CARD', 'not measured: no WebGL'),
+      onCard ? '' : fact('FREE', `${ms(Math.max(0, free))} ms`, free <= 0)
     );
 
     const width = Math.max(budget, part.busy + part.page);
     const page = { name: this.FLAME_CHROME, ms: part.page, calls: 0, kids: [] };
-    const all = { name: 'All', ms: width, calls: 0, kids: [...part.tree, page] };
+    const all = { name: 'All', ms: width, calls: 0, kids: onCard ? part.tree : [...part.tree, page] };
     // (the path is kept by place, so it holds only for the tree it was picked in)
     const path = [all, ...ui.path];
     const open = path.at(-1);
@@ -216,12 +239,24 @@ Object.assign(UI, {
   sayFlame(node, own, budget) {
     const { says } = this.flameUi;
     if (!node) {
-      const { leftOut, cost, seconds, frames, fps, rate, busy, page, budget: length } = Flame.result;
-      // (what the graphics card and the video decoders do isn't the page's time: it only shows as frames missing)
-      const elsewhere = fps < rate * 0.9 && busy + page < length * 0.7;
-      says.textContent = elsewhere
-        ? `Frames are missing though the app has time left: the graphics card or decoding the clips holds them up.`
-        : `${frames} frames in ${seconds} s · recording added about ${cost} ms a frame`;
+      const { leftOut, cost, seconds, frames, fps, rate, busy, page, gpu, budget: length } = Flame.result;
+      if (this.flameUi.part === 'card') {
+        says.title = '';
+        says.textContent = !gpu
+          ? "Chrome gave no WebGL, so there's no way to wait for the graphics card."
+          : gpu.software
+            ? 'No graphics card here: Chrome does all of this on the processor.'
+            : `${gpu.frames} frames drawn step by step · ${gpu.timer ? "with Chrome's timer for live sources" : 'Chrome has no timer here: by waiting only'} · not in it: decoding clips, showing the page`;
+        return;
+      }
+      // (decoding clips isn't in either graph: it only shows as frames missing)
+      const missing = fps < rate * 0.9 && busy + page < length * 0.7;
+      const full = gpu && !gpu.software && gpu.busy > length * 0.7;
+      says.textContent = !missing
+        ? `${frames} frames in ${seconds} s · recording added about ${cost} ms a frame`
+        : full
+          ? 'Frames are missing though the app has time left: the graphics card is full.'
+          : 'Frames are missing though the app and the graphics card have time left: decoding the clips, or what else runs on this computer.';
       says.title = leftOut.length ? `Called too often to be shown by themselves: ${leftOut.join(', ')}` : '';
       return;
     }
