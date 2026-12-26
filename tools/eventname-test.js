@@ -5,7 +5,7 @@
  * A word a screen, on the middle three of a cross; the first line only briefly, breaking up into the second, all of it gone when its
  * time is over; nothing outside those screens; it comes as often as it says and with its scene, never cut off by a loop; the
  * countdown's checks, last ten minutes, midnight and year keep their screens; the same moment is the same whatever was drawn
- * before; Show now is the preview's alone. The panel sets it all.
+ * before; with `apart` the first line comes with its scene alone; Show now is the preview's alone. The panel sets it all.
  */
 'use strict';
 const fs = require('fs');
@@ -150,12 +150,23 @@ const check = (ok, name, more = '') => {
       { id: '1', kind: 'scene', scene: 'a', layer: 0, start: 0, length: 40, claim: 'all' },
       { id: '2', kind: 'scene', scene: 'b', layer: 0, start: 40, length: 30, claim: 'all' },
     ];
+    // what each visit is made of
+    const said = starts(scenes, 220).map((t) => [
+      t,
+      EventName.now(scenes, t + 0.6)
+        .lines.map((l) => l.words[0])
+        .join(),
+    ]);
+    scenes.eventName.apart = false;
+    const both = EventName.now(scenes, 5.6).lines.length;
     const loop = make({ every: 20 }, { playback: 'clip', exportDuration: 30 });
     loop.loop.on = true;
     const alone = starts(make({ every: 0 }), 100);
     return {
       regular: starts(p, 200),
-      scenes: starts(scenes, 220),
+      scenes: said.map(([t]) => t),
+      said,
+      both,
       loop: starts(loop, 60),
       alone,
       off: at(make({ on: false }), 6),
@@ -172,6 +183,13 @@ const check = (ok, name, more = '') => {
     when.scenes.every((t, i) => !i || t - when.scenes[i - 1] >= 7),
     'never two at once',
     when.scenes
+  );
+  check(
+    when.said.some(([, w]) => w === 'NIGHTS') &&
+      when.said.every(([t, w]) => w === ([44, 114, 184].includes(t) ? 'RED,NIGHTS' : 'NIGHTS')) &&
+      when.both === 2,
+    'the first line comes with its scene alone, unless it may always',
+    when
   );
   check(
     when.loop.every((t) => (t % 30) + 7 <= 30),

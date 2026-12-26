@@ -8,7 +8,7 @@
  * Gothic edge's own (Gothic.word), so there is no typeface to wait for, and each word is drawn once and kept.
  *
  * When it comes: every so many seconds (`every`, the first one FIRST seconds in), and each time the sequence comes to a scene (`scene`,
- * `after` seconds into it); where the two would meet, or nearly, only the scene's comes. It gives way to the countdown whenever that matters (blocked):
+ * `after` seconds into it); where the two would meet, or nearly, only the scene's comes. With `apart` the first line comes with the scene alone, and at any other time there is only the second. It gives way to the countdown whenever that matters (blocked):
  * its checks, the last ten minutes, midnight and the year. Digits that only flicker by before that wait instead (takes).
  * All of it is a function of the time, the settings and the countdown's clock, so a render matches the preview. `asked` (the panel's
  * Show now) is a visit out of turn: the preview's alone, never saved or rendered.
@@ -34,6 +34,7 @@ const EventName = {
       every: 180, //          seconds from one to the next (0: only with the scene)
       scene: '', //           a scene's id: also each time the sequence comes to it
       after: 8, //            …so many seconds into it
+      apart: true, //         the first line comes with the scene alone (once there is one)
       colour: '#ffffff',
       colour2: '#ffffff', //  the second line's
       backdrop: 0.7, //       how dark the picture gets behind the words
@@ -47,6 +48,7 @@ const EventName = {
     const within = (key, min, max) =>
       (out[key] = Number.isFinite(out[key]) ? clamp(out[key], min, max) : fallback[key]);
     out.on = !!out.on;
+    out.apart = out.apart !== false;
     for (const key of ['first', 'name', 'scene']) out[key] = String(out[key] ?? '');
     within('brief', 1, 60);
     within('stay', 1, 60);
@@ -59,12 +61,13 @@ const EventName = {
     return out;
   },
 
-  /* the lines there are, in turn → [{ words: one a screen, seconds, colour }] */
-  lines(e) {
+  /* the lines a visit has, in turn → [{ words: one a screen, seconds, colour }] (`usual`: one of the regular ones, with a scene for the others) */
+  lines(e, usual = false) {
+    const skips = usual && e.apart;
     return [
       { words: this.words(e.first), seconds: e.brief, colour: e.colour },
       { words: this.words(e.name), seconds: e.stay, colour: e.colour2 },
-    ].filter(({ words }) => words.some(Boolean));
+    ].filter(({ words }, n) => words.some(Boolean) && !(skips && n === 0));
   },
   /* a line shared out over three screens: a word each, one alone in the middle, two on the outer ones; more than three so that
      the longest part is as short as can be */
@@ -88,8 +91,8 @@ const EventName = {
     const e = project.eventName;
     return !!(e && e.on && this.lines(e).length);
   },
-  /* seconds one visit lasts */
-  long: (e) => EventName.lines(e).reduce((sum, line) => sum + line.seconds, 0),
+  /* seconds a visit lasts */
+  long: (lines) => lines.reduce((sum, line) => sum + line.seconds, 0),
   cells: (project) => Countdown.row((project.wall && project.wall.screens) || [], project.cells.length),
 
   /* ── when ── */
@@ -98,7 +101,7 @@ const EventName = {
   withScene(project, from, to) {
     const e = project.eventName;
     if (!e.scene || !Scenes.on(project)) return [];
-    const long = this.long(e);
+    const long = this.long(this.lines(e));
     const bars = Scenes.baseBars(project).filter((bar) => bar.scene === e.scene && bar.length > e.after);
     const { total, cycle } = Scenes.passAt(project, Math.max(0, from - long));
     const out = [];
@@ -111,33 +114,37 @@ const EventName = {
     return out;
   },
 
-  /* the visit going on at `time` → how many seconds into it, or null; with nothing said of the countdown yet */
+  /* the visit going on at `time` → { at: seconds into it, lines }, or null; with nothing said of the countdown yet */
   visit(project, time) {
     const e = project.eventName;
-    const long = this.long(e);
+    const lines = this.lines(e);
+    const long = this.long(lines);
     if (Countdown.live && this.asked !== null) {
       const at = time - this.asked;
-      if (at >= 0 && at < long) return at;
+      if (at >= 0 && at < long) return { at, lines };
       this.asked = null;
     }
     const length = looping(project) ? project.exportDuration : Infinity;
     if (length < Infinity) time = mod(time, length);
-    const whole = (start) => start + long <= length; // (none is cut off by the loop)
-    const scene = this.withScene(project, time, time).filter(whole);
-    if (scene.length) return time - scene[scene.length - 1];
-    if (!(e.every > 0)) return null;
-    const every = Math.max(e.every, long + 1);
+    const whole = (start, lasts = long) => start + lasts <= length; // (none is cut off by the loop)
+    const scene = this.withScene(project, time, time).filter((start) => whole(start));
+    if (scene.length) return { at: time - scene[scene.length - 1], lines };
+    const usual = this.lines(e, !!Scenes.find(project, e.scene));
+    const lasts = this.long(usual);
+    if (!(e.every > 0) || !usual.length) return null;
+    const every = Math.max(e.every, lasts + 1);
     const start = this.FIRST + Math.floor((time - this.FIRST) / every) * every;
-    if (start < this.FIRST || time >= start + long || !whole(start)) return null;
+    if (start < this.FIRST || time >= start + lasts || !whole(start, lasts)) return null;
     const near = every / 3; // (no two soon after each other)
-    return this.withScene(project, start - near, start + long + near).some(whole) ? null : time - start;
+    const close = this.withScene(project, start - near, start + lasts + near).some((one) => whole(one));
+    return close ? null : { at: time - start, lines: usual };
   },
 
-  /* do the screens belong to the countdown at some time in a visit that is `at` seconds old? */
-  blocked(project, time, at) {
+  /* do the screens belong to the countdown at some time in a visit? */
+  blocked(project, time, { at, lines }) {
     const c = project.countdown;
     if (!c.on) return false;
-    const long = this.long(project.eventName) * 1000;
+    const long = this.long(lines) * 1000;
     const begun = Countdown.clockAt(project, time) - at * 1000;
     const needs = (s) => s.grid !== undefined || (s.since >= 0 ? !(s.rest > 0) : s.left <= this.LAST);
     const first = Countdown.state(c, begun);
@@ -147,9 +154,10 @@ const EventName = {
   /* what shows now → null, or { at: seconds into it, lines, n: names this visit } */
   now(project, time) {
     if (!this.on(project)) return null;
-    const at = this.visit(project, time);
-    if (at === null || this.blocked(project, time, at)) return null;
-    return { at, lines: this.lines(project.eventName), n: Math.round((time - at) * 10) };
+    const visit = this.visit(project, time);
+    if (!visit || this.blocked(project, time, visit)) return null;
+    const { at, lines } = visit;
+    return { at, lines, n: Math.round((time - at) * 10) };
   },
 
   /* the cells whose digits wait while the name is up (Countdown.drawScreens) */
@@ -261,11 +269,11 @@ const EventName = {
     if (!this.on(project)) return 'No words yet';
     const was = Countdown.live;
     Countdown.live = true;
-    const at = this.visit(project, time);
-    const blocked = this.blocked(project, time, at ?? 0);
+    const visit = this.visit(project, time);
+    const blocked = this.blocked(project, time, visit || { at: 0, lines: this.lines(e) });
     Countdown.live = was;
     if (blocked) return 'Gives way to the countdown';
-    if (at !== null) return `Up for ${fmtTime(this.long(e) - at, 0)}`;
+    if (visit) return `Up for ${fmtTime(this.long(visit.lines) - visit.at, 0)}`;
     if (!(e.every > 0)) return e.scene ? 'Comes with its scene' : 'Only with Show now';
     return 'Waiting';
   },

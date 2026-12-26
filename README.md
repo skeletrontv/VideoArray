@@ -469,7 +469,7 @@ in turn), or pick it in a cell's source picker.
 
 Under _Overlays_, _Data_: two lines over three screens side by side (the wall's row of three, else cells 1–3), a word on each. The first is
 there briefly, then it glitches into the second: RED · ROOF · CHURCH, then NIGHTS · OF · WORSHIP. It comes every so many seconds, each time the
-sequence gets to a scene you pick, or both, over whatever plays. The countdown goes first: no name during a time check, in
+sequence gets to a scene you pick, or both, over whatever plays. With _First line only then_ the first line comes with that scene alone. The countdown goes first: no name during a time check, in
 the last ten minutes before midnight, or while the year is up.
 
 ### Borders

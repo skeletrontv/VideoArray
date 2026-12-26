@@ -43,6 +43,10 @@ Object.assign(UI, {
       every: seconds('every', 0, 3600),
       after: seconds('after', 0, 3600),
       scene: this.select([['', 'None']], (value) => set((e) => (e.scene = value))),
+      apart: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((e) => (e.apart = event.target.checked), { apart: true }),
+      }),
       colour: colour('colour', "The first line's colour"),
       colour2: colour('colour2', "The second line's colour"),
       backdrop: this.amount((value) => set((e) => (e.backdrop = value))),
@@ -84,6 +88,11 @@ Object.assign(UI, {
             this.info('It also comes each time the sequence gets to this scene.')
           ),
           (ui.afterRow = this.row('After', ui.after, unit(), this.info('How far into that scene it comes.'))),
+          (ui.apartRow = this.check(
+            ui.apart,
+            'First line only then',
+            'The first line comes with that scene alone. At any other time there is only the second.'
+          )),
           this.row('Colours', ui.colour, ui.colour2),
           this.row(
             'Dim behind',
@@ -134,7 +143,8 @@ Object.assign(UI, {
         ...[['', 'None'], ...scenes].map(([value, label]) => el('option', { value }, label))
       );
     ui.scene.value = Scenes.find(Project.data, e.scene) ? e.scene : '';
-    ui.afterRow.hidden = !ui.scene.value;
+    ui.apart.checked = e.apart;
+    ui.afterRow.hidden = ui.apartRow.hidden = !ui.scene.value;
     ui.colour.value = e.colour;
     ui.colour2.value = e.colour2;
     ui.backdrop.show(e.backdrop);
