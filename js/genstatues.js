@@ -127,32 +127,6 @@ Object.assign(
         'Pietà, wireframe',
         { statue: 'pieta', colour2: '#9fc4ff', partA: 'wire', partB: 'none', density: 0.3 },
       ],
-      pietawhite: [
-        'Pietà, white',
-        {
-          statue: 'pieta',
-          stone: 'plaster',
-          partA: 'none',
-          partB: 'none',
-          back: '#ffffff',
-          glow: 0,
-          spin: 15,
-          colour2: '#c8ccd2',
-        },
-      ],
-      marywhite: [
-        'Mary, white',
-        {
-          stone: 'plaster',
-          partA: 'none',
-          partB: 'none',
-          back: '#ffffff',
-          worn: false,
-          glow: 0,
-          spin: 15,
-          colour2: '#c8ccd2',
-        },
-      ],
       eveascii: [
         'Eve in characters',
         {

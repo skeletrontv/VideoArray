@@ -118,8 +118,6 @@ const LOOK_PICTURES = {
   marybronze: '1ih2egu',
   cross: '2i33vg',
   pieta: '8mpo6z',
-  pietawhite: '13nf7d6',
-  marywhite: 'ykaymk',
   eveascii: '1o2q1nk',
   crucifixengraved: '1o12fxb',
   crucifixxray: 'tk91jw',
