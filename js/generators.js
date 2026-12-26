@@ -488,6 +488,8 @@ const Generators = {
       dots: 'trails', //    Pixels: a GEN_DOTS name, or 'auto'
       vector: 'circuit', // Vectors: a GEN_VECTORS name, or 'auto'
       desk: 'mission', //   Screens: a GEN_DESKS name, or 'auto'
+      words: '', //         Screens, Code grid: your own words in what it types, commas between them
+      wordShare: 0.3, //    0–1: …how much of it they take the place of (1: nothing but them)
       crt: 0.4, //          0–1: Screens: the bulge, lines and colour fringes of an old monitor
       mirror: 'off', //     folds a line, 3D, pixel or vector shape: a GEN_MIRRORS name
       ...GEN_BIO_DEFAULTS, // Biology: what, how it's lit, what the sound does (genbio.js)
@@ -634,6 +636,7 @@ const Generators = {
           .join('+');
         out.pace = [1, 2, 4, 8].includes(out.pace) ? out.pace : 4;
         out.title = String(out.title || '').slice(0, 24);
+        out.words = String(out.words || '').slice(0, GenScreens.WORDS_MOST);
         MapMotion.normalise(out);
         GenBio.normalise(out, pick);
         GenAngels.normalise(out, pick);
@@ -659,6 +662,7 @@ const Generators = {
           'strobe',
           'punch',
           'crt',
+          'wordShare',
           'scrollSpeed',
           'traffic',
           'closer',
@@ -1183,6 +1187,8 @@ const Generators = {
 
   /* before a render: wait (2 s at most, 10 after a loss) until live sources can be drawn */
   async settle(project) {
+    const { countdown } = project;
+    if (countdown && countdown.on && countdown.grid) await GenScreens.loadFonts();
     if (!(project.generators || []).length) return;
     // (10 s when the context has just been lost)
     for (let tries = 0; tries < (this.gl ? 40 : 200) && !this.failed; tries++) {

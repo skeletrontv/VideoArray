@@ -4,7 +4,8 @@
  * Adds to UI: buildNewYear, refreshNewYear
  *
  * The settings are in Project.data.countdown (newyear.js, NewYear.defaults); NewYear draws them. The Demo jumps the
- * countdown's clock, as its own buttons do (UI.demoCountdown, panels/countdown.js).
+ * countdown's clock, as its own buttons do (UI.demoCountdown, panels/countdown.js). The code grid that comes first is
+ * midnightgrid.js, with or without the sequence.
  */
 'use strict';
 
@@ -48,6 +49,14 @@ Object.assign(UI, {
         ],
         (value) => set((c) => (c.partyAll = value === 'all'))
       ),
+      grid: el('input', {
+        type: 'checkbox',
+        onchange: (event) => set((c) => (c.grid = event.target.checked), { apart: true }),
+      }),
+      gridSource: this.select([['', 'Plain']], (value) => set((c) => (c.gridSource = value))),
+      gridBlack: this.number({ min: 0, max: 10, step: 0.1 }, (value) =>
+        set((c) => (c.gridBlack = clamp(value || 0, 0, 10)))
+      ),
       warning: el(
         'div.note',
         {},
@@ -64,13 +73,31 @@ Object.assign(UI, {
         el(
           'div.fold-body',
           {},
-          this.check(controls.on, 'On: at midnight', UI.SECTION_INFO.newyear),
-          this.row(
+          this.check(
+            controls.grid,
+            'Code grid takes over',
+            'One second before midnight a code grid glitches in over every screen, until half a second after. Then it glitches to black, and the new year starts from there. The Demo buttons play it too.'
+          ),
+          (controls.gridRow = this.row(
+            'Grid',
+            controls.gridSource,
+            this.info(
+              "One of your live sources in the style Screens, Code grid: its words, colours and text size show. Plain: the app's own."
+            )
+          )),
+          (controls.blackRow = this.row(
+            'Stay black',
+            controls.gridBlack,
+            unit(),
+            this.info('How long the screens are black before the new year starts.')
+          )),
+          this.check(controls.on, 'Strobe and fireworks', UI.SECTION_INFO.newyear),
+          (controls.outRow = this.row(
             'To black',
             controls.out,
             unit(),
             this.info('How long the screens glitch until they are black.')
-          ),
+          )),
           this.row('Strobe', controls.strobe, unit(), this.info('How long the year flashes in static.')),
           this.row(
             'Flashes',
@@ -98,7 +125,7 @@ Object.assign(UI, {
             this.button('Demo: 5 s', () => this.demoCountdown(5)),
             this.button('Fireworks', () => {
               const { out, strobe } = NewYear.parts(Project.data.countdown);
-              this.demoCountdown(-(out + strobe) / 1000);
+              this.demoCountdown(-(MidnightGrid.after(Project.data.countdown) + out + strobe) / 1000);
             }),
             this.button('Live clock', () => this.liveCountdown())
           )
@@ -112,13 +139,23 @@ Object.assign(UI, {
     if (!ui) return;
     const c = Project.data.countdown;
     ui.on.checked = c.party;
-    ui.meta.textContent = !c.party ? 'off' : c.on ? 'on' : 'countdown off';
+    ui.meta.textContent = !c.party && !c.grid ? 'off' : c.on ? 'on' : 'countdown off';
     for (const [key, field] of [
       ['partyOut', ui.out],
       ['strobe', ui.strobe],
       ['fireworks', ui.fireworks],
+      ['gridBlack', ui.gridBlack],
     ])
       if (document.activeElement !== field) field.value = c[key];
+    ui.grid.checked = c.grid;
+    const grids = MidnightGrid.sources(Project.data).map((gen) => [gen.id, gen.name]);
+    if (this.whenChanged('midnightGrids', grids.flat()))
+      ui.gridSource.replaceChildren(
+        ...[['', 'Plain'], ...grids].map(([value, label]) => el('option', { value }, label))
+      );
+    ui.gridSource.value = grids.some(([id]) => id === c.gridSource) ? c.gridSource : '';
+    ui.gridRow.hidden = ui.blackRow.hidden = !c.grid;
+    ui.outRow.hidden = c.grid; // (black already)
     ui.rate.value = String(c.strobeRate);
     ui.warning.hidden = c.strobeRate <= NewYear.SAFE;
     ui.sparks.value = c.sparks;

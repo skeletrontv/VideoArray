@@ -264,6 +264,14 @@ Object.assign(UI, {
         placeholder: 'Invented',
         onchange: (event) => set((gen) => (gen.title = event.target.value.trim())),
       }),
+      words: el('input', {
+        type: 'text',
+        maxLength: GenScreens.WORDS_MOST,
+        spellcheck: false,
+        placeholder: 'one, two, three',
+        onchange: (event) => set((gen) => (gen.words = event.target.value.trim())),
+      }),
+      wordShare: this.amount((value) => set((gen) => (gen.wordShare = value))),
       open: this.button('Open in Live', () => this.setView('sources'), '.small'),
       line: this.select([['auto', 'Auto (changes on beats)'], ...Object.entries(GEN_LINEWORK)], (value) =>
         set((gen) => (gen.line = value))
@@ -522,7 +530,26 @@ Object.assign(UI, {
       only(
         'screens',
         this.row('Screen', controls.desk),
-        this.row('Title', controls.heading, this.info('The name written on it. Empty: an invented one.')),
+        (controls.headingRow = this.row(
+          'Title',
+          controls.heading,
+          this.info('The name written on it. Empty: an invented one.')
+        )),
+        (controls.wordsRow = this.row(
+          'Words',
+          controls.words,
+          this.info(
+            'Your own words or short phrases in what the Code grid types, with commas between them. Empty: none.'
+          )
+        )),
+        (controls.wordShareRow = this.row(
+          'Frequency',
+          controls.wordShare,
+          controls.wordShare.readout,
+          this.info(
+            'How much of the code and the numbers your words take the place of. 0: none of it. 100: nothing but your words.'
+          )
+        )),
         this.row('Text size', controls.lettersize, controls.lettersize.readout),
         this.row(
           'Monitor',
@@ -1599,6 +1626,7 @@ Object.assign(UI, {
       'lettering',
       'mirror',
       'crt',
+      'wordShare',
       'readout',
     ])
       controls[key].show(gen[key]);
@@ -1627,6 +1655,10 @@ Object.assign(UI, {
     controls.bioPace.show(String(gen.pace));
     for (const [key, pick] of controls.bioSound) pick.value = gen[key];
     if (document.activeElement !== controls.heading) controls.heading.value = gen.title;
+    if (document.activeElement !== controls.words) controls.words.value = gen.words;
+    const typing = gen.style === 'screens' && ['code', 'auto'].includes(gen.desk);
+    controls.wordsRow.hidden = controls.wordShareRow.hidden = !typing;
+    controls.wordShare.disabled = !gen.words;
     controls.pace.show(String(gen.pace));
     for (const key of ['shots', 'on', 'stops', 'aim', 'scanBy', 'pointer', ...Object.keys(MAP_PANELS)])
       controls[key].value = String(gen[key]);
