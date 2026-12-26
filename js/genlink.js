@@ -55,7 +55,7 @@ const GenLink = {
     const flow = state.flow ?? 64 + beats + Generators.flowAt(project, now, beat);
     const steps = gen.play === 'journey' ? 10 : 8;
     const length = steps * gen.pace;
-    const pick = { survey: 1.7, journey: 5, seek: GenSeek.STEPS.lock }[gen.play] || 0;
+    const pick = { survey: 1.7, journey: 5, seek: GenSeek.steps(gen).lock }[gen.play] || 0;
     const n = Math.floor(Math.max(0, flow) / length);
     const out = { gen, state, flow, length, pick: pick * gen.pace, n, into: flow - n * length };
     if (!GenCalls.leads(gen, state)) return out;

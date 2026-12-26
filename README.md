@@ -166,6 +166,7 @@ and write video, which other browsers don't fully support yet.
      lines), _Reach_, _Lines_ (and _Same lines for the whole swap_ instead of flickering), _Longest_ streak,
      _Detail_ (chunky to finest), _Shape_ (peak at the cut, build up and snap, snap and melt away, hold) and
      _Change_ (dissolve or cut). They apply to sequence changes with Pixel sort too.
+
    - _Transition clips_: your own transition footage (static, glitches, light leaks…). Add a folder of it to
      the library and pick it (or one of your own folders, ▦) as the _Clip folder_: the swap cuts under one of its clips, drawn with _Screen_
      (best for clips on black), _Add_, _Overlay_ or _Normal_. The transition lasts as long as the clip (up to
@@ -726,6 +727,9 @@ there a change shows in the cells at once.
   _Zoom beats_: how long one place takes (8 to 64 beats; 120 a minute without a track or BPM). _Closer_: 3 to 12 times.
   _Zoom_: how far off it starts. It keeps an even tempo, never in time with single beats. Contours, height bands and relief;
   Slices and Fly-over show contours.
+- **Scan** and **Turn** (Zoom in on targets): before each target the wide view goes once round over the land, as far out as Scan
+  says (turn Zoom up a little, so there is land left to go over); while it is close it turns round the target, up to once round,
+  always seen from straight above. Both are at 0 to begin with.
 - **Callouts** On / Off (City rises, Endless scroll, Zoom in on targets, Journey): the labels on buildings, trains, tracked places and the
   globe.
 - **Linked to** (Maps): a map and a wireframe, or two maps, on the same land and the same spot. A linked wireframe starts
