@@ -3,7 +3,7 @@
  *
  * Adds to UI: buildSequencer, sequenceLength, seqPass, seqTimeAt, seqPct, setZoom, zoomBy, drawSequenceGrid, layerName,
  *             wallScene, addLayer, removeLayer, renameLayer, snapTime, addBar, addSceneBar, addRandomBar, fitSequence,
- *             selectedBar, refreshSequencer,
+ *             addMaskBar, selectedBar, refreshSequencer,
  *             laneRow, barNode, barPointer, refreshBar, randomRows, refreshSequenceSettings, refreshSequenceNow,
  *             cloneBar, copyBar, pasteBar, duplicateBar, bladeBar
  *
@@ -25,9 +25,9 @@
 'use strict';
 
 UI.SECTION_INFO.sequence =
-  'Drag a scene onto a layer of the timeline under the preview (or click it: it goes on the selected layer at the playhead).\n\nThe sequence plays scenes, never the setup you are editing: what you change in the open scene in Scenes changes it here too.\n\nThe bottom layer (Base) plays one scene at a time over the whole grid; where it has no bar the grid is empty. A scene on a higher layer covers all of it (its cells and look) or only its matrix groups, and the layers below show through the rest. The top layer wins.\n\n+ Random takeover adds a bar that is a rule, not a fixed clip: every so often, for a while, it takes over some cells with one source, or the whole picture with one of your scenes. The seed decides when, how long and which cells.';
+  'Drag a scene onto a layer of the timeline under the preview (or click it: it goes on the selected layer at the playhead).\n\nThe sequence plays scenes, never the setup you are editing: what you change in the open scene in Scenes changes it here too.\n\nThe bottom layer (Base) plays one scene at a time over the whole grid; where it has no bar the grid is empty. A scene on a higher layer covers all of it (its cells and look) or only its matrix groups, and the layers below show through the rest. The top layer wins.\n\n+ Random takeover adds a bar that is a rule, not a fixed clip: every so often, for a while, it takes over some cells with one source, or the whole picture with one of your scenes. The seed decides when, how long and which cells.\n\n+ Mask adds a bar that is black and opens onto the layers below it, screen by screen, over its length or on the sound.';
 UI.SECTION_INFO.bar =
-  "The bar selected on the timeline. Start and Length are in seconds.\n\nCovers (higher layers): All cells, or only the cells in the scene's matrix groups, so the layers below show in the others.\n\nA random takeover rolls, from the seed: a wait (Every), a length (Lasts), how many cells (Cells) and whether it happens (Chance), over and over until the bar ends. Takes over: Scenes puts one of the ticked scenes over the whole picture, each in its turn. The die rolls this bar again without changing the seed.";
+  "The bar selected on the timeline. Start and Length are in seconds.\n\nCovers (higher layers): All cells, or only the cells in the scene's matrix groups, so the layers below show in the others.\n\nA random takeover rolls, from the seed: a wait (Every), a length (Lasts), how many cells (Cells) and whether it happens (Chance), over and over until the bar ends. Takes over: Scenes puts one of the ticked scenes over the whole picture, each in its turn. The die rolls this bar again without changing the seed.\n\nA mask covers the layers below it with black. Reveal opens the screens in an order until all are open as the bar ends (Closes: the other way). Flashes open a few at a time, others at each change. Rows and the centre are those of the wall set up in Scenes, Wall. Layers above the mask, the countdown and midnight are never covered.";
 UI.SECTION_INFO['sequence-settings'] =
   'Play the sequence: the preview and the render play the sequence (the Scenes view always shows the open scene).\n\nChange: what happens wherever a scene starts or ends, on any layer (a cut, a dip, or a TV transition), over this many seconds. A bar cut in two plays on without one. Takeovers of some cells always cut in and out; those by whole scenes come and go with it.\n\nSeed: everything random on the sequence comes from it, so the same seed always gives the same render. Click it to copy one you liked; type it back to get that render again. The die picks a new one.\n\nNew roll each lap: in the preview, random bars roll afresh every time the preview loops (for a wall running live). The render always uses the seed as it is.\n\nThe sequence repeats after its last bar. Fit render length makes the render one pass of it.';
 
@@ -48,7 +48,8 @@ Object.assign(UI, {
       el(
         'div.buttons',
         {},
-        this.button('+ Random takeover', () => this.addRandomBar(), '.small')
+        this.button('+ Random takeover', () => this.addRandomBar(), '.small'),
+        this.button('+ Mask', () => this.addMaskBar(), '.small')
       ),
       el('div.note', {}, 'Drag a scene onto a layer.')
     );
@@ -93,7 +94,9 @@ Object.assign(UI, {
         el('i.wall'),
         'Wall (matrix groups)',
         el('i.random'),
-        'Striped: random'
+        'Striped: random',
+        el('i.mask'),
+        'Mask'
       ),
       el('span.gap'),
       this.info(
@@ -413,6 +416,20 @@ Object.assign(UI, {
     this.addBar({ kind: 'random', layer, start: this.onRuler(Clock.time), length: 60, rule });
   },
 
+  /* a mask over the layers below, as long as what plays under the playhead has left (30 s at most) */
+  addMaskBar() {
+    const { timeline } = Project.data;
+    const start = this.onRuler(Clock.time);
+    const under = Scenes.baseAt(Project.data, start);
+    this.addBar({
+      kind: 'mask',
+      layer: Math.max(1, this.seq.layer || timeline.layers - 1),
+      start,
+      length: under ? clamp(under.start + under.length - start, 1, 30) : 10,
+      mask: { ...Masks.defaults(), salt: newSeed() % 1000 },
+    });
+  },
+
   /* the render length: one pass of the sequence */
   fitSequence() {
     const total = Scenes.total(Project.data);
@@ -576,21 +593,29 @@ Object.assign(UI, {
     const scene = bar.kind === 'scene' ? Scenes.find(Project.data, bar.scene) : null;
     const taken = bar.kind === 'random' && Scenes.takes(Project.data, bar.rule);
     const name =
-      bar.kind === 'random' ? this.takeoverName(bar, taken) : scene ? scene.name : '(deleted scene)';
-    const meta =
-      bar.kind === 'random'
-        ? `${taken ? (bar.rule.takes === 'scenes' ? plural(taken.length, 'scene') : taken.id) : bar.rule.takes === 'scenes' ? 'tick a scene' : 'pick a source'} · every ${bar.rule.every[0]}–${bar.rule.every[1]} s · ${bar.rule.chance}%`
-        : (bar.layer || 0) > 0
-          ? bar.claim === 'groups'
-            ? 'its matrix groups'
-            : 'all cells'
+      bar.kind === 'mask'
+        ? 'Mask'
+        : bar.kind === 'random'
+          ? this.takeoverName(bar, taken)
           : scene
-            ? `${Scenes.gridName(Project.data, scene)} · ${fmtTime(bar.length)}`
-            : '';
+            ? scene.name
+            : '(deleted scene)';
+    const meta =
+      bar.kind === 'mask'
+        ? this.maskNote(bar.mask)
+        : bar.kind === 'random'
+          ? `${taken ? (bar.rule.takes === 'scenes' ? plural(taken.length, 'scene') : taken.id) : bar.rule.takes === 'scenes' ? 'tick a scene' : 'pick a source'} · every ${bar.rule.every[0]}–${bar.rule.every[1]} s · ${bar.rule.chance}%`
+          : (bar.layer || 0) > 0
+            ? bar.claim === 'groups'
+              ? 'its matrix groups'
+              : 'all cells'
+            : scene
+              ? `${Scenes.gridName(Project.data, scene)} · ${fmtTime(bar.length)}`
+              : '';
     const start = repeat === null ? bar.start : repeat;
     const wall = scene && this.wallScene(scene) ? '.wall' : '';
     const node = el(
-      `div.seq-bar.${bar.kind}${wall}${bar.id === this.seq.selected ? '.on' : ''}${repeat === null ? '' : '.repeat'}`,
+      `div.seq-bar.${bar.kind}${wall}${bar.kind === 'mask' ? (bar.mask.mode === 'flash' ? '.flash' : bar.mask.closes ? '.closes' : '') : ''}${bar.id === this.seq.selected ? '.on' : ''}${repeat === null ? '' : '.repeat'}`,
       {
         // a bar that starts off to the left keeps its name in sight (padding in % is of the lane's width)
         style: `left: ${this.seqPct(start, win)}%; width: ${(bar.length / win.length) * 100}%${start < win.start ? `; padding-left: calc(${((win.start - start) / win.length) * 100}% + 11px)` : ''}`,
@@ -669,14 +694,17 @@ Object.assign(UI, {
     drag.moved = true;
     const snap = (t) => this.snapTime(t, drag.bar, perPixel);
     const bar = drag.bar;
-    if (drag.resize === 'end') bar.length = Math.max(0.5, snap(drag.start + drag.length + dt) - drag.start);
-    else if (drag.resize === 'start') {
+    if (drag.resize === 'end') {
+      bar.length = Math.max(0.5, snap(drag.start + drag.length + dt) - drag.start);
+      this.maskWhole(bar);
+    } else if (drag.resize === 'start') {
       // the end stays; what's left of the bar plays as before (a random bar's rolls don't move)
       const end = drag.start + drag.length;
       const start = clamp(snap(drag.start + dt), 0, end - 0.5);
       bar.start = start;
       bar.length = end - start;
       if (bar.kind === 'random') bar.rollIn = Math.max(0, drag.rollIn + (start - drag.start));
+      this.maskWhole(bar);
     } else {
       const start = Math.max(0, snap(drag.start + dt));
       const end = snap(drag.start + dt + drag.length);
@@ -730,7 +758,8 @@ Object.assign(UI, {
     const t = Math.round((Clock.time % total) * fps) / fps; // the playhead in the sequence's own pass
     if (t <= bar.start + 1 / fps || t >= bar.start + bar.length - 1 / fps) return;
     const right = Object.assign(this.cloneBar(bar), { start: t, length: bar.start + bar.length - t });
-    if (bar.kind === 'random') right.rollIn = (bar.rollIn || 0) + (t - bar.start);
+    if (bar.kind !== 'scene') right.rollIn = (bar.rollIn || 0) + (t - bar.start);
+    if (bar.kind === 'mask') bar.whole = right.whole = bar.whole || bar.length; // (each half goes on with its part)
     bar.length = t - bar.start;
     const bars = Project.data.timeline.bars;
     bars.splice(bars.indexOf(bar) + 1, 0, right);
@@ -802,7 +831,7 @@ Object.assign(UI, {
       (value) => {
         bar.layer = Number(value);
         this.seq.layer = bar.layer;
-        if (bar.kind === 'random' && bar.layer === 0) bar.layer = 1;
+        if (bar.kind !== 'scene' && bar.layer === 0) bar.layer = 1;
         changed();
       }
     );
@@ -816,7 +845,10 @@ Object.assign(UI, {
       ),
       this.row(
         'Length',
-        field(bar.length, { min: 0.5, step: 0.1 }, (v) => (bar.length = Math.max(0.5, v || 0.5))),
+        field(bar.length, { min: 0.5, step: 0.1 }, (v) => {
+          bar.length = Math.max(0.5, v || 0.5);
+          this.maskWhole(bar);
+        }),
         el('span.unit', {}, 's')
       )
     );
@@ -835,6 +867,7 @@ Object.assign(UI, {
       box.append(this.row('Covers', covers));
     }
     if (bar.kind === 'random') box.append(...this.randomRows(bar, field));
+    if (bar.kind === 'mask') box.append(...this.maskRows(bar, field));
     box.append(
       el(
         'div.buttons',

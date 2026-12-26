@@ -18,7 +18,8 @@
  * the whole picture with one of its scenes, each in turn, coming and going with the sequence's Change. Higher layers
  * win. The sequence repeats after its last bar. Its random rolls come only from timeline.seed, the bar's salt and
  * the pass (Scenes.events), never from Math.random(), so a render matches the preview and the same seed gives the
- * same file. With timeline.live the preview adds its lap count, so each lap rolls fresh.
+ * same file. With timeline.live the preview adds its lap count, so each lap rolls fresh. A mask bar (masks.js) is black over
+ * the layers below it and opens onto them; it takes no cells, and is drawn over the picture.
  *
  * One grid for the whole show: what the Composition section sets (COMPOSITION_KEYS) is the project's (project.composition), and
  * every scene plays and opens on it, its cells in their places (Scenes.dataOf, regrid). Only a scene with `ownGrid` keeps the
@@ -231,14 +232,19 @@ const Scenes = {
     return scenes.length ? scenes : null;
   },
 
-  /* The sequence's playable bars: a length, and a scene that exists (scene bars) or a source (random bars). */
+  /* The sequence's playable bars: a length, and a scene that exists (scene bars) or a source (random bars);
+     a mask always plays (never on the base layer). */
   bars(project) {
     const timeline = project.timeline;
     if (!timeline || !Array.isArray(timeline.bars)) return [];
     return timeline.bars.filter(
       (bar) =>
         bar.length > 0 &&
-        (bar.kind === 'random' ? this.takes(project, bar.rule) : this.find(project, bar.scene))
+        (bar.kind === 'mask'
+          ? (bar.layer || 0) > 0
+          : bar.kind === 'random'
+            ? this.takes(project, bar.rule)
+            : this.find(project, bar.scene))
     );
   },
 
@@ -400,12 +406,13 @@ const Scenes = {
     return cycle + (project.timeline.live ? (lap || 0) * 7919 : 0);
   },
 
-  /* What plays at `t` in a pass → { base (bar or null), over: [{ bar, event? }] } (lowest layer first). */
+  /* What plays at `t` in a pass → { base (bar or null), over: [{ bar, event? }] } (lowest layer first; without the masks,
+     which are drawn over the picture: Masks.playing). */
   playing(project, t, pass) {
     const bars = this.bars(project);
     const over = [];
     for (const bar of bars.filter((b) => (b.layer || 0) > 0).sort((a, b) => a.layer - b.layer)) {
-      if (t < bar.start || t >= bar.start + bar.length) continue;
+      if (bar.kind === 'mask' || t < bar.start || t >= bar.start + bar.length) continue;
       if (bar.kind === 'random') {
         const event = this.events(project, bar, pass, project.cells.length).find(
           (e) => t >= e.start && t < e.end
@@ -557,9 +564,12 @@ const Scenes = {
     if (!baseScene) data.cells = Array.from({ length: data.cols * data.rows }, newCell);
     if (grid) this.regrid(project, data, grid);
     const names = [baseScene ? baseScene.name : 'gap'];
+    const claimed = []; // { layer, cells (null: all) }: what the higher layers took, which a mask below them leaves alone
     const free = () => MATRIX_GROUPS.find((name) => !data.cells.some((cell) => cell.matrix === name)) || '';
     for (const { bar, event } of now.over) {
+      const layer = bar.layer;
       if (event && !event.scene) {
+        claimed.push({ layer, cells: event.cells });
         const group = event.cells.length > 1 ? free() : '';
         for (const index of event.cells) {
           if (index >= data.cells.length) continue;
@@ -586,6 +596,7 @@ const Scenes = {
       const letters = new Set(cells.map((cell) => cell.matrix).filter(Boolean));
       if (bar.claim === 'groups' && sameGrid && letters.size) {
         // the scene's groups take letters the cells below don't use (once the cells they replace are gone)
+        claimed.push({ layer, cells: cells.flatMap((cell, index) => (cell.matrix ? [index] : [])) });
         cells.forEach((cell, index) => {
           if (cell.matrix) data.cells[index] = Object.assign(this.ownCell(cell, own), { matrix: '' });
         });
@@ -596,6 +607,7 @@ const Scenes = {
           });
         }
       } else {
+        claimed.push({ layer, cells: null });
         // the whole picture is this scene: its grid, cells, look and settings
         for (const key of SCENE_KEYS) data[key] = own[key]; // (undefined: saved before there was one)
       }
@@ -607,6 +619,7 @@ const Scenes = {
     made.loop = Object.assign({}, made.loop, { on: false });
     made.sceneItem = now.base ? project.timeline.bars.indexOf(now.base) : -1;
     made.sceneName = names.join(' + ');
+    made.claimed = claimed;
     return made;
   },
 

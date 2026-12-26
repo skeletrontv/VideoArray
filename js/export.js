@@ -403,7 +403,7 @@ const Exporter = {
   baseName(project) {
     if (project.renderName) return project.renderName;
     // a sequence with random takeovers: its seed, so the file can be made again
-    const seeded = Scenes.on(project) && project.timeline.bars.some((bar) => bar.kind === 'random');
+    const seeded = Scenes.on(project) && project.timeline.bars.some((bar) => bar.kind !== 'scene');
     return `videoarray-${project.cols}x${project.rows}-${project.width}x${project.height}${seeded ? `-seed${project.timeline.seed}` : ''}`;
   },
 

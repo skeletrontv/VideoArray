@@ -2,7 +2,7 @@
  *
  * Defines: TRANSITIONS, PIXEL_SORT, Transitions
  *
- * The Glitch group (heavy glitch, static storm, noise dissolve, waves, pixelate, pixel sort) works on small
+ * The Glitch group (heavy glitch, static storm, noise dissolve, waves, pixelate, pixel sort, dither) works on small
  * copies of the pictures (Transitions.buffer) whose size comes from the output size, never the preview's, so
  * the blocks, strips and sorted streaks fall in the same places in the preview and the render (except at the
  * preview's Quality Low, which works them out on fewer pixels: see grid). Only pixel sort reads its buffer back;
@@ -31,6 +31,7 @@ const TRANSITIONS = {
   waves: ['Waves', 'Glitch'],
   pixelate: ['Pixelate', 'Glitch'],
   pixelsort: ['Pixel sort', 'Glitch'],
+  dither: ['Dither', 'Glitch'],
 };
 
 /* Pixel sort's settings (a project's swaps.pixelsort, set in Transitions → Transition effects under Pixel sort):
@@ -409,6 +410,26 @@ const Transitions = {
       ctx.drawImage(buffer.canvas, x, y, w, h);
     },
 
+    /* the new picture comes through in dots, more and more of them, in the even pattern of an old 1-bit screen */
+    dither({ ctx, rect, from, to, amount, whole }) {
+      const { x, y, w, h } = rect;
+      whole(from);
+      const level = Math.round(clamp(amount, 0, 1) * 64);
+      if (!level) return;
+      if (level === 64) return whole(to);
+      const sw = Math.ceil(w * this.scale);
+      const sh = Math.ceil(h * this.scale);
+      const through = this.buffer('through', sw, sh);
+      through.ctx.drawImage(to, 0, 0, sw, sh, 0, 0, sw, sh);
+      through.ctx.globalCompositeOperation = 'destination-in';
+      through.ctx.imageSmoothingEnabled = false;
+      const pattern = this.ditherTile(level);
+      pattern.setTransform(new DOMMatrix().scale(this.dot(rect) * this.scale));
+      through.ctx.fillStyle = pattern;
+      through.ctx.fillRect(0, 0, sw, sh);
+      ctx.drawImage(through.canvas, 0, 0, sw, sh, x, y, sw / this.scale, sh / this.scale);
+    },
+
     /* runs of pixels sorted along each line into streaks that pour over the cut; how is up to the project's
        swaps.pixelsort (PIXEL_SORT, Transitions.sortSettings). The defaults draw what it always drew. */
     pixelsort({ ctx, rect, from, to, amount, peak, random, id, whole, project }) {
@@ -554,6 +575,33 @@ const Transitions = {
   },
 
   /* ── helpers for the Glitch group ── */
+
+  /* the order dots come in over an 8 × 8 square: 0–1 for the dot at (q, r) */
+  bayer(q, r) {
+    this.bayerOrder ||= Float32Array.from({ length: 64 }, (_, i) => {
+      let value = 0;
+      for (let bit = 0; bit < 3; bit++) {
+        const [a, b] = [(i >> bit) & 1, (i >> (bit + 3)) & 1];
+        value |= ((((a ^ b) << 1) | b) << (4 - 2 * bit)) >>> 0;
+      }
+      return (value + 0.5) / 64;
+    });
+    return this.bayerOrder[(q & 7) | ((r & 7) << 3)];
+  },
+  /* a dot's side: whole output pixels, about 90 along the shorter side */
+  dot: (rect) => Math.max(1, Math.round(Math.min(rect.w, rect.h) / 90)),
+  /* a pattern with `level` of its 64 dots there */
+  ditherTile(level) {
+    this.ditherTiles ||= [];
+    if (!this.ditherTiles[level]) {
+      const tile = new OffscreenCanvas(8, 8);
+      const c = tile.getContext('2d');
+      for (let i = 0; i < 64; i++)
+        if (this.bayer(i & 7, i >> 3) < level / 64) c.fillRect(i & 7, i >> 3, 1, 1);
+      this.ditherTiles[level] = c.createPattern(tile, 'repeat');
+    }
+    return this.ditherTiles[level];
+  },
 
   /* A canvas kept for `name`, exactly w × h: { canvas, ctx }. `read`: its pixels are read back (getImageData),
      so it is kept on the processor (willReadFrequently); the others stay on the graphics card. */

@@ -688,6 +688,26 @@ const Sound = {
     return this.liveOn() ? this.live.recent[source] : null;
   },
 
+  /* The times of all hits from `from` to `to`, sorted (what lastHit goes through one by one; `source` as there). A live
+     input's own are those it heard then. */
+  hitsBetween(project, source, from, to) {
+    if (this.liveOn()) {
+      if (source === 'beat' && !this.liveBeats()) return [];
+      // (paused, all it hears is at the playhead: that's no time gone by)
+      return this.live.times[source].map(({ clock }) => clock).filter((at) => at >= from - 1e-6 && at < to);
+    }
+    const track = this.active(project);
+    const times = track && source !== 'beat' ? this.hitTimes(project, source) : this.beats(project);
+    const first = this.beatBefore(times, from - 1e-6) + 1;
+    const last = this.beatBefore(times, to + 1e-6) + 1;
+    if (track || source === 'beat') return Array.from(times.slice(first, last));
+    if (source !== 'high') return Array.from(times.slice(first, last)).filter((_, i) => (first + i) % 2 === (source === 'mid' ? 1 : 0)); // prettier-ignore
+    const half = times.length > 1 ? (times[1] - times[0]) / 2 : 0.25;
+    return Array.from(times.slice(Math.max(0, first - 1), last))
+      .flatMap((at) => [at, at + half])
+      .filter((at) => at >= from - 1e-6 && at <= to + 1e-6);
+  },
+
   /* where the count is at `time` → { position (0 = the 1), count, index } or null (no beat yet, or no tempo) */
   countAt(project, time) {
     const count = this.count(project);
@@ -1090,6 +1110,7 @@ const Sound = {
         ['bass', 'mid', 'high'].map((band) => [band, { average: 0, at: -1, clock: 0, count: 0 }])
       ),
       recent: { beat: [], bass: [], mid: [], high: [] }, // (liveHits)
+      times: { beat: [], bass: [], mid: [], high: [] }, // {clock} of every hit, for hours (hitsBetween)
       stream,
       analyser,
       bins: new Float32Array(analyser.frequencyBinCount),
@@ -1127,8 +1148,9 @@ const Sound = {
   /* The composition time jumped by `by` seconds (a seek, the Clip starting again, Live's preview going over to its own clock):
      what a live input heard stays as long ago as it was. */
   shiftLive(by) {
-    const { beats, hits, recent } = this.live;
-    for (const one of [beats, Object.values(hits), ...Object.values(recent)].flat()) one.clock += by;
+    const { beats, hits, recent, times } = this.live;
+    for (const one of [beats, Object.values(hits), ...Object.values(recent), ...Object.values(times)].flat())
+      one.clock += by;
   },
 
   /* Called every preview frame while an input is open: band levels and beats from what it hears now. */
@@ -1176,6 +1198,8 @@ const Sound = {
       const flow = Generators.flowAt(Project.data, clockTime, Generators.beatAt(Project.data, clockTime));
       list.push({ index, clock: clockTime, flow });
       if (list.length > 24) list.shift();
+      live.times[source].push({ clock: clockTime });
+      if (live.times[source].length > 40000) live.times[source].shift();
     };
     // a hit: a band jumps well above its recent average
     const needs = 1.9 - 0.8 * clamp(Project.data.audio.sensitivity, 0, 1);
