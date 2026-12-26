@@ -26,7 +26,7 @@ const ScrollHints = {
   IDLE_SCAN_MS: 2000, // between looks at the panes while nothing happens
   ACTIVE_FOR: 3000, // ms after the pointer, a key or a scroll that count as somebody being here
   SCROLLERS:
-    '#sequencer, #left, #right, .panel, .shortcut-box, .loop-list, .loop-side, .br-tree, .br-scroll, .br-details, .live-cards, .launch-list, .place-box textarea, .place-list',
+    '#sequencer, #left, #right, .panel, .shortcut-box, .loop-list, .loop-side, .br-tree, .br-scroll, .br-details, .live-cards, .live-list, .launch-list, .place-box textarea, .place-list',
   STICKY: 'thead th, .seq-ruler, #side-tabs, .group-head, .sound-pop h2', // what sticks to the top of a pane
   SIDE: '.seq-side', // a strip down the right of a pane (the Sequencer's zoom buttons): bands stop short of it
   LEVEL: 7, // the bands' z-index over the page itself (the pop-ups are at 10 and up)

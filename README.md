@@ -838,6 +838,7 @@ own formats), and only writes into its output folder. To save somewhere else, st
 ```
 index.html            markup + the ordered <script> tags (plain scripts, one shared scope: works from file://)
 css/videoarray.css    all styles
+js/picks.js           Picks: Ctrl / Shift + click picks several rows, the same in every list
 js/store.js           Saved (settings) and BrowserStore (files and records) this browser keeps between visits
 js/core.js            helpers, seeded random, Bus (events), Project (the composition, undo), Media (loaded clips)
 js/recents.js         RecentStore, Recents: the projects before this one, kept in the browser (the launch window's list)

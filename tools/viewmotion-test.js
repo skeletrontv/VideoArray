@@ -186,6 +186,37 @@ const check = (ok, what) => {
     ViewMotion.rate = 1;
   });
 
+  /* ── no empty strip under the transport ── */
+  const strips = [];
+  const size = page.viewportSize();
+  await page.evaluate(() => {
+    T.motion(false);
+    UI.addRandomBar(); // (its settings make the right panel tall)
+  });
+  for (const [width, height] of [
+    [1917, 950],
+    [1366, 768],
+  ]) {
+    await page.setViewportSize({ width, height });
+    strips.push(
+      ...(await page.evaluate(() =>
+        Object.keys(UI.VIEWS).flatMap((view) => {
+          UI.setView(view);
+          const bar = [$('#sequencer'), $('#browser')].find((node) => node.offsetParent);
+          const under = bar ? bar.getBoundingClientRect().top : innerHeight;
+          const gap = Math.round(under - $('#transport').getBoundingClientRect().bottom);
+          return gap ? [`${view} at ${innerWidth}: ${gap} px`] : [];
+        })
+      ))
+    );
+  }
+  check(!strips.length, `in every view the transport stands on what is under it ${strips.join(', ')}`);
+  await page.setViewportSize(size);
+  await page.evaluate(() => {
+    Project.undo();
+    UI.setView('scenes');
+  });
+
   /* ── the composition goes on in the Library, and Wall opens on it ── */
   const middle = await page.evaluate(async () => {
     ViewMotion.stop();

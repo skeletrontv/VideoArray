@@ -43,9 +43,9 @@ const Presets = {
     return preset;
   },
 
-  /* Save the working setup's settings into a preset (the same parts it had). */
-  update(preset) {
-    this.fill(preset, Object.keys(preset.parts));
+  /* Save the working setup's settings into these presets (the same parts each had). */
+  update(...presets) {
+    for (const preset of presets) this.fill(preset, Object.keys(preset.parts));
     this.changed();
   },
 
@@ -58,8 +58,14 @@ const Presets = {
     preset.clipPath = (bin && bin.path) || '';
   },
 
-  /* Put a preset's settings on the working setup (one undo step). */
-  apply(preset) {
+  /* Put presets' settings on the working setup, one after another: where two hold the same part, the last one's stays
+     (one undo step). */
+  apply(...presets) {
+    for (const preset of presets) this.put(preset);
+    Project.changed('preset', { apart: true });
+  },
+
+  put(preset) {
     const project = Project.data;
     for (const [part, settings] of Object.entries(preset.parts)) {
       if (!PRESET_PARTS[part]) continue;
@@ -68,7 +74,6 @@ const Presets = {
       if (from && preset.clipPath && !Media.sourceExists(from))
         project.swaps.transitionFolder = preset.clipPath;
     }
-    Project.changed('preset', { apart: true });
   },
 
   rename(preset, name) {
@@ -76,8 +81,8 @@ const Presets = {
     this.changed();
   },
 
-  remove(preset) {
-    this.list = this.list.filter((other) => other !== preset);
+  remove(...presets) {
+    this.list = this.list.filter((other) => !presets.includes(other));
     this.changed();
   },
 };

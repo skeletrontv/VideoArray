@@ -1475,10 +1475,10 @@ Object.assign(UI, {
 
   /* Cells that play it keep its name and draw black, like a clip that isn't loaded. */
   removeLive() {
-    const shown = this.liveGen();
-    if (!shown) return;
     // (a changed copy goes with the one it's of)
-    this.takeOutLive([(Generators.find(Project.data, shown.draft) || shown).id]);
+    const ids = this.livePicked().map((gen) => (Generators.find(Project.data, gen.draft) || gen).id);
+    if (!ids.length || (ids.length > 1 && !this.confirmLive(ids))) return;
+    this.takeOutLive(ids);
     Project.changed('bins', { apart: true }); // (folders that held it play without it)
   },
 
@@ -1506,13 +1506,14 @@ Object.assign(UI, {
     if (!cells) return true;
     const what = ids.length > 1 ? plural(ids.length, 'live source') : 'this live source';
     return window.confirm(
-      `Delete ${what}?\n\n${plural(cells, 'cell')} would lose what they play. Ctrl+Z brings it back.`
+      `Delete ${what}?\n\n${plural(cells, 'cell')} would lose what they play. Ctrl+Z brings ${ids.length > 1 ? 'them' : 'it'} back.`
     );
   },
 
   /* change one in the Live view */
   openLive(id) {
     this.liveId = id;
+    this.livePicks.only(id);
     this.setView('sources');
   },
 
