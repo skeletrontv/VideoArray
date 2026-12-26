@@ -254,12 +254,13 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const at = picture(make({ order: 'one', look: 'cut' }), 9);
     const lit = whole(open(make({ order: 'one', look: 'cut' }), 9));
     out.one = at.every((data, i) => (lit.includes(i) ? apart(data, plain[i]) === 0 : brightest(data) === 0));
+    // (the cells are plain colours: moved about or closer they look the same, so those of HALF need only be lit)
     for (const look of Object.keys(MASK_LOOKS)) {
       const project = make({ order: 'one', look, over: 1 }); // the first opens for a second
       const { length } = Masks.playing(Scenes.at(project, 0), 0)[0];
       const first = (length - (look === 'cut' ? 0 : 1)) / 17;
       const shots = [first - 0.05, first + 0.45, first + 1.01].map((t) => picture(project, t)[12]);
-      out.looks[look] = [brightest(shots[0]), apart(shots[1], plain[12]) > 1 && brightest(shots[1]) > 0, apart(shots[2], plain[12])]; // prettier-ignore
+      out.looks[look] = [brightest(shots[0]), (Masks.HALF.has(look) || apart(shots[1], plain[12]) > 1) && brightest(shots[1]) > 0, apart(shots[2], plain[12])]; // prettier-ignore
     }
     for (const way of Object.keys(MASK_WAYS))
       for (const look of ['blend', 'dither', 'glitch', 'cut']) {
