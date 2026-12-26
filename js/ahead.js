@@ -20,7 +20,7 @@ const Ahead = {
   STYLES: new Set(['stills', 'statues', 'maps']),
   planning: false, // while Compositor.rehearse runs
   reached: -1, // the time looked at last
-  waiting: new Map(), // "recipe|cell" → { gen, project, now, look, rect, until, tries }
+  waiting: new Map(), // "recipe|cell|time" → { gen, project, now, look, rect, until, tries }
 
   getReady(project, { time, lap = 0 }, scale) {
     const started = performance.now();
@@ -33,11 +33,9 @@ const Ahead = {
     }
     GenSlices.catchUp(time, started + this.SHARE);
     // (at least one a frame, however long the slices take)
-    for (const [key, one] of this.waiting) {
-      this.waiting.delete(key);
-      if (started > one.until) continue;
-      if (!this.make(one)) this.waiting.set(key, { ...one, tries: one.tries + 1 });
-      break;
+    for (const [key, one] of [...this.waiting]) {
+      if (started > one.until || this.make(one)) this.waiting.delete(key);
+      if (performance.now() - started > this.SHARE) break;
     }
   },
   clear() {
@@ -68,14 +66,23 @@ const Ahead = {
       if (!Sound.liveOn()) Generators.state(gen, project, now, { ...look, aspect: rect.w / rect.h });
     } else if (this.STYLES.has(gen.style)) {
       const until = performance.now() + this.LEAD * 1000;
-      this.waiting.set(`${gen.id}|${look.cell ?? ''}`, { gen, project, now, look, rect, until, tries: 0 });
+      this.waiting.set(`${gen.id}|${look.cell ?? ''}|${now.toFixed(1)}`, {
+        gen,
+        project,
+        now,
+        look,
+        rect,
+        until,
+        tries: 0,
+      });
     }
   },
 
   /* one source's needs, as far as they fit in this frame → is it all there? */
-  make({ gen, project, now, look, rect, tries }) {
+  make(one) {
+    const { gen, project, now, look, rect } = one;
     // (what is there already takes next to nothing, so each try gets further; on a slow computer too)
-    const end = performance.now() + this.SHARE + tries * 0.5;
+    const end = performance.now() + this.SHARE + one.tries++ * 0.5;
     if (gen.style === 'statues') {
       if (!Statues.has(GenStatues.scans(gen))) return false;
       GenStatues.getReady(gen, Generators.state(gen, project, now, look));

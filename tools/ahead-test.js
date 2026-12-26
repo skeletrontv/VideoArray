@@ -32,6 +32,7 @@ const check = (ok, what, more) => {
     const city = recipe({ id: 'c', style: 'maps', play: 'city', land: 'oldmontreal', pattern: 'contour', lettering: 'full' }); // prettier-ignore
     const project = structuredClone(Project.data);
     project.generators = [statue, city];
+    project.cells.forEach((cell, i) => (cell.seed = 1 + i));
     Object.assign(project.audio, { on: true, input: 'bpm', bpm: 120 });
     // (what is on screen by the time, instead of a sequence)
     const { at } = Scenes;
@@ -74,7 +75,8 @@ const check = (ok, what, more) => {
       ) {
         Ahead.getReady(project, { time }, 0.5);
         await frame();
-        if (time > 19 && Statues.made.size && !Statues.asked.size && calls.inside) break;
+        const looked = Ahead.reached + Ahead.EVERY > time + Ahead.LEAD;
+        if (time === 19.9 && looked && Statues.made.size && !Statues.asked.size && !Ahead.waiting.size) break;
       }
       out.ahead = { ...calls };
       out.made = [...Statues.made.keys()];
@@ -92,6 +94,9 @@ const check = (ok, what, more) => {
         return ctx.getImageData(0, 0, 480, 270).data.join();
       };
       await Generators.settle(on);
+      Cameras.live = false; // (as a render: it waits for the shaders)
+      // (as big as it will get: a picture out of a bigger canvas is smoothed a little differently)
+      Generators.fit(Generators.gl.canvas, 480, 270);
       const warm = [20, 22, 24].map(draw);
       out.drawing = { ...calls };
       // the same picture with nothing made before
