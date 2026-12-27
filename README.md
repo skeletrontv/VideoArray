@@ -815,7 +815,7 @@ its clips are missing then, and the line under _File_ says so. **File › Recent
 that must come up by itself, open `index.html#continue`: no window.
 
 The composition is kept in the browser between visits. The **File** menu
-(_New_, _Open_, _Recent…_, _Save_, _Save with clips_), _Undo_ and _Redo_ (the loop arrows) and _Diagnostic_ are at the left of the top bar in every view, with the time now under them. Point at _Diagnostic_ for how the computer copes; click it for a window you can drag anywhere, with the flame graph and Export. To move the composition to another browser or
+(_New_, _Open_, _Recent…_, _Save_, _Save with clips_), _Undo_ and _Redo_ (the loop arrows) and _Diagnostic_ are at the left of the top bar in every view, with the time now under them. Point at _Diagnostic_ for how the computer copes; click it for a window you can drag anywhere, with the flame graph (also what a microphone, line in or tab heard while it recorded: how loud, and which hits) and Export. To move the composition to another browser or
 computer, or keep a copy:
 
 - **Save with clips** writes one `.zip` with everything: the project, every clip and picture in the library (the

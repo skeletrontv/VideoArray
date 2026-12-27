@@ -828,7 +828,7 @@ page has fetched the proxy or cancels; they don't hold up a render's requests. C
   (`startCard`, the last third): some frames are drawn step by step (`STAGES`) with a wait for the card after each (`drain`), and each WebGL
   drawing has Chrome's timer round it; there can be one timer at once, so `Diagnostics.timed` steps aside while `Flame.probing`. A new kind of
   drawing over the cells goes in `STAGES`. Decoding clips and Chrome's own compositing can't be seen from a page. The user sends
-  its Export from their laptop: read `flame.tree` (an average frame), `flame.gpu.tree`, `flame.slow` and `flame.everySecond` there before guessing what is slow. What is called hundreds of times looks dearer there
+  its Export from their laptop: read `flame.tree` (an average frame), `flame.gpu.tree`, `flame.slow`, `flame.everySecond` and `flame.sound` (a live input: dB, bars, hits, never its name) there before guessing what is slow. What is called hundreds of times looks dearer there
   than it is (each noted call costs something): the live sources' `state` read 3.4 ms a frame, and is a tenth of that. Time it without the recorder first.
 - The Live gallery's pictures are ready-made (`looks/<key>.webp`, 224 × 126, made by `npm run looks`; `js/lookpictures.js` says what
   recipe each is of). **After adding or changing a look, or a shader, run it** (`node tools/look-pictures.js <key>…` for some). A

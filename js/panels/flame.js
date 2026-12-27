@@ -1,10 +1,11 @@
 /* panels/flame.js: Record in the Diagnostics section, and the window with the flame graph it makes (flame.js).
  *
- * Adds to UI: FLAME_CHROME, FLAME_LENGTHS, FLAME_WORDS, buildFlame, recordFlame, toggleFlame, drawFlame, flameBlock, flameHeaviest, sayFlame
+ * Adds to UI: FLAME_CHROME, FLAME_LENGTHS, FLAME_WORDS, buildFlame, recordFlame, toggleFlame, drawFlame, flameBlock, flameHeaviest, sayFlame,
+ *             flameFact, drawFlameSound, flameLane
  *
  * The graph is as wide as the time there is for a frame, so what the app leaves free shows as the empty part on the
  * right. Under each piece lies what it called; a click on one makes it as wide as the window, a click on a wider one
- * above it goes back.
+ * above it goes back. Sound has what a live input heard meanwhile: how loud it came in, the bars and their hits.
  */
 'use strict';
 
@@ -65,6 +66,7 @@ Object.assign(UI, {
         ['average', 'App'],
         ['worst', 'App, longest'],
         ['card', 'Graphics card'],
+        ['sound', 'Sound input'],
       ],
       (value) => {
         ui.part = value;
@@ -77,8 +79,12 @@ Object.assign(UI, {
       sums: el('div.flame-sums'),
       graph: el('div.flame-graph'),
       says: el('div.flame-says'),
+      listHead: el('div.shortcut-head', {}, 'TAKES LONGEST ITSELF'),
       list: el('div.flame-list'),
+      foot: el('div.shortcut-foot'),
     });
+    const save = this.button('Export', () => this.exportDiagnostics(false, ui.foot), '.flame-export');
+    save.title = "This recording and Diagnostics' figures as one file: the same as Export there";
     ui.sheet = el(
       'div',
       {
@@ -95,18 +101,15 @@ Object.assign(UI, {
           'div.shortcut-title',
           {},
           el('span', {}, '[ FLAME GRAPH ]'),
+          save,
           this.button('✕', () => this.toggleFlame(false), '.small.quiet')
         ),
         el('div.flame-head', {}, which, ui.sums),
         ui.graph,
         ui.says,
-        el('div.shortcut-head', {}, 'TAKES LONGEST ITSELF'),
+        ui.listHead,
         ui.list,
-        el(
-          'div.shortcut-foot',
-          {},
-          'click a piece to widen it · Export in Diagnostics takes all of it along · Esc'
-        )
+        ui.foot
       )
     );
     document.body.append(ui.sheet);
@@ -163,6 +166,10 @@ Object.assign(UI, {
     const ui = this.flameUi;
     const { result } = Flame;
     if (!result) return;
+    const heard = ui.part === 'sound';
+    ui.listHead.hidden = ui.list.hidden = heard;
+    ui.foot.textContent = `${heard ? '' : 'click a piece to widen it · '}Export saves all of it as one file · Esc`;
+    if (heard) return this.drawFlameSound(result.sound);
     const { gpu } = result;
     const onCard = ui.part === 'card';
     const part =
@@ -174,8 +181,7 @@ Object.assign(UI, {
     const ms = (value) => value.toFixed(1);
     const budget = result.budget;
     const free = budget - part.busy - part.page;
-    const fact = (name, text, warn) =>
-      el(`span${warn ? '.warn' : ''}`, {}, el('small', {}, name), ` ${text}`);
+    const fact = this.flameFact;
     ui.sums.replaceChildren(
       ui.part === 'worst'
         ? fact('CAME AFTER', `${ms(part.gap)} ms`, part.gap > budget * 1.5)
@@ -212,6 +218,86 @@ Object.assign(UI, {
     ui.graph.replaceChildren(...rows.map((blocks) => el('div.flame-row', {}, blocks)));
     ui.list.replaceChildren(...this.flameHeaviest(part.tree, budget));
     this.sayFlame(null);
+  },
+
+  flameFact(name, text, warn) {
+    return el(`span${warn ? '.warn' : ''}`, {}, el('small', {}, name), ` ${text}`);
+  },
+
+  /* what a live input heard (Flame.sound), or that there was none */
+  drawFlameSound(sound) {
+    const ui = this.flameUi;
+    ui.says.title = '';
+    if (!sound) {
+      ui.sums.replaceChildren();
+      ui.graph.replaceChildren();
+      ui.says.textContent = 'No device or tab was open as the sound input while this was recorded.';
+      return;
+    }
+    const { loudest, usual, clipped, gain, hits, each, lines, chrome, muted } = sound;
+    const db = (value) => (value <= Flame.QUIET ? 'silent' : `${value.toFixed(0)} dB`);
+    const quiet = loudest < -30;
+    ui.sums.replaceChildren(
+      this.flameFact('LOUDEST', db(loudest), quiet || clipped > 0),
+      this.flameFact('USUAL', db(usual)),
+      this.flameFact('GAIN', `+${gain} dB`),
+      this.flameFact('BEATS', hits.beat),
+      this.flameFact('HITS', `${hits.high} high, ${hits.mid} mid, ${hits.bass} bass`)
+    );
+    const lane = (name, column, bit, line) =>
+      this.flameLane(
+        name,
+        each.map((one) => one[column] / 100),
+        each.map((one) => (one[6] & bit ? 1 : 0)),
+        line
+      );
+    // (the level from −72 dB, about a quiet room, to the most there is)
+    const level = each.map((one) => clamp(1 + one[1] / 72, 0, 1));
+    ui.graph.replaceChildren(
+      this.flameLane(
+        'Level',
+        level,
+        each.map((one) => (one[6] & 8 ? 1 : 0))
+      ),
+      lane('High', 5, 4, lines.high),
+      lane('Mid', 4, 2, lines.mid),
+      lane('Bass', 3, 1, lines.bass)
+    );
+    const changed = [
+      chrome.autoGainControl && 'changes the volume by itself',
+      chrome.noiseSuppression && 'takes out noise',
+      chrome.echoCancellation && 'takes out echo',
+    ].filter(Boolean);
+    ui.says.textContent = [
+      muted || loudest <= Flame.QUIET
+        ? 'Nothing came in: the input is muted or silent.'
+        : clipped
+          ? `Too loud: ${plural(clipped, 'frame')} reached the most there is (0 dB). Turn the input down.`
+          : quiet
+            ? gain
+              ? `Quiet, lifted here by its Gain of ${gain} dB.`
+              : "Quiet: turn it up in the system, or raise its Gain (the sound's Input)."
+            : 'A good level.',
+      changed.length ? `Chrome ${changed.join(', ')}.` : '',
+      'Ticks: beats and hits. Dashes: the trigger lines.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  },
+
+  /* one curve over the recording: `values` 0–1, `hits` 0 or 1, `line` 0–1 or none (all numbers of ours) */
+  flameLane(name, values, hits, line) {
+    const x = (i) => ((i / Math.max(1, values.length - 1)) * 1000).toFixed(1);
+    const y = (value) => (100 - value * 100).toFixed(1);
+    const curve = values.map((value, i) => `L${x(i)} ${y(value)}`).join('');
+    const ticks = hits.map((hit, i) => (hit ? `M${x(i)} 0V14` : '')).join('');
+    const picture = el('div.flame-curve');
+    picture.innerHTML =
+      '<svg viewBox="0 0 1000 100" preserveAspectRatio="none">' +
+      `<path class="fill" d="M0 100${curve}L1000 100Z"/><path class="ticks" d="${ticks}"/>` +
+      (line === undefined ? '' : `<path class="line" d="M0 ${y(line)}H1000"/>`) +
+      '</svg>';
+    return el('div.flame-lane', {}, el('small', {}, name), picture);
   },
 
   /* one piece: `from` and `share` of the width; `above`: the pieces it lies under, itself last */

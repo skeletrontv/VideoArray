@@ -242,8 +242,7 @@ Object.assign(UI, {
   },
 
   /* all of it as a file, or on the clipboard */
-  async exportDiagnostics(copy = false) {
-    const { said } = this.diagUi;
+  async exportDiagnostics(copy = false, said = this.diagUi.said) {
     try {
       const text = JSON.stringify(await Diagnostics.report(), null, 1);
       const when = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
