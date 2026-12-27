@@ -663,6 +663,7 @@ const Compositor = {
       !Sound.reacting(project) &&
       !project.logos.on &&
       !project.countdown.on &&
+      !EventName.on(project) &&
       !Borders.on(project) &&
       !layout.bezels.length &&
       !Bulge.any(project) &&
@@ -923,6 +924,7 @@ const Compositor = {
     Scenes.drawTransition(ctx, project, time); // the timeline's scene changes, over everything
     Masks.draw(ctx, project, layout, time); // the timeline's masks: black where they're closed, but never over what follows
     Countdown.draw(ctx, project, layout, time); // the New Year countdown on screens 1–4, over even that
+    EventName.draw(ctx, project, layout, time); // the event's name over the three in a row, when the countdown can spare them
     this.colourOver(ctx, project, layout); // the filters that colour all of it
     Bulge.draw(ctx, project, layout); // and all of it bends with the cell
     ctx.globalAlpha = 1;
