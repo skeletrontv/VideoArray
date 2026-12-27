@@ -244,7 +244,9 @@ and write video, which other browsers don't fully support yet.
         tap along (_Tap_, or **T**): from the second tap it's the taps' average, and the first tap is the 1. A music file
         that's loaded neither plays nor renders meanwhile.
     - A device or a tab only moves the preview; renders use a track, so _● Record_ what comes in to render with it (it
-      starts the preview from the top, so what you record lines up with the picture).
+      starts the preview from the top, so what you record lines up with the picture). _Gain_ (0 to +36 dB) lifts one whose
+      bars stay low: the bars, the trigger lines and all that follows them. Each input keeps its own on this computer, and
+      recordings are kept as they came in.
     - _Count_: 4, 8 or 16 beats. _This is the 1_ (or **Shift+T**) makes the beat playing now the 1.
     - _BPM_ beside the Input button only shows the tempo of the input in use, over the count, the beat playing now lit.
     - _Trigger lines_: click or drag on a bar to place its line; a double click puts it back. The line fires once as
