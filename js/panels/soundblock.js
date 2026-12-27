@@ -197,6 +197,16 @@ Object.assign(UI, {
     ui.count.classList.add('tight');
     ui.sensitivity = this.amount((value) => set((audio) => (audio.sensitivity = value), true));
     ui.sensitivityRow = this.row('Sensitivity', ui.sensitivity, ui.sensitivity.readout);
+    ui.gain = this.range(
+      0,
+      Sound.GAIN_MOST,
+      1,
+      (value) => Sound.setGain(value),
+      (value) => `+${value}`
+    );
+    ui.gain.setAttribute('aria-label', 'Gain, dB');
+    ui.gainRow = this.row('Gain', ui.gain, ui.gain.readout);
+    ui.gainRow.title = 'Lifts a quiet input, in dB. Kept for each input';
     ui.countBox = el(
       'div.sound-count',
       {},
@@ -226,7 +236,7 @@ Object.assign(UI, {
         {},
         'Input',
         this.info(
-          "What the picture reacts to. One at a time: checking one takes the place of the other.\n\nDevice: a microphone, a line in, or on Windows a loopback input such as Stereo Mix, which hears what the computer plays. Opened from a folder, Chrome may not tell the app their names: then it asks you which.\n\nTab or screen: in Chrome's window pick the tab that plays (a YouTube tab) or Entire screen, and tick Share audio. Headphones are fine: the app hears the sound before it reaches them.\n\nThese two only move the preview. Renders use a track: load a music file, or Record what comes in.\n\nMusic file: analysed once, and the preview and the render read the same analysis, so they match. It goes by its own tempo. Only Save with clips keeps the track: otherwise load it again after reopening.\n\nBPM: a steady beat and no sound; a loaded track isn't played or rendered then. Type the tempo, pick one, or tap along (Tap, or T): from the second tap on it's your taps' average, and the first tap is the 1. A plain drum pattern moves the bars: low and mid take turns, high on the half beats.\n\nCount: beats are counted 1 to 4, 8 or 16. The boxes under each effect are its beats. Sensitivity finds more or fewer hits, for the swaps and live sources too, until you place a band's line."
+          "What the picture reacts to. One at a time: checking one takes the place of the other.\n\nDevice: a microphone, a line in, or on Windows a loopback input such as Stereo Mix, which hears what the computer plays. Opened from a folder, Chrome may not tell the app their names: then it asks you which.\n\nTab or screen: in Chrome's window pick the tab that plays (a YouTube tab) or Entire screen, and tick Share audio. Headphones are fine: the app hears the sound before it reaches them.\n\nThese two only move the preview. Renders use a track: load a music file, or Record what comes in.\n\nGain: for a device or tab whose bars stay low. Turn it up until the loud moments fill the bars; +6 dB doubles them. Each input keeps its own, on this computer. A recording is kept as it came in.\n\nMusic file: analysed once, and the preview and the render read the same analysis, so they match. It goes by its own tempo. Only Save with clips keeps the track: otherwise load it again after reopening.\n\nBPM: a steady beat and no sound; a loaded track isn't played or rendered then. Type the tempo, pick one, or tap along (Tap, or T): from the second tap on it's your taps' average, and the first tap is the 1. A plain drum pattern moves the bars: low and mid take turns, high on the half beats.\n\nCount: beats are counted 1 to 4, 8 or 16. The boxes under each effect are its beats. Sensitivity finds more or fewer hits, for the swaps and live sources too, until you place a band's line."
         )
       ),
       kind('device', 'Device', 'A microphone, a line in or a loopback input', ui.devices),
@@ -435,7 +445,9 @@ Object.assign(UI, {
     }
     ui.screen.disabled = recording;
     ui.liveBox.hidden = !live;
-    if (live) ui.kinds[kind].rest.append(ui.liveBox);
+    ui.gainRow.hidden = !live;
+    ui.gain.show(Sound.gain());
+    if (live) ui.kinds[kind].rest.append(ui.gainRow, ui.liveBox);
     ui.record.hidden = recording;
     ui.stop.hidden = !recording;
     ui.clear.hidden = !Sound.loaded;
