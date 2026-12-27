@@ -465,6 +465,13 @@ in turn), or pick it in a cell's source picker.
   exposure and focus. An input finds its device again by itself, also after it was unplugged; with two of
   the same name it asks you.
 
+### Event name
+
+Under _Overlays_, _Data_: two lines over three screens side by side (the wall's row of three, else cells 1–3), a word on each. The first is
+there briefly, then it glitches into the second: RED · ROOF · CHURCH, then NIGHTS · OF · WORSHIP. It comes every so many seconds, each time the
+sequence gets to a scene you pick, or both, over whatever plays. With _First line only then_ the first line comes with that scene alone. The countdown goes first: no name during a time check, in
+the last ten minutes before midnight, or while the year is up.
+
 ### Borders
 
 The **Overlays** tab (left panel in _Scenes_) has two halves: **Borders**, drawn round the screens, and **Data**, which has the countdown.
@@ -895,6 +902,7 @@ js/logos.js           Logos: logo placement and timing, image cells
 js/generators.js      GEN_PATTERNS, Generators: live sources (a cell source drawn with WebGL), and their ASCII patterns
 js/newyear.js         NewYear: what follows the countdown's midnight (to black, the year strobing, fireworks)
 js/midnightgrid.js    MidnightGrid: the code grid over every screen just before that, and the black after it
+js/eventname.js       EventName: the event's name over three screens in a row, two lines of a word each
 js/borders.js         Borders: when the borders (Gothic edge, Outline) come and go, one at a time
 js/gothic.js          Gothic: the Gothic edge round the screens (stone, limbs, red signs)
 js/genshapes.js       GEN_STYLES, GEN_PALETTES, GEN_LOOKS, GenShapes: their lines, 3D shapes, colours and ready-made looks
@@ -981,7 +989,7 @@ js/panels/*.js        views.js (the bar along the top), sequencer.js (the Sequen
                       section: library (+ generate: test cards; formatting; drive; loops; browser.js: the Library
                       view's file browser and your folders), images, wall (+ the wall editor), scenes, presets,
                       project, preview, composition (+ Fill), swaps (Transitions; + pixelsort: its settings),
-                      logos, audio (Sound effects), mosh, look (+ Frame), live, cameras, countdown, newyear, borders, gothic and edge (Overlays), cell, export
+                      logos, audio (Sound effects), mosh, look (+ Frame), live, cameras, countdown, newyear, eventname, borders, gothic and edge (Overlays), cell, export
                       (+ batch), shortcuts; and
                       transport.js, the bar under the preview (ruler, readouts, REC, full screen);
                       soundblock.js, the sound's block left of it (input, BPM, trigger lines)

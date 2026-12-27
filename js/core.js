@@ -206,6 +206,7 @@ const Project = {
       countdown: Countdown.defaults(), // the New Year countdown on screens 1–4 (countdown.js, Scenes, Overlays)
       gothic: Gothic.defaults(), // stone, thorns and red signs round the screens' edges (gothic.js, Scenes, Overlays)
       borders: Borders.defaults(), // when those two come and go (borders.js, Scenes, Overlays)
+      eventName: EventName.defaults(), // the event's name over three screens in a row (eventname.js, Scenes, Overlays)
       // the grid all scenes share: COMPOSITION_KEYS as last set (Scenes.keepGrid); `ownGrid`: the open scene has its own
       composition: null,
       ownGrid: false,
@@ -433,6 +434,7 @@ const Project = {
     project.countdown = Object.assign(Countdown.defaults(), data && data.countdown);
     project.gothic = Gothic.normalise(data && data.gothic);
     project.borders = Borders.normalise(data && data.borders);
+    project.eventName = EventName.normalise(data && data.eventName);
     project.timeline = Object.assign(this.timelineDefaults(), data && data.timeline);
     // a timeline saved before the sequencer: its items one after another on the base layer
     const timeline = project.timeline;
