@@ -10,7 +10,8 @@
  * reads those arrays at the composition time (`Sound.values`, `Sound.beats`), so the render matches the preview.
  *
  * Live mode: while recording, or while an input is open and the sound is on, the preview reacts to what the input
- * hears right now. A render always uses the analysed track (record first).
+ * hears right now. A render always uses the analysed track (record first). Its Gain (`Sound.gain`, dB, kept by this
+ * browser for each input by name) lifts the levels and what counts as sound at all; a recording is kept as it came in.
  *
  * Trigger lines: bass, mid and high each have a line (`Sound.line`: `audio.lines`, else AUDIO_LINES). A reaction with
  * `how: 'trigger'` fires once as its band comes up over the line, and again only after the band has dropped a
@@ -73,6 +74,8 @@ const Sound = {
   LINE_GAP: 0.12, // …and this many seconds after the last time
   TOP_HALF: 60, //  a live input: seconds until the loudest moment counts for half (what its levels are measured by)
   TOP_FLOOR: 3e-5, // and nothing quieter than this fills a bar: a silent room's noise
+  GAIN_KEY: 'videoarray.gains', // localStorage: { input name: dB }
+  GAIN_MOST: 36, // dB
   TAP_RESET: 2, // seconds without a tap start a new tempo
   taps: [], //     { wall, clock } of the taps so far
   ctx: null,
@@ -1146,12 +1149,34 @@ const Sound = {
       lastBeat: -1,
       recording: false,
     };
+    this.live.gain = clamp(
+      Number(Saved.read(this.GAIN_KEY, {})[this.gainName(this.live.name)]) || 0,
+      0,
+      this.GAIN_MOST
+    );
     for (const track of stream.getAudioTracks()) track.onended = () => this.closeInput();
     // one input at a time: the BPM is off (a loaded track is what a render goes by, and what's back when this closes)
     Object.assign(Project.data.audio, { on: true, input: Project.data.audio.name ? 'file' : 'none' });
     Schedule.mediaChanged();
     Project.changed('audio');
     Bus.emit('sound');
+  },
+
+  /* The open input's gain in dB. The same device can be open as itself or as Chrome's default ("Default - …"). */
+  gain() {
+    return this.live ? this.live.gain || 0 : 0;
+  },
+
+  setGain(db) {
+    if (!this.live) return;
+    this.live.gain = clamp(db, 0, this.GAIN_MOST);
+    const gains = Saved.read(this.GAIN_KEY, {});
+    gains[this.gainName(this.live.name)] = this.live.gain;
+    Saved.write(this.GAIN_KEY, gains);
+  },
+
+  gainName(name) {
+    return name.replace(/^(Default|Communications) - /, '');
   },
 
   closeInput() {
@@ -1196,6 +1221,9 @@ const Sound = {
       high: band(4000, 12000),
       level: band(20, 12000),
     };
+    // the gain goes on after the loudest is found: before it, it would only raise what the levels are measured by
+    const gain = Math.pow(10, this.gain() / 20);
+    const floor = this.TOP_FLOOR / gain;
     const values = live.values;
     const now = ctx.currentTime;
     const gone = clamp(now - live.heard, 0, 1);
@@ -1208,7 +1236,7 @@ const Sound = {
       live.peaks[key] = Math.max(raw[key], live.peaks[key] * 0.9995); // slowly forgets loud moments
       // the levels forget much slower, so a quiet stretch stays quiet and doesn't creep up over the trigger lines
       live.tops[key] = Math.max(raw[key], live.tops[key] * fade, this.TOP_FLOOR);
-      values[key] = Math.max(clamp(raw[key] / live.tops[key], 0, 1), values[key] * 0.9);
+      values[key] = Math.max(clamp((raw[key] * gain) / live.tops[key], 0, 1), values[key] * 0.9);
     }
     const keep = (source, index) => {
       const list = live.recent[source];
@@ -1227,7 +1255,7 @@ const Sound = {
         if (!fires) continue; // (the line decides, not the detector)
       } else if (
         raw[key] < hit.average * needs ||
-        raw[key] < Math.max(live.peaks[key] * 0.3, this.TOP_FLOOR) ||
+        raw[key] < Math.max(live.peaks[key] * 0.3, floor) ||
         now - hit.at < 0.12
       )
         continue;
@@ -1239,7 +1267,7 @@ const Sound = {
     const strictness = 1.9 - 0.8 * clamp(Project.data.audio.sensitivity, 0, 1);
     if (
       raw.bass > live.average * strictness &&
-      raw.bass > Math.max(live.peaks.bass * 0.3, this.TOP_FLOOR) && // (a paused tab, a silent room: no beats)
+      raw.bass > Math.max(live.peaks.bass * 0.3, floor) && // (a paused tab, a silent room: no beats)
       now - live.lastBeat > 0.15
     ) {
       live.lastBeat = now;

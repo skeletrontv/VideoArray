@@ -100,7 +100,8 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   `audio.lines[band]`, null until placed, when `AUDIO_LINES` only draws it. A band's hits (`Sound.hitTimes`) come from the line only
   once it's placed, so older projects keep theirs; an effect with `how: 'trigger'` always goes by the line (`Sound.fired`,
   `crossTimes`: once a crossing, again below `REARM` of the line). Live levels are measured against `tops`, which fade slowly
-  (`TOP_HALF`), so a line holds when the room gets quieter. With only a BPM `values.made` is a pattern for the bars and the
+  (`TOP_HALF`), so a line holds when the room gets quieter. An input's Gain (`Sound.gain`, dB, this browser's, by the input's name) multiplies
+  what is measured against them (before the analyser `tops` would cancel it) and lowers `TOP_FLOOR` alike. With only a BPM `values.made` is a pattern for the bars and the
   effects; the bands themselves stay 0, so live sources draw as before. Layout: `#sound` is a size container (compact at the
   play bar's height where no ruler is beside it), `--sound` wide, under the play bar below a window of 1340.
 - Countdown (`countdown.js`, panel `js/panels/countdown.js`, the Overlays tab in Scenes, its Data half; each piece of data is a `.fold.starts-open` in `#data`): `project.countdown` draws

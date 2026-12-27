@@ -274,7 +274,9 @@ Object.assign(UI, {
         : clipped
           ? `Too loud: ${plural(clipped, 'frame')} reached the most there is (0 dB). Turn the input down.`
           : quiet
-            ? 'Quiet: turn the input up in the system, or bring it closer.'
+            ? gain
+              ? `Quiet, lifted here by its Gain of ${gain} dB.`
+              : "Quiet: turn it up in the system, or raise its Gain (the sound's Input)."
             : 'A good level.',
       changed.length ? `Chrome ${changed.join(', ')}.` : '',
       'Ticks: beats and hits. Dashes: the trigger lines.',

@@ -534,6 +534,46 @@ function check(ok, message) {
   await page.waitForTimeout(1500);
   const stopped = await page.evaluate(() => listen(1500));
   check(stopped.pulse < 0.01, `and stops when the device goes quiet ${say(stopped)}`);
+  // Gain: after one loud bang, music a tenth as loud barely moves the bars; +20 dB fills them, and nothing else changes it
+  const gained = await page.evaluate(async () => {
+    const { tops } = Sound.live;
+    for (const band of ['bass', 'mid', 'high', 'level']) tops[band] = Math.max(tops[band], 0.0001) * 10;
+    const top = async () => {
+      const timer = setInterval(kick, 500);
+      await new Promise((done) => setTimeout(done, 800)); // (the bars fall back first)
+      let most = 0;
+      const until = performance.now() + 1500;
+      while (performance.now() < until) {
+        most = Math.max(most, Sound.live.values.bass);
+        await new Promise(requestAnimationFrame);
+      }
+      clearInterval(timer);
+      return most;
+    };
+    const { gain, gainRow, kinds } = UI.soundUi;
+    const before = await top();
+    gain.value = 20;
+    gain.dispatchEvent(new Event('input'));
+    const after = await top();
+    const shown =
+      !gainRow.hidden && kinds.device.rest.contains(gainRow) && gain.readout.textContent === '+20';
+    await UI.openInput(''); // (again: it is kept for this input)
+    const kept = Sound.gain();
+    UI.refreshInputPop();
+    const slider = gain.value;
+    const { name } = Sound.live;
+    const same = Sound.gainName(`Default - ${name}`) === Sound.gainName(name);
+    Sound.setGain(0);
+    return { before, after, shown, kept, slider, same };
+  });
+  check(
+    gained.before < 0.25 && gained.after > 0.7,
+    `Gain lifts a quiet device's bars (${gained.before.toFixed(2)} → ${gained.after.toFixed(2)} at +20 dB)`
+  );
+  check(
+    gained.shown && gained.kept === 20 && gained.slider === '20' && gained.same,
+    `its slider is under Device, and the input keeps it ${JSON.stringify(gained)}`
+  );
   const jumped = await page.evaluate(async () => {
     kick();
     await new Promise((done) => setTimeout(done, 1200));
