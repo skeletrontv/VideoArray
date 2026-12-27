@@ -16,6 +16,9 @@
  * exactly where it has them, and the larger of the two counts. Decoding clips and putting the page on the screen are
  * not in it: Chrome tells a page nothing of those.
  *
+ * With a mic, line in or tab open, what it heard is noted at every frame too (`hear`): how loud it came in, the bars
+ * made from it, and what counted as a hit.
+ *
  * What comes out (`result`) has the names of functions and looks in it, never of the user's files or sources, so
  * Diagnostics.report() takes it along. panels/flame.js draws it.
  */
@@ -41,6 +44,7 @@ const Flame = {
       'Logos.draw Cameras.picture CameraFx.draw Wall.drawView SecondScreen.show Generators.paintNow UI.drawLive'
     ).split(' ')
   ),
+  QUIET: -120, //     dB that stand for silence
   DRAWS: /^graphics card\.draw/, // the WebGL calls the timer queries go round
   recording: false,
   probing: false, //  this frame is drawn step by step for the graphics card's times
@@ -234,6 +238,8 @@ const Flame = {
     this.slow = []; //   the longest frames whole, the longest first
     this.each = []; //   every frame: [ms into the composition, gap, ms in the app, ms in Chrome]
     this.seconds = []; // once a second: see `second`
+    this.heard = []; //  with a live input, every frame: see `hear`
+    this.counts = null;
     this.long = { frames: 0, ms: 0, layout: 0, scripts: {} };
     this.pressure = {};
     this.drew = false;
@@ -258,6 +264,7 @@ const Flame = {
     const round = (value) => Math.round(value * 10) / 10;
     const at = Math.round((Preview.time || 0) * 1000);
     this.each.push([at, round(gap), round(total), round(this.pageFrame)]);
+    this.hear(at);
     if (this.slow.length < this.SLOWEST || total > this.slow.at(-1).busy) {
       const { kids } = this.picture(this.root, (node) => [node.frame, node.times]);
       this.slow.push({
@@ -283,6 +290,69 @@ const Flame = {
       if (one.frame > this.FLOOD && !this.STAGES.has(one.name)) this.putBack(one);
       one.frame = 0;
     }
+  },
+
+  /* What the live input heard at a frame: [ms into the composition, loudest sample and loudness (dB below the most a
+     sample can be), the bass, mid and high bars in %, hits since the frame before]. A hit's bits: 1 bass, 2 mid, 4 high,
+     8 beat. Only numbers: nothing here could be played back. */
+  hear(at) {
+    const { live } = Sound;
+    if (!live) return;
+    const samples = (this.samples ||= new Float32Array(live.analyser.fftSize));
+    live.analyser.getFloatTimeDomainData(samples);
+    let peak = 0;
+    let sum = 0;
+    for (const value of samples) {
+      peak = Math.max(peak, Math.abs(value));
+      sum += value * value;
+    }
+    const { bass, mid, high } = live.hits;
+    const counts = [bass.count, mid.count, high.count, live.count];
+    const before = this.counts && this.counts.live === live ? this.counts.counts : counts;
+    this.counts = { live, counts };
+    const bars = [live.values.bass, live.values.mid, live.values.high].map((value) =>
+      Math.round(value * 100)
+    );
+    const hits = counts.reduce((bits, count, i) => bits | (count > before[i] ? 1 << i : 0), 0);
+    this.heard.push([at, this.decibels(peak), this.decibels(Math.sqrt(sum / samples.length)), ...bars, hits]);
+  },
+  /* an amplitude (1: the most a sample can be) in dB, silence as QUIET */
+  decibels(value) {
+    return Math.max(this.QUIET, Math.round(200 * Math.log10(value)) / 10);
+  },
+
+  /* all of it added up; null without a live input */
+  sound() {
+    const { live } = Sound;
+    const { heard } = this;
+    if (!live || !heard.length) return null;
+    const { audio } = Project.data;
+    const track = live.stream.getAudioTracks()[0];
+    const { sampleRate, channelCount, echoCancellation, noiseSuppression, autoGainControl } = track
+      ? track.getSettings()
+      : {};
+    const loud = heard.map((one) => one[2]).sort((a, b) => a - b);
+    const count = (bit) => heard.filter((one) => one[6] & bit).length;
+    const bands = (value) => Object.fromEntries(Object.keys(AUDIO_LINES).map((band) => [band, value(band)]));
+    return {
+      input: live.device === 'screen' ? 'tab or screen' : 'device', // (never its name)
+      on: Sound.liveOn(),
+      muted: !!track && track.muted, //   Windows or the mic itself gives nothing
+      sampleRate,
+      channelCount,
+      chrome: { echoCancellation, noiseSuppression, autoGainControl }, // what changes the sound before the app has it
+      loudest: Math.max(...heard.map((one) => one[1])), // dB
+      usual: loud[loud.length >> 1], //                    dB, half the time it's under this
+      quietest: loud[Math.floor(loud.length / 10)], //     dB, a tenth of the time it's under this
+      clipped: heard.filter((one) => one[1] >= -0.1).length, // frames that reached the most there is
+      gain: live.gain || 0, //            dB the app adds
+      sensitivity: audio.sensitivity,
+      lines: bands((band) => Sound.line(Project.data, band)),
+      placed: bands((band) => Sound.placed(Project.data, band)), // …and does the line decide the hits?
+      tops: bands((band) => this.decibels(live.tops[band])), //      dB: what a full bar is measured by, at the end
+      hits: { bass: count(1), mid: count(2), high: count(4), beat: count(8) },
+      each: heard, //                     every frame: see `hear`
+    };
   },
 
   /* How things stood, once a second. In a long recording this tells what the slow stretches had in common. */
@@ -409,6 +479,7 @@ const Flame = {
       slow: this.slow.slice(1), //      the next longest
       each: this.each, //               every frame: [ms into the composition, gap, ms in the app, ms in Chrome]
       everySecond: this.seconds,
+      sound: this.sound(), //           what the live input heard
       longFrames: this.long, //         frames Chrome calls long (over 50 ms), what ran in them, and layout forced in them
       processor: this.pressure, //      times Chrome said how loaded all of the processor is
       settings: this.settings(),

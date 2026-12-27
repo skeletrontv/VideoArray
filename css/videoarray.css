@@ -1562,8 +1562,7 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background:
-    repeating-linear-gradient(
+  background: repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -2282,7 +2281,7 @@ body.dropping #drop-hint {
   margin-bottom: 12px;
 }
 .flame-head .toggles {
-  flex: 0 0 380px;
+  flex: 0 0 480px;
 }
 .flame-sums {
   display: flex;
@@ -2333,6 +2332,41 @@ button.flame-block.hot {
 button.flame-block:hover {
   outline: 1px solid var(--fg);
   outline-offset: -1px;
+}
+/* what a live input heard: a curve each for the level and the bands */
+.flame-lane {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.flame-lane small {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.flame-curve {
+  height: 72px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.flame-curve svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.flame-curve path {
+  fill: none;
+  stroke: var(--fg);
+  vector-effect: non-scaling-stroke;
+}
+.flame-curve .fill {
+  fill: color-mix(in srgb, var(--fg) 30%, var(--ink));
+  stroke: none;
+}
+.flame-curve .line {
+  stroke-dasharray: 4 4;
 }
 .flame-says {
   min-height: 34px;

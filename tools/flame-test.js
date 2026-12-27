@@ -6,7 +6,8 @@
  * sources in cells and of the Live view has the pieces in the right places and times that add up; the longest frame
  * is no shorter than the average one; every method and canvas call is put back afterwards, also when stopped; what
  * played goes on, and what stood still stands still again; Diagnostics' export has it without the user's names; the
- * window opens, widens a piece and closes; no frames are asked for afterwards. No clips.
+ * window opens, widens a piece and closes; no frames are asked for afterwards; a made-up
+ * microphone's level, bars and hits are in it, without its name. No clips.
  */
 'use strict';
 
@@ -52,7 +53,9 @@ const under = (kids, names) =>
 const all = (kids) => kids.flatMap((kid) => [kid, ...all(kid.kids)]);
 
 (async () => {
-  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+  const browser = await chromium.launch({
+    args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
+  });
   const page = await browser.newPage({ viewport: { width: 1600, height: 950 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -307,6 +310,52 @@ const all = (kids) => kids.flatMap((kid) => [kid, ...all(kid.kids)]);
     'the length can be chosen, and is kept'
   );
 
+  // ── what a microphone heard: a low tone at 0.1 (−20 dB) for 0.1 s every half second ──
+  check(grid.sound === null, 'without a live input there is no sound in it');
+  await page.evaluate(async () => {
+    const ctx = new AudioContext();
+    const tone = new OscillatorNode(ctx, { frequency: 80 });
+    const loud = new GainNode(ctx, { gain: 0 });
+    for (let i = 0; i < 400; i++) {
+      loud.gain.setValueAtTime(0.1, ctx.currentTime + i * 0.5);
+      loud.gain.setValueAtTime(0, ctx.currentTime + i * 0.5 + 0.1);
+    }
+    const out = ctx.createMediaStreamDestination();
+    tone.connect(loud).connect(out);
+    tone.start();
+    const [track] = out.stream.getAudioTracks();
+    Object.defineProperty(track, 'label', { value: 'Secret microphone' });
+    navigator.mediaDevices.getUserMedia = async () => out.stream;
+    await Sound.openInput('');
+    UI.recordFlame();
+  });
+  await page.waitForFunction(() => !UI.flameUi.sheet.hidden, null, { timeout: 60000 });
+  await page.click('#flame button:text-is("Sound input")');
+  const { sound, frames: noted } = await page.evaluate(() => Flame.result);
+  check(
+    sound.each.length === noted && Math.abs(sound.loudest + 20) < 1 && sound.quietest < -60,
+    `${noted} frames of a microphone: loudest ${sound.loudest} dB, usual ${sound.usual}, quietest ${sound.quietest}`
+  );
+  check(
+    sound.hits.beat >= 2 && sound.hits.bass >= 2 && sound.each.some((one) => one[3] > 60),
+    `its beats, hits and bars: ${JSON.stringify(sound.hits)}`
+  );
+  check(
+    (await page.locator('.flame-lane').count()) === 4 &&
+      /A good level/.test(await page.textContent('.flame-says')) &&
+      !(await page.isVisible('.flame-list')),
+    `and the window shows them: ${await page.textContent('.flame-sums')}`
+  );
+  if (shots) await page.screenshot({ path: path.join(shots, 'flame-sound.png') });
+  check(
+    !/secret/i.test(await page.evaluate(async () => JSON.stringify(await Diagnostics.report()))),
+    "Export doesn't name the microphone"
+  );
+  await page.click('#flame button:text-is("App")');
+  check(await page.isVisible('.flame-list'), 'and the graph is back with a click');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => Sound.closeInput());
+
   // ── stopped half way ──
   await page.evaluate(() => {
     Clock.play();
@@ -321,7 +370,7 @@ const all = (kids) => kids.flatMap((kid) => [kid, ...all(kid.kids)]);
     frames: Flame.result.frames,
   }));
   check(
-    !stopped.changed.length && stopped.playing && stopped.frames === grid.frames,
+    !stopped.changed.length && stopped.playing && stopped.frames === noted,
     'stopped, all is put back, it plays on and the last recording stays'
   );
 
