@@ -120,6 +120,7 @@ const Flame = {
       Places,
       Presets,
       Preview,
+      Program,
       Project,
     },
     ...{ ProxyMaker, Recents, Scenes, Schedule, ScrollHints, SecondScreen, SlicePictures, Sound, Statues },

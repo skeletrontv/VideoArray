@@ -276,9 +276,24 @@ const Preview = {
   },
   fresh: false,
 
+  /* what it shows: what goes out in the Render view, else the project as it's edited */
+  subject() {
+    return UI.view === 'render' ? Program.project() : Project.data;
+  },
+
+  /* nobody sees anything: it's covered, and nothing is out on another monitor */
+  unwatched() {
+    return !SecondScreen.on && this.covered();
+  },
+
+  /* every cell's player, those of the other monitors included */
+  allPlayers() {
+    return SecondScreen.feed ? [...this.players, ...SecondScreen.feed.players] : this.players;
+  },
+
   /* The preview can't be seen: its area is hidden (the Live view's own preview), or an editor covers it. */
   covered() {
-    if (SecondScreen.on) return false; // (it shows there)
+    if (SecondScreen.mirrors) return false; // (it shows there)
     const { classList } = document.body;
     return this.areaHidden || classList.contains('wall-editing') || classList.contains('loop-editing');
   },
@@ -314,7 +329,7 @@ const Preview = {
       this.bide();
       this.moveLoop();
       if (!document.hidden || SecondScreen.on) return;
-      for (const player of this.players) for (const deck of player.decks) deck.hold();
+      for (const player of this.allPlayers()) for (const deck of player.decks) deck.hold();
     });
     this.rebuild();
     this.wake();
@@ -323,12 +338,13 @@ const Preview = {
   /* After any change to the project: a player per cell and the layout; the canvas and the grid overlay only when
      the grid, the output size or the background changed (most edits, like a slider being dragged, leave them). */
   rebuild() {
+    SecondScreen.sync(); // (first: what's out keeps the players it has)
     const project = Project.data;
     this.dirty = true;
     this.layout = Layout.compute(project);
     this.relayout = true; // draw() picks the scene again
-    const { width, height, background } = project;
-    const shape = JSON.stringify([width, height, background, project.cells.length, this.layout]);
+    const { width, height } = project;
+    const shape = this.shapeOf(project, this.layout);
     const reshaped = shape !== this.shape;
     this.shape = shape;
     if (reshaped) {
@@ -345,15 +361,30 @@ const Preview = {
     else this.drawOverlayLabels();
   },
 
+  /* what makes the cells' pictures start afresh when it changes: the grid, the output, and which scene it is */
+  shapeOf({ width, height, background, cells, sceneItem, sceneName, programName }, layout) {
+    return JSON.stringify([
+      width,
+      height,
+      background,
+      cells.length,
+      layout,
+      sceneItem,
+      sceneName,
+      programName,
+    ]);
+  },
+
   /* Fit the canvas to the preview area, at screen resolution (× the Size setting), never above the output size.
      Full screen fills the screen; otherwise a margin is left round it. `reshaped`: the grid changed. */
   resize(reshaped = false) {
+    SecondScreen.sync();
     const project = Project.data;
     const area = $('#preview-area');
     const ratio = window.devicePixelRatio || 1;
     this.reshaped ||= reshaped;
     this.areaHidden = area.clientWidth < 40 || area.clientHeight < 40;
-    if (this.areaHidden && !SecondScreen.on) {
+    if (this.areaHidden && !SecondScreen.mirrors) {
       this.dirty = true;
       return; // (the live preview is there): keep the last size
     }
@@ -363,7 +394,8 @@ const Preview = {
       : Math.min((area.clientWidth - margin) / project.width, (area.clientHeight - margin) / project.height);
     const cssW = Math.max(1, Math.floor(project.width * fit));
     const cssH = Math.max(1, Math.floor(project.height * fit));
-    const scale = Math.min(1, Math.max(fit * ratio, SecondScreen.scale(project))) * this.size();
+    const there = SecondScreen.mirrors ? SecondScreen.scale(project) : 0;
+    const scale = Math.min(1, Math.max(fit * ratio, there)) * this.size();
     this.wake(); // (back in view, there may be something to draw)
     if (!this.reshaped && scale === this.scale && fit === this.cssScale) return; // back as it was
     this.dirty = true;
@@ -481,7 +513,12 @@ const Preview = {
       this.dirty = this.fresh = false;
       const began = performance.now();
       const at = Clock.playing ? this.moment : Clock;
-      Diagnostics.timed('grid', null, () => this.draw({ still, feed, reuse: Clock.playing && !changed, at }));
+      const options = { still, feed, reuse: Clock.playing && !changed, at };
+      SecondScreen.sync();
+      Diagnostics.timed('grid', null, () => {
+        if (!this.covered()) this.draw(options);
+        SecondScreen.draw(options);
+      });
       Diagnostics.frame('grid', null, now, performance.now() - began);
       this.drawn = (this.drawn || 0) + 1;
     }
@@ -500,13 +537,14 @@ const Preview = {
   /* Does the next animation frame have anything to do? */
   awake(now) {
     if (Clock.playing || Sound.live) return true;
-    if (this.covered()) return false;
+    if (this.unwatched()) return false;
     return this.dirty || this.fresh || this.settling(now) || this.ticking();
   },
 
   /* paused, with cells still waiting for their pictures */
   settling(now) {
-    return !this.settled && now - (this.changedAt || 0) < this.SETTLE_FOR;
+    const settled = this.settled && (!SecondScreen.feed || SecondScreen.feed.settled);
+    return !settled && now - (this.changedAt || 0) < this.SETTLE_FOR;
   },
 
   /* a live countdown runs with the computer's clock, played or not, once it has something to show */
@@ -519,7 +557,7 @@ const Preview = {
   sleep(now) {
     clearTimeout(this.napTimer);
     this.napTimer = null;
-    const quiet = Countdown.runs(Project.data) && !this.covered() ? Countdown.quiet(Project.data) : 0;
+    const quiet = Countdown.runs(Project.data) && !this.unwatched() ? Countdown.quiet(Project.data) : 0;
     const tidying = now - this.movedAt < this.REST_AFTER + FrameDeck.LINGER + 2000;
     if (!tidying && !quiet) return;
     this.napTimer = setTimeout(
@@ -539,7 +577,7 @@ const Preview = {
      everything 144 times a second); paused, when something changed, PAUSED_RATE times a second while cells are
      still seeking or live input plays, when a camera has a new frame, and when a live countdown shows something new; else never. */
   due(now) {
-    if (this.covered()) return false;
+    if (this.unwatched()) return false;
     if (Clock.playing) return this.nextFrame(now);
     this.lastFrameNo = -1;
     if (this.dirty) return true;
@@ -609,7 +647,7 @@ const Preview = {
     let cpu = 0;
     const last = this.deckCounts || new WeakMap();
     const next = new WeakMap();
-    for (const player of this.players) {
+    for (const player of this.allPlayers()) {
       for (const deck of player.decks) {
         if (!deck.fileId) continue;
         open++;
@@ -633,7 +671,7 @@ const Preview = {
       playing,
       open,
       cpu,
-      live: Clock.playing && !this.covered(),
+      live: Clock.playing && !this.unwatched(),
     };
     if (this.stats.live && !document.hidden) {
       const { fps, target } = this.stats;
@@ -719,6 +757,11 @@ const Preview = {
     // (what the last draw used stays, however long ago that was)
     Compositor.releaseUnused(Math.min(now - this.UNUSED_AFTER, this.movedAt), this.source);
     Mosh.release(this.mosh, this.UNUSED_AFTER);
+    const { feed } = SecondScreen;
+    if (feed) {
+      if (!Clock.playing) for (const player of feed.players) player.release(player.busy);
+      Mosh.release(feed.mosh, this.UNUSED_AFTER);
+    }
     Combined.release(this.UNUSED_AFTER);
     Bulge.release(this.shown || Project.data);
     CameraFx.release();
@@ -749,25 +792,27 @@ const Preview = {
   },
 
   drawFrame({ still = false, feed = false, reuse = false, at = Clock }) {
-    if (Clock.playing) Scenes.prepare(Project.data, at.time);
+    const subject = this.subject();
+    if (Clock.playing) Scenes.prepare(subject, at.time);
     // with the timeline on, the scene playing now (its own grid and cells); otherwise the project
     this.time = at.time;
-    const project = Scenes.at(Project.data, at.time, at.lap);
+    const project = Scenes.at(subject, at.time, at.lap);
     if (project !== this.shown || this.relayout) {
       // another scene's grid: repaint around the cells too (after an undo the project is a new object, but with
       // the same grid the cells keep their pictures while their clips load)
-      const shape = project === Project.data ? this.shape : null;
-      if (project !== this.shown && !(shape && shape === this.shownShape)) this.clearAll = true;
+      this.drawLayout = project === Project.data ? this.layout : Layout.compute(project);
+      const shape = this.shapeOf(project, this.drawLayout);
+      if (project !== this.shown && shape !== this.shownShape) this.clearAll = true;
       this.shownShape = shape;
       this.relayout = false;
       this.shown = project;
-      this.drawLayout = project === Project.data ? this.layout : Layout.compute(project);
       while (this.players.length < project.cells.length) this.players.push(new CellPlayer(this.holder));
       this.overlay.classList.toggle('timeline', project !== Project.data);
       still = feed = reuse = false;
     }
     const layout = this.drawLayout;
-    if (Clock.playing) Ahead.getReady(Project.data, at, this.scale);
+    // (one look ahead at a time: what's out on the other monitors comes first)
+    if (Clock.playing && (this !== Preview || !SecondScreen.feed)) Ahead.getReady(subject, at, this.scale);
     if (feed && !this.clearAll && this.source && !Matrix.wallMode(project)) this.drawFeeds(project, layout);
     else if (!still || this.clearAll || !this.source)
       this.drawCells(project, layout, reuse && !this.clearAll);
@@ -784,7 +829,7 @@ const Preview = {
     this.movedAt = performance.now();
     const resting = Matrix.resting(project, layout); // video matrix members show their group's lead
     const fed =
-      this.settings.view === 'wall' && project === Project.data && !SecondScreen.on
+      this.settings.view === 'wall' && project === Project.data && !SecondScreen.mirrors
         ? Wall.fedCells(project, layout)
         : null;
     if (reuse && Matrix.wallMode(project)) reuse = false; // wall clips are painted over the members' pictures
@@ -864,7 +909,7 @@ const Preview = {
   finish(project, layout, only = null) {
     if (!this.basing) {
       this.mosh.time = null; // (Mosh is off: its next frame starts afresh, and its pictures can go)
-      SecondScreen.show(this.canvas);
+      this.present();
       return; // the cells are on the screen already, and nothing goes over them
     }
     const ctx = this.ctx;
@@ -884,11 +929,16 @@ const Preview = {
     ctx.imageSmoothingQuality = Compositor.smoothing();
     Compositor.finish(ctx, this.source, this.scale, project, layout, this.time, this.mosh);
     ctx.restore();
-    SecondScreen.show(this.canvas);
+    this.present();
     if (!only) {
       ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
       this.drawView(ctx, layout, this.scale);
     }
+  },
+
+  /* the finished picture, before the 4:3 or Wall view: on to the other monitors */
+  present() {
+    if (SecondScreen.mirrors) SecondScreen.show(this);
   },
 
   /* The preview's view of the finished picture (the render is always the signal): 4:3 monitors or the wall. */
@@ -929,7 +979,7 @@ const Preview = {
   /* see CellPlayer.dropReleased */
   dropReleased() {
     let dropped = false;
-    for (const player of this.players) dropped = player.dropReleased() || dropped;
+    for (const player of this.allPlayers()) dropped = player.dropReleased() || dropped;
     if (dropped) this.dirty = true;
   },
 
@@ -939,7 +989,7 @@ const Preview = {
     Sound.stopPlayback();
     this.suspended = true;
     this.useBase(true); // the render's frames go on the screen: keep the cells' pictures for afterwards
-    for (const player of this.players) player.closeAll();
+    for (const player of this.allPlayers()) player.closeAll();
     Cameras.tend(); // (they pause too)
     FrameDeck.sweep(Infinity); // and their files: nothing sweeps them until resume
     this.wake(); // to show the render's frames

@@ -206,6 +206,7 @@ const UI = {
     this.buildEdge();
     this.buildGothic();
     this.buildCell();
+    this.buildScreens();
     this.buildExport();
     this.buildProject();
     this.buildPreviewSettings();
@@ -261,6 +262,7 @@ const UI = {
     Bus.on('cameras', () => {
       this.refreshCameras();
       this.refreshCell();
+      this.refreshProgram();
       Preview.drawOverlayLabels(); // (they say which are off)
     });
     Bus.on('thumb', (id) => {
@@ -311,6 +313,7 @@ const UI = {
     this.refreshLogos();
     this.refreshAudio();
     this.refreshCell();
+    this.refreshProgram();
     this.refreshExport();
     this.refreshWall();
     this.drawWallEditor();

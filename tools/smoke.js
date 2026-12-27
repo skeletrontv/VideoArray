@@ -2462,7 +2462,7 @@ async function fillOnePerCell(page) {
     .setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
   await pngPage.waitForFunction(() => Sound.buffer);
   await showAll(pngPage);
-  await pngPage.selectOption('#export select >> nth=1', 'png');
+  await pngPage.selectOption('#export select >> nth=0', 'png');
   await pngPage.locator('#export input[type=number]').first().fill('1');
   await pngPage.locator('#export input[type=number]').first().dispatchEvent('change');
   await pngPage.click('text=Render PNG frames…');
@@ -2547,11 +2547,11 @@ async function fillOnePerCell(page) {
       .setInputFiles(path.join(clips, 'Audio', 'clicks120.wav'));
     await helperPage.waitForFunction(() => Sound.buffer);
     await showAll(helperPage);
-    await helperPage.selectOption('#export select >> nth=1', 'ffmpeg');
+    await helperPage.selectOption('#export select >> nth=0', 'ffmpeg');
     await helperPage.waitForFunction(() => FfmpegHelper.status && FfmpegHelper.status.ffmpeg, null, {
       timeout: 15000,
     });
-    await helperPage.locator('#export select:visible').nth(2).selectOption('ffv1');
+    await helperPage.locator('#export select:visible').nth(1).selectOption('ffv1');
     await helperPage.locator('#export input[type=number]').first().fill('1');
     await helperPage.locator('#export input[type=number]').first().dispatchEvent('change');
     await helperPage.click('text=Render with ffmpeg');

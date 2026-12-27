@@ -16,7 +16,7 @@
     () => Diagnostics.init(),
     () => Project.load(),
     () => Preview.init(),
-    () => SecondScreen.init(), // (before the app's own keys)
+    () => SecondScreen.init(),
     () => UI.init(),
     () => Recents.init(),
     () => UI.openLaunch(true), // the launch window, over the project from last time

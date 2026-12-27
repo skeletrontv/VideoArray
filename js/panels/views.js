@@ -18,7 +18,8 @@
  *
  * The view belongs to this browser (Chrome.state.view), not the project. Scenes edits the working setup (the open
  * scene until saved), so the preview there shows it, not the sequence: entering Scenes turns the sequence off, entering the Sequencer turns
- * it on (when it has bars). Render plays whichever is on (the Export section's "Render" choice switches it).
+ * it on (when it has bars). Render shows what goes out (program.js, panels/screens.js): its
+ * Source switches between the two, or to a live source or a camera.
  */
 'use strict';
 
@@ -50,7 +51,7 @@ Object.assign(UI, {
       sequencer: true,
       gap: true,
     },
-    render: { label: 'Render', left: ['preview'], right: ['g-output'] },
+    render: { label: 'Render', left: ['preview'], right: ['g-output'] }, // (shows what goes out: program.js)
   },
 
   buildViews() {
@@ -142,8 +143,10 @@ Object.assign(UI, {
     if (!quiet && before !== key) {
       // the Scenes view edits the open scene, so it shows that; the Sequencer plays the sequence
       const timeline = Project.data.timeline;
-      const on =
-        key === 'scenes' ? false : key === 'sequencer' ? Scenes.bars(Project.data).length > 0 : timeline.on;
+      let { on } = timeline;
+      if (key === 'scenes') on = false;
+      else if (key === 'sequencer') on = Scenes.bars(Project.data).length > 0;
+      else if (key === 'render') on = Program.playing(Project.data); // (back to what's out on a monitor)
       if (on !== timeline.on) {
         timeline.on = on;
         Project.changed('scenes');

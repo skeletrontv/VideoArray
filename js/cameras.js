@@ -596,15 +596,17 @@ const Cameras = {
     const wanted = new Set();
     const shown = new Set();
     const project = Preview.shown || Project.data;
-    if (!document.hidden && !Preview.suspended) {
-      if (!Preview.covered())
-        for (const player of Preview.players) for (const id of player.cameras) shown.add(id);
+    const seen = (!document.hidden || SecondScreen.on) && !Preview.suspended;
+    if (seen) {
+      const out = SecondScreen.feed ? SecondScreen.feed.players : [];
+      for (const player of [...(Preview.covered() ? [] : Preview.players), ...out])
+        for (const id of player.cameras) shown.add(id);
       const input = UI.cameraTilesShown() && UI.cameraInput();
       if (input) for (const { id } of this.of(input)) shown.add(id);
     }
     for (const id of shown) wanted.add((this.find(project, id) || {}).input);
     const late = CameraMemory.tend(shown); // kept recording a while off screen
-    if (!document.hidden && !Preview.suspended) for (const id of late) wanted.add(id);
+    if (seen) for (const id of late) wanted.add(id);
     for (const [id, feed] of this.feeds) {
       if (feed.state !== 'live' || feed.playing === wanted.has(id)) continue;
       feed.playing = wanted.has(id);

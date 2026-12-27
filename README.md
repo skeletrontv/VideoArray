@@ -177,7 +177,10 @@ and write video, which other browsers don't fully support yet.
    - _All cells swap at the same moments_ (random times only).
    - _Reroll_: a new random sequence. The sequence comes from a stored seed, so the same settings always give
      the same result: in the preview, in every render, and after reopening the project.
-6. **Render.** Set the duration and the format, then _Render…_. Rendering is frame by frame, not real time,
+6. **Render.** Pick what goes out under _Source_: _Scenes_ (the open scene or a saved one), _Sequencer_, or one _Live_
+   source or camera by itself. _Screens_ puts it on other monitors: _Find monitors_ (Chrome asks each time the app is
+   opened), click one, then press any key in the window that opens there for full screen. It stays there while you work
+   in the other views. For a file, set the duration and the format, then _Render…_. Rendering is frame by frame, not real time,
    so nothing is dropped however big the grid. While it renders, the side panels dim and the preview shows the
    frames as they're made; the timecode and the ruler follow the render, the _REC_ box pulses red, the _FPS_
    box shows the render's speed, and _■ Stop_ cancels.
@@ -979,7 +982,8 @@ js/proxymaker.js      ProxyStore (proxies kept in IndexedDB), ProxyMaker (makes 
 js/decks.js           VideoDeck (a <video>), FrameDeck (decoding on the processor), CellPlayer (up to four decks
                       per cell)
 js/preview.js         Clock, Preview (canvas, overlay, frame loop, Preview settings)
-js/secondscreen.js    SecondScreen: the composition on a second monitor (not shown in the app yet; its header says how)
+js/program.js         Program: what goes out, to a file and to other monitors
+js/secondscreen.js    SecondScreen: what goes out, full screen on other monitors
 js/bundle.js          ZipWriter, ZipReader, Bundle: Save with clips (the project and its media in one zip), opening it
 js/export.js          ClipReader (decoded frames per cell), Mp4Output, PngOutput (+ ffmpeg scripts),
                       Exporter (the frame-by-frame render loop)
