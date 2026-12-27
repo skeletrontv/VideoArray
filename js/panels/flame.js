@@ -83,6 +83,8 @@ Object.assign(UI, {
       list: el('div.flame-list'),
       foot: el('div.shortcut-foot'),
     });
+    const save = this.button('Export', () => this.exportDiagnostics(false, ui.foot), '.flame-export');
+    save.title = "This recording and Diagnostics' figures as one file: the same as Export there";
     ui.sheet = el(
       'div',
       {
@@ -99,6 +101,7 @@ Object.assign(UI, {
           'div.shortcut-title',
           {},
           el('span', {}, '[ FLAME GRAPH ]'),
+          save,
           this.button('✕', () => this.toggleFlame(false), '.small.quiet')
         ),
         el('div.flame-head', {}, which, ui.sums),
@@ -165,7 +168,7 @@ Object.assign(UI, {
     if (!result) return;
     const heard = ui.part === 'sound';
     ui.listHead.hidden = ui.list.hidden = heard;
-    ui.foot.textContent = `${heard ? '' : 'click a piece to widen it · '}Export in Diagnostics takes all of it along · Esc`;
+    ui.foot.textContent = `${heard ? '' : 'click a piece to widen it · '}Export saves all of it as one file · Esc`;
     if (heard) return this.drawFlameSound(result.sound);
     const { gpu } = result;
     const onCard = ui.part === 'card';

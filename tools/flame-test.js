@@ -346,6 +346,14 @@ const all = (kids) => kids.flatMap((kid) => [kid, ...all(kid.kids)]);
       !(await page.isVisible('.flame-list')),
     `and the window shows them: ${await page.textContent('.flame-sums')}`
   );
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#flame .flame-export')]);
+  const saved = JSON.parse(fs.readFileSync(await file.path(), 'utf8'));
+  check(
+    saved.flame.sound.each.length === noted &&
+      /Saved/.test(await page.textContent('#flame .shortcut-foot')) &&
+      (await page.isVisible('#flame')),
+    `its Export saves the recording from there: ${await page.textContent('#flame .shortcut-foot')}`
+  );
   if (shots) await page.screenshot({ path: path.join(shots, 'flame-sound.png') });
   check(
     !/secret/i.test(await page.evaluate(async () => JSON.stringify(await Diagnostics.report()))),

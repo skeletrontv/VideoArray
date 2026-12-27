@@ -2333,6 +2333,9 @@ button.flame-block:hover {
   outline: 1px solid var(--fg);
   outline-offset: -1px;
 }
+.flame-export {
+  margin: 0 8px 0 auto;
+}
 /* what a live input heard: a curve each for the level and the bands */
 .flame-lane {
   display: grid;
