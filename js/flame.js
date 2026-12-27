@@ -40,7 +40,7 @@ const Flame = {
       'Preview.drawFrame Preview.drawCells Preview.finish Compositor.drawCell Compositor.drawSelf ' +
       'Compositor.drawMatrix Compositor.paintCells Compositor.finish Compositor.colourOver Transitions.draw ' +
       'Mosh.apply Combined.draw Bulge.draw Effects.cell Effects.frame Effects.grain Effects.vhs Effects.scanlines ' +
-      'Effects.vignette Gothic.draw WallEdge.draw Countdown.draw NewYear.draw MidnightGrid.draw Masks.draw ' +
+      'Effects.vignette Gothic.draw WallEdge.draw Countdown.draw NewYear.draw MidnightGrid.draw Masks.draw EventName.draw ' +
       'Logos.draw Cameras.picture CameraFx.draw Wall.drawView SecondScreen.show Generators.paintNow UI.drawLive'
     ).split(' ')
   ),
@@ -58,6 +58,7 @@ const Flame = {
       Ahead,
       Batch,
       Borders,
+      EventName,
       Bulge,
       Bundle,
       CameraFx,

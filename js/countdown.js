@@ -554,9 +554,10 @@ const Countdown = {
     const pulse = c.over === 'row' && s.since >= 0 ? this.pulse(project, s, time) : 1;
     const m = ctx.getTransform();
     const scale = Math.abs(m.a) || 1; // shadowBlur is in device pixels; scratch canvases hold rect × scale
+    const waits = EventName.takes(project, time); // (never in a check, late or after midnight: EventName.blocked)
     this.cells(project).forEach((index, i) => {
       const rect = index >= 0 && layout.rects[index];
-      if (!rect || (s.since >= 0 && !texts[i])) return;
+      if (!rect || waits.includes(index) || (s.since >= 0 && !texts[i])) return;
       const own = { ...look, paint: skin.paints[i], solid: skin.solid * (0.7 + 0.3 * pulse), pulse };
       if (s.since >= 0 && s.since < this.TURN && !c.party && !c.grid) {
         // midnight: a glitch from 00 to the year (after the code grid it comes with the rest, out of the black)
