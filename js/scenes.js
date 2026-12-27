@@ -69,7 +69,7 @@ const SCENE_TRANSITIONS = {
 
 const Scenes = {
   stamp: 0, // bumped on every project change: copies made before it are stale
-  cache: { base: null, stamp: -1, items: new Map(), events: new Map() },
+  cache: { of: new WeakMap(), events: new Map() }, // project → { stamp, items: what at() made }; events()
 
   snapshot(project) {
     const data = {};
@@ -429,12 +429,9 @@ const Scenes = {
     this.lap = lap;
     const night = Countdown.nightScene(project, time);
     if (!night && !this.on(project)) return project;
-    const cache = this.cache;
-    if (cache.base !== project || cache.stamp !== this.stamp) {
-      cache.base = project;
-      cache.stamp = this.stamp;
-      cache.items = new Map();
-    }
+    let cache = this.cache.of.get(project);
+    if (!cache || cache.stamp !== this.stamp)
+      this.cache.of.set(project, (cache = { stamp: this.stamp, items: new Map() }));
     const { cycle, t } = this.on(project) ? this.passAt(project, time) : { cycle: 0, t: 0 };
     const pass = this.pass(project, cycle, lap);
     const now = this.on(project) ? this.playing(project, t, pass) : null;

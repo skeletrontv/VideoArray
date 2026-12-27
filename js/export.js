@@ -409,7 +409,7 @@ const Exporter = {
 
   /* Called from the Render button: the whole length, or the marked range when it's on. */
   start() {
-    const project = Project.data;
+    const project = Program.project();
     const span = this.frameRange(project);
     return this.renderTo(
       project,
@@ -423,7 +423,7 @@ const Exporter = {
      full-size clips where they're used, the Look and the Frame), saved as a PNG. */
   saveStill() {
     if (this.running) return;
-    const project = Project.data;
+    const project = Preview.subject();
     let { total } = this.whole(project);
     let frame = Math.floor(Clock.time * project.fps + 1e-6);
     this.asShown = showing(project); // a Show at this moment, not the Clip a render makes

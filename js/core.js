@@ -214,6 +214,7 @@ const Project = {
       openScene: null, //    the scene the Scenes view edits (every edit is copied into it), or null
       timeline: Project.timelineDefaults(),
       batch: { sources: ['working'], copies: 1, fourThree: 'as' }, // see Batch
+      program: Program.defaults(), // what goes out, to a file or another monitor (program.js, the Render view)
       // see Media.forPreview / forRender (render: 'cells' | 'all' | 'never') and ProxyMaker (make, height)
       proxies: { preview: true, render: 'cells', make: true, height: 240 },
       bins: [], //           your own folders (Library view): { id, name, colour, parent, path, clipIds }; a source kind 'bin'
@@ -473,6 +474,10 @@ const Project = {
       .map((name) => (typeof name === 'string' ? name.slice(0, 40) : ''));
     project.scenes = Array.isArray(project.scenes) ? project.scenes : [];
     project.batch = Object.assign({ sources: ['working'], copies: 1, fourThree: 'as' }, data && data.batch);
+    // (before there was a choice, a render was of the sequence whenever that was on)
+    project.program = Program.normalise(
+      (data && data.program) || { from: project.timeline.on ? 'sequence' : 'scene' }
+    );
     project.clipMarks = project.clipMarks && typeof project.clipMarks === 'object' ? project.clipMarks : {};
     // your own folders: a file can be in several; parent '' is the top level
     project.bins = (Array.isArray(project.bins) ? project.bins : [])

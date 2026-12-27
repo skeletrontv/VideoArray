@@ -1,6 +1,6 @@
-/* panels/export.js: the Export section (Output group): how long, the range (I / O), which format (MP4 in the
- * browser, PNG frames with ffmpeg scripts, or straight through the ffmpeg helper), seamless loop, the Render
- * button and its progress, Save still, and batch renders.
+/* panels/export.js: the Export section (Output group), what's picked in Source (panels/screens.js) as a
+ * file: how long, the range (I / O), which format (MP4 in the browser, PNG frames with ffmpeg scripts, or straight
+ * through the ffmpeg helper), seamless loop, the Render button and its progress, Save still, and batch renders.
  *
  * Adds to UI: buildExport, refreshExport, refreshFfmpegTargets, helperState, loopTip, showExport, buildBatch,
  *             refreshBatch
@@ -20,18 +20,6 @@ Object.assign(UI, {
       Project.changed('export');
     };
     const controls = (this.exportUi = {
-      // what to render: the sequence, or the working setup (what Scenes shows)
-      what: this.select(
-        [
-          ['scene', 'This scene'],
-          ['sequence', 'The sequence'],
-        ],
-        (value) =>
-          set((project) => {
-            project.timeline.on = value === 'sequence';
-          })
-      ),
-      whatNote: el('div.note'),
       show: el('div.note', { hidden: true }), // what a render is while the preview plays a Show
       seed: this.seedField(
         (value) =>
@@ -141,9 +129,7 @@ Object.assign(UI, {
         'Everything random on the sequence (its random takeovers) comes from the seed: the same seed renders the same file, and the seed goes into the file name. The same seed is in the Sequencer.'
       )
     );
-    controls.whatRow = el('div', {}, this.row('Render', controls.what), controls.whatNote);
     $('#export').append(
-      controls.whatRow,
       controls.show,
       controls.seedRow,
       this.row('Duration', controls.duration, el('span.unit', {}, 's')),
@@ -181,18 +167,9 @@ Object.assign(UI, {
     const png = project.format === 'png';
     const helper = project.format === 'ffmpeg';
     controls.duration.value = project.exportDuration;
-    const hasSequence = Scenes.bars(project).length > 0;
-    controls.what.value = Scenes.on(project) ? 'sequence' : 'scene';
-    controls.what.disabled = !hasSequence;
-    const open = Scenes.find(project, project.openScene);
-    controls.whatNote.textContent = Scenes.on(project)
-      ? `${fmtTime(Scenes.total(project))} a pass`
-      : open
-        ? open.name
-        : 'working setup';
-    controls.seedRow.hidden = !(
-      Scenes.on(project) && project.timeline.bars.some((bar) => bar.kind === 'random')
-    );
+    const out = Program.project();
+    const { from } = Program.picked();
+    controls.seedRow.hidden = !(Scenes.on(out) && project.timeline.bars.some((bar) => bar.kind === 'random'));
     if (document.activeElement !== controls.seed) controls.seed.value = String(project.timeline.seed);
     controls.format.value = project.format;
     controls.codec.value = project.codec;
@@ -233,13 +210,16 @@ Object.assign(UI, {
     const what = png ? 'PNG frames…' : helper ? 'with ffmpeg' : 'MP4…';
     controls.render.textContent = `Render ${part ? (helper ? 'range ' : 'range as ') : ''}${what}`;
 
+    // (cameras are live only: a file would be black)
+    controls.render.disabled = controls.still.disabled = from === 'camera';
+    controls.render.title = from === 'camera' ? 'Cameras are live: they go to a screen, not to a file' : '';
     controls.show.hidden = project.playback !== 'show';
     if (!controls.show.hidden)
       controls.show.textContent = `A Show has no end: this renders the Clip, ${fmtTime(project.exportDuration, 0)} from the start.`;
     controls.loop.checked = project.loop.on;
     controls.loopBlend.value = project.loop.blend;
     controls.loopRow.hidden = !project.loop.on;
-    if (project.loop.on) controls.loopInfo.tip = this.loopTip(project);
+    if (project.loop.on) controls.loopInfo.tip = this.loopTip(out);
   },
 
   /* What ffmpeg can make: FFMPEG_TARGETS for PNG frames (with "PNG frames only"), or the running helper's own list

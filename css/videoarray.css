@@ -1562,7 +1562,8 @@ button.quiet {
   min-height: 0;
   display: grid;
   place-items: center;
-  background: repeating-linear-gradient(
+  background:
+    repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--fg) 3%, transparent) 0 1px,
       transparent 1px 3px
@@ -4746,4 +4747,34 @@ body[data-view='sources'].live-composition #preview-area {
   .launch-art {
     display: none;
   }
+}
+
+/* Render: what goes out (four choices fill the row) and the monitors it goes out to */
+.program-from {
+  margin-bottom: 4px;
+}
+.screen-list button.screen {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.screen-list button.screen.on {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--ink);
+}
+.screen-list button:not(.on) .screen-size {
+  color: var(--muted);
+}
+#view-tabs button[data-view='render'] {
+  position: relative;
+}
+body.screens-out #view-tabs button[data-view='render']::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  background: var(--fg);
 }
