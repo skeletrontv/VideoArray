@@ -58,7 +58,8 @@ const { chromium } = require('playwright');
     for (const [name, gen] of Object.entries({
       mono: make({ windows: 0.9 }),
       war: make(war),
-      fly: make({ ...war, map: 'flight' }),
+      fly: make({ ...war, map: 'flight', nukes: 1 }),
+      nukes: make({ ...war, nukes: 1 }),
     })) {
       for (let t = 26; t < 31; t += 0.5) draw(gen, t);
       const played = draw(gen, 31.2);
@@ -74,9 +75,17 @@ const { chromium } = require('playwright');
       if (draw(make({ windows: 0.9, [key]: value }), 24) === first) out.same.push(key);
     if (draw(make({ ...war, contrail: 1 }), 24) === draw(make({ ...war, contrail: 6 }), 24))
       out.same.push('contrail');
+    if (draw(make({ ...war, nukes: 1 }), 40) === draw(make(war), 40)) out.same.push('nukes');
+    if (draw(make({ ...war, nukes: 1, crater: 10 }), 40) === draw(make({ ...war, nukes: 1, crater: 60 }), 40)) out.same.push('crater'); // prettier-ignore
     // …and none of them in what older recipes draw
     const older = draw(make({ hud: 'displays' }), 24);
-    for (const [key, value] of Object.entries({ ...settings, sides: null, contrail: 1 }))
+    for (const [key, value] of Object.entries({
+      ...settings,
+      sides: null,
+      contrail: 1,
+      nukes: 1,
+      crater: 20,
+    }))
       if (draw(make({ hud: 'displays', [key]: value }), 24) !== older) out.old.push(key);
     out.default = Generators.normalise([{ id: 'a', style: 'maps', play: 'scroll' }])[0].hud;
 
@@ -137,6 +146,34 @@ const { chromium } = require('playwright');
     }
     draw(make({ ...war, wreck: 0 }), 30);
     Object.assign(out, { own, missiles, wasDown, late, stay: GenWar.at(frame).down.size });
+
+    // nukes: on land, never on their own, from a bomber that's there; what stood below is gone, then back
+    const nukes = { count: 0, wet: 0, own: 0, lost: 0, hit: 0, back: 0, shot: 0, off: 0 };
+    const bombed = make({ ...war, nukes: 1, crater: 10 });
+    draw(make(war), 24);
+    nukes.off = GenNukes.at(frame).length;
+    const drops = new Set();
+    for (let t = 20; t < 140; t += 2.5) {
+      draw(bombed, t);
+      const f = frame;
+      const all = GenNukes.at(f);
+      for (const { b, to, miss } of GenWar.at(f).flying)
+        if (!miss && GenNukes.busy(f, b.unit, to, to + 8 / f.rate)) nukes.shot++;
+      for (const one of all) {
+        if (drops.has(one)) continue;
+        drops.add(one);
+        nukes.count++;
+        if (GenMaps.wet(f.land, one.x, one.y)) nukes.wet++;
+        if (Math.hypot(...one.unit.at(one.out).map((v, i) => v - one.from[i])) > 1e-9) nukes.lost++;
+        for (const unit of f.world.units.filter(({ kind }) => kind === 'base' || kind === 'town')) {
+          if (!GenNukes.gone(f, unit, one.hit + 1, [one])) continue;
+          if (unit.side === one.unit.side) nukes.own++;
+          nukes.hit++;
+          if (GenNukes.gone(f, unit, one.hit - 0.1, [one]) || GenNukes.gone(f, unit, one.hit + 10, [one])) nukes.back++; // prettier-ignore
+        }
+      }
+    }
+    out.nukes = nukes;
 
     // a missile's trail: fixed to the land, ending at its target; every part gone after gen.trail seconds
     out.trail = { most: 0, off: 0, moved: 0, count: 0, stays: [] };
@@ -201,7 +238,9 @@ const { chromium } = require('playwright');
       for (let i = 0; i < 10; i++) draw(gen, 40 + i / 30);
       return (performance.now() - from) / 10;
     };
-    out.ms = [ms(make({ hud: 'displays' })), ms(make({})), ms(make(war))].map(Math.round);
+    out.ms = [ms(make({ hud: 'displays' })), ms(make({})), ms(make(war)), ms(make({ ...war, nukes: 1 }))].map(
+      Math.round
+    );
     // sides never shared, and mended
     const [a, b] = Generators.normalise([{ id: 'a' }, { id: 'b' }]);
     out.sides = a.sides !== b.sides && a.sides[0] !== b.sides[0] && Generators.normalise([{ id: 'a', sides: [{ colour: 'x', planes: 500 }, null, {}] }])[0].sides.map((side) => side.planes).join() === '99,5'; // prettier-ignore
@@ -234,6 +273,9 @@ const { chromium } = require('playwright');
     got.wasDown > 5 && !got.late && !got.stay,
     `what is hit is out for as long as set (${got.wasDown}, ${got.late}, ${got.stay})`
   );
+  const { nukes } = got;
+  check(!nukes.off && nukes.count > 10 && !nukes.wet && !nukes.lost && !nukes.shot, `bombers drop nukes on land, none unless asked (${JSON.stringify(nukes)})`); // prettier-ignore
+  check(nukes.hit > 2 && !nukes.own && !nukes.back, `what stands in a crater is gone, then back; never their own (${nukes.hit})`); // prettier-ignore
   const { trail } = got;
   check(
     trail.count > 5 && !trail.moved && trail.most < 0.01 && !trail.off,
@@ -248,7 +290,9 @@ const { chromium } = require('playwright');
   );
   check(got.real > 20, `a real place has them too (${got.real})`);
   check(got.sides, 'the colours belong to one recipe, and are mended');
-  console.log(`  a frame at 960 × 540: displays ${got.ms[0]} ms, targeting ${got.ms[1]}, war ${got.ms[2]}`);
+  console.log(
+    `  a frame at 960 × 540: displays ${got.ms[0]} ms, targeting ${got.ms[1]}, war ${got.ms[2]}, nukes ${got.ms[3]}`
+  );
 
   // the panel
   await page.keyboard.press('3');

@@ -68,6 +68,14 @@ Object.assign(UI, {
         (value) => set((gen) => (gen.contrail = value)),
         (value) => `${value} s`
       ),
+      nukes: this.amount((value) => set((gen) => (gen.nukes = value))),
+      crater: this.range(
+        10,
+        180,
+        5,
+        (value) => set((gen) => (gen.crater = value)),
+        (value) => `${value} s`
+      ),
       // (listed, since an object puts its number keys first)
       wreck: this.select(
         ['4', '8', '16', '0'].map((value) => [value, GEN_WRECKS[value]]),
@@ -165,6 +173,16 @@ Object.assign(UI, {
               controls.contrail,
               "How long each part of a missile's trail takes to fade. The trail stays on the map where the missile flew."
             ),
+            slider(
+              'Nukes',
+              controls.nukes,
+              'How often bombers drop one as they pass over land: on an enemy base or a town if there is one below. What stood there is gone while the crater is. 0: none. About one aircraft in five is a bomber.'
+            ),
+            slider(
+              'Craters stay',
+              controls.crater,
+              'After this long the land is back, and what stood on it.'
+            ),
             this.row('Hit ones', controls.wreck, this.info('What happens to anything a missile hits.'))
           ))
         )
@@ -229,7 +247,7 @@ Object.assign(UI, {
     ])
       controls[key].value = gen[key];
     for (const key of ['roads', 'war']) controls[key].show(gen[key] ? 'on' : 'off');
-    for (const key of ['windows', 'missiles', 'contrail']) controls[key].show(gen[key]);
+    for (const key of ['windows', 'missiles', 'contrail', 'nukes', 'crater']) controls[key].show(gen[key]);
     controls.monoRows.hidden = gen.war;
     controls.warRows.hidden = !gen.war;
     if (this.whenChanged('live-sides', [gen.sides.length])) this.buildSides(gen.sides.length);

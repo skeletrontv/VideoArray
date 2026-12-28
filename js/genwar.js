@@ -32,13 +32,20 @@ const GenWar = {
     const out = [];
     const inner = ({ x, y }) =>
       Math.min(x - map.x, map.x + map.w - x, y - map.y, map.y + map.h - y) > short * 0.02;
+    const craters = GenNukes.at(f, T);
+    const safe = this.LONGEST + 0.3 + gen.wreck / f.rate; // (until a bomber hit now would be back)
     const seen =
-      gen.missiles > 0 ? GenField.seen(f, T).filter((one) => one.unit.side >= 0 && inner(one)) : [];
+      gen.missiles > 0
+        ? GenField.seen(f, T).filter(
+            (one) => one.unit.side >= 0 && inner(one) && !GenNukes.gone(f, one.unit, T, craters)
+          )
+        : [];
     for (let n = 0; n < count && seen.length > 1; n++) {
       const a = seen[Math.floor(hash(n, 301) * seen.length)];
       const far = (one) => Math.hypot(one.x - a.x, one.y - a.y) / short;
       const foes = seen
         .filter((one) => one.unit.side !== a.unit.side && far(one) > 0.16 && far(one) < 0.95)
+        .filter((one) => !gen.wreck || !GenNukes.busy(f, one.unit, T, T + safe))
         .sort((p, q) => far(p) - far(q));
       if (!foes.length) continue;
       const b = foes[Math.floor(hash(n, 302) ** 2 * foes.length)]; // the nearer the likelier
