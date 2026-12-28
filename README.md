@@ -805,7 +805,10 @@ clips.
 
 For 4:3 monitors fed by devices that only send 16:9: each clip's centre 4:3 is cropped and stretched across the
 full 16:9 frame. A live source is drawn in 4:3 and stretched the same way, so nothing of it is cut off. It looks too wide on a 16:9 screen and right on a 4:3 monitor that squeezes the signal. Turn it
-on for the whole composition, or per cell.
+on for the whole composition, or per cell; **4:3 mode** on the play bar switches it on or off for everything at once
+(every scene, those with a grid of their own too, every cell, and a live source or camera that goes out by itself). It's
+dashed while only some of it is on. The countdown's digits keep their own _4:3_ setting, and a video matrix group is
+never stretched: it is laid out on the wall's real screens.
 
 ### Saving
 
@@ -843,7 +846,7 @@ be remembered.
 
 - **Copy, paste, swap cells:** _Copy_ / _Paste_ under Cell (or `Ctrl+C` / `Ctrl+V`) copy a cell's clip and every
   setting onto the selected cells; drag one cell onto another to swap them.
-- **Monitor view** (**▭ 4:3** under the preview, or `M`): each cell shown as its 4:3 monitor will show it, the
+- **Monitor view** (**▭ Monitor** under the preview, or `M`): each cell shown as its 4:3 monitor will show it, the
   16:9 signal squeezed back between black bands, so 4:3 mode can be judged without the monitors. Preview only:
   renders are unchanged.
 - **A range, and stills:** `I` and `O` (or click the ruler, then the keys) mark part of the render; with

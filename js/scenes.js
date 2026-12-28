@@ -204,6 +204,33 @@ const Scenes = {
     return data;
   },
 
+  /* ── 4:3 mode everywhere (the play bar's button) ── */
+
+  /* 'on' or 'off' when every cell of every scene, and of the working setup, is; else 'mixed' (a scene with a grid of its
+     own, or a cell, says otherwise) */
+  fourThree(project) {
+    const shared = project.composition || project;
+    let [on, off] = [false, false];
+    for (const data of [project, ...project.scenes.map((scene) => scene.data)]) {
+      const mode = { fourThree: data === project || data.ownGrid ? data.fourThree : shared.fourThree };
+      for (const cell of data.cells || [])
+        if (Compositor.fourThreeOn(cell, mode)) on = true;
+        else off = true;
+    }
+    return on && off ? 'mixed' : on ? 'on' : 'off';
+  },
+
+  /* The same for everything: the shared setting, scenes with a grid of their own, a live source or camera that goes out by
+     itself, and every cell back to following its scene. */
+  setFourThree(project, on) {
+    for (const data of [project, ...project.scenes.map((scene) => scene.data)]) {
+      data.fourThree = on;
+      for (const cell of [...(data.cells || []), ...(data.spare || [])]) cell.fourThree = 'auto';
+    }
+    if (project.composition) project.composition.fourThree = on;
+    project.program.fourThree = on;
+  },
+
   /* 'cols×rows' as it plays */
   gridName(project, scene) {
     const { cols, rows } = scene.data.ownGrid ? scene.data : project.composition || project;

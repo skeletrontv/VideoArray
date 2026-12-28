@@ -21,6 +21,7 @@ const Program = {
       scene: '', //     a scene's id; '': the one Scenes shows
       live: '', //      a live source's id; '' (or one that's gone): the first
       camera: '', //    the same for a camera
+      fourThree: false, // 4:3 mode for one of those by itself: set along with everything else's (Scenes.setFourThree)
     };
   },
   normalise(saved) {
@@ -28,6 +29,7 @@ const Program = {
     if (saved && PROGRAM_FROM[saved.from]) made.from = saved.from;
     for (const key of ['scene', 'live', 'camera'])
       if (saved && typeof saved[key] === 'string') made[key] = saved[key];
+    made.fourThree = !!(saved && saved.fourThree);
     return made;
   },
 
@@ -106,6 +108,7 @@ const Program = {
       cols: 1,
       rows: 1,
       cellsFill: true,
+      fourThree: project.program.fourThree,
       timeline: { ...project.timeline, on: false },
       countdown: { ...project.countdown, on: false },
       borders: defaults.borders,
