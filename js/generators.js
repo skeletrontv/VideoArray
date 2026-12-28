@@ -910,7 +910,9 @@ const Generators = {
     const names = Object.keys(ascii ? GEN_PATTERNS : GenShapes.of(gen));
     const set = ascii ? gen.pattern : GenShapes.picked(gen);
     const layer = ascii ? gen.pattern2 : 'none';
-    const pick = (salt) => Math.floor(seededRandom(seed + turn * 7919 + salt)() * names.length);
+    // (the screens there were before the Tiled desktop: Auto shows what it did in projects saved then)
+    const count = gen.style === 'screens' ? names.indexOf('desktop') : names.length;
+    const pick = (salt) => Math.floor(seededRandom(seed + turn * 7919 + salt)() * count);
     const a = set === 'auto' ? pick(1) : names.indexOf(set);
     const b = layer === 'none' ? -1 : layer === 'auto' ? pick(2) : names.indexOf(layer);
     return [a, layer === 'auto' && b === a ? (b + 5) % names.length : b];

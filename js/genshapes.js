@@ -596,6 +596,11 @@ const GEN_LOOKS = {
   console: ['Control desk', { style: 'screens', desk: 'console', palette: 'neon', crt: 0.2 }],
   hud: ['Target finder', { style: 'screens', desk: 'hud', palette: 'phosphor' }],
   popups: ['Pop-up windows', { style: 'screens', desk: 'popups', palette: 'signal', crt: 0.3, glow: 0.15 }],
+  desktop: ['Tiled desktop', { style: 'screens', desk: 'desktop', crt: 0, glow: 0, every: 4 }],
+  desktopred: [
+    'Tiled desktop, red',
+    { style: 'screens', desk: 'desktop', palette: 'signal', crt: 0.25, glow: 0, every: 4 },
+  ],
   desks: ['Every screen', { style: 'screens', desk: 'auto', palette: 'phosphor', every: 16 }],
 };
 

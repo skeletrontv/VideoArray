@@ -637,7 +637,10 @@ there a change shows in the cells at once.
   more than three times a second. _On a wall_ (cells in one video matrix group): a picture for each screen, one across all of
   them, or in turn. Photos with strong light work best. With nothing to hear one slice slides through each picture, and nothing flashes.
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
-  code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
+  code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them. **Tiled desktop** (not in Auto) is a small
+  computer in black and white dots, up to 18 windows on one grid: the pointer goes from one to the next every few beats
+  (_Change every_), and the one it's on grows and squeezes the others. _Amount_ is how far, and how hard the hits push,
+  _Density_ how many windows, _Text size_ how big the dots; _Title_ is what the poster window says. More than one colour adds an accent.
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
   (curve, lines, colour fringe, 0 = clean). Nothing on them is real data. In the code grid, _Words_ takes your own words or
   phrases, with commas between them, and _Frequency_ is how much of the code and numbers they take the place of: 0 none, 100 nothing
@@ -724,7 +727,10 @@ there a change shows in the cells at once.
   its numbers. _Frequency_: low, mostly one at a time, sometimes two; high, all four. _Stays_: from and to how many
   seconds. _Aims at_: everything, summits and towns, or vehicles and bases.
   _War_: 2–8 colours, each with its own aircraft, boats and bases, that fire missiles at each other on the beats or a
-  band's hits; what is hit drops out, and comes back after a few beats (or isn't put out).
+  band's hits; what is hit drops out, and comes back after a few beats (or isn't put out). A missile steers for its target
+  as that moves; its trail stays on the map where it flew, and fades over _Trail fades_ seconds.
+  _Nukes_: how often bombers drop one as they pass over land, on an enemy base or a town if there is one below. Where it
+  hits there's a crater instead of what was there, for _Craters stay_ seconds.
 - **Zoom in on targets** (Maps, _Movement_; the ready-made **Zoom-in map**): a wide map seen from high up, twice as wide as
   the other invented ones. Small callouts come up on it, brackets go from one to the next and lock on to one, and the view
   zooms in on it, where the ground is called out: tops, the lowest and the steepest place, heights. Then back out, to the
@@ -929,6 +935,7 @@ js/ahead.js           Ahead: what live sources about to come on need, made a lit
 js/gensliceprep.js    slicePrep: a picture's brightness, outline and windows, worked out once (in a worker)
 js/genslicepictures.js SLICE_PICTURES, SlicePictures: the three drawn churches it plays without a folder
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
+js/gentiles.js        TileBits, GenTiles: the Tiled desktop: its dots, how the windows share the grid, what's in each
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
 js/tiles.js           MapTiles: reads Overture Maps' vector tiles from their server
@@ -950,6 +957,7 @@ js/genfield.js        GenField: Targeting on an endless scroll: towns, roads, ba
 js/gencraft.js        GenCraft: their symbols and wireframe models
 js/gentargets.js      GenTargets: the windows at the corners
 js/genwar.js          GenWar: colours firing missiles at each other
+js/gennukes.js        GenNukes: bombers' nukes, their clouds and craters
 js/panels/field.js    the panel rows for those
 js/panels/lens.js     the panel rows for the zoom-in map's transitions
 js/panels/fpsdetails.js  what hovering the FPS box shows
