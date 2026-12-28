@@ -105,9 +105,11 @@ const GenTargets = {
     const [cx, cy] = [box.x + box.w / 2, box.y + box.h / 2];
     const steps = 10;
     let best = null;
+    const craters = GenNukes.at(f, one.from + 0.2);
     for (const target of GenField.seen(f, one.from + 0.2)) {
       const { unit, id } = target;
       if (!kinds.includes(unit.kind) || before.some((other) => other.id === id)) continue;
+      if (GenNukes.gone(f, unit, one.from + 0.2, craters)) continue;
       let stays = 0;
       let middle = target;
       for (let k = 0; k <= steps; k++) {
