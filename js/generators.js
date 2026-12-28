@@ -791,7 +791,8 @@ const Generators = {
 
   /* ── what to draw: a function of the recipe, the time and the sound ── */
 
-  /* The beat at or before `time` → { index, time }: the track's or the BPM's, else a steady 120 BPM grid. */
+  /* The beat at or before `time` → { index, time }: the track's or the BPM's, else a steady 120 BPM grid. (A live input's
+     has `gap` too, how long it lasts: Sound.tick.) */
   beatAt(project, time) {
     if (GenScenes.past && Sound.liveBeats(project)) return GenScenes.past.beat;
     if (Sound.tempoOn(project) || Sound.active(project) || Sound.liveBeats(project)) {
@@ -814,7 +815,8 @@ const Generators = {
   /* The same as a number that runs smoothly: 3.5 is halfway from the fourth beat to the fifth. */
   flowAt(project, time, beat) {
     const since = time - beat.time;
-    if (Sound.liveBeats(project)) return Math.max(0, beat.index) + Math.min(0.999, since / 0.5 || 0);
+    if (Sound.liveBeats(project))
+      return Math.max(0, beat.index) + Math.min(0.999, since / (beat.gap || 0.5) || 0);
     if (!Sound.tempoOn(project) && !Sound.active(project)) return Math.max(0, time) * 2;
     const times = Sound.beats(project);
     if (!times.length) return Math.max(0, time) * 2;
@@ -923,7 +925,7 @@ const Generators = {
     const heard = look.test ? this.testSound(now, beat) : Sound.values(project, now);
     const values = heard || { bass: 0, mid: 0, high: 0 };
     const since = now - beat.time;
-    const pulse = beat.index >= 0 ? Math.exp(-since / 0.13) : 0;
+    const pulse = beat.index >= 0 ? Math.exp(-Sound.sinceThump(project, now, beat) / 0.13) : 0;
     const silent = this.silent(project, look);
     const strict = silent && !!look.strict;
     const still = silent && (gen.style === 'maps' || strict);

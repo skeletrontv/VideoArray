@@ -205,6 +205,11 @@ const GenBio = {
     } else {
       const hit = hitOf(gen.grow);
       beats = hit ? hit.index + 1 - Math.exp(-hit.since * 3.5) : vary.beats;
+      // (a live input's hits can come before it is done growing from the one before: it goes on from there, without a jump)
+      const kept = hit && Sound.liveHits(project, gen.grow);
+      if (kept)
+        for (const { index, clock } of kept)
+          if (index + vary.beats < hit.index) beats -= Math.exp(-Math.max(0, now - clock) * 3.5);
     }
     // (from a number of whole cycles, however long they are, so none is below 0 and all begin at the start)
     u.steps = beats / gen.pace + this.BEFORE;

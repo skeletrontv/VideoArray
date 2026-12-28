@@ -662,11 +662,20 @@ const Sound = {
     return this.liveBeats() || (this.liveOn() && Object.values(this.live.hits).some((hit) => hit.count > 0));
   },
 
-  /* the latest beat at or before `time` → { index, time }, or null */
+  /* the latest beat at or before `time` → { index, time }, or null (a live input's with `gap`: seconds to the next) */
   lastBeat(project, time) {
     if (this.liveBeats(project)) {
-      const last = this.live.beats[this.live.beats.length - 1];
-      return { index: this.live.count, time: Math.min(time, last.clock) };
+      // (a frame is drawn at its own time, a little before what was heard last: the beat then may be the one before)
+      const { beats, count } = this.live;
+      const n = Math.max(
+        0,
+        beats.findLastIndex(({ clock }) => clock <= time + 1e-6)
+      );
+      return {
+        index: count - (beats.length - 1 - n),
+        time: Math.min(time, beats[n].clock),
+        gap: beats[n].gap,
+      };
     }
     const times = this.beats(project);
     const index = this.beatBefore(times, time);
@@ -732,7 +741,7 @@ const Sound = {
   countAt(project, time) {
     const count = this.count(project);
     if (this.liveBeats(project)) {
-      const index = this.live.count;
+      const { index } = this.lastBeat(project, time);
       return { position: (((index - this.live.one) % count) + count) % count, count, index };
     }
     const times = this.beats(project);
@@ -758,17 +767,77 @@ const Sound = {
     return this.active(project) ? this.analysis.bpm : 0;
   },
 
-  /* the live input's tempo: the middle of the gaps between its last beats, folded into 70–180 BPM */
+  /* the live input's tempo (followTempo); 0 until one was found */
   liveBpm() {
-    const beats = this.live ? this.live.beats.slice(-9) : [];
-    if (beats.length < 4) return 0;
-    const gaps = [];
-    for (let i = 1; i < beats.length; i++) gaps.push(beats[i].at - beats[i - 1].at);
-    gaps.sort((a, b) => a - b);
-    let bpm = 60 / gaps[gaps.length >> 1];
-    while (bpm > 180) bpm /= 2;
-    while (bpm < 70 && bpm > 0) bpm *= 2;
-    return Math.round(bpm * 10) / 10;
+    return this.live && this.live.found ? Math.round(600 / this.live.period) / 10 : 0;
+  },
+
+  /* ── a live input's beats ──
+     What it hears are thumps: some early, some late, some missing, some no beat at all. Movement can't hang on those (it
+     skipped ahead at an early one and stood still till a late one), so they only steer a count of its own: beats that come
+     one after another, each as long as was said when it began (`gap`), so what goes by them never jumps (Generators.flowAt).
+     `live.period` is the tempo the thumps have, `live.beats` the count, `live.thumps` the thumps. What flashes goes by
+     the thumps themselves (`sinceThump`, `values.beat`). The thumps are kept in the audio clock's time, which goes on through
+     a pause, the beats in composition time. */
+  TEMPO: { slow: 70, fast: 180, back: 8, needs: 6, sure: 0.65, bend: 0.12, hold: 4 },
+
+  /* the tempo of the thumps: the one at whose beats most of them fall → `live.period`, and how far (seconds, −½ to ½ a
+     beat) they come after beats counted from `from`; 0 while they have no tempo */
+  followTempo(live, from) {
+    const { slow, fast, back, needs, sure } = this.TEMPO;
+    const thumps = live.thumps.filter((at) => at > from - back);
+    if (thumps.length < needs) return 0;
+    const fit = (period) => {
+      let [x, y, all] = [0, 0, 0];
+      for (const at of thumps) {
+        const weight = Math.pow(0.5, (from - at) / (back / 2));
+        const turn = ((at - from) / period) * 2 * Math.PI;
+        x += weight * Math.cos(turn);
+        y += weight * Math.sin(turn);
+        all += weight;
+      }
+      return { period, late: (Math.atan2(y, x) / (2 * Math.PI)) * period, how: Math.hypot(x, y) / all };
+    };
+    // (the slowest that does nearly as well: at double the tempo those between two beats would fall on one too)
+    const all = [];
+    for (let bpm = slow; bpm <= fast; bpm += 0.5) all.push(fit(60 / bpm));
+    const most = Math.max(...all.map(({ how }) => how));
+    if (most < sure) return 0;
+    const first = all.findIndex(({ how }) => how > most * 0.75);
+    let best = all[first]; // …and the top of that hill
+    for (let i = first + 1; i < all.length && all[i].how >= best.how; i++) best = all[i];
+    const kept = live.found && fit(live.period);
+    // (no wavering between two as good, but down from double the tempo as soon as that will do)
+    if (kept && kept.how > best.how - 0.02 && best.period < live.period * 1.1) best = kept;
+    live.period = best.period;
+    live.found = true;
+    // (about half a beat off is as far one way as the other: always the same way, or it would stay there)
+    return best.late < -0.35 * best.period ? best.late + best.period : best.late;
+  },
+
+  /* The count goes on to `clock` → is there a new beat? It begins with a thump, and stops when none came for a while. */
+  tick(live, clock, now) {
+    const { bend, hold } = this.TEMPO;
+    const heard = live.thumps.length ? live.thumps[live.thumps.length - 1] : -Infinity;
+    const last = live.beats[live.beats.length - 1];
+    let at = last ? last.clock + last.gap : clock;
+    if (clock < at || now - heard > hold) return false;
+    if (clock - at > 0.1) at = clock; // (it had stopped)
+    const late = this.followTempo(live, now - (clock - at));
+    // towards the tempo and the thumps, a little a beat: a change of speed nobody sees
+    const before = last ? last.gap : live.period;
+    let gap = clamp(live.period, before * (1 - bend), before * (1 + bend));
+    gap += clamp(late * 0.3, -bend * gap, bend * gap);
+    live.beats.push({ clock: at, gap });
+    if (live.beats.length > 64) live.beats.shift();
+    live.count++;
+    return true;
+  },
+
+  /* seconds since what flashes on the beat was set off: a live input's latest thump, else `beat` */
+  sinceThump(project, time, beat) {
+    const live = this.liveBeats(project) && !GenScenes.past ? this.live : null;
+    return live && live.lastBeat >= 0 ? this.context().currentTime - live.lastBeat : time - beat.time;
   },
 
   /* Tap tempo: each tap is a beat; from the second one on, the BPM is the taps' average and the first tap of the
@@ -1143,8 +1212,12 @@ const Sound = {
       device, //      '' | a deviceId | 'screen'
       name: device === 'screen' ? 'Tab sound' : (stream.getAudioTracks()[0] || {}).label || 'Microphone',
       average: 0,
-      beats: [], //    { clock (composition time), at (audio clock) }
-      count: 0, //     beats heard so far
+      thumps: [], //   when it heard one, lately (audio clock)
+      heardThumps: 0, // …and how many so far
+      period: 0.5, //  seconds a beat, as the thumps have it (followTempo)
+      found: false, // …once they had a tempo
+      beats: [], //    the count they steer (tick): { clock (composition time), gap (seconds to the next) }
+      count: 0, //     beats so far
       one: 0, //       the beat count that was the 1 (Set 1)
       lastBeat: -1,
       recording: false,
@@ -1195,7 +1268,9 @@ const Sound = {
       one.clock += by;
   },
 
-  /* Called every preview frame while an input is open: band levels and beats from what it hears now. */
+  /* Called every preview frame while an input is open: band levels and beats from what it hears now. While the
+     transport is paused (and Live's preview isn't running on by itself) no time goes by for what moves, so no hit or beat
+     moves it on either: only the levels, the trigger lines and the flashes go on. */
   updateLive(clockTime) {
     const live = this.live;
     if (!live) return;
@@ -1230,6 +1305,7 @@ const Sound = {
     const fade = Math.pow(0.5, gone / this.TOP_HALF);
     const jump = live.clock === null ? 0 : clockTime - live.clock;
     if (jump < 0 || jump > gone + 0.3) this.shiftLive(jump - Math.min(gone, 0.05));
+    const moves = Clock.playing || UI.liveClock() !== null;
     live.heard = now;
     live.clock = clockTime;
     for (const key of ['level', 'bass', 'mid', 'high']) {
@@ -1240,10 +1316,13 @@ const Sound = {
     }
     const keep = (source, index) => {
       const list = live.recent[source];
-      const flow = Generators.flowAt(Project.data, clockTime, Generators.beatAt(Project.data, clockTime));
-      list.push({ index, clock: clockTime, flow });
+      const beat = Generators.beatAt(Project.data, clockTime);
+      const flow = Generators.flowAt(Project.data, clockTime, beat);
+      // (a beat began a little before this frame)
+      const clock = source === 'beat' ? beat.time : clockTime;
+      list.push({ index, clock, flow: source === 'beat' ? index : flow, gap: beat.gap });
       if (list.length > 24) list.shift();
-      live.times[source].push({ clock: clockTime });
+      live.times[source].push({ clock });
       if (live.times[source].length > 40000) live.times[source].shift();
     };
     // a hit: a band jumps well above its recent average
@@ -1259,10 +1338,12 @@ const Sound = {
         now - hit.at < 0.12
       )
         continue;
-      Object.assign(hit, { at: now, clock: clockTime, count: hit.count + 1 });
+      hit.at = now;
+      if (!moves) continue;
+      Object.assign(hit, { clock: clockTime, count: hit.count + 1 });
       keep(key, hit.count);
     }
-    // a beat: the bass, the same way
+    // a thump: the bass, the same way. The beats are what they steer (tick).
     live.average = live.average * 0.95 + raw.bass * 0.05;
     const strictness = 1.9 - 0.8 * clamp(Project.data.audio.sensitivity, 0, 1);
     if (
@@ -1271,12 +1352,13 @@ const Sound = {
       now - live.lastBeat > 0.15
     ) {
       live.lastBeat = now;
-      live.beats.push({ clock: clockTime, at: now });
-      live.count++;
-      keep('beat', live.count);
-      if (live.beats.length > 64) live.beats.shift();
+      live.heardThumps++;
+      live.thumps.push(now);
+      if (live.thumps.length > 64) live.thumps.shift();
+      if (!moves) this.followTempo(live, now); // (the BPM shown goes on)
       values.beatIndex = (values.beatIndex || 0) + 1;
     }
+    if (moves && this.tick(live, clockTime, now)) keep('beat', live.count);
     values.beat = live.lastBeat >= 0 ? Math.exp(-(now - live.lastBeat) / 0.12) : 0;
   },
 
