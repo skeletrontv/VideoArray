@@ -97,6 +97,7 @@ const Flame = {
     ...{ GenScan, GenScenes, GenScreens, GenScroll, GenSeek, GenShapes, GenShow, GenSlices, GenStatues },
     ...{
       GenTargets,
+      GenTiles,
       GenTour,
       GenTraffic,
       GenNukes,
@@ -106,9 +107,9 @@ const Flame = {
       Generator,
       Generators,
       Gothic,
-      Images,
     },
     ...{
+      Images,
       Layout,
       Library,
       LiveThumbs,
@@ -142,7 +143,7 @@ const Flame = {
   }),
   classes: () => ({
     ...{ BrowserStore, CellPlayer, ClipReader, DeskPen, FrameDeck, MapPen, Mix, Mp4Output, PngOutput },
-    ...{ ShowPen, StillOutput, VideoDeck, HelperOutput, Flashes, Picks, ZipWriter },
+    ...{ ShowPen, StillOutput, TileBits, VideoDeck, HelperOutput, Flashes, Picks, ZipWriter },
   }),
   /* never recorded: what measures, and what everything goes through (its time belongs to who it calls) */
   LEFT_OUT: ['Bus', 'Chrome', 'Diagnostics', 'Flame', 'Saved'],
