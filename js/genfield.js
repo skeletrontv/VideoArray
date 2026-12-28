@@ -31,6 +31,7 @@ const FIELD_DEFAULTS = {
   war: false,
   fire: 'bass', //    what sets missiles off: a GEN_SOURCES name
   missiles: 0.6, //   0–1: how many
+  contrail: 3, //     seconds a missile's trail takes to fade (0.5–10)
   wreck: 8, //        beats until what was hit is back (0: it isn't put out): a GEN_WRECKS name
 };
 Object.assign(GEN_LOOK_BASE, FIELD_DEFAULTS);
@@ -61,6 +62,7 @@ const GenField = {
     out.fire = pick(out.fire, GEN_SOURCES, 'bass');
     out.wreck = Number(pick(String(out.wreck), GEN_WRECKS, '8'));
     for (const key of ['windows', 'missiles']) out[key] = clamp(Number(out[key]) || 0, 0, 1);
+    out.contrail = clamp(Number(out.contrail) || FIELD_DEFAULTS.contrail, 0.5, 10);
     out.stayFrom = clamp(Number(out.stayFrom) || 3, 1, 60);
     out.stayTo = clamp(Number(out.stayTo) || 7, out.stayFrom, 60);
     // (made anew: never the same list in two recipes)
@@ -349,12 +351,16 @@ const GenField = {
     return f;
   },
 
-  /* a place on the land, in its copy (i, j) laps on → { x, y, inside } */
-  put(f, look, x, y, i, j) {
+  /* a place on the land, in its copy (i, j) laps on → { x, y, inside }; `high`: at that height, not on the ground */
+  put(f, look, x, y, i, j, high) {
     const { map, short } = f;
     if (!f.flat) {
       const { land } = f;
-      return GenMaps.place(look.view, map, { x, y, h: Math.max(land.sea, GenMaps.height(land, x, y)) });
+      return GenMaps.place(look.view, map, {
+        x,
+        y,
+        h: high ?? Math.max(land.sea, GenMaps.height(land, x, y)),
+      });
     }
     const { cam = look.raw } = look;
     const [c, s] = [Math.cos(cam.spin), Math.sin(cam.spin)];

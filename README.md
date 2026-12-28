@@ -724,7 +724,8 @@ there a change shows in the cells at once.
   its numbers. _Frequency_: low, mostly one at a time, sometimes two; high, all four. _Stays_: from and to how many
   seconds. _Aims at_: everything, summits and towns, or vehicles and bases.
   _War_: 2–8 colours, each with its own aircraft, boats and bases, that fire missiles at each other on the beats or a
-  band's hits; what is hit drops out, and comes back after a few beats (or isn't put out).
+  band's hits; what is hit drops out, and comes back after a few beats (or isn't put out). A missile steers for its target
+  as that moves; its trail stays on the map where it flew, and fades over _Trail fades_ seconds.
 - **Zoom in on targets** (Maps, _Movement_; the ready-made **Zoom-in map**): a wide map seen from high up, twice as wide as
   the other invented ones. Small callouts come up on it, brackets go from one to the next and lock on to one, and the view
   zooms in on it, where the ground is called out: tops, the lowest and the steepest place, heights. Then back out, to the

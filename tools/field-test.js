@@ -72,9 +72,11 @@ const { chromium } = require('playwright');
     const settings = { planes: 30, boats: 0, bases: 0, towns: 2, roads: false, windows: 0, targets: 'sites', war: true }; // prettier-ignore
     for (const [key, value] of Object.entries(settings))
       if (draw(make({ windows: 0.9, [key]: value }), 24) === first) out.same.push(key);
+    if (draw(make({ ...war, contrail: 1 }), 24) === draw(make({ ...war, contrail: 6 }), 24))
+      out.same.push('contrail');
     // …and none of them in what older recipes draw
     const older = draw(make({ hud: 'displays' }), 24);
-    for (const [key, value] of Object.entries({ ...settings, sides: null }))
+    for (const [key, value] of Object.entries({ ...settings, sides: null, contrail: 1 }))
       if (draw(make({ hud: 'displays', [key]: value }), 24) !== older) out.old.push(key);
     out.default = Generators.normalise([{ id: 'a', style: 'maps', play: 'scroll' }])[0].hud;
 
@@ -135,6 +137,36 @@ const { chromium } = require('playwright');
     }
     draw(make({ ...war, wreck: 0 }), 30);
     Object.assign(out, { own, missiles, wasDown, late, stay: GenWar.at(frame).down.size });
+
+    // a missile's trail: fixed to the land, ending at its target; every part gone after gen.trail seconds
+    out.trail = { most: 0, off: 0, moved: 0, count: 0, stays: [] };
+    for (const contrail of [0.5, 10]) {
+      const gen = make({ ...war, windows: 0, contrail });
+      draw(gen, 30);
+      const f = frame;
+      const { flying } = GenWar.at(f);
+      out.trail.stays.push(Math.max(...flying.map((one) => f.T - one.to)));
+      const flown = flying.filter((one) => f.T > one.from + 0.5 && one.been);
+      const was = flown.map((one) => JSON.stringify(one.been.filter(Boolean).slice(0, 3)));
+      const here = GenField.put(f, f.look(f.T), 0.5, 0.5, 0, 0);
+      const spots = flown.map((one) => GenField.put(f, f.look(f.T), ...GenWar.place(f, one, one.from + 0.3).slice(0, 2), one.a.i, one.a.j)); // prettier-ignore
+      draw(gen, 30.4);
+      const later = GenField.put(frame, frame.look(frame.T), 0.5, 0.5, 0, 0);
+      flown.forEach((one, i) => {
+        out.trail.count++;
+        if (JSON.stringify(one.been.filter(Boolean).slice(0, 3)) !== was[i]) out.trail.moved++;
+        const at = GenField.put(frame, frame.look(frame.T), ...GenWar.place(frame, one, one.from + 0.3).slice(0, 2), one.a.i, one.a.j); // prettier-ignore
+        const far = Math.hypot(
+          at.x - spots[i].x - (later.x - here.x),
+          at.y - spots[i].y - (later.y - here.y)
+        );
+        out.trail.most = Math.max(out.trail.most, far);
+        if (one.miss) return;
+        const [x, y] = GenWar.place(frame, one, one.to);
+        const [u, v] = one.b.unit.at(one.to);
+        if (Math.hypot(x - u - one.b.i + one.a.i, y - v - one.b.j + one.a.j) > 1e-6) out.trail.off++;
+      });
+    }
 
     // counts: more only adds to what was there; boats on water, bases and roads on land
     const land = GenMaps.land(make());
@@ -202,6 +234,12 @@ const { chromium } = require('playwright');
     got.wasDown > 5 && !got.late && !got.stay,
     `what is hit is out for as long as set (${got.wasDown}, ${got.late}, ${got.stay})`
   );
+  const { trail } = got;
+  check(
+    trail.count > 5 && !trail.moved && trail.most < 0.01 && !trail.off,
+    `a missile's trail stays on the land, and it meets its target (${trail.count}, ${trail.most.toFixed(4)} px, ${trail.off})`
+  );
+  check(trail.stays[0] < 0.9 && trail.stays[1] > 3 && trail.stays[1] < 10, `trails last as long as set (${trail.stays.map((s) => s.toFixed(1)).join(', ')})`); // prettier-ignore
   check(got.added, 'a higher count only adds to what was there');
   check(!got.aground && !got.sunk, `boats on water, bases on land (${got.aground}, ${got.sunk})`);
   check(
