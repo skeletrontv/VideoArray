@@ -170,7 +170,14 @@ Object.assign(UI, {
         ],
         (value) => set('size', (p) => (p.cellsFill = value === 'fill'))
       ),
-      fourThree: checkbox('look', 'fourThree'),
+      fourThree: el('input', {
+        type: 'checkbox',
+        onchange: (event) =>
+          set('look', (p) => {
+            p.fourThree = event.target.checked;
+            if (!p.ownGrid) p.program.fourThree = p.fourThree; // (everybody's)
+          }),
+      }),
       ownGrid: el('input', {
         type: 'checkbox',
         onchange: (event) => this.setOwnGrid(event.target.checked),
@@ -196,7 +203,7 @@ Object.assign(UI, {
       this.check(
         controls.fourThree,
         '4:3 mode',
-        'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell; a live source is drawn for 4:3 and stretched the same way, with nothing cut off. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group.'
+        'Crops the centre 4:3 of each clip and stretches it across the 16:9 cell; a live source is drawn for 4:3 and stretched the same way, with nothing cut off. It looks stretched on a 16:9 screen and correct on a 4:3 monitor fed a 16:9 signal.\n\nCells can override this in the Cell group. The 4:3 mode button on the play bar sets it for everything at once.'
       ),
       controls.info,
       controls.fitHeight

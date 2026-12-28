@@ -6,7 +6,9 @@
  * The Clip / Show switch (`Project.data.playback`): a Clip is as long as the render and starts again; a Show has no
  * length, so the ruler shows the minute it's in, or one pass of the sequence (`rulerPass`).
  *
- * Adds to UI: buildTransport, setPlayback, refreshPlayback, rulerPass, rulerLength, onRuler, fromRuler, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
+ * The 4:3 mode button is for everything at once: every scene, its cells and what goes out by itself (Scenes.setFourThree).
+ *
+ * Adds to UI: buildTransport, setPlayback, refreshPlayback, toggleFourThree, refreshFourThree, rulerPass, rulerLength, onRuler, fromRuler, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
  *             bindRuler, timeAtRuler, frameTime, drawRuler, drawRange, rulerScale, rulerColours,
  *             markRange, clearRange, seekNearEnd, buildGauges, refreshGauges, autoStep, refreshFps, showRendering, toggleFullscreen, bindFullscreen,
  *             refreshBeat
@@ -54,6 +56,8 @@ Object.assign(UI, {
     this.toEnd.onclick = () => this.seekNearEnd();
     this.playback = $('#playback');
     this.playback.onclick = () => this.setPlayback(Project.data.playback === 'show' ? 'clip' : 'show');
+    this.fourThree = $('#four-three');
+    this.fourThree.onclick = () => this.toggleFourThree();
     this.stopRender = $('#stop-render');
     this.stopRender.onclick = () => Exporter.cancel();
     this.timeLabel = $('#time span');
@@ -72,6 +76,7 @@ Object.assign(UI, {
     Bus.on('project', () => {
       const { exportDuration, fps, range, timeline, scenes, playback } = Project.data;
       if (this.whenChanged('playback', [playback])) this.refreshPlayback();
+      this.refreshFourThree();
       const names = scenes.map(({ id, name }) => [id, name]);
       if (this.whenChanged('ruler', [exportDuration, fps, range, timeline, names, playback]))
         this.drawRuler();
@@ -82,6 +87,7 @@ Object.assign(UI, {
     // the loop below sleeps while nothing moves; these can change what it shows
     for (const name of ['clock', 'project', 'sound', 'export']) Bus.on(name, () => this.moveTransport());
     this.refreshPlayback();
+    this.refreshFourThree();
     this.moveTransport();
   },
 
@@ -102,6 +108,28 @@ Object.assign(UI, {
     if (!show && Clock.time >= exportDuration) Clock.seek(Clock.time % exportDuration);
     this.toEnd.disabled = show; // (it has none)
     this.shownLength = null;
+  },
+
+  /* 4:3 mode for everything: on, unless all of it is on already */
+  toggleFourThree() {
+    if (Exporter.running) return;
+    const project = Project.data;
+    Scenes.setFourThree(project, Scenes.fourThree(project) !== 'on');
+    Project.changed('look', { apart: true });
+  },
+  refreshFourThree() {
+    const state = Scenes.fourThree(Project.data);
+    if (state === this.shownFourThree) return;
+    this.shownFourThree = state;
+    this.fourThree.classList.toggle('on', state === 'on');
+    this.fourThree.classList.toggle('part', state === 'mixed');
+    this.fourThree.setAttribute('aria-pressed', state === 'mixed' ? 'mixed' : String(state === 'on'));
+    const says = {
+      on: 'on everywhere. Click to switch it off everywhere',
+      off: 'off. Click to switch it on everywhere',
+      mixed: 'on in some scenes or cells. Click to switch it on everywhere',
+    };
+    this.fourThree.title = `4:3 mode, for 4:3 monitors that stretch a 16:9 signal: every scene, cell and the render. It's ${says[state]}`;
   },
 
   /* show the playhead, the time and the beat again (`dirty`: even at the same time) */

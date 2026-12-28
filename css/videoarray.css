@@ -1723,7 +1723,7 @@ body:not(.playing) .cell-label {
   border-color: var(--fg);
   color: var(--fg);
 }
-@container transport (max-width: 870px) {
+@container transport (max-width: 975px) {
   .transport-row > button .word {
     display: none;
   }
@@ -1734,11 +1734,11 @@ body:not(.playing) .cell-label {
     display: none;
   }
   /* a render: its progress needs the room */
-  body.exporting .transport-row > :is(#monitor-view, #wall-view, #quality) {
+  body.exporting .transport-row > :is(#four-three, #monitor-view, #wall-view, #quality) {
     display: none;
   }
 }
-@container transport (max-width: 690px) {
+@container transport (max-width: 745px) {
   #rec .word {
     display: none;
   }
@@ -1746,7 +1746,7 @@ body:not(.playing) .cell-label {
     margin-left: 0;
   }
 }
-@container transport (max-width: 650px) {
+@container transport (max-width: 710px) {
   .transport-row > :not(:first-child) {
     margin-left: -4px; /* (a gap of 4) */
   }
@@ -1773,13 +1773,29 @@ body:not(.playing) .cell-label {
     content: none;
   }
 }
-@container transport (max-width: 500px) {
+@container transport (max-width: 580px) {
+  body:not(.exporting) .transport-row > #rec {
+    display: none;
+  }
+  .transport-row > #readout {
+    margin-left: 0;
+  }
+  .transport-row > #four-three {
+    padding: 0 4px;
+  }
+}
+@container transport (max-width: 524px) {
   .transport-row > :is(#quality, #rec) {
     display: none;
   }
 }
+@container transport (max-width: 475px) {
+  .transport-row > #monitor-view {
+    display: none;
+  }
+}
 @container transport (max-width: 440px) {
-  .transport-row > :is(#to-start, #to-end, #monitor-view) {
+  .transport-row > :is(#to-start, #to-end) {
     display: none;
   }
   .transport-row > #play {
@@ -1815,6 +1831,12 @@ body.exporting #playback {
   background: var(--fg);
   border-color: var(--fg);
   color: var(--ink);
+}
+/* 4:3 mode, on in some places only */
+.transport-row > #four-three.part {
+  border-color: var(--fg);
+  border-style: dashed;
+  color: var(--fg);
 }
 /* the running time over the whole length */
 #readout {
