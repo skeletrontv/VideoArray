@@ -82,7 +82,7 @@ const Preview = {
   source: null, //    the cells' picture as drawn last, before the Look, the Frame and the countdown
   lastFrameNo: -1,
   MARGIN: 16, // px around the picture (none in full screen)
-  PAUSED_RATE: 15, // draws a second while paused and something still moves (seeking cells, live input)
+  PAUSED_RATE: 15, // draws a second while paused and something still comes in (seeking cells)
   SETTLE_FOR: 5000, // ms a paused preview looks for missing pictures at that rate; then decks wake it (arrived)
   EARLY: 4, //        ms a draw may come early, so 30 a second on a 60 Hz screen isn't rounded down to 20
   UNUSED_AFTER: 10000, // ms after which canvases no effect draws into any more are emptied
@@ -575,7 +575,8 @@ const Preview = {
   /* Draw only when there's something new: playing, once per frame of the composition's frame rate, or of the
      Preview frame-rate cap if that's lower (the clips change no faster, and a 144 Hz screen would otherwise draw
      everything 144 times a second); paused, when something changed, PAUSED_RATE times a second while cells are
-     still seeking or live input plays, when a camera has a new frame, and when a live countdown shows something new; else never. */
+     still seeking, as often as while playing with a live input on (at less, what reacts to it looked choppy), when a
+     camera has a new frame, and when a live countdown shows something new; else never. */
   due(now) {
     if (this.unwatched()) return false;
     if (Clock.playing) return this.nextFrame(now);
@@ -583,7 +584,8 @@ const Preview = {
     if (this.dirty) return true;
     const since = now - this.lastDraw + this.EARLY;
     if (this.fresh && since >= 1000 / this.rate()) return true;
-    if ((this.settling(now) || Sound.liveOn()) && since >= 1000 / this.PAUSED_RATE) return true;
+    if (Sound.liveOn() && since >= 1000 / this.rate()) return true;
+    if (this.settling(now) && since >= 1000 / this.PAUSED_RATE) return true;
     return (
       this.ticking() &&
       since >= 1000 / this.rate() &&

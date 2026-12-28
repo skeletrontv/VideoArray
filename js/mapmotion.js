@@ -373,7 +373,7 @@ const MapMotion = {
     const beat = Generators.beatAt(project, now);
     const timed = Sound.tempoOn(project) || Sound.active(project);
     const bpm = timed ? Sound.bpmNow(project) : 120;
-    const gap = bpm > 0 ? clamp(60 / bpm, 0.25, 1.5) : 0.5;
+    const gap = beat.gap || (bpm > 0 ? clamp(60 / bpm, 0.25, 1.5) : 0.5);
     const at = Sound.countAt(project, now);
     const same = at && (at.index === beat.index || !!GenScenes.past); // (a live input's 1 is where it was)
     const shift = same && at.count % 4 === 0 ? mod(at.index - at.position, 4) : 0;

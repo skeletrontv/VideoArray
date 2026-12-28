@@ -131,9 +131,10 @@ const GenScenes = {
     if (Sound.liveBeats(project)) {
       const beats = Sound.liveHits(project, 'beat');
       const hit = beats.findLast((one) => one.index === index);
-      if (hit) return hit.clock + part * 0.5;
+      if (hit) return hit.clock + part * (hit.gap || 0.5);
       const newest = beats.at(-1);
-      return newest && index > newest.index ? newest.clock + (flow - newest.index) * 0.5 : -1; // (long gone)
+      if (!newest || index < newest.index) return -1; // (long gone)
+      return newest.clock + (flow - newest.index) * (newest.gap || 0.5);
     }
     if (!Sound.tempoOn(project) && !Sound.active(project)) return flow / 2;
     const times = Sound.beats(project);
@@ -304,7 +305,9 @@ const GenScenes = {
       if (Sound.liveBeats(project)) {
         const beat = Sound.liveHits(project, 'beat').findLast((one) => one.clock < time - 1e-6);
         this.past = {
-          beat: beat ? { index: beat.index, time: beat.clock } : { index: -1, time: -Infinity },
+          beat: beat
+            ? { index: beat.index, time: beat.clock, gap: beat.gap }
+            : { index: -1, time: -Infinity },
           time,
         };
       }

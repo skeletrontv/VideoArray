@@ -322,7 +322,7 @@ const Flame = {
       sum += value * value;
     }
     const { bass, mid, high } = live.hits;
-    const counts = [bass.count, mid.count, high.count, live.count];
+    const counts = [bass.count, mid.count, high.count, live.heardThumps];
     const before = this.counts && this.counts.live === live ? this.counts.counts : counts;
     this.counts = { live, counts };
     const bars = [live.values.bass, live.values.mid, live.values.high].map((value) =>
