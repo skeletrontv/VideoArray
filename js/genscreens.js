@@ -26,6 +26,7 @@ const GEN_DESKS = {
   console: 'Control desk',
   hud: 'Target finder',
   popups: 'Pop-up windows',
+  desktop: 'Tiled desktop', // (gentiles.js; Auto leaves it out: Generators.picks)
 };
 
 GenShapes.CODE.crt = `

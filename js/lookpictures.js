@@ -67,6 +67,8 @@ const LOOK_PICTURES = {
   console: 'nx9gal',
   hud: '3s5t06',
   popups: '5u1xx1',
+  desktop: 'hlkfl9',
+  desktopred: 'im6ao',
   desks: 'olkbnw',
   bacteria: '637pez',
   bacteriasem: '9fibgl',

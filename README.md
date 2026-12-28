@@ -637,7 +637,10 @@ there a change shows in the cells at once.
   more than three times a second. _On a wall_ (cells in one video matrix group): a picture for each screen, one across all of
   them, or in turn. Photos with strong light work best. With nothing to hear one slice slides through each picture, and nothing flashes.
 - _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
-  code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them.
+  code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them. **Tiled desktop** (not in Auto) is a small
+  computer in black and white dots, up to 18 windows on one grid: the pointer goes from one to the next every few beats
+  (_Change every_), and the one it's on grows and squeezes the others. _Amount_ is how far, and how hard the hits push,
+  _Density_ how many windows, _Text size_ how big the dots; _Title_ is what the poster window says. More than one colour adds an accent.
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
   (curve, lines, colour fringe, 0 = clean). Nothing on them is real data. In the code grid, _Words_ takes your own words or
   phrases, with commas between them, and _Frequency_ is how much of the code and numbers they take the place of: 0 none, 100 nothing
@@ -929,6 +932,7 @@ js/ahead.js           Ahead: what live sources about to come on need, made a lit
 js/gensliceprep.js    slicePrep: a picture's brightness, outline and windows, worked out once (in a worker)
 js/genslicepictures.js SLICE_PICTURES, SlicePictures: the three drawn churches it plays without a folder
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
+js/gentiles.js        TileBits, GenTiles: the Tiled desktop: its dots, how the windows share the grid, what's in each
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)
 js/tiles.js           MapTiles: reads Overture Maps' vector tiles from their server
