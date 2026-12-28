@@ -95,8 +95,21 @@ const Flame = {
       GenRadar,
     },
     ...{ GenScan, GenScenes, GenScreens, GenScroll, GenSeek, GenShapes, GenShow, GenSlices, GenStatues },
-    ...{ GenTargets, GenTour, GenTraffic, GenWar, GenWeave, GenWire, Generator, Generators, Gothic, Images },
     ...{
+      GenTargets,
+      GenTiles,
+      GenTour,
+      GenTraffic,
+      GenNukes,
+      GenWar,
+      GenWeave,
+      GenWire,
+      Generator,
+      Generators,
+      Gothic,
+    },
+    ...{
+      Images,
       Layout,
       Library,
       LiveThumbs,
@@ -130,7 +143,7 @@ const Flame = {
   }),
   classes: () => ({
     ...{ BrowserStore, CellPlayer, ClipReader, DeskPen, FrameDeck, MapPen, Mix, Mp4Output, PngOutput },
-    ...{ ShowPen, StillOutput, VideoDeck, HelperOutput, Flashes, Picks, ZipWriter },
+    ...{ ShowPen, StillOutput, TileBits, VideoDeck, HelperOutput, Flashes, Picks, ZipWriter },
   }),
   /* never recorded: what measures, and what everything goes through (its time belongs to who it calls) */
   LEFT_OUT: ['Bus', 'Chrome', 'Diagnostics', 'Flame', 'Saved'],
@@ -309,7 +322,7 @@ const Flame = {
       sum += value * value;
     }
     const { bass, mid, high } = live.hits;
-    const counts = [bass.count, mid.count, high.count, live.count];
+    const counts = [bass.count, mid.count, high.count, live.heardThumps];
     const before = this.counts && this.counts.live === live ? this.counts.counts : counts;
     this.counts = { live, counts };
     const bars = [live.values.bass, live.values.mid, live.values.high].map((value) =>
