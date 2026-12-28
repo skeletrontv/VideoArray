@@ -31,6 +31,9 @@ const FIELD_DEFAULTS = {
   war: false,
   fire: 'bass', //    what sets missiles off: a GEN_SOURCES name
   missiles: 0.6, //   0–1: how many
+  contrail: 3, //     seconds a missile's trail takes to fade (0.5–10)
+  nukes: 0, //        0–1: how often bombers drop one (0: never)
+  crater: 45, //      seconds the land takes to come back (10–180)
   wreck: 8, //        beats until what was hit is back (0: it isn't put out): a GEN_WRECKS name
 };
 Object.assign(GEN_LOOK_BASE, FIELD_DEFAULTS);
@@ -60,7 +63,9 @@ const GenField = {
     out.war = out.war === true;
     out.fire = pick(out.fire, GEN_SOURCES, 'bass');
     out.wreck = Number(pick(String(out.wreck), GEN_WRECKS, '8'));
-    for (const key of ['windows', 'missiles']) out[key] = clamp(Number(out[key]) || 0, 0, 1);
+    for (const key of ['windows', 'missiles', 'nukes']) out[key] = clamp(Number(out[key]) || 0, 0, 1);
+    out.contrail = clamp(Number(out.contrail) || FIELD_DEFAULTS.contrail, 0.5, 10);
+    out.crater = clamp(Number(out.crater) || FIELD_DEFAULTS.crater, 10, 180);
     out.stayFrom = clamp(Number(out.stayFrom) || 3, 1, 60);
     out.stayTo = clamp(Number(out.stayTo) || 7, out.stayFrom, 60);
     // (made anew: never the same list in two recipes)
@@ -338,7 +343,7 @@ const GenField = {
     f.key = JSON.stringify([
       seed, rate, map.w, map.h, view.map, view.span, gen.scroll, gen.scrollSpeed, gen.zoom, gen.planes, gen.boats,
       gen.bases, gen.towns, gen.war, gen.sides, gen.targets, gen.windows, gen.stayFrom, gen.stayTo,
-      gen.fire, gen.missiles, gen.wreck,
+      gen.fire, gen.missiles, gen.wreck, gen.nukes, gen.crater,
     ]); // prettier-ignore
     const { plans } = this.of(land);
     if (!plans.has(f.key)) {
@@ -349,12 +354,16 @@ const GenField = {
     return f;
   },
 
-  /* a place on the land, in its copy (i, j) laps on → { x, y, inside } */
-  put(f, look, x, y, i, j) {
+  /* a place on the land, in its copy (i, j) laps on → { x, y, inside }; `high`: at that height, not on the ground */
+  put(f, look, x, y, i, j, high) {
     const { map, short } = f;
     if (!f.flat) {
       const { land } = f;
-      return GenMaps.place(look.view, map, { x, y, h: Math.max(land.sea, GenMaps.height(land, x, y)) });
+      return GenMaps.place(look.view, map, {
+        x,
+        y,
+        h: high ?? Math.max(land.sea, GenMaps.height(land, x, y)),
+      });
     }
     const { cam = look.raw } = look;
     const [c, s] = [Math.cos(cam.spin), Math.sin(cam.spin)];
@@ -414,6 +423,8 @@ const GenField = {
     ctx.fillStyle = pen.paper;
     pen.dim(gen.war ? 0.66 : 0.5, () => ctx.fillRect(map.x, map.y, map.w, map.h));
     if (f.flat) this.paintRoads(f);
+    const nukes = GenNukes.at(f);
+    GenNukes.craters(f, nukes);
     const windows = GenTargets.up(f);
     const picked = new Set(windows.map(({ target }) => target.id));
     const war = gen.war ? GenWar.at(f) : { flying: [], down: new Map() };
@@ -423,6 +434,10 @@ const GenField = {
     const names = size === 'full';
     for (const one of seen) {
       const { unit, x, y } = one;
+      if (GenNukes.gone(f, unit, T, nukes)) {
+        war.down.set(one.id, 0); // (its window has lost it too)
+        continue;
+      }
       const colour = this.colour(f, unit);
       const angle = ['air', 'boat'].includes(unit.kind) ? this.heading(f, one) : 0;
       const back = war.down.get(one.id); // seconds since it was hit
@@ -446,6 +461,7 @@ const GenField = {
       else this.label(pen, unit.name, x + t, y + t * 0.36, 0.62, colour);
     }
     if (gen.war) GenWar.paint(f, war.flying);
+    GenNukes.paint(f, nukes);
     between();
     GenTargets.paint(f, windows);
   },

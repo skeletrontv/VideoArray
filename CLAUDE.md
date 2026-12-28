@@ -284,7 +284,10 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   (`spots`), so counts only add; everything moves on `f.T`, seconds of the even flow (`state.hud().rate`), never the
   beats, and `f.look(T)` is the camera at any such time. `GenTargets` (corner windows: `timing` plays them forward from
   0, `aim` picks what each shows; those up together pick in the order of `turn`, not of time) and `GenWar` (a salvo a hit, worked
-  out from what was in the picture then) must give the same whatever the playhead did before. What decides where things
+  out from what was in the picture then) must give the same whatever the playhead did before. A missile is a place on the land for each time (`GenWar.place`); its trail is those
+  gone by, so it never moves with what fired it.
+  `GenNukes` (`js/gennukes.js`, `gen.nukes`, 0 by default): a drop is worked out from the bomber's turn, the land and the camera alone, never from
+  the missiles, which ask it instead (`busy`, `gone`). What decides where things
   are goes in `f.key`.
   `gen.sides` is always a new list (`GenField.normalise`, the panel), never changed in place. `tools/field-test.js`.
   Zoom-in map (`js/genseek.js` → `GenSeek`, `gen.play === 'seek'`): a cycle of eight `gen.pace` steps on the even flow, like

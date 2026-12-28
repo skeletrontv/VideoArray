@@ -100,6 +100,7 @@ const Flame = {
       GenTiles,
       GenTour,
       GenTraffic,
+      GenNukes,
       GenWar,
       GenWeave,
       GenWire,
