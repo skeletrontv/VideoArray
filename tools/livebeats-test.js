@@ -5,7 +5,8 @@
  * An input that hears made-up music through a mic: kicks at 124 BPM, some early or late, some missing, some extra; the same at 90;
  * thumps at any time (a room with people in it); music that stops and starts again. Between any two frames what moves by
  * the beat goes on about as far as between any others, never a jump, and stands still only when nothing is heard. The beats
- * end up on the kicks, and the BPM is the music's. Paused, nothing moves on, and the levels are drawn at the full rate.
+ * end up on the kicks, and the BPM is the music's. The test tracks as a laptop's microphone hears them (no bass, an echo, the room's
+ * noise, quiet): their BPM is found (LiveTempo), what flashes goes on, and hiss alone has none. Paused, nothing moves on, and the levels are drawn at the full rate.
  */
 'use strict';
 const path = require('path');
@@ -151,6 +152,87 @@ const check = (ok, name, more = '') => {
     return { held: even(frames, 'flow', 12.1, 19.9), all: even(frames, 'flow', 1) };
   });
   check(held.held.most === 0 && held.all.most < 3.5, 'paused, nothing moves on, nor jumps after', held);
+
+  // music as a laptop's microphone hears it: hardly any bass, the room's echo and noise, far away
+  const mic = (name, loud, noise) =>
+    page.evaluate(
+      async ([name, loud, noise]) => {
+        const real = Sound.context();
+        const seconds = 20;
+        const ctx = new OfflineAudioContext(1, 48000 * seconds, 48000);
+        const made = (length, value) => {
+          const buffer = ctx.createBuffer(1, length, 48000);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < length; i++) data[i] = value(i);
+          return Object.assign(ctx.createBufferSource(), { buffer });
+        };
+        const analyser = Object.assign(ctx.createAnalyser(), { fftSize: 2048, smoothingTimeConstant: 0.5 });
+        analyser.connect(ctx.destination);
+        const random = seededRandom(9);
+        const hiss = made(48000 * seconds, () => (random() * 2 - 1) * noise);
+        hiss.connect(analyser);
+        hiss.start();
+        if (loud) {
+          const file = await TestTracks.make(name);
+          const source = ctx.createBufferSource();
+          source.buffer = await real.decodeAudioData(await file.arrayBuffer());
+          let node = source;
+          for (let i = 0; i < 2; i++) {
+            const thin = Object.assign(ctx.createBiquadFilter(), { type: 'highpass' });
+            thin.frequency.value = 220;
+            node = node.connect(thin);
+          }
+          const gain = ctx.createGain();
+          gain.gain.value = loud;
+          const echo = ctx.createConvolver();
+          echo.buffer = made(24000, (i) => (random() * 2 - 1) * Math.exp(-i / 6000)).buffer;
+          node.connect(gain);
+          node.connect(echo).connect(gain);
+          gain.connect(analyser);
+          source.start();
+        }
+        const frames = [];
+        for (let i = 1; i < seconds * 60 - 2; i++)
+          ctx.suspend(i / 60).then(() => {
+            const bins = new Float32Array(1024);
+            analyser.getFloatFrequencyData(bins);
+            frames.push([ctx.currentTime, bins]);
+            ctx.resume();
+          });
+        await ctx.startRendering();
+        await Sound.openInput('');
+        const fake = { currentTime: 100, sampleRate: 48000 };
+        Sound.context = () => fake;
+        let heard;
+        Sound.live.analyser = { fftSize: 2048, getFloatFrequencyData: (bins) => bins.set(heard) };
+        Clock.playing = true;
+        let found = null;
+        let flashed = 0;
+        let last = 0;
+        for (const [t, bins] of frames) {
+          fake.currentTime = 100 + t;
+          heard = bins;
+          Sound.updateLive(10 + t);
+          if (found === null && Sound.bpmNow(Project.data)) found = Math.round(t * 10) / 10;
+          if (t > 10 && Sound.live.flashed !== last) flashed++;
+          last = Sound.live.flashed;
+        }
+        Clock.playing = false;
+        const got = { bpm: Sound.bpmNow(Project.data), found, beats: Sound.live.count, flashed };
+        Sound.closeInput();
+        Sound.context = () => real;
+        return got;
+      },
+      [name, loud, noise]
+    );
+  // (one at half time is as good at 70 as at 140)
+  for (const [name, bpms] of Object.entries({ clicks: [120], tech: [128], layers: [100], deep: [70, 140] })) {
+    const got = await mic(name, 0.02, 0.003);
+    check(bpms.some((bpm) => Math.abs(bpm - got.bpm) <= 1) && got.found < 7, `${name} through a laptop's mic: its BPM is found`, got); // prettier-ignore
+    check(got.beats > 18 && got.flashed > 8, 'the count goes on, and the beat flashes', got);
+  }
+  const hiss = await mic('', 0, 0.003);
+  check(!hiss.bpm && hiss.flashed === 0, 'hiss alone has no BPM', hiss);
 
   const rate = await page.evaluate(async () => {
     Sound.liveOn = () => true;

@@ -112,6 +112,7 @@ const Flame = {
       Images,
       Layout,
       Library,
+      LiveTempo,
       LiveThumbs,
       Logos,
       LoopFinder,
