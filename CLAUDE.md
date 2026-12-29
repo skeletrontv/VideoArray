@@ -354,6 +354,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   Scan field, Index, Carapace (`js/genscans.js` → `GenScans`, shaders in `js/genscanshaders.js`; desks 'field', 'index', 'carapace', from pictures the user
   sent, all in them our own): letters in 2D, pictures from the card through `card` (into the live sources' canvas, copied from there; `d.late` while a
   shader is being made, `NEEDS` lists them). The field's marks are points of a grid fixed to the land (`uFrom`, whole steps): never move them with the camera.
+  Its lands (`LANDS`, a shader each: `scanMarks0`…) go by `land(d, state)` (`gen.terrain`); a new one: an entry there, one in `genscanshaders.js`'s `LANDS` and in `NEEDS`.
   What strikes goes through `struck` (nothing to hear: nothing). A limb is an arc (`limbs`: 32 at most, as the shader's lists); the code behind is one
   texture that wraps, so its rows are a whole number of the height. Another salt or word changes saved looks. `tools/scans-test.js`.
   'bio' (`js/genbio.js` → `GenBio`, shaders in `js/genbioshaders.js`; `gen.bio` / `scope` / `readout`, and `grow`, `swell`,

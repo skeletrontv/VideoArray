@@ -8,8 +8,10 @@
  * (`card`) and copied from there. Until a shader is made a desk is drawn without its picture and `d.late` says so.
  *
  * Scan field: the marks are points of a grid that is fixed to the land (`marks`), so they stay where they are as the camera
- * flies over (`camera`, from uTime alone). Every gen.every beats the display changes (`SHOWS`): nothing but the frame, the sight
- * with its mirrored text, or plates enlarging places on the land (the plate's own shader, at the place its box marks).
+ * flies over (`camera`, from uTime and the land). Every gen.terrain beats it is another land altogether (`land`: one of `LANDS`, a
+ * shader each, seen from elsewhere), torn up as it changes (`breaking`). Every gen.every beats the display changes (`SHOWS`): the sight
+ * with its mirrored text, or windows enlarging places on the land (`layout`: new places and sizes each time; `windows`: they
+ * open one after the other; `window`: how one jerks open). All of it a function of the beats gone by.
  * Index: the rows are one long sheet drawn once (`sheet`) and moved along; a row a beat, more on a bass hit.
  * Carapace: limbs are arcs worked out here (`limbs`: root, way, bend, thickness), the graphics card makes tubes of them; the
  * code behind is one picture (`script`) that moves up.
@@ -20,7 +22,11 @@
 
 const GenScans = {
   /* the shaders each needs (Generators.ready) */
-  NEEDS: { field: ['scanMarks', 'scanPlate'], index: ['scanPlate'], carapace: ['scanLimbs', 'scanBody'] },
+  NEEDS: {
+    field: [0, 1, 2, 3, 4, 5, 6].map((i) => `scanMarks${i}`).concat('scanPlate'),
+    index: ['scanPlate'],
+    carapace: ['scanLimbs', 'scanBody'],
+  },
 
   /* 1 at a hit of `band`, gone after a few tenths; `delay` s later for what follows on */
   struck(state, band, lasts = 0.16, delay = 0) {
@@ -72,8 +78,11 @@ const GenScans = {
     return { uBack: d.ground, uInk: shade(0), uHot: shade(3) };
   },
 
-  /* a specimen under the microscope at `at` on the land, `span` of it high. stage: 0 as it is, 1 only its edges, 2 in the accent */
-  plate(d, state, box, { at, span, kind, stage = 0 }) {
+  /* breaking up is another each 1/24 s */
+  jolt: (state) => Math.floor(state.uTime * 24) % 997,
+  /* a specimen under the microscope at `at` on the land, `span` of it high. stage: 0 as it is, 1 only its edges, 2 in the accent.
+     broken: 0–1 how far it is torn up */
+  plate(d, state, box, { at, span, kind, stage = 0, broken = 0 }) {
     return this.card(d, 'scanPlate', box, (gl, made, w, h) => {
       this.onto(gl, made, w, h);
       Generators.wholePicture(gl);
@@ -87,6 +96,8 @@ const GenScans = {
         uTime: state.uTime % 600,
         uHigh: state.silent ? 0 : state.uHigh,
         uFlash: this.struck(state, 'mid') * d.gen.amount,
+        uBreak: broken,
+        uJolt: this.jolt(state),
       });
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     });
@@ -140,20 +151,66 @@ const GenScans = {
   /* ── Scan field ── */
 
   /* what is up, a turn each */
-  SHOWS: ['sight', 'plates', 'frame', 'plates'],
+  SHOWS: ['sight', 'plates', 'few', 'plates'],
   GRID: 0.0125, // the marks' distance on the land, at the size of a full HD picture
   MOST: [320000, 170000, 90000], // marks at most, by Preview.power
 
-  /* where the camera is: over the land, looking ahead and down. Slow swings, always onwards */
-  camera(d, state) {
-    const t = state.uTime * 0.16;
-    const start = d.own * 3.7;
+  /* The lands, in the order of their shaders. high, pitch: where it's seen from; fast: how fast it goes by */
+  LANDS: [
+    { name: 'CABLE BED', high: 3.6, pitch: 1.06, fast: 1 },
+    { name: 'TERRACES', high: 4.3, pitch: 0.98, fast: 1.3 },
+    { name: 'HIGH RIDGE', high: 3.6, pitch: 0.8, fast: 1.5 },
+    { name: 'IMPACT PLAIN', high: 4.2, pitch: 1.12, fast: 0.9 },
+    { name: 'LONG DUNES', high: 3, pitch: 0.82, fast: 2 },
+    { name: 'DEAD BLOCKS', high: 4.8, pitch: 0.86, fast: 1.4 },
+    { name: 'SPINE FIELD', high: 3.7, pitch: 0.86, fast: 1.2 },
+  ],
+  /* 'mixed': how 16 beats are shared out */
+  MIXES: [[16], [8, 8], [8, 4, 4], [4, 4, 8], [4, 8, 4], [4, 4, 4, 4]],
+  /* The land now, by gen.terrain → { n: which one in all, kind: a place in LANDS, ago, left: beats }. Never the same kind twice
+     running: they come round in an order of the source's own, each at another place every time */
+  land(d, state) {
+    const { terrain } = d.gen;
+    const { flow } = state;
+    let [n, ago, left] = [0, 99, 99];
+    if (terrain === 'mixed') {
+      const block = Math.floor(flow / 16);
+      const parts = this.MIXES[Math.floor(d.hash(block, 121) * this.MIXES.length)];
+      let from = 0;
+      let long = 0;
+      for (const part of parts) {
+        if (flow - block * 16 < from) break;
+        [n, ago, long] = [block * 4 + from / 4, flow - block * 16 - from, part];
+        from += part;
+      }
+      left = long - ago;
+    } else if (terrain !== 'off') {
+      const every = Number(terrain);
+      n = Math.floor(flow / every);
+      ago = flow - n * every;
+      left = every - ago;
+    }
+    const order = this.LANDS.map((_, i) => i).sort((a, b) => d.hash(a, 122) - d.hash(b, 122));
+    return { n, kind: order[((n % order.length) + order.length) % order.length], ago, left };
+  },
+  /* 0–1: how far the land is torn up, just before it changes and just after (with Scene changes on Its own) */
+  breaking(d, state, { ago, left }) {
+    if (d.gen.scenes !== 'own' || d.gen.terrain === 'off') return 0;
+    const [since, till] = [ago * state.beatFor, left * state.beatFor];
+    return Math.max(clamp(1 - since / 0.45, 0, 1), 0.7 * clamp(1 - till / 0.16, 0, 1));
+  },
+
+  /* where the camera is: over the land, looking ahead and down. Slow swings, always onwards; another land, another place */
+  camera(d, state, land = this.land(d, state), time = state.uTime) {
+    const t = time * 0.16;
+    const { high, pitch, fast } = this.LANDS[land.kind];
+    const own = d.own + d.hash(land.n, 125) * 9;
     return {
-      x: start + 1.3 * Math.sin(t * 0.31),
-      z: t * 1.0 + 0.35 * Math.sin(t * 0.7),
-      high: 3.6 + 0.35 * Math.sin(t * 0.43) - 1.1 * (d.gen.zoom - 0.45),
-      yaw: 0.16 * Math.sin(t * 0.37 + d.own),
-      pitch: 1.06 + 0.07 * Math.sin(t * 0.29),
+      x: d.hash(land.n, 123) * 90 + 1.3 * Math.sin(t * 0.31 + own),
+      z: d.hash(land.n, 124) * 90 + t * fast + 0.35 * Math.sin(t * 0.7),
+      high: high + 0.35 * Math.sin(t * 0.43 + own) - 1.1 * (d.gen.zoom - 0.45),
+      yaw: 0.3 * (d.hash(land.n, 126) - 0.5) + 0.16 * Math.sin(t * 0.37 + own),
+      pitch: pitch + 0.05 * Math.sin(t * 0.29 + own),
       f: 1.55,
     };
   },
@@ -177,18 +234,19 @@ const GenScans = {
     }
     return this.counted.buffer;
   },
-  marks(d, state, camera) {
+  marks(d, state, camera, land, broken) {
     const box = { x: 0, y: 0, w: d.w, h: d.h };
-    return this.card(d, 'scanMarks', box, (gl, made, w, h) => {
+    return this.card(d, `scanMarks${land.kind}`, box, (gl, made, w, h) => {
       const aspect = w / h;
       // how far the picture's top and bottom rays go along the ground, and how wide the land is there
       const half = Math.atan(1 / camera.f);
       const along = (down) => camera.high / Math.tan(Math.max(0.2, down));
-      const near = camera.pitch + half > 1.45 ? -0.4 : along(camera.pitch + half);
+      const bottom = camera.pitch + half > 1.45 ? -0.4 : along(camera.pitch + half);
       const middle = Math.min(9, along(camera.pitch - half));
       const wide = (z) => ((Math.hypot(z, camera.high) * aspect) / camera.f) * (1.04 + 1.2 * Math.abs(Math.sin(camera.yaw))) + 0.2; // prettier-ignore
       // (turned, a corner sees further than the middle)
       const far = middle + wide(middle) * Math.abs(Math.sin(camera.yaw));
+      const near = bottom - wide(bottom) * Math.abs(Math.sin(camera.yaw));
       // (a small cell has fewer, bigger for its size; the preview and the render the same)
       const size = clamp((1080 / Math.max(120, d.h)) ** 0.75, 0.8, 4);
       let step = (this.GRID * size) / (0.6 + 0.8 * d.gen.density);
@@ -222,6 +280,8 @@ const GenScans = {
         uMid: state.silent ? 0.3 : state.uMid,
         uHigh: state.silent ? 0 : state.uHigh,
         uTick: Math.floor(state.uTime * 12) % 997,
+        uBreak: broken,
+        uJolt: this.jolt(state),
       });
       for (let i = 0; i < strips; i++) {
         const { from, to, half: side } = strip(i);
@@ -246,18 +306,22 @@ const GenScans = {
 
   SAY: ['SURFACE RETURN', 'DEEP PASS', 'LAYER OPEN', 'NO MATCH FOUND', 'TRACE HELD', 'SOURCE UNLISTED'],
   field(d, state) {
-    const camera = this.camera(d, state);
-    this.marks(d, state, camera);
+    const land = this.land(d, state);
+    const camera = this.camera(d, state, land);
+    const broken = this.breaking(d, state, land);
+    this.marks(d, state, camera, land, broken);
     const show = this.SHOWS[(d.turn + Math.floor(d.own)) % this.SHOWS.length];
-    const left = d.gen.every * 0.5 - d.since; // (seconds till the next)
-    const up = d.ease(clamp(d.since / 0.45, 0, 1)) * clamp(left / 0.2, 0, 1);
+    // seconds this turn has been, and has left
+    const inTurn = state.flow - d.turn * d.gen.every;
+    const [age, left] = [inTurn * state.beatFor, (d.gen.every - inTurn) * state.beatFor];
+    const up = d.ease(clamp(age / 0.45, 0, 1)) * clamp(left / 0.2, 0, 1);
     if (show === 'sight') d.fill(0, 0, d.w, d.h, -1, 0.4 * up); // the land steps back
-    this.frame(d, state, camera);
-    if (show === 'sight') this.sight(d, state, up);
-    if (show === 'plates') this.plates(d, state, camera, up);
+    this.frame(d, state, camera, land);
+    if (show === 'sight') this.sight(d, state, up, age);
+    else this.windows(d, state, land, show === 'few' ? 2 : 4 + Math.floor(d.hash(d.turn, 130) * 3), inTurn);
   },
   /* the picture's edge: corners, the line with its numbers, crosses, what it says and the dashes under it */
-  frame(d, state, camera) {
+  frame(d, state, camera, land) {
     const { w, h, t } = d;
     const m = t * (d.small ? 0.7 : 1.3);
     const line = 0.09;
@@ -301,18 +365,18 @@ const GenScans = {
     if (d.small) return;
     const name = d.gen.title.toUpperCase() || `UNDERFIELD PASS ${this.number(d, 1, 41, 3)}`;
     const say = this.SAY[(d.turn + Math.floor(d.own)) % this.SAY.length];
-    d.fill(x0 - t * 0.3, y - t * 2.9, t * 10.5, t * 2.45, -1, 0.72);
+    d.fill(x0 - t * 0.3, y - t * 2.9, t * 13.5, t * 2.45, -1, 0.72);
     const rows = [
       name,
-      `${say} / ${this.number(d, d.turn, 43, 5)}`,
+      `${this.LANDS[land.kind].name} / ${say}`,
       `DEPTH ${(camera.z * 41 + 210).toFixed(1)}`,
     ];
     rows.forEach((row, i) =>
       d.text(row, x0, y - t * (2.7 - i * 0.75), { k: 0.56, font: 'wide', c: 0, space: 0.06 })
     );
   },
-  /* the sight: a box, its hairs, side marks, and text mirrored round it, opening like wings */
-  sight(d, state, up) {
+  /* the sight: a box, its hairs, side marks, and text mirrored round it, a quarter after the other jerking open */
+  sight(d, state, up, age) {
     const { ctx, w, h, t } = d;
     const [x, y] = [w / 2, h / 2];
     const hit = this.struck(state, 'bass', 0.14) * d.gen.amount;
@@ -324,12 +388,17 @@ const GenScans = {
       const wide = u * 7.4;
       const high = u * 8.2;
       const wings = this.wings(d, wide, high, d.turn);
-      const open = up * (0.9 + 0.1 * state.uMid);
+      const jolt = this.jolt(state);
       const gap = r + u * 0.1;
       for (const sx of [-1, 1])
         for (const sy of [-1, 1]) {
+          const n = d.turn * 4 + (sx + 1) + (sy + 1) / 2;
+          const k = clamp((age - 0.08 - 0.45 * d.hash(n, 131)) / 0.3, 0, 1);
+          if (k <= 0) continue;
+          const open = Math.min(1, k + 0.4 * d.hash(jolt + n * 7, 132)) * (0.9 + 0.1 * state.uMid);
+          const off = k < 1 ? (d.hash(jolt + n * 7, 133) - 0.5) * u * 5 * (1 - k) : 0;
           ctx.save();
-          ctx.translate(x + sx * gap, y + sy * (r + u * 0.3));
+          ctx.translate(x + sx * gap + off, y + sy * (r + u * 0.3));
           ctx.scale(sx, sy);
           ctx.beginPath();
           ctx.rect(0, 0, wide * open, high);
@@ -399,74 +468,155 @@ const GenScans = {
   },
   WORDS: 'depth,return,trace,self.node,carrier,field,spine,limb[0],mask,0x3f,span,open,layer,None,pulse,rate,origin,near,shell,index,grown,if held,scan,range,lattice,drift,sum,edge,moult,seam'.split(','), // prettier-ignore
 
-  /* places on the land, enlarged */
-  plates(d, state, camera, up) {
-    const { w, h, t, ctx } = d;
-    const few = d.small ? 1 : d.tall ? 2 : 3;
-    const places = d.tall
-      ? [[0.08, 0.1, 0.46, 0.26], [0.42, 0.6, 0.5, 0.26]] // prettier-ignore
-      : [[0.06, 0.12, 0.2, 0.62], [0.7, 0.3, 0.23, 0.56], [0.36, 0.56, 0.22, 0.32]]; // prettier-ignore
-    for (let i = 0; i < few; i++) {
-      const n = d.turn * 3 + i;
-      const one = clamp((up * 1.5 - i * 0.2) / 1.1, 0, 1);
-      if (one <= 0) continue;
-      let [px, py, pw, ph] =
-        d.small && !d.tall ? [d.hash(n, 70) > 0.5 ? 0.07 : 0.55, 0.16, 0.38, 0.66] : places[i];
-      if (d.turn % 2 && !d.small) px = 1 - px - pw;
-      const [x, y, bw, bh] = [px * w, py * h, pw * w, ph * h * d.ease(one)];
-      // the place: ahead of where the camera is at this turn's start, so it is in sight all along
-      const back = d.since * d.gen.speed * 0.16;
-      const [ax, az] = [camera.x + (d.hash(n, 71) - 0.5) * 2.4, camera.z - back + 1.6 + d.hash(n, 72) * 1.6].map((v, k) => v - (k ? 0 : camera.x - this.held(d, state))); // prettier-ignore
-      const seen = this.seen(camera, ax, 0.2, az);
-      if (seen) {
-        const [sx, sy] = [w / 2 + seen[0] * h, h / 2 + seen[1] * h];
-        const s = t * 0.5;
-        if (sx < x || sx > x + bw || sy < y || sy > y + bh) {
-          const [cx, cy] = [clamp(sx, x, x + bw), clamp(sy, y, y + bh)];
-          d.line(sx, sy, cx, cy, 0, 0.55 * one, 0.05);
-          d.box(sx - s, sy - s, 2 * s, 2 * s, 3, one);
-        }
+  /* Where a turn's windows are: other places and sizes every time, clear of one another, of their numbers and of what the frame says
+     → [{ x, y, w, h, right (its numbers' side), numbers (rows of them) }], in pixels */
+  laid: new Map(),
+  layout(d, count) {
+    const { w, h, t } = d;
+    const key = [d.own, d.turn, count, w, h, t].join();
+    if (this.laid.has(key)) return this.laid.get(key);
+    if (this.laid.size > 60) this.laid.clear();
+    const unit = Math.min(h, w * 0.6) * (d.small || d.tall ? 1.15 : 1);
+    const m = t * (d.small ? 0.8 : 1.8);
+    const out = [];
+    const taken = d.small ? [] : [[0, h - m - t * 3.6, m + t * 14.5, h]];
+    for (let i = 0; i < count; i++)
+      for (let go = 0; go < 40; go++) {
+        const r = (salt) => d.hash(d.turn * 397 + i * 41 + go, 140 + salt);
+        // the first is a big one; tall, wide, square, a strip or small
+        const shape = Math.floor(r(0) * (i ? 5 : 3));
+        const [a, b] = [r(1), r(2)];
+        let [pw, ph] = [
+          [0.26 + 0.18 * a, 0.5 + 0.24 * b],
+          [0.6 + 0.35 * a, 0.22 + 0.16 * b],
+          [0.34 + 0.2 * a, 0.34 + 0.2 * a],
+          b > 0.5 ? [0.1 + 0.05 * a, 0.45 + 0.3 * a] : [0.6 + 0.4 * a, 0.09 + 0.05 * a],
+          [0.13 + 0.1 * a, 0.12 + 0.1 * b],
+        ][shape];
+        const fit = unit * (i ? 1 - go * 0.012 : 1.1);
+        [pw, ph] = [Math.min(pw * fit, w - 2 * m), Math.min(ph * fit, h - 2 * m - t)];
+        const x = m + r(3) * (w - 2 * m - pw);
+        const y = m + t + r(4) * (h - 2 * m - t - ph);
+        const right = x + pw / 2 < w / 2;
+        const numbers = d.small || pw < t * 4 || go > 14 ? 0 : clamp(Math.floor((ph / t - 0.6) / 0.62), 0, 9);
+        const wide = numbers ? t * 6.7 : 0;
+        const pad = t * 0.45;
+        const box = [
+          x - (right ? 0 : wide) - pad,
+          y - t * 0.8 - pad,
+          x + pw + (right ? wide : 0) + pad,
+          y + ph + pad,
+        ];
+        if (box[0] < 0 || box[2] > w) continue;
+        if (taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
+        taken.push(box);
+        out.push({ x, y, w: pw, h: ph, right, numbers });
+        break;
       }
-      const kind = n % 3;
-      d.fill(x, y, bw, bh, -1);
-      this.plate(d, state, { x, y, w: bw, h: bh }, { at: [ax * 2 + state.uTime * 0.012, az * 2], span: kind === 2 ? 2.4 : 1.7, kind }); // prettier-ignore
-      d.box(x, y, bw, bh, 0, 1, 0.06);
-      this.bars(d, x, y - t * 0.7, bw, t * 0.26, 80 + (n % 40) * 3);
-      // what it picks out
-      for (let k = 0; k < 3; k++) {
-        const s = t * 0.42;
-        const slot = Math.floor(state.flow / 2 + k / 3);
-        const [mx, my] = [x + bw * (0.14 + 0.72 * d.hash(slot * 7 + k + n, 91)), y + bh * (0.1 + 0.8 * d.hash(slot * 7 + k + n, 92))]; // prettier-ignore
-        d.box(mx - s, my - s, 2 * s, 2 * s, k ? 0 : 3, 0.9);
-        d.line(mx, my - s * 0.4, mx, my + s * 0.4, 0, 0.9);
-      }
-      if (d.small) continue;
-      // its numbers, on the side with room
-      const right = px + pw / 2 < 0.5;
-      const rows = i === 2 ? 4 : 9;
-      const size = 0.5;
-      const long = Math.floor(rows * clamp(one * 1.3, 0, 1));
-      if (long)
-        d.fill(
-          right ? x + bw + t * 0.25 : x - t * 6.6,
-          y + t * 0.3,
-          t * 6.35,
-          t * (long * 0.62 + 0.2),
-          -1,
-          0.72
-        );
-      for (let k = 0; k < long; k++) {
-        const fresh = Math.floor(state.flow * 4 + d.hash(k, 93) * 9);
-        const say = `${this.number(d, n * 31 + k, 94, 3 + ((n + k) % 5))}_${this.number(d, k === fresh % rows ? fresh : k + n, 95)}`;
-        d.text(say, right ? x + bw + t * 0.45 : x - t * 0.45, y + t * (0.5 + k * 0.62), { k: size, font: 'wide', c: 0, align: right ? 'left' : 'right' }); // prettier-ignore
-      }
-    }
+    this.laid.set(key, out);
+    return out;
+  },
+
+  OPENS: 0.5, //  seconds a window takes to open
+  CLOSES: 0.18, // …and to go
+  /* Places on the land, enlarged: one window after another jerks open, and they go the same way. inTurn: beats */
+  windows(d, state, land, count, inTurn) {
+    const { ctx, t } = d;
+    const { every } = d.gen;
+    const { beatFor } = state;
+    const all = this.layout(
+      d,
+      d.small ? 1 + Math.floor(d.hash(d.turn, 134) * 2) : d.tall ? Math.min(count, 4) : count
+    );
+    // half a beat apart, all of them up before half the turn is over
+    const apart = Math.min(0.5, (every * 0.45) / all.length);
+    const from = this.camera(
+      d,
+      state,
+      land,
+      state.uTime - Math.min(inTurn, land.ago) * beatFor * d.gen.speed
+    );
+    const camera = this.camera(d, state, land);
+    const struck = state.silent ? 0 : clamp(1 - state.hits.mid[1] / 0.22, 0, 1) * d.gen.amount;
+    all.forEach((box, i) => {
+      const n = d.turn * 11 + i;
+      const at = (i + 0.3 * d.hash(n, 135)) * apart * (i ? 1 : 0);
+      const goes = every - (0.12 * (all.length - 1 - i) + 0.02) / beatFor;
+      const [age, left] = [(inTurn - at) * beatFor, (goes - inTurn) * beatFor];
+      if (age < 0 || left <= 0) return;
+      // now and then a hit in the middle tears one of them up again
+      const hit = Math.floor(d.hash(state.hits.mid[0], 136) * all.length) === i ? 0.75 * struck : 0;
+      this.window(d, state, box, n, age, left, hit, [from, camera]);
+    });
     ctx.globalAlpha = 1;
   },
-  /* the camera's x at the start of this turn */
-  held(d, state) {
-    const t = (state.uTime - d.since * d.gen.speed) * 0.16;
-    return d.own * 3.7 + 1.3 * Math.sin(t * 0.31);
+  window(d, state, box, n, age, left, hit, [from, camera]) {
+    const { w, h, t } = d;
+    const roll = (salt) => d.hash(this.jolt(state) + n * 1009, salt); // (another each 1/24 s)
+    const k = clamp((age - 0.12) / (this.OPENS - 0.12), 0, 1);
+    const gone = clamp(1 - left / this.CLOSES, 0, 1);
+    const wild = Math.max(1 - k, gone); // 1: all in pieces, 0: whole
+    let { x, y, w: bw, h: bh } = box;
+    if (wild > 0) {
+      // outlines at wrong places and sizes, and a line right across
+      const ghosts = age < 0.12 ? 2 : roll(150) < 0.6 ? 1 : 0;
+      for (let g = 0; g < ghosts; g++) {
+        const [gw, gh] = [bw * (0.3 + roll(151 + g)), bh * (0.1 + roll(153 + g))];
+        d.box(x + (bw - gw) * roll(155 + g) + (roll(157 + g) - 0.5) * bw * 0.5, y + (bh - gh) * roll(159 + g), gw, gh, g ? 0 : 3, 0.9, 0.07); // prettier-ignore
+      }
+      if (roll(161) < 0.5) d.line(0, y + bh * roll(162), w, y + bh * roll(162), 3, 0.45, 0.05);
+      if (age < 0.12) return;
+      // the window itself: as a slit, too narrow, whole…, nearer to itself each time
+      const [sw, sh] = [
+        clamp(k + roll(163) * 1.1, 0.25, 1),
+        clamp((1 - wild) * 0.9 + roll(164) ** 2, 0.05, 1),
+      ];
+      x += (bw - bw * sw) * roll(165) + (roll(166) - 0.5) * bw * 0.35 * wild * wild;
+      y += (bh - bh * sh) * (gone ? 0.5 : roll(167));
+      [bw, bh] = [bw * sw, bh * sh];
+    }
+    // the place it shows: on the land since it opened, so in sight all along
+    const ahead = (from.high / Math.tan(from.pitch)) * (0.75 + 0.7 * d.hash(n, 72));
+    const seen = this.seen(camera, from.x + ahead * Math.tan(from.yaw) + (d.hash(n, 71) - 0.5) * 3, 0.2, from.z + ahead); // prettier-ignore
+    if (seen && k > 0.3 && !gone) {
+      const [sx, sy] = [w / 2 + seen[0] * h, h / 2 + seen[1] * h];
+      const s = t * 0.5;
+      if (sx < x || sx > x + bw || sy < y || sy > y + bh) {
+        d.line(sx, sy, clamp(sx, x, x + bw), clamp(sy, y, y + bh), 0, 0.55, 0.05);
+        d.box(sx - s, sy - s, 2 * s, 2 * s, 3);
+      }
+    }
+    const kind = Math.floor(d.hash(n, 73) * 3);
+    const long = Math.min(1, box.h / box.w); // (a wide one is no closer than a tall one)
+    const span = (kind === 2 ? 2.4 : 1.7) * (0.45 + 0.55 * long) * (0.7 + 0.6 * d.hash(n, 74));
+    d.fill(x, y, bw, bh, -1);
+    this.plate(d, state, { x, y, w: bw, h: bh }, {
+      at: [d.hash(n, 75) * 60 + state.uTime * 0.03, d.hash(n, 76) * 60],
+      span: span * (bh / box.h),
+      kind,
+      broken: Math.max(wild > 0 ? 0.25 + 0.75 * wild : 0, hit),
+    }); // prettier-ignore
+    d.box(x, y, bw, bh, wild > 0.5 ? 3 : 0, 1, 0.06);
+    if (wild > 0) return;
+    this.bars(d, x, y - t * 0.7, bw, t * 0.26, 80 + (((n % 40) + 40) % 40) * 3);
+    // what it picks out
+    const s = t * 0.42;
+    for (let i = 0; i < (Math.min(bw, bh) < t * 3 ? 0 : 3); i++) {
+      const slot = Math.floor(state.flow / 2 + i / 3);
+      const [mx, my] = [x + bw * (0.14 + 0.72 * d.hash(slot * 7 + i + n, 91)), y + bh * (0.1 + 0.8 * d.hash(slot * 7 + i + n, 92))]; // prettier-ignore
+      d.box(mx - s, my - s, 2 * s, 2 * s, i ? 0 : 3, 0.9);
+      d.line(mx, my - s * 0.4, mx, my + s * 0.4, 0, 0.9);
+    }
+    // its numbers, a row after the other
+    const { right, numbers } = box;
+    const rows = Math.min(numbers, Math.floor((age - this.OPENS) * 24));
+    if (rows < 1) return;
+    d.fill(right ? x + bw + t * 0.25 : x - t * 6.6, y + t * 0.3, t * 6.35, t * (rows * 0.62 + 0.2), -1, 0.72);
+    for (let i = 0; i < rows; i++) {
+      const fresh = Math.floor(state.flow * 4 + d.hash(i, 93) * 9);
+      const say = `${this.number(d, n * 31 + i, 94, 3 + ((n + i) % 5))}_${this.number(d, i === fresh % numbers ? fresh : i + n, 95)}`;
+      d.text(say, right ? x + bw + t * 0.45 : x - t * 0.45, y + t * (0.5 + i * 0.62), { k: 0.5, font: 'wide', c: 0, align: right ? 'left' : 'right' }); // prettier-ignore
+    }
   },
 
   /* ── Index ── */

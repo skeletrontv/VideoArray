@@ -611,9 +611,13 @@ const GEN_LOOKS = {
       colour2: '#ffb01f',
       crt: 0,
       glow: 0.2,
+      every: 4,
     },
   ],
-  scanred: ['Scan field, red', { style: 'screens', desk: 'field', colour: '#ff3a22', crt: 0.15, glow: 0.25 }],
+  scanred: [
+    'Scan field, red',
+    { style: 'screens', desk: 'field', colour: '#ff3a22', crt: 0.15, glow: 0.25, every: 4, terrain: 'mixed' },
+  ],
   index: [
     'Index',
     {

@@ -76,6 +76,7 @@ const names = (list) => (list.length ? `: ${list.join(', ')}` : '');
     ['3D', { style: 'forms', form: 'auto', every: 8 }, [4, 8]],
     ['biology', { style: 'bio', bio: 'auto', every: 8 }, [4, 8]],
     ['a screen', { style: 'screens', desk: 'mission', every: 4 }, [2, 4, 6, 8]],
+    ['a land', { style: 'screens', desk: 'field', terrain: '8' }, [4, 8]],
     ['windows', { style: 'screens', desk: 'popups', every: 8 }, [4, 8]],
     ['maps, Auto', { style: 'maps', map: 'auto', every: 4 }, [2, 4, 6, 8]],
     ['a sequence', { style: 'maps', sequence: 'enhance' }, [2, 4, 6, 8]],

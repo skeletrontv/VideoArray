@@ -1,7 +1,7 @@
 /* genscanshaders.js: the shaders of the Scan field, the Index's plates and Carapace (genscans.js). Whole shaders: they go into
- * GenShapes.CODE as strings and GenShapes.VERTEX has the vertex shaders of the marks and the limbs.
+ * GenShapes.CODE as strings and GenShapes.VERTEX has the vertex shaders of the marks (one for each land) and the limbs.
  *
- * Defines: nothing (adds scanMarks, scanPlate, scanLimbs and scanBody to GenShapes.CODE)
+ * Defines: nothing (adds scanMarks0–6, scanPlate, scanLimbs and scanBody to GenShapes.CODE)
  *
  * No early returns and no breaks: Direct3D's compiler has choked on those.
  */
@@ -14,8 +14,10 @@ float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. 
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y); }
 `;
 
-  /* The land: cables that branch and meet over plains. land() → height, how near a cable's crest (0–1) */
-  const LAND = `
+  /* The lands (GenScans.LANDS, in its order), a program each: land() → height, how near a crest (0–1: where the accent goes) */
+  const LANDS = [
+    // cables that branch and meet over plains
+    `
 float cable(vec2 p, float wide){ // 1 along the middle of a winding line, 0 past its edge
   float d = abs(noise(p) + .5 * noise(p * 2.1 + 7.3) - .75);
   return max(0., 1. - d / wide);
@@ -28,22 +30,83 @@ vec2 land(vec2 p){
   float rough = (noise(p * 9.) - .5) * .12 + (noise(p * 23.) - .5) * .06;
   float mound = .5 * noise(p * .5 + 71.);
   return vec2(mound + body + .07 * sqrt(c) + rough * smoothstep(.0, .25, near + .25 * smoothstep(.55, .8, noise(p * .8 + 5.))), near);
+}`,
+    // terraces: flat steps, one above the other, their rims lit
+    `
+vec2 land(vec2 p){
+  vec2 w = p + .5 * vec2(noise(p * 1.1 + 3.1), noise(p * 1.1 + 19.7));
+  float h = (noise(w * .42 + 3.) + .45 * noise(w * 1.05 + 9.) + .12 * noise(w * 2.7 + 23.)) * 6.5, f = fract(h);
+  return vec2((floor(h) + smoothstep(0., .2, f)) * .24 + .015 * noise(p * 14.), 1. - smoothstep(0., .2, abs(f - .16)));
+}`,
+    // peaks: sharp ridges that run down from the tops
+    `
+float ridge(vec2 p){ float r = 1. - abs(2. * noise(p) - 1.); return r * r; }
+vec2 land(vec2 p){
+  vec2 w = p + .3 * vec2(noise(p * .9 + 3.1), noise(p * .9 + 19.7));
+  float a = ridge(w * .52 + 5.), b = ridge(w * 1.15 + 31.), c = ridge(w * 2.6 + 57.);
+  return vec2(a * 1.35 + (.25 + a) * (b * .5 + b * c * .28) - .25, a * .72 + a * b * .5);
+}`,
+    // craters, big and small, over one another
+    `
+vec2 pits(vec2 p, float salt){
+  vec2 c = floor(p), sum = vec2(0.);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = c + vec2(float(i), float(j));
+    float r = .16 + .4 * pow(hash(g + salt), 2.);
+    float d = length(g + .5 + .5 * (vec2(hash(g + salt + 3.3), hash(g + salt + 8.1)) - .5) - p) / r;
+    float rim = exp(-pow((d - 1.) * 4.2, 2.));
+    sum += vec2((rim * .34 - .5 * (1. - smoothstep(.45, 1., d))) * r, rim * smoothstep(.2, .4, r));
+  }
+  return sum;
 }
-`;
+vec2 land(vec2 p){
+  vec2 a = pits(p * .46 + 3., 1.7), b = pits(p * 1.25 + 40., 5.1);
+  return vec2(a.x * 2.1 + b.x * .7 + .35 * noise(p * .5 + 71.) + .05 * noise(p * 7.), clamp(a.y + .5 * b.y, 0., 1.));
+}`,
+    // dunes: long waves with a slow side and a steep one
+    `
+vec2 land(vec2 p){
+  float q = p.y * .62 + p.x * .22 + 1.5 * noise(p * vec2(.32, .26) + 7.) + .22 * noise(p * 1.3 + 40.), f = fract(q);
+  float tall = .3 + .7 * noise(p * .4 + 17.);
+  float wave = smoothstep(0., .74, f) * (1. - smoothstep(.74, 1., f));
+  return vec2(wave * tall * .95 + .014 * sin(q * 75. + 6. * noise(p * 2.)), exp(-pow((f - .74) * 11., 2.)) * smoothstep(.3, .75, tall));
+}`,
+    // blocks: a town without windows, streets between
+    `
+vec2 land(vec2 p){
+  vec2 r = vec2(p.x * .92 + p.y * .39, p.y * .92 - p.x * .39) * .9, big = floor(r), f = fract(r);
+  float split = step(.45, hash(big + 9.1)); // (some are four small ones)
+  vec2 g = mix(big, floor(r * 2.) * .5 + 70., split); f = mix(f, fract(r * 2.), split);
+  float side = min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)) / mix(1., 2., split) - .07;
+  float tall = (.1 + 2.1 * pow(hash(g + 3.7), 2.2)) * (.45 + .8 * noise(g * .35 + 11.));
+  float on = smoothstep(0., .1, side);
+  return vec2(on * tall, on * mix(.78, 1., 1. - smoothstep(.1, .17, side)) * smoothstep(.12, .6, tall));
+}`,
+    // spines: thorns out of a plain
+    `
+vec2 land(vec2 p){
+  vec2 c = floor(p * 1.15); float h = 0.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = c + vec2(float(i), float(j));
+    vec2 o = g + .5 + .7 * (vec2(hash(g + 3.3), hash(g + 8.1)) - .5) - p * 1.15;
+    float tall = .25 + 1.6 * pow(hash(g + 1.7), 2.);
+    h = max(h, tall * pow(max(0., 1. - length(o) / (.34 + .2 * tall)), 2.3));
+  }
+  return vec2(h + .16 * noise(p * 1.4 + 5.) + .03 * noise(p * 9.), smoothstep(.1, .75, h));
+}`,
+  ];
 
-  GenShapes.VERTEX.scanMarks = {
-    at: ['aNumber'],
-    source: `
+  const marks = (land) => `
 precision highp float;
 attribute float aNumber;
 uniform vec2 uFrom, uLens, uRing;
 uniform vec3 uEye;
 uniform vec4 uLook;
-uniform float uCols, uStep, uSize, uLift, uSweep, uMid, uHigh, uTick;
+uniform float uCols, uStep, uSize, uLift, uSweep, uMid, uHigh, uTick, uBreak, uJolt;
 varying vec4 vMark; // light, how much of the accent, the way it points (cos, sin)
 varying float vLong;
 ${NOISE}
-${LAND}
+${land}
 vec3 seen(vec3 p){ // across, up, deep
   vec3 d = p - uEye;
   float on = d.x * uLook.y + d.z * uLook.x;
@@ -60,6 +123,8 @@ void main(){
   float far = length(at - uEye.xz - vec2(0., 1.6)), wave = uRing.y * exp(-pow((far - uRing.x) * 1.6, 2.));
   vec3 p = vec3(at.x, here.x * uLift + wave * .22 + (h - .5) * .05 * min(steep, 1.5), at.y);
   p.xz += (vec2(h2, h) - .5) * uStep * .7 * min(1., steep);
+  // a new land: the marks fly about first, whole rows of them torn aside
+  p.y += (hash(vec2(h * 37., uJolt)) - .3) * 1.5 * uBreak * uBreak * step(.35, h2);
   vec3 s = seen(p);
   // a dash lies along the slope's own way up, seen from here
   vec2 way = steep > .02 ? slope / steep : vec2(.6, .8);
@@ -80,15 +145,18 @@ void main(){
   hot = max(hot, step(.5, wave) * step(.7, h));
   v = mix(v, .5 + .5 * lively, hot * (.65 + .35 * uHigh));
   v *= .35 + .65 * smoothstep(-.1, .55, share); // darker towards the bottom, where the marks are far apart
+  v *= 1. - smoothstep(6.8, 9.2, s.z); // (the land ends somewhere)
+  hot = max(hot, step(1. - .3 * uBreak, h2));
   vMark = vec4(clamp(v, 0., 1.), hot, dash);
   float size = uSize / s.z * (1.3 + .8 * min(steep, 1.) + .7 * hot);
   vLong = clamp(.35 + .65 * min(steep, 1.) + .3 * hot, 0., 1.);
   gl_Position = vec4(s.xy * uLens, 0., s.z);
+  float row = floor(share * 26.);
+  gl_Position.x += (hash(vec2(row, uJolt + 3.)) - .5) * 1.1 * uBreak * step(.45, hash(vec2(row, uJolt + 9.))) * s.z;
   gl_PointSize = clamp(size, 1., 40.);
   if (s.z < .1 || v < .03) gl_Position = vec4(2., 2., 0., 1.);
-}`,
-  };
-  GenShapes.CODE.scanMarks = `
+}`;
+  const mark = `
 precision highp float;
 uniform vec3 uInk, uHot;
 varying vec4 vMark;
@@ -100,12 +168,16 @@ void main(){
   float d = max(q.x * 1.2, abs(q.y));
   gl_FragColor = vec4(mix(uInk, uHot, vMark.y), (1. - smoothstep(.2, .42, d)) * vMark.x);
 }`;
+  LANDS.forEach((land, i) => {
+    GenShapes.VERTEX[`scanMarks${i}`] = { at: ['aNumber'], source: marks(land) };
+    GenShapes.CODE[`scanMarks${i}`] = mark;
+  });
 
   /* A specimen: 0 a web of bone with holes, 1 long strands, 2 ribs. As under an electron microscope: edges shine */
   GenShapes.CODE.scanPlate = `
 precision highp float;
 uniform vec2 uDim, uAt;
-uniform float uSpan, uKind, uStage, uTime, uHigh, uFlash;
+uniform float uSpan, uKind, uStage, uTime, uHigh, uFlash, uBreak, uJolt;
 uniform vec3 uBack, uInk, uHot;
 ${NOISE}
 vec2 web(vec2 p){ // the two nearest of a point a square: how much nearer the first, a number of its own
@@ -149,7 +221,12 @@ float specimen(vec2 p){
   return v;
 }
 void main(){
-  vec2 q = (gl_FragCoord.xy - .5 * uDim) / uDim.y, p = uAt + q * uSpan;
+  vec2 q = (gl_FragCoord.xy - .5 * uDim) / uDim.y;
+  // breaking up: rows torn aside, squares of big pixels, rows that aren't there
+  float row = floor(gl_FragCoord.y / uDim.y * 21.), torn = step(1. - .7 * uBreak, hash(vec2(row, uJolt)));
+  q.x += (hash(vec2(row, uJolt + 5.)) - .5) * 1.3 * uBreak * torn;
+  q = mix(q, (floor(q * 19.) + .5) / 19., step(1. - .6 * uBreak, hash(floor(q * 6.) + uJolt)));
+  vec2 p = uAt + q * uSpan;
   p.x += (hash(vec2(floor(gl_FragCoord.y / uDim.y * 40.), floor(uTime * 20.))) - .5) * .25 * uFlash * step(.8, hash(vec2(floor(gl_FragCoord.y / uDim.y * 40.), 3.)));
   float v = specimen(p), near = specimen(p + vec2(.02, .013));
   float edge = clamp(abs(v - near) * 7., 0., 1.);
@@ -157,7 +234,8 @@ void main(){
   float light = mix(soft, edge * .9 + .06, one);
   light = mix(light, .1 + edge * .9, two);
   light += (hash(gl_FragCoord.xy * .7131 + floor(mod(uTime, 9.) * 24.) * 1.731) - .5) * (.1 + .12 * uHigh);
-  vec3 ink = mix(uInk, uHot, two * (.55 + .45 * smoothstep(.1, .5, light)));
+  light *= 1. - .85 * step(1. - .4 * uBreak, hash(vec2(row, uJolt + 11.)));
+  vec3 ink = mix(uInk, uHot, max(.8 * torn * uBreak, two * (.55 + .45 * smoothstep(.1, .5, light))));
   gl_FragColor = vec4(mix(uBack, ink, clamp(light * (1. + .5 * uFlash), 0., 1.)), 1.);
 }`;
 

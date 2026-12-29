@@ -1,5 +1,6 @@
 /* Scan field, Index and Carapace test: their shaders work, they draw at every size and shape, the same at every asking and moving on
- * with time; the numbers and the camera never jump back; the hits strike, and nothing does without a sound; a picture
+ * with time; the numbers and the camera never jump back; the Scan field's lands change on the beat it says and its windows
+ * open one after the other, clear of one another; the hits strike, and nothing does without a sound; a picture
  * without its shader isn't kept. No clips.
  *
  * node tools/scans-test.js (npm test runs it)
@@ -90,23 +91,103 @@ const check = (ok, what, more) => {
     let [back, most, camera] = [0, 0, 0];
     let row = null;
     let at = null;
+    let was = null;
     for (let i = 0; i < 4000; i++) {
       const [d, state] = pen(60 + i * 0.01, 70 + i * 0.005);
       const now = GenScans.rolled(d, state);
       const eye = GenScans.camera(d, state);
+      const land = GenScans.land(d, state).n;
       if (row !== null) {
         if (now < row - 1e-6) back++;
         most = Math.max(most, now - row);
-        camera = Math.max(camera, ...Object.keys(eye).map((key) => Math.abs(eye[key] - at[key])));
+        if (land === was)
+          camera = Math.max(camera, ...Object.keys(eye).map((key) => Math.abs(eye[key] - at[key])));
       }
-      [row, at] = [now, eye];
+      [row, at, was] = [now, eye, land];
     }
     const [d, state] = pen(70, 80);
     return { back, most, camera, limbs: GenScans.limbs(d, state).limbs.uA.length / 4 };
   });
   check(!steady.back && steady.most < 1.2, 'the numbers only go on, without a jump', steady);
-  check(steady.camera < 0.01, 'neither does the camera', steady);
+  check(steady.camera < 0.01, 'neither does the camera, but for another land', steady);
   check(steady.limbs === 32, 'as many limbs as the shader holds', steady);
+
+  /* ── Scan field: its lands and its windows ── */
+  const lands = await page.evaluate(() => {
+    const out = {};
+    for (const terrain of ['4', '8', '16', 'mixed', 'off']) {
+      const gen = recipe('scanfield', { terrain });
+      const lengths = new Set();
+      const kinds = new Set();
+      let [same, wrong, began, was] = [0, 0, 0, null];
+      for (let beat = 64; beat < 64 + 480; beat++) {
+        const state = { ...Generators.state(gen, Project.data, 2, { t: 2 }), flow: beat + 0.25 };
+        const d = new DeskPen(new OffscreenCanvas(9, 9).getContext('2d'), gen, state, 1920, 1080);
+        const land = GenScans.land(d, state);
+        kinds.add(land.kind);
+        if (was && land.n !== was.n) {
+          if (land.kind === was.kind) same++;
+          if (Math.abs(land.ago - 0.25) > 1e-6 || Math.abs(was.left - 0.75) > 1e-6) wrong++;
+          if (beat % 4) wrong++;
+          if (began) lengths.add(beat - began);
+          began = beat;
+        }
+        was = land;
+      }
+      out[terrain] = { lengths: [...lengths].sort((a, b) => a - b).join(), kinds: kinds.size, same, wrong };
+    }
+    return out;
+  });
+  const long = { 4: '4', 8: '8', 16: '16', mixed: '4,8,16', off: '' };
+  check(
+    Object.entries(lands).every(
+      ([key, one]) =>
+        one.lengths === long[key] && !one.same && !one.wrong && one.kinds === (key === 'off' ? 1 : 7)
+    ),
+    'another land every 4, 8 or 16 beats, never the same kind twice running',
+    lands
+  );
+
+  const windows = await page.evaluate(() => {
+    const places = new Set();
+    const sizes = new Set();
+    let [over, out, few, all] = [0, 0, 99, 0];
+    for (const [w, h] of [[1920, 1080], [1440, 1080], [480, 270], [500, 900]]) // prettier-ignore
+      for (let turn = 0; turn < 60; turn++) {
+        const gen = recipe('scanfield');
+        const state = { ...Generators.state(gen, Project.data, 2, { t: 2 }), flow: 64 + turn * 4 };
+        const d = new DeskPen(new OffscreenCanvas(9, 9).getContext('2d'), gen, state, w, h);
+        const laid = GenScans.layout(d, d.small ? 1 : 4);
+        few = Math.min(few, laid.length);
+        all++;
+        laid.forEach((a, i) => {
+          if (a.x < 0 || a.y < 0 || a.x + a.w > w || a.y + a.h > h) out++;
+          for (const b of laid.slice(i + 1))
+            if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) over++;
+          places.add(`${Math.round((a.x / w) * 10)},${Math.round((a.y / h) * 10)}`);
+          sizes.add(`${Math.round((a.w / h) * 10)},${Math.round((a.h / h) * 10)}`);
+        });
+      }
+    // opening: how many are up, by the time in a turn (2 s here)
+    const gen = recipe('scanfield');
+    const { window } = GenScans;
+    const up = [0.05, 0.4, 0.8, 1.2, 1.98].map((into) => {
+      let count = 0;
+      GenScans.window = () => count++;
+      let time = 0;
+      for (let turn = 0; turn < 8; turn++) draw(gen, (time = turn * 2 + into), 960, 540);
+      GenScans.window = window;
+      return count;
+    });
+    return { over, out, few, all, places: places.size, sizes: sizes.size, up };
+  });
+  check(
+    !windows.over && !windows.out && windows.few >= 1 && windows.places > 40 && windows.sizes > 25,
+    'windows at other places and sizes each time, none over another or past the edge',
+    windows
+  );
+  const { up } = windows;
+  check(up[0] < up[1] && up[1] < up[2] && up[2] <= up[3] && up[4] < up[3], 'they open and go one after the other', up); // prettier-ignore
 
   for (const look of ['scanfield', 'index', 'carapace']) {
     const heard = await page.evaluate((look) => {

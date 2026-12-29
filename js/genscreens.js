@@ -1,6 +1,6 @@
 /* genscreens.js: the live sources' Screens style: whole interfaces that run by themselves.
  *
- * Defines: GEN_DESKS, GenScreens, DeskPen
+ * Defines: GEN_DESKS, GEN_TERRAINS, GenScreens, DeskPen
  *
  * Drawn in 2D: each desk is a function on GenScreens.DESKS, (d, state) with d a DeskPen: the cell's canvas in output
  * pixels, the recipe's four colours, three typefaces (vendor/screenfonts.js) and small parts (chips, meters, tables,
@@ -30,6 +30,14 @@ const GEN_DESKS = {
   field: 'Scan field', // (genscans.js, these three)
   index: 'Index',
   carapace: 'Carapace',
+};
+/* the Scan field's (GenScans.land): beats till another land */
+const GEN_TERRAINS = {
+  4: 'Every 4 beats',
+  8: 'Every 8 beats',
+  16: 'Every 16 beats',
+  mixed: 'Mixed: 4, 8 and 16',
+  off: 'Never',
 };
 
 GenShapes.CODE.crt = `
@@ -91,7 +99,7 @@ const GenScreens = {
     const h = clamp(Math.ceil(rect.h * scale), 1, 4096);
     const { desk, style, title, zoom, density, amount, glow, crt, palette, colour, colour2, back, every } =
       gen;
-    const { words, wordShare } = gen;
+    const { words, wordShare, terrain, scenes } = gen;
     const look = [
       desk,
       style,
@@ -108,6 +116,8 @@ const GenScreens = {
       every,
       words,
       wordShare,
+      terrain,
+      scenes,
     ];
     const key = JSON.stringify([state, look, rect.w, rect.h, w, h, this.font]);
     const own = this.canvas('scratch', w, h);

@@ -642,7 +642,9 @@ there a change shows in the cells at once.
   (_Change every_), and the one it's on grows and squeezes the others. _Amount_ is how far, and how hard the hits push,
   _Density_ how many windows, _Text size_ how big the dots; _Title_ is what the poster window says. More than one colour adds an accent.
   Three more after scan pictures (not in Auto either): **Scan field** flies over a land made of small scanned marks, its ridges in the
-  second colour; every few beats a sight with mirrored text or enlarged plates come up, and each bass hit sends a ring over the land.
+  second colour, and each bass hit sends a ring over the land. Every few beats (_Change every_) a sight with mirrored text or a set of windows comes
+  up: they glitch open one after the other, at new places and sizes each time. _New terrain_ swaps the land for a completely different one every 4, 8 or
+  16 beats, or a mix: cables, terraces, ridges, craters, dunes, blocks, spines.
   **Index** is a column of running numbers wired to a barcode, a few rows a beat, beside plates of a specimen that go from the
   picture to its edges to the second colour. **Carapace** is a black, glossy creature over mirrored code: it clenches on the bass, its
   glints flare with the highs, and it takes another pose every few beats.
