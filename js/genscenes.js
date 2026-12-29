@@ -5,7 +5,7 @@
  * `changes` lists the latest moments a recipe went on to something else, one for each thing in it that does: another
  * pattern, shape, map or screen picked by Auto; a shot of a sequence; the next place of a tour; a journey's globe, map and
  * city; the next place of a wireframe, and its map becoming the city; a survey's next area, and its zoom in; a screen's
- * next view, layout or window. `last` is the latest of them, in composition time.
+ * next view, layout or window; the Scan field's next land. `last` is the latest of them, in composition time.
  *
  * From there on, for the Transitions' Length (`swaps.transition`; at most half the way to the next change), `paint` mixes
  * two pictures with one of the effects picked in Transitions (`swaps.blends`; 'clip' needs a deck, so it is left out):
@@ -67,6 +67,10 @@ const GenScenes = {
     if (gen.style === 'screens' && this.MOVES.includes(name)) {
       const n = Math.floor(state.flow / gen.every);
       out.push({ n, ago: state.flow - n * gen.every, every: gen.every });
+    }
+    if (gen.style === 'screens' && name === 'field' && gen.terrain !== 'off') {
+      const land = GenScans.land(new DeskPen(GenScreens.canvas('scratch', 1, 1), gen, state, 9, 9), state);
+      out.push({ n: land.n, ago: land.ago, every: land.ago + land.left });
     }
     return out;
   },
@@ -355,7 +359,7 @@ const GenScenes = {
     const picked = GenShapes.picked(gen);
     if (picked === 'auto') return true;
     return gen.style === 'screens'
-      ? this.MOVES.includes(picked)
+      ? this.MOVES.includes(picked) || (picked === 'field' && gen.terrain !== 'off')
       : !!this.RESETS[picked] && gen.style !== 'bio';
   },
   never(gen) {

@@ -107,6 +107,7 @@ function check(ok, message) {
       dots: auto(GEN_DOTS),
       vector: auto(GEN_VECTORS),
       desk: auto(GEN_DESKS),
+      terrain: GEN_TERRAINS,
       pattern: auto(GEN_PATTERNS),
       pattern2: auto({ none: 1, ...GEN_PATTERNS }),
       land: { ...GEN_LANDS, ...PLACES, ...GEN_TOURS, anywhere: 1, city: 1 },

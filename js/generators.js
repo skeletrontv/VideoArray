@@ -488,6 +488,7 @@ const Generators = {
       dots: 'trails', //    Pixels: a GEN_DOTS name, or 'auto'
       vector: 'circuit', // Vectors: a GEN_VECTORS name, or 'auto'
       desk: 'mission', //   Screens: a GEN_DESKS name, or 'auto'
+      terrain: '8', //      Screens, Scan field: beats between its lands: a GEN_TERRAINS name
       words: '', //         Screens, Code grid: your own words in what it types, commas between them
       wordShare: 0.3, //    0–1: …how much of it they take the place of (1: nothing but them)
       crt: 0.4, //          0–1: Screens: the bulge, lines and colour fringes of an old monitor
@@ -598,6 +599,7 @@ const Generators = {
         if (out.dots !== 'auto') out.dots = pick(out.dots, GEN_DOTS, 'trails');
         if (out.vector !== 'auto') out.vector = pick(out.vector, GEN_VECTORS, 'circuit');
         if (out.desk !== 'auto') out.desk = pick(out.desk, GEN_DESKS, 'mission');
+        out.terrain = pick(String(out.terrain), GEN_TERRAINS, '8');
         out.mirror = pick(out.mirror, GEN_MIRRORS, 'off');
         if (!Places.is(out.land) && !GenTour.is(out.land)) out.land = pick(out.land, GEN_LANDS, 'mountains');
         out.at = String(out.at || '').slice(0, 40);
@@ -729,6 +731,7 @@ const Generators = {
   /* Styles that give every screen of a wall its own part of the picture. Played from a folder over a video matrix group they are
      drawn at the group's own shape: in the middle of a 16:9 picture, the outer screens of a cross got only strips. */
   FIT_WALL: ['stills', 'crucifix'],
+  fits: (gen) => Generators.FIT_WALL.includes(gen.style) || GenScans.fits(gen),
 
   /* a layer showing a recipe (or a camera: Cameras.picture) → a picture for Compositor.cells (in place of a deck's or a decoded frame) */
   picture(layer, project, cell) {
@@ -743,7 +746,7 @@ const Generators = {
     // (a scene change of its own, mixed by a TV transition, is one to the colour filter too)
     const mixing = gen && gen.scenes === 'project' && cell && Effects.filterFor(cell, project) !== 'none';
     const transition = layer.transition || (mixing && GenScenes.mixing(gen, project, now, look));
-    const fitsWall = !!gen && this.FIT_WALL.includes(gen.style);
+    const fitsWall = !!gen && this.fits(gen);
     // drawn at the size the source rect maps to, clipped to the destination (a crop shows its part)
     const picture = Compositor.picture({ ...layer, transition }, W, H, (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
       if (!gen || !this.setup()) {
@@ -983,6 +986,10 @@ const Generators = {
     if (gen.style === 'stills') GenSlices.state(gen, project, now, look, vary, u);
     if (gen.style === 'screens') {
       u.flow = 64 + vary.beats + this.flowAt(project, now, beat); // (beats, as in a survey)
+      if (GenScans.fits(gen)) u.wall = GenWeave.wall ? GenWeave.wall.key : ''; // (its windows go on the screens)
+      // how long one is (Scan field)
+      if (gen.desk === 'field')
+        u.beatFor = Sound.liveBeats(project) ? beat.gap || 0.5 : 1 / this.evenFlow(project, now).tempo;
       // the latest hit of each band: [which one, seconds since]
       u.hits = {};
       for (const band of ['bass', 'mid', 'high']) {
@@ -1410,7 +1417,11 @@ const Generators = {
     }
     if (gen.style === 'screens') {
       GenScreens.loadFonts();
-      const needs = [gen.crt > 0 && 'crt', ['cad', 'auto'].includes(gen.desk) && 'contour'].filter(Boolean);
+      const needs = [
+        gen.crt > 0 && 'crt',
+        ['cad', 'auto'].includes(gen.desk) && 'contour',
+        ...(GenScans.NEEDS[gen.desk] || []),
+      ].filter(Boolean);
       return needs.map(made).every(Boolean) && GenScreens.font !== 'loading';
     }
     if (gen.style === 'maps') {
@@ -1438,7 +1449,8 @@ const Generators = {
       return ['asciiPixels', ...this.fieldsFor(gen, [uPattern, uPattern2])].some((n) => GenShapes.failed(n));
     }
     if (gen.style === 'statues') return GenStatues.broken();
-    if (gen.style === 'screens') return false; // (drawn without the monitor then)
+    // (the others are drawn without the monitor then)
+    if (gen.style === 'screens') return (GenScans.NEEDS[gen.desk] || []).some((n) => GenShapes.failed(n));
     return GenShapes.failed(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },
 

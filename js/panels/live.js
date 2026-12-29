@@ -276,6 +276,10 @@ Object.assign(UI, {
         placeholder: 'Invented',
         onchange: (event) => set((gen) => (gen.title = event.target.value.trim())),
       }),
+      terrain: this.select(
+        ['4', '8', '16', 'mixed', 'off'].map((key) => [key, GEN_TERRAINS[key]]),
+        (value) => set((gen) => (gen.terrain = value))
+      ),
       words: el('input', {
         type: 'text',
         maxLength: GenScreens.WORDS_MOST,
@@ -544,6 +548,13 @@ Object.assign(UI, {
       only(
         'screens',
         this.row('Screen', controls.desk),
+        (controls.terrainRow = this.row(
+          'New terrain',
+          controls.terrain,
+          this.info(
+            'How often the land under the windows is swapped for a completely different one. Mixed: now 4 beats, now 8, now 16.'
+          )
+        )),
         (controls.headingRow = this.row(
           'Title',
           controls.heading,
@@ -1870,6 +1881,8 @@ Object.assign(UI, {
     if (document.activeElement !== controls.heading) controls.heading.value = gen.title;
     if (document.activeElement !== controls.words) controls.words.value = gen.words;
     const typing = gen.style === 'screens' && ['code', 'auto'].includes(gen.desk);
+    controls.terrainRow.hidden = gen.desk !== 'field';
+    controls.terrain.value = gen.terrain;
     controls.wordsRow.hidden = controls.wordShareRow.hidden = !typing;
     controls.wordShare.disabled = !gen.words;
     controls.pace.show(String(gen.pace));
