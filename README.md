@@ -813,9 +813,10 @@ For 4:3 monitors fed by devices that only send 16:9: each clip's centre 4:3 is c
 full 16:9 frame. A live source is drawn in 4:3 and stretched the same way, so nothing of it is cut off. It looks too wide on a 16:9 screen and right on a 4:3 monitor that squeezes the signal. Turn it
 on for the whole composition, or per cell; **4:3 mode** on the play bar switches it on or off for everything at once
 (every scene, those with a grid of their own too, every cell, and a live source or camera that goes out by itself). It's
-dashed while only some of it is on. The countdown's digits keep their own _4:3_ setting, and a video matrix group is
-never stretched: it is laid out on the wall's real screens, so it looks the same with the button on or off (a line in the top
-bar says so when the scene on screen is one).
+dashed while only some of it is on. A picture over several monitors (a video matrix group) follows it too: on, it is made in
+the shape of the wall's 4:3 screens; off, as if they showed the 16:9 signal unsqueezed (on a wall of 16:9 screens there is
+nothing to change). Projects saved before groups did this open as they looked, made for 4:3, so the button may be lit or
+dashed when they open. The countdown's digits keep their own _4:3_ setting, and borders always fit the wall's screens.
 
 ### Saving
 

@@ -94,6 +94,7 @@ const Batch = {
           const variant = modes.length > 1 ? clone(made) : made;
           if (fourThree !== null) {
             variant.fourThree = fourThree;
+            variant.groupsFit = false;
             variant.composition.fourThree = fourThree;
             for (const scene of variant.scenes) scene.data.fourThree = fourThree;
           }

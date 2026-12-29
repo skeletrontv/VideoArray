@@ -445,8 +445,8 @@ const Compositor = {
     gctx.fillStyle = project.background || '#000';
     gctx.fillRect(0, 0, width, height);
     const rect = { x: 0, y: 0, w: width, h: height };
-    // the group's canvas is the wall as it is (4:3 monitors are 4:3 screens there), so no 16:9→4:3 crop:
-    // each member's part is stretched into its 16:9 cell, and the monitor squeezes it back
+    // 4:3 mode is in the canvas's shape already (Matrix.wide), so no 16:9→4:3 crop: with it on, the canvas is the wall
+    // as it is, each member's part is stretched into its 16:9 cell, and the monitor squeezes it back
     const cell = { ...project.cells[group.lead], fourThree: 'off' };
     if (layers) {
       const filter = later ? 'none' : Effects.cssFilter(cell, project, this.partNow(cell, project, time));

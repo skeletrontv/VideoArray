@@ -8,7 +8,7 @@
  *
  * The 4:3 mode button is for everything at once: every scene, its cells and what goes out by itself (Scenes.setFourThree).
  *
- * Adds to UI: buildTransport, setPlayback, refreshPlayback, toggleFourThree, fourThreeSays, refreshFourThree, rulerPass, rulerLength, onRuler, fromRuler, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
+ * Adds to UI: buildTransport, setPlayback, refreshPlayback, toggleFourThree, refreshFourThree, rulerPass, rulerLength, onRuler, fromRuler, moveTransport, refreshTransport, placePlayhead, rulerWindow, followTransport,
  *             bindRuler, timeAtRuler, frameTime, drawRuler, drawRange, rulerScale, rulerColours,
  *             markRange, clearRange, seekNearEnd, buildGauges, refreshGauges, autoStep, refreshFps, showRendering, toggleFullscreen, bindFullscreen,
  *             refreshBeat
@@ -116,17 +116,6 @@ Object.assign(UI, {
     const project = Project.data;
     Scenes.setFourThree(project, Scenes.fourThree(project) !== 'on');
     Project.changed('look', { apart: true });
-    this.projectStatus(this.fourThreeSays());
-  },
-  /* why a click changed nothing in the picture on screen, or only some of it; '' when all of it changed */
-  fourThreeSays() {
-    const shown = Scenes.at(Preview.subject(), Clock.time);
-    const part = Matrix.drawnForWall(shown, Layout.compute(shown));
-    if (part === 'none') return '';
-    const mode = Scenes.fourThree(Project.data) === 'on' ? 'on' : 'off';
-    return part === 'all'
-      ? `4:3 mode is ${mode}. This scene looks the same: its picture goes over several screens, and always fits the wall`
-      : `4:3 mode is ${mode}. Pictures over several screens look the same: they always fit the wall`;
   },
   refreshFourThree() {
     const state = Scenes.fourThree(Project.data);
@@ -140,7 +129,7 @@ Object.assign(UI, {
       off: 'off. Click to switch it on everywhere',
       mixed: 'on in some scenes or cells. Click to switch it on everywhere',
     };
-    this.fourThree.title = `4:3 mode, for 4:3 monitors that stretch a 16:9 signal: every scene, cell and the render. It's ${says[state]}. A picture over several screens (a matrix group) always fits the wall's screens, on or off`;
+    this.fourThree.title = `4:3 mode, for 4:3 monitors that stretch a 16:9 signal: every scene, cell and the render. It's ${says[state]}.`;
   },
 
   /* show the playhead, the time and the beat again (`dirty`: even at the same time) */

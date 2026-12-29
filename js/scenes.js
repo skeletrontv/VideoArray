@@ -206,17 +206,22 @@ const Scenes = {
 
   /* ── 4:3 mode everywhere (the play bar's button) ── */
 
-  /* 'on' or 'off' when every cell of every scene, and of the working setup, is; else 'mixed' (a scene with a grid of its
-     own, or a cell, says otherwise) */
+  /* 'on' or 'off' when every cell that plays something, in every scene and the working setup, is; else 'mixed' (a scene
+     with a grid of its own, a cell, or an older project's matrix groups say otherwise) */
   fourThree(project) {
     const shared = project.composition || project;
     let [on, off] = [false, false];
+    const fed = new Set(project.wall.screens.map((screen) => screen.cell));
     for (const data of [project, ...project.scenes.map((scene) => scene.data)]) {
       const mode = { fourThree: data === project || data.ownGrid ? data.fourThree : shared.fourThree };
-      for (const cell of data.cells || [])
-        if (Compositor.fourThreeOn(cell, mode)) on = true;
+      (data.cells || []).forEach((cell, index) => {
+        const grouped = cell.matrix && fed.has(index);
+        if (!cell.source && !grouped) return;
+        if (Compositor.fourThreeOn(cell, mode) || (grouped && project.groupsFit)) on = true;
         else off = true;
+      });
     }
+    if (!on && !off) return shared.fourThree ? 'on' : 'off'; // (nothing plays yet)
     return on && off ? 'mixed' : on ? 'on' : 'off';
   },
 
@@ -229,6 +234,7 @@ const Scenes = {
     }
     if (project.composition) project.composition.fourThree = on;
     project.program.fourThree = on;
+    project.groupsFit = false;
   },
 
   /* 'cols×rows' as it plays */
