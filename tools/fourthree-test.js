@@ -86,6 +86,11 @@ const check = (name, ok, more = '') => {
   check('an opened project keeps what it had, and the button says some of it is on', at === MIXED, at);
   at = await click();
   check('a click puts everything in 4:3 mode', at === ON, at);
+  const ink = await page.evaluate(() => {
+    const { color, backgroundColor } = getComputedStyle($('#four-three'));
+    return [color, backgroundColor, $('#four-three').matches(':hover')];
+  });
+  check('its words can be read with the pointer still on it', ink[2] && ink[0] !== ink[1], ink);
   at = await page.evaluate(() => {
     Project.data = Project.normalise(JSON.parse(JSON.stringify(Project.data)));
     return window.now();
@@ -119,6 +124,25 @@ const check = (name, ok, more = '') => {
     return window.now();
   });
   check("Composition's 4:3 mode leaves the scene with its own grid alone", at === '0,0,4,0,0,mixed,part', at);
+
+  /* ── a picture over several screens: the same on and off, and the app says why ── */
+  const wall = await page.evaluate(() => {
+    const P = Project.data;
+    const kept = JSON.stringify(P);
+    P.wall = { ...P.wall, ...Wall.plan('row4', 4, { fourThree: true }) };
+    const click = (groups) => {
+      P.cells.forEach((cell, i) => (cell.matrix = groups[i] || ''));
+      Project.changed('cells', { apart: true });
+      UI.toggleFourThree();
+      return $('#project-status').textContent;
+    };
+    const says = [click('AAAA'), click('AA'), click('')];
+    Project.data = Project.normalise(JSON.parse(kept));
+    Project.changed('all');
+    return says;
+  });
+  check('it says when the scene on screen looks the same', /This scene looks the same/.test(wall[0]), wall);
+  check('or part of it, and else nothing', /^4:3 mode is .*Pictures over/.test(wall[1]) && !wall[2], wall);
 
   /* ── the render, and during one ── */
   const pictures = await page.evaluate(async () => {

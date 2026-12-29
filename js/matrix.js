@@ -101,6 +101,18 @@ const Matrix = {
     return out;
   },
 
+  /* Which of the cells that play something 4:3 mode does nothing for: their group's picture is drawn for the wall's real
+     screens, whatever it says (Compositor.drawMatrix). → 'none' | 'some' | 'all' */
+  drawnForWall(project, layout) {
+    const grouped = new Set(this.groups(project, layout).flatMap((g) => g.members.map((m) => m.index)));
+    const playing = project.cells.flatMap((cell, i) =>
+      layout.rects[i] && (cell.source || grouped.has(i)) ? [i] : []
+    );
+    const count = playing.filter((index) => grouped.has(index)).length;
+    if (!count || this.wallMode(project)) return 'none';
+    return count === playing.length ? 'all' : 'some';
+  },
+
   /* The group a cell is in (and counts in), or null. */
   groupOf(project, layout, index) {
     return this.groups(project, layout).find((g) => g.members.some((m) => m.index === index)) || null;

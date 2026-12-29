@@ -814,7 +814,8 @@ full 16:9 frame. A live source is drawn in 4:3 and stretched the same way, so no
 on for the whole composition, or per cell; **4:3 mode** on the play bar switches it on or off for everything at once
 (every scene, those with a grid of their own too, every cell, and a live source or camera that goes out by itself). It's
 dashed while only some of it is on. The countdown's digits keep their own _4:3_ setting, and a video matrix group is
-never stretched: it is laid out on the wall's real screens.
+never stretched: it is laid out on the wall's real screens, so it looks the same with the button on or off (a line in the top
+bar says so when the scene on screen is one).
 
 ### Saving
 
