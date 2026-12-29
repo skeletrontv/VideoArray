@@ -102,7 +102,7 @@ attribute float aNumber;
 uniform vec2 uFrom, uLens, uRing;
 uniform vec3 uEye;
 uniform vec4 uLook;
-uniform float uCols, uStep, uSize, uLift, uSweep, uMid, uHigh, uTick, uBreak, uJolt;
+uniform float uCols, uStep, uSize, uLift, uSweep, uMid, uHigh, uTick, uBreak, uJolt, uFar;
 varying vec4 vMark; // light, how much of the accent, the way it points (cos, sin)
 varying float vLong;
 ${NOISE}
@@ -145,7 +145,7 @@ void main(){
   hot = max(hot, step(.5, wave) * step(.7, h));
   v = mix(v, .5 + .5 * lively, hot * (.65 + .35 * uHigh));
   v *= .35 + .65 * smoothstep(-.1, .55, share); // darker towards the bottom, where the marks are far apart
-  v *= 1. - smoothstep(6.8, 9.2, s.z); // (the land ends somewhere)
+  v *= 1. - smoothstep(6.8, 9.2, s.z / uFar); // (the land ends somewhere)
   hot = max(hot, step(1. - .3 * uBreak, h2));
   vMark = vec4(clamp(v, 0., 1.), hot, dash);
   float size = uSize / s.z * (1.3 + .8 * min(steep, 1.) + .7 * hot);
@@ -278,7 +278,7 @@ void main(){
   /* red: how much of the first colour, green: of the accent, blue: how much it bends what's behind, alpha: it's there */
   GenShapes.CODE.scanLimbs = `
 precision highp float;
-uniform float uGlint, uRun, uTime;
+uniform float uGlint, uRun, uTime, uSoft; // uSoft: 1, more in a small picture, where fine glints would vanish
 varying vec3 vNormal, vPlace;
 varying vec4 vAlong;
 ${NOISE}
@@ -293,8 +293,9 @@ void main(){
   float joint = exp(-vAlong.y * 7.) + exp(-(1. - vAlong.y) * 9.);
   float oil = abs(sin((r.y * 2.2 + r.x * 1.4 + wob * 1.7) * 4.));
   float grey = .6 * rim + .8 * pow(1. - oil, 3.) * (.2 + joint) + .75 * smoothstep(.93, .99, r.y * .8 + r.x * .5 + .1 * wob) + .02;
-  float hot = lamp(r, vec3(-.35, .75, .75), 60.) + .9 * lamp(r, vec3(.55, -.25, .8), 90.) + .7 * lamp(r, vec3(.1, .2, 1.), 160.);
+  float hot = lamp(r, vec3(-.35, .75, .75), 60. / uSoft) + .9 * lamp(r, vec3(.55, -.25, .8), 90. / uSoft) + .7 * lamp(r, vec3(.1, .2, 1.), 160. / uSoft);
   float haze = lamp(r, vec3(-.35, .75, .75), 9.) * .3 + lamp(r, vec3(.55, -.25, .8), 12.) * .2;
+  haze *= sqrt(uSoft);
   // a glint that runs from root to tip
   float run = exp(-pow((vAlong.x - uRun * 1.3 + .15) * 14., 2.));
   hot *= .75 + 1.6 * run;

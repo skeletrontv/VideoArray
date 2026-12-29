@@ -731,6 +731,7 @@ const Generators = {
   /* Styles that give every screen of a wall its own part of the picture. Played from a folder over a video matrix group they are
      drawn at the group's own shape: in the middle of a 16:9 picture, the outer screens of a cross got only strips. */
   FIT_WALL: ['stills', 'crucifix'],
+  fits: (gen) => Generators.FIT_WALL.includes(gen.style) || GenScans.fits(gen),
 
   /* a layer showing a recipe (or a camera: Cameras.picture) → a picture for Compositor.cells (in place of a deck's or a decoded frame) */
   picture(layer, project, cell) {
@@ -745,7 +746,7 @@ const Generators = {
     // (a scene change of its own, mixed by a TV transition, is one to the colour filter too)
     const mixing = gen && gen.scenes === 'project' && cell && Effects.filterFor(cell, project) !== 'none';
     const transition = layer.transition || (mixing && GenScenes.mixing(gen, project, now, look));
-    const fitsWall = !!gen && this.FIT_WALL.includes(gen.style);
+    const fitsWall = !!gen && this.fits(gen);
     // drawn at the size the source rect maps to, clipped to the destination (a crop shows its part)
     const picture = Compositor.picture({ ...layer, transition }, W, H, (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
       if (!gen || !this.setup()) {
@@ -985,6 +986,7 @@ const Generators = {
     if (gen.style === 'stills') GenSlices.state(gen, project, now, look, vary, u);
     if (gen.style === 'screens') {
       u.flow = 64 + vary.beats + this.flowAt(project, now, beat); // (beats, as in a survey)
+      if (GenScans.fits(gen)) u.wall = GenWeave.wall ? GenWeave.wall.key : ''; // (its windows go on the screens)
       // how long one is (Scan field)
       if (gen.desk === 'field')
         u.beatFor = Sound.liveBeats(project) ? beat.gap || 0.5 : 1 / this.evenFlow(project, now).tempo;

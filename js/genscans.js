@@ -28,6 +28,9 @@ const GenScans = {
     carapace: ['scanLimbs', 'scanBody'],
   },
 
+  /* drawn at the shape of the wall they're on, a single screen's too (Generators.fits); the Scan field's windows keep to the screens */
+  fits: (gen) => gen.style === 'screens' && gen.desk in GenScans.NEEDS,
+
   /* 1 at a hit of `band`, gone after a few tenths; `delay` s later for what follows on */
   struck(state, band, lasts = 0.16, delay = 0) {
     const since = state.silent ? 9 : state.hits[band][1] - delay;
@@ -205,13 +208,16 @@ const GenScans = {
     const t = time * 0.16;
     const { high, pitch, fast } = this.LANDS[land.kind];
     const own = d.own + d.hash(land.n, 125) * 9;
+    // over a row of screens from further back with a longer lens, or the outer ones are pulled apart
+    const back = Math.max(1, d.w / d.h / 2.1);
     return {
       x: d.hash(land.n, 123) * 90 + 1.3 * Math.sin(t * 0.31 + own),
       z: d.hash(land.n, 124) * 90 + t * fast + 0.35 * Math.sin(t * 0.7),
-      high: high + 0.35 * Math.sin(t * 0.43 + own) - 1.1 * (d.gen.zoom - 0.45),
+      high: (high + 0.35 * Math.sin(t * 0.43 + own) - 1.1 * (d.gen.zoom - 0.45)) * back,
       yaw: 0.3 * (d.hash(land.n, 126) - 0.5) + 0.16 * Math.sin(t * 0.37 + own),
       pitch: pitch + 0.05 * Math.sin(t * 0.29 + own),
-      f: 1.55,
+      f: 1.55 * back,
+      back,
     };
   },
   /* a place on the land → where it is in the picture (shares of the height from the middle), or null: behind */
@@ -242,7 +248,7 @@ const GenScans = {
       const half = Math.atan(1 / camera.f);
       const along = (down) => camera.high / Math.tan(Math.max(0.2, down));
       const bottom = camera.pitch + half > 1.45 ? -0.4 : along(camera.pitch + half);
-      const middle = Math.min(9, along(camera.pitch - half));
+      const middle = Math.min(9 * camera.back, along(camera.pitch - half));
       const wide = (z) => ((Math.hypot(z, camera.high) * aspect) / camera.f) * (1.04 + 1.2 * Math.abs(Math.sin(camera.yaw))) + 0.2; // prettier-ignore
       // (turned, a corner sees further than the middle)
       const far = middle + wide(middle) * Math.abs(Math.sin(camera.yaw));
@@ -280,6 +286,7 @@ const GenScans = {
         uMid: state.silent ? 0.3 : state.uMid,
         uHigh: state.silent ? 0 : state.uHigh,
         uTick: Math.floor(state.uTime * 12) % 997,
+        uFar: camera.back,
         uBreak: broken,
         uJolt: this.jolt(state),
       });
@@ -315,10 +322,20 @@ const GenScans = {
     const inTurn = state.flow - d.turn * d.gen.every;
     const [age, left] = [inTurn * state.beatFor, (d.gen.every - inTurn) * state.beatFor];
     const up = d.ease(clamp(age / 0.45, 0, 1)) * clamp(left / 0.2, 0, 1);
-    if (show === 'sight') d.fill(0, 0, d.w, d.h, -1, 0.4 * up); // the land steps back
+    // on a wall the sight is on one screen, with windows on the others
+    const screens = this.screens(d);
+    const one = show !== 'sight' ? null : screens[Math.floor(d.hash(d.turn, 129) * screens.length)];
+    if (one) d.fill(one.x, one.y, one.w, one.h, -1, 0.4 * up); // the land steps back
     this.frame(d, state, camera, land);
-    if (show === 'sight') this.sight(d, state, up, age);
-    else this.windows(d, state, land, show === 'few' ? 2 : 4 + Math.floor(d.hash(d.turn, 130) * 3), inTurn);
+    if (one) this.sight(d, state, up, age, one);
+    if (!one || screens.length > 1)
+      this.windows(d, state, land, show === 'few' ? 2 : 4 + Math.floor(d.hash(d.turn, 130) * 3), inTurn, one);
+  },
+  /* the wall's screens in this picture (GenWeave.over), or the picture itself: [{ x, y, w, h }] */
+  screens(d) {
+    const { wall } = GenWeave;
+    if (!wall) return [{ x: 0, y: 0, w: d.w, h: d.h }];
+    return wall.screens.map(([x, y, w, h]) => ({ x: x * d.w, y: y * d.h, w: w * d.w, h: h * d.h }));
   },
   /* the picture's edge: corners, the line with its numbers, crosses, what it says and the dashes under it */
   frame(d, state, camera, land) {
@@ -376,9 +393,10 @@ const GenScans = {
     );
   },
   /* the sight: a box, its hairs, side marks, and text mirrored round it, a quarter after the other jerking open */
-  sight(d, state, up, age) {
-    const { ctx, w, h, t } = d;
-    const [x, y] = [w / 2, h / 2];
+  sight(d, state, up, age, on) {
+    const { ctx, t } = d;
+    const { w, h } = on;
+    const [x, y] = [on.x + w / 2, on.y + h / 2];
     const hit = this.struck(state, 'bass', 0.14) * d.gen.amount;
     const u = Math.min(h / 24, w / 24);
     const r = u * (1.1 + 0.5 * (1 - up) + 0.35 * hit);
@@ -471,18 +489,23 @@ const GenScans = {
   /* Where a turn's windows are: other places and sizes every time, clear of one another, of their numbers and of what the frame says
      → [{ x, y, w, h, right (its numbers' side), numbers (rows of them) }], in pixels */
   laid: new Map(),
-  layout(d, count) {
+  layout(d, count, not = null) {
     const { w, h, t } = d;
-    const key = [d.own, d.turn, count, w, h, t].join();
+    const { wall } = GenWeave;
+    const key = [d.own, d.turn, count, w, h, t, wall && wall.key, not && not.x + not.y * 1e4].join();
     if (this.laid.has(key)) return this.laid.get(key);
     if (this.laid.size > 60) this.laid.clear();
-    const unit = Math.min(h, w * 0.6) * (d.small || d.tall ? 1.15 : 1);
+    const screens = this.screens(d).filter((one) => !not || one.x !== not.x || one.y !== not.y);
+    if (!screens.length) return [];
     const m = t * (d.small ? 0.8 : 1.8);
     const out = [];
     const taken = d.small ? [] : [[0, h - m - t * 3.6, m + t * 14.5, h]];
     for (let i = 0; i < count; i++)
       for (let go = 0; go < 40; go++) {
         const r = (salt) => d.hash(d.turn * 397 + i * 41 + go, 140 + salt);
+        // (on a wall each is on one of its screens, the next one's on the next)
+        const on = screens[(i + Math.floor(d.hash(d.turn, 139) * screens.length)) % screens.length];
+        const unit = Math.min(on.h, on.w * 0.6) * (d.small || d.tall ? 1.15 : 1);
         // the first is a big one; tall, wide, square, a strip or small
         const shape = Math.floor(r(0) * (i ? 5 : 3));
         const [a, b] = [r(1), r(2)];
@@ -494,10 +517,10 @@ const GenScans = {
           [0.13 + 0.1 * a, 0.12 + 0.1 * b],
         ][shape];
         const fit = unit * (i ? 1 - go * 0.012 : 1.1);
-        [pw, ph] = [Math.min(pw * fit, w - 2 * m), Math.min(ph * fit, h - 2 * m - t)];
-        const x = m + r(3) * (w - 2 * m - pw);
-        const y = m + t + r(4) * (h - 2 * m - t - ph);
-        const right = x + pw / 2 < w / 2;
+        [pw, ph] = [Math.min(pw * fit, on.w - 2 * m), Math.min(ph * fit, on.h - 2 * m - t)];
+        const x = on.x + m + r(3) * (on.w - 2 * m - pw);
+        const y = on.y + m + t + r(4) * (on.h - 2 * m - t - ph);
+        const right = x + pw / 2 < on.x + on.w / 2;
         const numbers = d.small || pw < t * 4 || go > 14 ? 0 : clamp(Math.floor((ph / t - 0.6) / 0.62), 0, 9);
         const wide = numbers ? t * 6.7 : 0;
         const pad = t * 0.45;
@@ -507,7 +530,7 @@ const GenScans = {
           x + pw + (right ? wide : 0) + pad,
           y + ph + pad,
         ];
-        if (box[0] < 0 || box[2] > w) continue;
+        if (box[0] < on.x || box[2] > on.x + on.w) continue;
         if (taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue;
         taken.push(box);
         out.push({ x, y, w: pw, h: ph, right, numbers });
@@ -520,16 +543,23 @@ const GenScans = {
   OPENS: 0.5, //  seconds a window takes to open
   CLOSES: 0.18, // …and to go
   /* Places on the land, enlarged: one window after another jerks open, and they go the same way. inTurn: beats */
-  windows(d, state, land, count, inTurn) {
+  windows(d, state, land, count, inTurn, not) {
     const { ctx, t } = d;
     const { every } = d.gen;
     const { beatFor } = state;
     const all = this.layout(
       d,
-      d.small ? 1 + Math.floor(d.hash(d.turn, 134) * 2) : d.tall ? Math.min(count, 4) : count
+      GenWeave.wall
+        ? Math.min(9, count + this.screens(d).length - 1)
+        : d.small
+          ? 1 + Math.floor(d.hash(d.turn, 134) * 2)
+          : d.tall
+            ? Math.min(count, 4)
+            : count,
+      not
     );
     // half a beat apart, all of them up before half the turn is over
-    const apart = Math.min(0.5, (every * 0.45) / all.length);
+    const apart = Math.min(0.5, (every * 0.45) / Math.max(1, all.length));
     const from = this.camera(
       d,
       state,
@@ -912,6 +942,8 @@ const GenScans = {
     });
   },
   carapace(d, state) {
+    const { a: scale } = d.ctx.getTransform();
+    const soft = clamp(560 / Math.max(1, Math.min(d.w, d.h) * scale), 1, 3.5);
     const { w, h } = d;
     const box = { x: 0, y: 0, w, h };
     const gl = Generators.setup();
@@ -943,7 +975,8 @@ const GenScans = {
       GenStatues.set(gl, made, {
         uLens: [(lens * h) / w, lens],
         uMove: [0, pose.y, 4.6],
-        uGlint: state.silent ? 0.9 : 0.6 + 0.9 * state.uHigh + 0.8 * hit,
+        uSoft: soft,
+        uGlint: state.silent ? 0.9 : 0.85 + 0.75 * state.uHigh + 0.8 * hit,
         uRun: (state.flow / 4) % 1,
         uTime: state.uTime % 600,
       });
@@ -961,7 +994,7 @@ const GenScans = {
         uDim: [pw, ph],
         uPixel: [1 / sw, 1 / sh],
         uClimbed: climbed % 1,
-        uLit: 0.5 + 0.35 * (state.silent ? 0.4 : state.uMid),
+        uLit: (0.5 + 0.35 * (state.silent ? 0.4 : state.uMid)) / Math.sqrt(soft),
         uBeat: this.struck(state, 'mid', 0.2) * d.gen.amount,
         uSeed: state.uSeed % 97,
       });

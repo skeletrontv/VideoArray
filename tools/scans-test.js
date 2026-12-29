@@ -189,6 +189,31 @@ const check = (ok, what, more) => {
   const { up } = windows;
   check(up[0] < up[1] && up[1] < up[2] && up[2] <= up[3] && up[4] < up[3], 'they open and go one after the other', up); // prettier-ignore
 
+  const row = await page.evaluate(() => {
+    const screens = [0, 1, 2, 3].map((i) => ({ x: i * 1.5, y: 0, w: 1.4, h: 1 }));
+    const gen = recipe('scanfield');
+    let [off, few] = [0, 99];
+    const on = new Set();
+    GenWeave.over(screens, { x: 0, y: 0, w: 5.9, h: 1 }, 5.9, () => {
+      for (let turn = 0; turn < 40; turn++) {
+        const state = { ...Generators.state(gen, Project.data, 2, { t: 2 }), flow: 64 + turn * 4 };
+        const d = new DeskPen(new OffscreenCanvas(9, 9).getContext('2d'), gen, state, 2360, 400);
+        const places = GenScans.screens(d);
+        const laid = GenScans.layout(d, 7, places[turn % 4]);
+        few = Math.min(few, laid.length);
+        for (const a of laid) {
+          const i = places.findIndex(
+            (s) => a.x >= s.x && a.x + a.w <= s.x + s.w && a.y >= 0 && a.y + a.h <= s.h
+          );
+          if (i < 0 || i === turn % 4) off++;
+          on.add(i);
+        }
+      }
+    });
+    return { off, few, on: on.size };
+  });
+  check(!row.off && row.few >= 3 && row.on === 4, "on a row of screens each window is on one of them, none on the sight's", row); // prettier-ignore
+
   for (const look of ['scanfield', 'index', 'carapace']) {
     const heard = await page.evaluate((look) => {
       const gen = recipe(look, { amount: 1 });
