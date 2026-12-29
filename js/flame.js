@@ -97,6 +97,7 @@ const Flame = {
     ...{ GenScan, GenScenes, GenScreens, GenScroll, GenSeek, GenShapes, GenShow, GenSlices, GenStatues },
     ...{
       GenTargets,
+      GenScans,
       GenTiles,
       GenTour,
       GenTraffic,

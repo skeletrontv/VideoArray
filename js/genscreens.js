@@ -26,7 +26,10 @@ const GEN_DESKS = {
   console: 'Control desk',
   hud: 'Target finder',
   popups: 'Pop-up windows',
-  desktop: 'Tiled desktop', // (gentiles.js; Auto leaves it out: Generators.picks)
+  desktop: 'Tiled desktop', // (gentiles.js; Auto leaves it and those after it out: Generators.picks)
+  field: 'Scan field', // (genscans.js, these three)
+  index: 'Index',
+  carapace: 'Carapace',
 };
 
 GenShapes.CODE.crt = `
@@ -123,7 +126,7 @@ const GenScreens = {
       if (glow > 0 && !Compositor.light && !GenMaps.bright(back)) GenShow.glow.call(this, own, w, h, glow);
       own.setTransform(1, 0, 0, 1, 0, 0);
       this.hits(own, w, h, gen, state);
-      this.last = key;
+      this.last = pen.late ? '' : key; // (a picture in it is still being made)
     }
     if (crt > 0 && this.monitor(ctx, rect, gen, state, own.canvas, w, h, scale)) return;
     ctx.drawImage(own.canvas, 0, 0, w, h, rect.x, rect.y, rect.w, rect.h);

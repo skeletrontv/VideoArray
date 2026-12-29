@@ -1410,7 +1410,11 @@ const Generators = {
     }
     if (gen.style === 'screens') {
       GenScreens.loadFonts();
-      const needs = [gen.crt > 0 && 'crt', ['cad', 'auto'].includes(gen.desk) && 'contour'].filter(Boolean);
+      const needs = [
+        gen.crt > 0 && 'crt',
+        ['cad', 'auto'].includes(gen.desk) && 'contour',
+        ...(GenScans.NEEDS[gen.desk] || []),
+      ].filter(Boolean);
       return needs.map(made).every(Boolean) && GenScreens.font !== 'loading';
     }
     if (gen.style === 'maps') {
@@ -1438,7 +1442,8 @@ const Generators = {
       return ['asciiPixels', ...this.fieldsFor(gen, [uPattern, uPattern2])].some((n) => GenShapes.failed(n));
     }
     if (gen.style === 'statues') return GenStatues.broken();
-    if (gen.style === 'screens') return false; // (drawn without the monitor then)
+    // (the others are drawn without the monitor then)
+    if (gen.style === 'screens') return (GenScans.NEEDS[gen.desk] || []).some((n) => GenShapes.failed(n));
     return GenShapes.failed(Object.keys(GenShapes.of(gen))[this.state(gen, project, time).uPattern]);
   },
 

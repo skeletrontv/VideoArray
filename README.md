@@ -641,6 +641,11 @@ there a change shows in the cells at once.
   computer in black and white dots, up to 18 windows on one grid: the pointer goes from one to the next every few beats
   (_Change every_), and the one it's on grows and squeezes the others. _Amount_ is how far, and how hard the hits push,
   _Density_ how many windows, _Text size_ how big the dots; _Title_ is what the poster window says. More than one colour adds an accent.
+  Three more after scan pictures (not in Auto either): **Scan field** flies over a land made of small scanned marks, its ridges in the
+  second colour; every few beats a sight with mirrored text or enlarged plates come up, and each bass hit sends a ring over the land.
+  **Index** is a column of running numbers wired to a barcode, a few rows a beat, beside plates of a specimen that go from the
+  picture to its edges to the second colour. **Carapace** is a black, glossy creature over mirrored code: it clenches on the bass, its
+  glints flare with the highs, and it takes another pose every few beats.
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
   (curve, lines, colour fringe, 0 = clean). Nothing on them is real data. In the code grid, _Words_ takes your own words or
   phrases, with commas between them, and _Frequency_ is how much of the code and numbers they take the place of: 0 none, 100 nothing
@@ -940,6 +945,8 @@ js/ahead.js           Ahead: what live sources about to come on need, made a lit
 js/gensliceprep.js    slicePrep: a picture's brightness, outline and windows, worked out once (in a worker)
 js/genslicepictures.js SLICE_PICTURES, SlicePictures: the three drawn churches it plays without a folder
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
+js/genscans.js        GenScans: Scan field, Index and Carapace: the camera, the displays, the numbers, the limbs
+js/genscanshaders.js  (their shaders: the marks, the plates, the limbs, the code behind them)
 js/gentiles.js        TileBits, GenTiles: the Tiled desktop: its dots, how the windows share the grid, what's in each
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)

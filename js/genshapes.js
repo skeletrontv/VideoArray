@@ -601,6 +601,43 @@ const GEN_LOOKS = {
     'Tiled desktop, red',
     { style: 'screens', desk: 'desktop', palette: 'signal', crt: 0.25, glow: 0, every: 4 },
   ],
+  scanfield: [
+    'Scan field',
+    {
+      style: 'screens',
+      desk: 'field',
+      palette: 'two',
+      colour: '#c9c9c4',
+      colour2: '#ffb01f',
+      crt: 0,
+      glow: 0.2,
+    },
+  ],
+  scanred: ['Scan field, red', { style: 'screens', desk: 'field', colour: '#ff3a22', crt: 0.15, glow: 0.25 }],
+  index: [
+    'Index',
+    {
+      style: 'screens',
+      desk: 'index',
+      palette: 'two',
+      colour: '#f0eeec',
+      colour2: '#e8142c',
+      crt: 0,
+      glow: 0.1,
+    },
+  ],
+  carapace: [
+    'Carapace',
+    {
+      style: 'screens',
+      desk: 'carapace',
+      palette: 'two',
+      colour: '#b8b2b0',
+      colour2: '#ff2d12',
+      crt: 0,
+      glow: 0.35,
+    },
+  ],
   desks: ['Every screen', { style: 'screens', desk: 'auto', palette: 'phosphor', every: 16 }],
 };
 
