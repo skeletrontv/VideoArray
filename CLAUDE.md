@@ -631,7 +631,10 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `Media.wallIds`): `Schedule.at` marks layers `wall`; cells that aren't a group lead (`Matrix.follower`) leave
   wall clips out of their pools (in the swap / playlist cache keys); nothing rests; `Compositor.wallSplit` lifts
   the lead's wall layers (clips coming in or going out, transition clips) into passes `drawMatrix` paints over
-  every member's own picture. The group canvas never takes the 16:9→4:3 crop (4:3 monitors are 4:3 screens).
+  every member's own picture. The group canvas never takes the 16:9→4:3 crop: 4:3 mode (the lead's) is in its shape,
+  `Matrix.wide` (off, over 4:3 screens: 4/3 as wide as the wall is). `project.groupsFit`, set by `Project.normalise` for projects
+  from before that, keeps groups fitted whatever 4:3 mode says; the button and Composition's check box end it. The Sequencer's
+  one-cell groups count: a save can have a group a cell (the user's cross has), so try both kinds.
 - Formatting (`js/formatting.js` → `Formatter`, panel `js/panels/formatting.js`, first in the Library view's right
   panel): the files picked in All files → new MP4s in `Formatted/` (`Generator.keep`, shared with the test cards),
   with `black` (background cleared), `wide` (16:9, black added), or both. Reading: `Formatter.open` (ImageDecoder,

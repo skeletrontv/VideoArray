@@ -1832,6 +1832,12 @@ body.exporting #playback {
   border-color: var(--fg);
   color: var(--ink);
 }
+/* (pointed at, its words stay readable) */
+.transport-row > button.on:hover,
+#project-row > button.on:hover:enabled,
+#keys.on:hover {
+  color: var(--ink);
+}
 /* 4:3 mode, on in some places only */
 .transport-row > #four-three.part {
   border-color: var(--fg);

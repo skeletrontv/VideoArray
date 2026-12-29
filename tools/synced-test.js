@@ -250,7 +250,7 @@ const check = (name, ok, more = '') => {
   for (const [name, { off, all, fit, was }] of Object.entries(fourThree))
     check(`4:3 mode (${name})`, Math.max(off, all, fit) < 1.5 && was > 3 * off && was > 0.3, { off, all, fit, was }); // prettier-ignore
 
-  // a matrix group is the wall as it is: 4:3 mode changes nothing there
+  // a matrix group's picture is made in the wall's shape with 4:3 mode on, 4/3 as wide with it off
   const group = await page.evaluate(() => {
     const out = [];
     for (const each of ['clip', 'folder']) {
@@ -263,14 +263,23 @@ const check = (name, ok, more = '') => {
       const before = frame(5);
       P.fourThree = true;
       const after = frame(5);
-      out.push([Matrix.groups(P, after.layout).length, apart(cellOf(before, 1), cellOf(after, 1))]);
+      const count = Matrix.groups(P, after.layout).length;
+      // an older project's groups: as with 4:3 mode on, whatever it says
+      Object.assign(P, { fourThree: false, groupsFit: true });
+      const older = frame(5);
+      P.groupsFit = false;
+      out.push([
+        count,
+        apart(cellOf(before, 1), cellOf(after, 1)),
+        apart(cellOf(older, 1), cellOf(after, 1)),
+      ]);
       Object.assign(P, { fourThree: false, wall });
     }
     return out;
   });
   check(
-    'a matrix group is never stretched',
-    group.every(([count, differs]) => count === 1 && differs === 0),
+    'a matrix group follows 4:3 mode, but not in an older project',
+    group.every(([count, differs, older]) => count === 1 && differs > 0.3 && older === 0),
     group
   );
   check('a cell keeps its own colour filter', shapes.coloured[0] > 0.2 && shapes.coloured[1] === 0, shapes);

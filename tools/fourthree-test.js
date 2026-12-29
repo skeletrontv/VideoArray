@@ -86,6 +86,11 @@ const check = (name, ok, more = '') => {
   check('an opened project keeps what it had, and the button says some of it is on', at === MIXED, at);
   at = await click();
   check('a click puts everything in 4:3 mode', at === ON, at);
+  const ink = await page.evaluate(() => {
+    const { color, backgroundColor } = getComputedStyle($('#four-three'));
+    return [color, backgroundColor, $('#four-three').matches(':hover')];
+  });
+  check('its words can be read with the pointer still on it', ink[2] && ink[0] !== ink[1], ink);
   at = await page.evaluate(() => {
     Project.data = Project.normalise(JSON.parse(JSON.stringify(Project.data)));
     return window.now();
@@ -119,6 +124,81 @@ const check = (name, ok, more = '') => {
     return window.now();
   });
   check("Composition's 4:3 mode leaves the scene with its own grid alone", at === '0,0,4,0,0,mixed,part', at);
+
+  /* ── matrix groups: one over several screens and one a cell, in a project from before they followed the button ── */
+  const wall = await page.evaluate(() => {
+    const P = Project.data;
+    const kept = JSON.stringify(P);
+    const open = (plan, groups, change = {}) => {
+      const data = JSON.parse(kept);
+      Object.assign(data, { fourThree: false, composition: null, scenes: [], openScene: '', ...change });
+      data.timeline = { ...data.timeline, bars: [], on: false };
+      data.wall = { ...data.wall, ...Wall.plan('row4', 4, plan) };
+      data.cells.forEach((cell, i) => Object.assign(cell, { matrix: groups[i] || '', fourThree: 'auto' }));
+      if (!change.groupsFit) delete data.groupsFit;
+      if ('groupsFit' in change) data.groupsFit = change.groupsFit;
+      Project.replace(data);
+    };
+    // each group's picture: its shape against its screens'
+    const shapes = () => {
+      const { data } = Project;
+      return Matrix.groups(data, Layout.compute(data)).map(({ box, aspect }) =>
+        Number((aspect / ((box.w * data.wall.aspect) / box.h)).toFixed(3))
+      );
+    };
+    const steps = () => {
+      const out = [[Scenes.fourThree(Project.data), ...shapes()].join()];
+      for (let i = 0; i < 2; i++) {
+        UI.toggleFourThree();
+        out.push([Scenes.fourThree(Project.data), ...shapes()].join());
+      }
+      return out.join(' ');
+    };
+    const out = {};
+    for (const [name, groups] of [
+      ['one', 'AAAA'],
+      ['each', 'ABCD'],
+      ['some', 'AA'],
+    ]) {
+      open({ fourThree: true }, groups);
+      out[name] = steps();
+    }
+    open({ fourThree: true }, 'ABCD');
+    Project.data = Project.normalise(JSON.parse(JSON.stringify(Project.data)));
+    out.again = [Scenes.fourThree(Project.data), ...shapes()].join();
+    open({ fourThree: true }, 'AAAA', { groupsFit: false });
+    out.newer = steps();
+    open({ fourThree: true, portrait: true }, 'AAAA', { groupsFit: false });
+    out.turned = steps();
+    open({}, 'AAAA');
+    out.wide = steps();
+    Project.replace(JSON.parse(kept));
+    return out;
+  });
+  const wide = '1.333';
+  check(
+    'an older project opens fitted, lit, and the first click shows',
+    wall.one === `on,1 off,${wide} on,1`,
+    wall
+  );
+  check(
+    'the same with a group a cell',
+    wall.each === `on,1,1,1,1 off,${[wide, wide, wide, wide]} on,1,1,1,1`,
+    wall
+  );
+  check(
+    'beside cells of their own: dashed, then on, then off',
+    wall.some === `mixed,1 on,1 off,${wide}`,
+    wall
+  );
+  check('saved and opened again it stays fitted', wall.again === 'on,1,1,1,1', wall);
+  check(
+    'a newer project goes by the button from the start',
+    wall.newer === `off,${wide} on,1 off,${wide}`,
+    wall
+  );
+  check('nothing to change on a wall of 16:9 screens', wall.wide === 'off,1 on,1 off,1', wall);
+  check('monitors on their side', /^off,(0.75|1) on,1 off,(0.75|1)$/.test(wall.turned), wall);
 
   /* ── the render, and during one ── */
   const pictures = await page.evaluate(async () => {
