@@ -346,6 +346,7 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   (sizes in text heights, from the cell's output pixels and `gen.zoom`), everything hashed from the seed and
   `state.flow` / `hits`; then `CODE.crt` (a whole shader: a string in `CODE` gets no HEAD / TAIL). All names and numbers
   on them are invented: keep it so (the Code grid's `words` / `wordShare` are the user's: `worded`, `wordAt`). The typefaces load late: `Generators.ready` and `settle` ask, 'livefont' tells.
+  Mission control hears through `heard` (all 0 when silent) and draws what it sets off in `signals`: anything new that reacts there asks `heard`, not `state`.
   The Tiled desktop (`js/gentiles.js` → `GenTiles`, desk 'desktop'; from a recording the user sent, all in it our own) isn't drawn by the canvas: `TileBits` is a
   byte a dot, filled by plain loops and uploaded once, a dot a whole number of output pixels (big in small cells: dots are what it costs).
   `plan` is from the seed alone (reordering its `random()` calls changes saved looks), `sizes` from the turn, the hits' ages and the time. Ask `b.hot(other)`

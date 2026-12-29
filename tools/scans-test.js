@@ -1,4 +1,4 @@
-/* Scan field, Index and Carapace test: their shaders work, they draw at every size and shape, the same at every asking and moving on
+/* Scan field, Index, Carapace and Mission control test: their shaders work, they draw at every size and shape, the same at every asking and moving on
  * with time; the numbers and the camera never jump back; the Scan field's lands change on the beat it says and its windows
  * open one after the other, clear of one another; the hits strike, and nothing does without a sound; a picture
  * without its shader isn't kept. No clips.
@@ -51,6 +51,31 @@ const check = (ok, what, more) => {
       Object.assign(state, { uBass: 0, uMid: 0, uHigh: 0, uPulse: 0, uGlitch: 0 });
     };
   });
+
+  /* Mission control: each band moves the picture, and nothing does with nothing to hear */
+  const mission = await page.evaluate(() => {
+    const gen = recipe('mission');
+    const at = (change) => draw(gen, 9.3, 640, 480, { change });
+    const still = at(quiet);
+    const out = {
+      silent: apart(
+        at((s) => (quiet(s), (s.silent = true), (s.hits.bass = [0, 0]))),
+        at((s) => (quiet(s), (s.silent = true)))
+      ),
+    };
+    for (const band of ['bass', 'mid', 'high'])
+      out[band] = apart(
+        still,
+        at((s) => (quiet(s), (s.hits[band] = [4, 0.03])))
+      );
+    return out;
+  });
+  check(mission.silent < 0.02, 'Mission control: nothing strikes without a sound', mission);
+  check(
+    mission.bass > 0.6 && mission.mid > 0.3 && mission.high > 0.3,
+    'Mission control: the bass, the mids and the highs each show',
+    mission
+  );
 
   for (const look of ['scanfield', 'scanred', 'index', 'carapace']) {
     const seen = await page.evaluate((look) => {
