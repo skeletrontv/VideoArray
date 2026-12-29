@@ -208,6 +208,7 @@ Object.assign(UI, {
     const group = indices.map((i) => cells[i].matrix).find(Boolean) || MATRIX_GROUPS[0];
     for (const i of indices) cells[i].matrix = group;
     cells[indices[0]].source = { kind: 'clip', id: clipId };
+    cells[indices[0]].fit = 'stretch'; // (made in the screens' shape: all of it, 4:3 mode or not)
     Project.data.wallClips[clipId] = true; // a wall clip, so the group is one picture while it plays
     Project.changed('bins', { apart: true }); // (bins: the wall clips change too)
     return indices[0];

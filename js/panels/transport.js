@@ -129,7 +129,7 @@ Object.assign(UI, {
       off: 'off. Click to switch it on everywhere',
       mixed: 'on in some scenes or cells. Click to switch it on everywhere',
     };
-    this.fourThree.title = `4:3 mode, for 4:3 monitors that stretch a 16:9 signal: every scene, cell and the render. It's ${says[state]}`;
+    this.fourThree.title = `4:3 mode, for 4:3 monitors that stretch a 16:9 signal: every scene, cell and the render. It's ${says[state]}.`;
   },
 
   /* show the playhead, the time and the beat again (`dirty`: even at the same time) */

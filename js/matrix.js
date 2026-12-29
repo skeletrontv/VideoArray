@@ -27,7 +27,7 @@ const Matrix = {
   cache: { project: null, layout: null, groups: [] },
 
   /* → [{ name, lead, members: [{ index, screen }], box: { x, y, w, h } (wall space), aspect (box width ÷
-     height as it looks) }], groups with at least one member. Cached for the project object and layout. */
+     height as it's drawn for: see wide) }], groups with at least one member. Cached for the project object and layout. */
   groups(project, layout) {
     const cache = this.cache;
     if (cache.project === project && cache.layout === layout && cache.key === this.key(project))
@@ -48,18 +48,38 @@ const Matrix = {
         const x1 = Math.max(...members.map((m) => m.screen.x + m.screen.w));
         const y1 = Math.max(...members.map((m) => m.screen.y + m.screen.h));
         const box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-        groups.push({ name, lead: members[0].index, members, box, aspect: (box.w * wall.aspect) / box.h });
+        const { index: lead, screen } = members[0];
+        const wide = this.wide(project, project.cells[lead], screen, layout.rects[lead]);
+        groups.push({ name, lead, members, box, aspect: ((box.w * wall.aspect) / box.h) * wide });
       }
     }
     Object.assign(cache, { project, layout, key: this.key(project), groups });
     return groups;
   },
 
+  /* 4:3 mode for a group, as its lead has it. On: its picture is made in the shape of the screens as they are, so a 4:3
+     monitor squeezing its 16:9 signal shows it right. Off: as if those monitors showed the whole signal unsqueezed, like
+     any other cell. → how much wider the picture is than the screens (1 where they're the shape of the cells anyway) */
+  wide(project, lead, screen, rect) {
+    if (project.groupsFit || Compositor.fourThreeOn(lead, project)) return 1;
+    if (!this.narrow(project.wall, screen, rect.w / rect.h)) return 1;
+    return screen.rotate === 90 || screen.rotate === 270 ? 3 / 4 : 4 / 3;
+  },
+  /* a 4:3 monitor for cells of that shape (screens are drawn on a photo by hand: about three quarters as wide) */
+  narrow(wall, screen, shape = 16 / 9) {
+    const looks = (screen.w * wall.aspect) / screen.h;
+    const ratio = (screen.rotate === 90 || screen.rotate === 270 ? 1 / looks : looks) / shape;
+    return ratio > 0.65 && ratio < 0.87;
+  },
+
   /* What the groups depend on, so an edit in place (the panels edit Project.data itself) is noticed. */
   key(project) {
     const wall = project.wall;
     if (!wall || !wall.screens.length) return '';
-    return JSON.stringify([project.cells.map((cell) => cell.matrix || ''), wall.aspect, wall.screens]);
+    const cells = project.cells.map((cell) =>
+      cell.matrix ? [cell.matrix, Compositor.fourThreeOn(cell, project)] : ''
+    );
+    return JSON.stringify([cells, !!project.groupsFit, wall.aspect, wall.screens]);
   },
 
   /* Wall clips mode: once any clip or folder is tagged 'wall' (Media.wallIds), a group shows one picture only

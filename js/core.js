@@ -197,6 +197,7 @@ const Project = {
       cellsFill: false, // cells take the output's shape (split evenly) instead of 16:9 (Layout.cellAspect)
       background: '#000000',
       fourThree: false, // 16:9→4:3 mode for every cell left on 'auto'
+      groupsFit: false, // matrix groups are always drawn for 4:3 monitors (a project from before they followed 4:3 mode)
       swaps: Project.swapDefaults(),
       look: Project.lookDefaults(),
       frame: Project.frameDefaults(),
@@ -535,6 +536,9 @@ const Project = {
       if (saved[name] && typeof saved[name] === 'object')
         project.audio.react[name] = { ...base, ...saved[name] };
     project.wall = Wall.normalise(data && data.wall);
+    // (till the 4:3 mode button is pressed, or Composition's)
+    if (data && data.cells && !('groupsFit' in data))
+      project.groupsFit = project.wall.screens.some((screen) => Matrix.narrow(project.wall, screen));
     project.cells = (project.cells || []).map((cell) => Object.assign(newCell(), cell));
     this.resizeCells(project);
     project.ownGrid = !!project.ownGrid;
