@@ -103,7 +103,7 @@ const GenScreens = {
     const h = clamp(Math.ceil(rect.h * scale), 1, 4096);
     const { desk, style, title, zoom, density, amount, glow, crt, palette, colour, colour2, back, every } =
       gen;
-    const { words, wordShare, terrain, panes, scenes } = gen;
+    const { words, wordShare, terrain, panes, scans, scenes } = gen;
     const look = [
       desk,
       style,
@@ -122,6 +122,7 @@ const GenScreens = {
       wordShare,
       terrain,
       panes,
+      scans,
       scenes,
     ];
     const key = JSON.stringify([state, look, rect.w, rect.h, w, h, this.font]);
