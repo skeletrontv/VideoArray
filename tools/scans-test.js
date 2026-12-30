@@ -173,6 +173,76 @@ const check = (ok, what, more) => {
     lands
   );
 
+  /* ── New layouts, and a land that pulses ── */
+  const panes = await page.evaluate(() => {
+    const out = {};
+    for (const [w, h] of [[1920, 1080], [1440, 1080], [3840, 720], [500, 900], [400, 300]]) // prettier-ignore
+      for (const desk of GEN_PANED) {
+        const gen = recipe(desk, { panes: '4' });
+        const one = (out[`${desk} ${w}`] = { seen: 0, over: 0, out: 0, same: 0, jump: 0 });
+        const seen = new Set();
+        const at = (flow) => {
+          let found = null;
+          const from = desk === 'index' ? GenScans : GenScreens;
+          const name = desk === 'index' ? 'indexed' : 'panes';
+          const was = from[name];
+          from[name] = function (...all) {
+            const made = was.apply(this, all);
+            found = found || (desk === 'index' ? made.plates : Object.values(made).filter(Array.isArray));
+            return made;
+          };
+          draw(gen, 9, w, h, { change: (s) => (s.flow = flow) });
+          from[name] = was;
+          return found;
+        };
+        let before = '';
+        for (let n = 0; n < 7; n++) {
+          const rects = at(64 + n * 4 + 3.2).filter(([, , pw, ph]) => pw > 1 && ph > 1);
+          const key = JSON.stringify(rects);
+          if (key === before) one.same++;
+          seen.add((before = key));
+          rects.forEach((a, i) => {
+            if (a[0] < -1 || a[1] < -1 || a[0] + a[2] > w + 1 || a[1] + a[3] > h + 1) one.out++;
+            for (const b of rects.slice(i + 1))
+              if (a[0] < b[0] + b[2] - 1 && b[0] < a[0] + a[2] - 1 && a[1] < b[1] + b[3] - 1 && b[1] < a[1] + a[3] - 1) one.over++; // prettier-ignore
+          });
+        }
+        one.seen = seen.size;
+      }
+    return out;
+  });
+  for (const [name, one] of Object.entries(panes)) {
+    const [desk, w] = name.split(' ');
+    const small = w === '400' || w === '500'; // (small or upright: fewer layouts, or one)
+    check(!one.over && !one.out, `${name}: every pane in the picture, none over another`, one);
+    check(small || (one.seen >= 3 && !one.same), `${name}: sets itself out anew, another way each time`, one);
+  }
+  const terrain = await page.evaluate(() => {
+    const paint = (more, change) => {
+      const gen = recipe('strip', { hud: 'displays', lettering: 'off', glow: 0, ...more });
+      const state = Generators.state(gen, Project.data, 9.3, { t: 9.3, test: true });
+      const cam = JSON.stringify(state.cam);
+      if (change) change(state);
+      const ctx = new OffscreenCanvas(480, 270).getContext('2d', { willReadFrequently: true });
+      Generators.paintPicture(ctx, { x: 0, y: 0, w: 480, h: 270 }, gen, state);
+      return [ctx.getImageData(0, 0, 480, 270).data, cam, state];
+    };
+    const [off] = paint({ landPulse: 0 });
+    const [on, cam, state] = paint({ landPulse: 0.6 });
+    const [late] = paint({ landPulse: 0.6 }, (s) => Object.assign(s, { waves: [-1, -1], surge: 0 }));
+    const gen = recipe('strip', { landPulse: 1 });
+    const silent = Generators.state(gen, Project.data, 9.3, { t: 9.3 });
+    return {
+      lit: apart(off, on),
+      rest: apart(off, late),
+      camera: cam === paint({ landPulse: 0 })[1],
+      waves: state.waves,
+      silent: silent.silent && !silent.waves && !silent.surge,
+    };
+  });
+  check(terrain.lit > 1 && terrain.rest === 0, 'a hit lights the land, and nothing is left of it after', terrain); // prettier-ignore
+  check(terrain.camera && terrain.silent, 'the map does not move with it, nor pulse with nothing to hear', terrain); // prettier-ignore
+
   const windows = await page.evaluate(() => {
     const places = new Set();
     const sizes = new Set();

@@ -68,6 +68,11 @@ const GenScenes = {
       const n = Math.floor(state.flow / gen.every);
       out.push({ n, ago: state.flow - n * gen.every, every: gen.every });
     }
+    if (gen.style === 'screens' && gen.panes !== 'off' && GEN_PANED.includes(name)) {
+      const pen = new DeskPen(GenScreens.canvas('scratch', 1, 1), gen, state, 9, 9);
+      const { n, ago, left } = GenScreens.due(pen, state.flow, gen.panes, 171);
+      out.push({ n, ago, every: ago + left });
+    }
     if (gen.style === 'screens' && name === 'field' && gen.terrain !== 'off') {
       const land = GenScans.land(new DeskPen(GenScreens.canvas('scratch', 1, 1), gen, state, 9, 9), state);
       out.push({ n: land.n, ago: land.ago, every: land.ago + land.left });
@@ -359,7 +364,9 @@ const GenScenes = {
     const picked = GenShapes.picked(gen);
     if (picked === 'auto') return true;
     return gen.style === 'screens'
-      ? this.MOVES.includes(picked) || (picked === 'field' && gen.terrain !== 'off')
+      ? this.MOVES.includes(picked) ||
+          (picked === 'field' && gen.terrain !== 'off') ||
+          (GEN_PANED.includes(picked) && gen.panes !== 'off')
       : !!this.RESETS[picked] && gen.style !== 'bio';
   },
   never(gen) {

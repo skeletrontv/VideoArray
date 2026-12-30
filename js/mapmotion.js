@@ -58,6 +58,7 @@ const MAP_DEFAULTS = {
   stops: 2, //         beats between the cursor's moves, and the panels'
   trail: 0, //         0–1: lines back to where the cursor was
   layout: 'frame', //  the readouts: a MAP_LAYOUTS name
+  landPulse: 0, //     0–1: each bass hit lights the land up its slopes (contour maps, also those that move evenly)
   react: 0.5, //       0–1: panels flash, swell and scramble with the beat
   placeTitle: 'tl',
   placeReading: 'cursor',
@@ -66,7 +67,7 @@ const MAP_DEFAULTS = {
   placeSound: 'bl',
   placeScale: 'br',
 };
-const MAP_AMOUNTS = ['step', 'snap', 'jolt', 'turn', 'lift', 'glide', 'scan', 'trail', 'react'];
+const MAP_AMOUNTS = ['step', 'snap', 'jolt', 'turn', 'lift', 'glide', 'scan', 'trail', 'react', 'landPulse'];
 
 /* Name → [label, shots]. A shot: `beats` long; `zoom` from → to, a step a beat; `show`: the panels in it, by place; the rest
    are recipe settings (`density` as with its slider in the middle; `trail` at least that). */
@@ -394,6 +395,8 @@ const MapMotion = {
     return b + 0.5 * k * (c - a + k * (2 * a - 5 * b + 4 * c - d + k * (3 * (b - c) + d - a)));
   },
 
+  CLIMB: 1.3, // seconds a pulse takes from the lowest land to the highest
+
   /* what Generators.state adds for a map */
   state(gen, project, now, look, u) {
     const { n, since, gap } = this.beats(gen, project, now, look);
@@ -415,6 +418,13 @@ const MapMotion = {
     u.uLift = gen.lift * Math.max(u.uBass, u.uPulse * 0.8);
     // an endless scroll and a zoom-in map go by evenly: nothing on their maps moves with each beat
     if (gen.play === 'scroll' || gen.play === 'seek' || u.silent) [u.uLift, u.sweep, u.punch] = [0, -1, 0];
+    // …but its light may: the last two hits climb the land, and it glows with the latest (the camera never hears them)
+    if (gen.landPulse && !u.silent) {
+      const hits = Generators.recent(project, now, 'bass', Generators.beatAt(project, now), 2, this.CLIMB);
+      const age = hits.length ? hits[0].since : 9;
+      u.waves = [0, 1].map((i) => (hits[i] ? hits[i].since / this.CLIMB : -1));
+      u.surge = gen.landPulse * Math.max(Math.min(1, age / 0.04) * Math.exp(-age / 0.28), 0.35 * u.uBass);
+    }
     // a new shot's lettering comes in scrambled
     u.fresh = gen.shot ? clamp(1 - (gen.shot.beat * gap + since) / 0.35, 0, 1) : 0;
   },
