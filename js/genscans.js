@@ -29,7 +29,10 @@ const GenScans = {
   },
 
   /* drawn at the shape of the wall they're on, a single screen's too (Generators.fits); the Scan field's windows keep to the screens */
-  fits: (gen) => gen.style === 'screens' && gen.desk in GenScans.NEEDS,
+  // (those with several layouts have room for them there; as they always were, they stay cropped)
+  fits: (gen) =>
+    gen.style === 'screens' &&
+    (gen.desk in GenScans.NEEDS || (gen.panes !== 'off' && GEN_PANED.includes(gen.desk))),
 
   /* 1 at a hit of `band`, gone after a few tenths; `delay` s later for what follows on */
   struck(state, band, lasts = 0.16, delay = 0) {
@@ -168,31 +171,10 @@ const GenScans = {
     { name: 'DEAD BLOCKS', high: 4.8, pitch: 0.86, fast: 1.4 },
     { name: 'SPINE FIELD', high: 3.7, pitch: 0.86, fast: 1.2 },
   ],
-  /* 'mixed': how 16 beats are shared out */
-  MIXES: [[16], [8, 8], [8, 4, 4], [4, 4, 8], [4, 8, 4], [4, 4, 4, 4]],
   /* The land now, by gen.terrain → { n: which one in all, kind: a place in LANDS, ago, left: beats }. Never the same kind twice
      running: they come round in an order of the source's own, each at another place every time */
   land(d, state) {
-    const { terrain } = d.gen;
-    const { flow } = state;
-    let [n, ago, left] = [0, 99, 99];
-    if (terrain === 'mixed') {
-      const block = Math.floor(flow / 16);
-      const parts = this.MIXES[Math.floor(d.hash(block, 121) * this.MIXES.length)];
-      let from = 0;
-      let long = 0;
-      for (const part of parts) {
-        if (flow - block * 16 < from) break;
-        [n, ago, long] = [block * 4 + from / 4, flow - block * 16 - from, part];
-        from += part;
-      }
-      left = long - ago;
-    } else if (terrain !== 'off') {
-      const every = Number(terrain);
-      n = Math.floor(flow / every);
-      ago = flow - n * every;
-      left = every - ago;
-    }
+    const { n, ago, left } = GenScreens.due(d, state.flow, d.gen.terrain, 121);
     const order = this.LANDS.map((_, i) => i).sort((a, b) => d.hash(a, 122) - d.hash(b, 122));
     return { n, kind: order[((n % order.length) + order.length) % order.length], ago, left };
   },
@@ -687,8 +669,9 @@ const GenScans = {
       Math.max(2, Math.round((h / (tight ? 34 : 62 + 34 * d.gen.density)) * (0.55 + d.gen.zoom) * scale)) /
       scale;
     const wide = row * 11;
-    const barX = w - row * 1.8;
-    const listX = tight ? w * 0.74 : w * 0.8; // where the rows end
+    // where the rows end, where the lines to the bars set out, the bars; and the plates
+    const spots = this.indexed(d, state, wide, row, tight);
+    const { listX, fanX, barX, dir, plates } = spots;
     const rolled = this.rolled(d, state);
     const long = this.ROWS * row;
     const mark = Math.round(h * 0.47); // the row that is picked comes to rest here
@@ -717,8 +700,8 @@ const GenScans = {
       if (this.gap(d, turned(n)) || n === picked) continue;
       const [a, b] = [rowY(n), barY(n)];
       if (Math.max(a, b) < 0 || Math.min(a, b) > h) continue;
-      ctx.moveTo(listX + row * 0.2, a);
-      ctx.lineTo(barX - row * 0.3, b);
+      ctx.moveTo(fanX + dir * row * 0.2, a);
+      ctx.lineTo(barX + (dir > 0 ? -0.3 : 1.2) * row, b);
     }
     ctx.strokeStyle = d.c(0, 0.42 + 0.58 * Math.min(1, hit));
     ctx.lineWidth = Math.max(0.8 / scale, row * 0.07);
@@ -737,6 +720,8 @@ const GenScans = {
     const y = rowY(picked);
     const by = barY(picked);
     d.line(0, y + row * 0.45, listX - wide * 0.7, y + row * 0.45, 3, 0.85, (row * 0.08) / t);
+    if (dir < 0 || barX < w * 0.7)
+      d.line(listX, y + row * 0.45, w, y + row * 0.45, 3, 0.85, (row * 0.08) / t);
     const lit = wide * (0.72 + 0.5 * hit);
     d.poly([[listX - lit, y + row * 0.5], [listX - lit + row * 0.8, y - row * 0.55], [listX, y - row * 0.55], [listX, y + row * 0.5]], 3); // prettier-ignore
     if (!this.gap(d, turned(picked))) {
@@ -746,25 +731,127 @@ const GenScans = {
       ctx.fillText(d.garble(this.number(d, turned(picked), 103)), listX - row * 0.9, y + row * 0.36);
       ctx.textAlign = 'left';
     }
-    d.line(listX, y, barX - row * 0.3, by, 3, 1, (row * (0.12 + 0.16 * hit)) / t);
+    d.line(fanX, y, barX + (dir > 0 ? -0.3 : 1.2) * row, by, 3, 1, (row * (0.12 + 0.16 * hit)) / t);
     d.fill(barX - row * 0.2, by - row * 0.45, row * 1.2, row * 0.9, 3);
 
     // the plates: away for the first beat of every other turn, then there at once
     const away = d.turn % 2 === 0 && d.since < Math.min(1, d.gen.every * 0.12);
     if (away) return;
-    const room = listX - wide * (tight ? 1 : 1.12);
-    if (room < w * 0.2) return;
-    const count = d.tall || room < h * 0.75 ? 1 : Math.min(3, Math.max(1, Math.round(room / (h * 0.62))));
-    const down = d.tall ? 2 : 1;
-    const pad = Math.max(t * 0.6, h * 0.02);
-    const pw = (room - pad * (count + 0.4)) / count;
-    const ph = (h - pad * (down + 1)) / down;
-    for (let i = 0; i < count * down; i++) {
-      const x = pad + (i % count) * (pw + pad);
-      const top_ = pad + Math.floor(i / count) * (ph + pad);
-      this.specimen(d, state, x, top_, pw, ph, i);
+    for (const [i, [x, y0, pw, ph]] of plates.entries()) {
+      const draw = () => this.specimen(d, state, x, y0, pw, ph, i);
+      if (d.gen.panes === 'off') draw();
+      else if (pw > t * 2 && ph > t * 2) d.clip(x - 1, y0 - 1, pw + 2, ph + 2, draw);
     }
   },
+
+  /* How the Index is set out: { listX, fanX, barX, dir (1: the bars are right of the rows), plates: [x, y, w, h] each }.
+     On the way to another layout (gen.panes) the list slides over and the plates follow one by one, new ones opening out of
+     a line. */
+  indexed(d, state, wide, row, tight) {
+    const { w, h, t } = d;
+    const pad = Math.max(t * 0.6, h * 0.02);
+    // plates in the room from x0 to x1: `down` rows of up to `most` as wide as suits their height
+    const grid = (x0, x1, down, shape, most, y0 = 0, y1 = h) => {
+      const count = clamp(Math.round((x1 - x0) / (((y1 - y0) / down) * shape)), 1, most);
+      const pw = (x1 - x0 - pad * (count + 1)) / count;
+      const ph = (y1 - y0 - pad * (down + 1)) / down;
+      if (pw < Math.min(w * 0.08, h * 0.2)) return [];
+      return Array.from({ length: count * down }, (_, i) => [
+        x0 + pad + (i % count) * (pw + pad),
+        y0 + pad + Math.floor(i / count) * (ph + pad),
+        pw,
+        ph,
+      ]);
+    };
+    const right = (() => {
+      const listX = tight ? w * 0.74 : w * 0.8;
+      const room = listX - wide * (tight ? 1 : 1.12);
+      const plates = [];
+      if (room >= w * 0.2) {
+        const count = d.tall || room < h * 0.75 ? 1 : Math.min(3, Math.max(1, Math.round(room / (h * 0.62))));
+        const down = d.tall ? 2 : 1;
+        const pw = (room - pad * (count + 0.4)) / count;
+        const ph = (h - pad * (down + 1)) / down;
+        for (let i = 0; i < count * down; i++)
+          plates.push([pad + (i % count) * (pw + pad), pad + Math.floor(i / count) * (ph + pad), pw, ph]);
+      }
+      return { listX, fanX: listX, barX: w - row * 1.8, dir: 1, plates };
+    })();
+    const reach = w - row * 1.8 - right.listX; // from the rows to the bars
+    const clear = wide * (tight ? 1 : 1.12);
+    const left = {
+      listX: row * 1.8 + reach + clear,
+      fanX: row * 1.8 + reach + clear - wide,
+      barX: row * 0.6,
+      dir: -1,
+    };
+    const room = [right.listX - clear, left.listX + row * 0.6];
+    const fit = Math.max(1, Math.round((w - room[1]) / h)); // squares the plates' room is wide
+    const half = room[1] + (w - room[1]) * (fit > 1 ? 0.42 : 0.62);
+    const list = [
+      right,
+      // the other way round: one big plate, small ones over each other beside it
+      {
+        ...left,
+        plates: [...grid(room[1] - pad, half, 1, 9, 1), ...grid(half - pad, w, tight ? 3 : 2, 1.1, 3)],
+      },
+      // small plates all over
+      { ...right, plates: grid(0, room[0] + pad, d.tall ? 4 : 2, 0.95, 4) },
+    ];
+    if (!tight) {
+      // the rows down the middle, plates on both sides
+      const barX = w * 0.5 + clear * 0.5 + reach * 0.55;
+      const listX = barX - reach * 0.55;
+      const sides = [grid(0, listX - clear + pad, 1, 0.75, 3), grid(barX + row, w, 2, 1.2, 2)];
+      list.push({ listX, fanX: listX, barX, dir: 1, plates: sides.flat() });
+      // a wide plate over a row of small ones
+      const cut = h * 0.6;
+      list.push({ ...left, plates: [...grid(room[1] - pad, w, 1, 9, 1, 0, cut), ...grid(room[1] - pad, w, 1, 1.3, 5, cut - pad, h)] }); // prettier-ignore
+    }
+    if (!right.plates.length) list.length = 2; // (upright there's room for the rows alone: on one side or the other)
+    const places = d.gen.panes === 'off' ? [] : this.screens(d);
+    if (places.length > 2 && places.every((s) => Math.abs(s.y - places[0].y) < s.h / 2)) {
+      // over a row of screens: the rows on one of them, the plates on the others, now and then one across two
+      const n = places.length;
+      const on = (from, to, down, across) => {
+        const [a, b] = [places[from], places[to]];
+        const pw = (b.x + b.w - a.x - pad * (across + 1)) / across;
+        const ph = (h - pad * (down + 1)) / down;
+        return Array.from({ length: down * across }, (_, i) => [a.x + pad + (i % across) * (pw + pad), pad + Math.floor(i / across) * (ph + pad), pw, ph]); // prettier-ignore
+      };
+      const rows = (i, dir) => {
+        const s = places[i];
+        const barX = dir > 0 ? s.x + s.w - row * 1.8 : s.x + row * 0.8;
+        const listX = dir > 0 ? s.x + s.w * 0.6 : s.x + s.w * 0.4 + wide;
+        return { listX, fanX: dir > 0 ? listX : listX - wide, barX, dir };
+      };
+      const each = (list_, down = 1, across = 1) => list_.flatMap((i) => on(i, i, down, across));
+      const all = places.map((_, i) => i);
+      list.length = 0;
+      list.push(
+        { ...rows(n - 1, 1), plates: each(all.slice(0, -1)) },
+        { ...rows(0, -1), plates: [...on(1, 2, 1, 1), ...each(all.slice(3), 2)] },
+        { ...rows(1, 1), plates: [...on(0, 0, 1, 1), ...each(all.slice(2, 3), 2, 2), ...each(all.slice(3))] },
+        { ...rows(2, -1), plates: [...on(0, 1, 1, 1), ...each(all.slice(3), 2)] },
+        { ...rows(0, -1), plates: [...on(1, n - 1, 1, 1).map(([x, y, pw]) => [x, y, pw, h * 0.6 - pad]), ...each(all.slice(1)).map(([x, , pw]) => [x, h * 0.6 + pad, pw, h * 0.4 - pad * 2])] } // prettier-ignore
+      );
+    }
+    const { now, old, ago } = GenScreens.arranged(d, state, list.length);
+    const [to, from] = [list[now], list[old]];
+    const k = GenScreens.settling(d, ago, 0);
+    if (k >= 1 && ago > 3) return to;
+    const [listX, fanX, barX] = GenScreens.between(
+      [from.listX, from.fanX, from.barX],
+      [to.listX, to.fanX, to.barX],
+      k
+    );
+    const plates = to.plates.map((rect, i) => {
+      const start = from.plates[i] || [rect[0], rect[1] + rect[3] / 2, rect[2], 0];
+      return GenScreens.between(start, rect, GenScreens.settling(d, ago, i + 1));
+    });
+    return { listX, fanX, barX, dir: to.dir, plates };
+  },
+
   /* one plate: its frame, the picture with a grid over it, rows of numbers and of blocks under it */
   specimen(d, state, x, y, w, h, i) {
     const { t, small } = d;

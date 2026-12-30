@@ -326,6 +326,8 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   out; a skip must be exact (`live-test.js` compares with none).
   A real place's own `tall` is its buildings' heights: the textures' pixels wait under `flatPixels` / `tallPixels`. Its slices
   read the shore from a second texture (`uShore`); a fly-over goes past its edges over its mirror image (`fold`).
+  The one thing on an evenly moving map that hears the bass is `gen.landPulse` (`state.waves` / `surge` in `MapMotion.state`, `crest` in the contour shader): light and line
+  weight only, never the camera; 0 by default.
   Movement on the beat (`gen.play` 'drift', and the sequences: `gen.sequence`, which `normalise` turns off for the others) is `js/mapmotion.js` (`MAP_DEFAULTS`: every setting, flat on the recipe): from the beat's number (`beats`: `n`,
   every 4th a 1) and the time since it, never counted up. `state.hops` / `state.stops` climb by one a move (whole part:
   where from; the rest: how far there; whole = arrived). `MapMotion.shot` lays a sequence's shot over the recipe
@@ -355,6 +357,10 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   Scan field, Index, Carapace (`js/genscans.js` → `GenScans`, shaders in `js/genscanshaders.js`; desks 'field', 'index', 'carapace', from pictures the user
   sent, all in them our own): letters in 2D, pictures from the card through `card` (into the live sources' canvas, copied from there; `d.late` while a
   shader is being made, `NEEDS` lists them). The field's marks are points of a grid fixed to the land (`uFrom`, whole steps): never move them with the camera.
+  Desks of panes (`GEN_PANED`, `gen.panes`, off in older recipes) have several layouts: a list of { pane: [x, y, w, h] } handed to `GenScreens.panes`, which says where each is
+  now, also on its way to the next (the Index: `GenScans.indexed`, whose plates differ in number). The first of a list is how the desk always was: keep it to the pixel. Whatever a
+  desk draws goes by its pane's rectangle, never by `w` / `h`. Over a row of screens they are drawn at the wall's shape (`GenScans.fits`) and `onWall` puts
+  the panes' edges on the gaps. `due` is the timing, shared with the field's lands.
   Its lands (`LANDS`, a shader each: `scanMarks0`…) go by `land(d, state)` (`gen.terrain`); a new one: an entry there, one in `genscanshaders.js`'s `LANDS` and in `NEEDS`.
   All three are drawn at the shape of the wall they are on (`fits`, `Generators.fits`); the field keeps its windows and the sight on its screens.
   What strikes goes through `struck` (nothing to hear: nothing). A limb is an arc (`limbs`: 32 at most, as the shader's lists); the code behind is one

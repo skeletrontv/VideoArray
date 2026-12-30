@@ -1,12 +1,14 @@
 /* genscreens.js: the live sources' Screens style: whole interfaces that run by themselves.
  *
- * Defines: GEN_DESKS, GEN_TERRAINS, GenScreens, DeskPen
+ * Defines: GEN_DESKS, GEN_PANED, GEN_TERRAINS, GenScreens, DeskPen
  *
  * Drawn in 2D: each desk is a function on GenScreens.DESKS, (d, state) with d a DeskPen: the cell's canvas in output
  * pixels, the recipe's four colours, three typefaces (vendor/screenfonts.js) and small parts (chips, meters, tables,
  * typed code, wireframes). Everything it shows is a function of Generators.state: uTime, the beats gone by (`flow`),
  * the bands, each band's latest hit (`hits`) and hashes of uOwn, never a counter, so a render matches the preview.
  * Every `gen.every` beats a desk moves on (`d.turn`, `d.since`): another view, another layout, another window.
+ *
+ * Those in GEN_PANED have several layouts, and change between them every `gen.panes` beats (GenScreens.panes).
  *
  * A desk lays itself out by the cell's output pixels: `d.t` is the text's height, `d.small` a cell under 360 px high
  * (less of everything, the letters bigger for its size), `d.tall` one higher than wide.
@@ -32,6 +34,8 @@ const GEN_DESKS = {
   carapace: 'Carapace',
 };
 /* the Scan field's (GenScans.land): beats till another land */
+/* those that can set their panes out anew (gen.panes) */
+const GEN_PANED = ['mission', 'nodes', 'cad', 'console', 'index'];
 const GEN_TERRAINS = {
   4: 'Every 4 beats',
   8: 'Every 8 beats',
@@ -99,7 +103,7 @@ const GenScreens = {
     const h = clamp(Math.ceil(rect.h * scale), 1, 4096);
     const { desk, style, title, zoom, density, amount, glow, crt, palette, colour, colour2, back, every } =
       gen;
-    const { words, wordShare, terrain, scenes } = gen;
+    const { words, wordShare, terrain, panes, scenes } = gen;
     const look = [
       desk,
       style,
@@ -117,6 +121,7 @@ const GenScreens = {
       words,
       wordShare,
       terrain,
+      panes,
       scenes,
     ];
     const key = JSON.stringify([state, look, rect.w, rect.h, w, h, this.font]);
@@ -308,25 +313,146 @@ const GenScreens = {
     ['DISK', 'Drive W: is full of light.', ['EMPTY', 'KEEP']],
   ],
 
+  /* 'mixed': how 16 beats are shared out */
+  MIXES: [[16], [8, 8], [8, 4, 4], [4, 4, 8], [4, 8, 4], [4, 4, 4, 4]],
+  /* What comes round every `how` beats (a GEN_TERRAINS name) → { n: which one in all, ago, left: beats } */
+  due(d, flow, how, salt) {
+    if (how === 'off') return { n: 0, ago: 99, left: 99 };
+    if (how !== 'mixed') {
+      const n = Math.floor(flow / Number(how));
+      return { n, ago: flow - n * how, left: how - (flow - n * how) };
+    }
+    const block = Math.floor(flow / 16);
+    const into = flow - block * 16;
+    let from = 0;
+    let part = 16;
+    for (part of this.MIXES[Math.floor(d.hash(block, salt) * this.MIXES.length)]) {
+      if (into < from + part) break;
+      from += part;
+    }
+    return { n: block * 4 + from / 4, ago: into - from, left: from + part - into };
+  },
+
+  /* ── layouts: a desk of panes sets itself out anew (gen.panes) ── */
+
+  /* Which of `count` layouts there is now, and which before it. The first is how the desk always was; never the same twice
+     running: they come round in an order of the source's own */
+  arranged(d, state, count) {
+    const { n, ago } = this.due(d, state.flow, d.gen.panes, 171);
+    if (d.gen.panes === 'off') return { now: 0, old: 0, ago };
+    const order = Array.from({ length: count }, (_, i) => i).sort((a, b) => d.hash(a, 172) - d.hash(b, 172));
+    // ('mixed' leaves numbers out, which could give the same one again)
+    const step = d.gen.panes === 'mixed' ? this.turns(d, state.flow) : n;
+    const pick = (k) => order[((k % count) + count) % count];
+    // (with the project's transitions the change is theirs)
+    return { now: pick(step), old: pick(step - 1), ago: d.gen.scenes === 'own' ? ago : 99 };
+  },
+  /* how many 'mixed' changes there were in the last while, counted from a fixed place, so that it is the same at every asking */
+  turns(d, flow) {
+    const block = Math.floor(flow / 16);
+    let sum = 0;
+    const parts = (b) => this.MIXES[Math.floor(d.hash(b, 171) * this.MIXES.length)];
+    for (let b = Math.floor(block / 64) * 64; b < block; b++) sum += parts(b).length;
+    let from = 0;
+    for (const part of parts(block)) {
+      if (flow - block * 16 < from + part) break;
+      from += part;
+      sum++;
+    }
+    return sum;
+  },
+  /* how far pane i has got to its new place, 0–1: one after another */
+  settling: (d, ago, i) => d.ease(clamp((ago - i * 0.1) / 0.6, 0, 1)),
+  between: (a, b, k) => a.map((v, i) => v + (b[i] - v) * k),
+  /* The panes now, from a list of layouts: { name: [x, y, w, h], … } each → { …the same, moving, at: which layout } */
+  panes(d, state, layouts) {
+    const { now, old, ago } = this.arranged(d, state, layouts.length);
+    if (d.gen.panes !== 'off') layouts = layouts.map((one) => this.onWall(d, one));
+    const out = { at: now, moving: 0 };
+    Object.keys(layouts[now]).forEach((name, i) => {
+      const k = this.settling(d, ago, i);
+      out.moving = Math.max(out.moving, 1 - k);
+      out[name] = k < 1 ? this.between(layouts[old][name], layouts[now][name], k) : layouts[now][name];
+    });
+    return out;
+  },
+  /* Over a row of screens, the upright edges between panes go on the gaps between the screens (nothing is cut in two there),
+     if every pane keeps its place that way */
+  onWall(d, layout) {
+    const screens = GenScans.screens(d);
+    if (screens.length < 3 || screens.some((s) => s.y > screens[0].h * 0.5)) return layout;
+    // the gap nearest to x: [where the screen before it ends, where the next one starts]
+    const gaps = screens.slice(1).map((s, i) => [screens[i].x + screens[i].w, s.x]);
+    const to = (x, side) =>
+      x < d.w * 0.1 || x > d.w * 0.9
+        ? x
+        : gaps.reduce((a, b) => (Math.abs(b[0] + b[1] - 2 * x) < Math.abs(a[0] + a[1] - 2 * x) ? b : a))[
+            side
+          ];
+    const out = {};
+    for (const [name, [x, y, w, h]] of Object.entries(layout)) {
+      out[name] = [to(x, 1), y, to(x + w, 0) - to(x, 1), h];
+      if (w > 1 && out[name][2] < 1) return layout;
+    }
+    return out;
+  },
+  /* where a pane's own middle is, from its left edge: over a row of screens, the middle of the screen nearest to it */
+  centre(d, [x, , w]) {
+    if (d.gen.panes === 'off' || !GenWeave.wall) return w / 2;
+    const mids = GenScans.screens(d).map((s) => s.x + s.w / 2 - x);
+    return mids.reduce((a, b) => (Math.abs(b - w / 2) < Math.abs(a - w / 2) - 1 ? b : a));
+  },
+  /* draw in a pane as if it were the whole picture: draw(w, h) */
+  within(d, [x, y, w, h], draw, clip = true) {
+    if (w < 2 || h < 2) return;
+    const inside = () => {
+      d.ctx.save();
+      d.ctx.translate(x, y);
+      draw(w, h);
+      d.ctx.restore();
+    };
+    if (clip) d.clip(x, y, w, h, inside);
+    else inside();
+  },
+
   DESKS: {
     /* ── Mission control: a big view (a globe, a craft, the sky), a timeline, a feed and a log ── */
     mission(d, state) {
       const { w, h, t } = d;
       const pad = t * 0.9;
       const feed = !d.tall && !d.small;
-      const right = feed ? w * 0.66 : w;
-      const low = d.small ? h : d.tall ? h * 0.56 : h * 0.74;
+      const thin = h * 0.1;
+      const p = this.panes(
+        d,
+        state,
+        feed
+          ? [
+              // (the big view, the timeline, the small views, the lists)
+              { main: [0, 0, w * 0.66, h * 0.74], bar: [0, h * 0.74, w * 0.66, thin], views: [0, h * 0.84, w * 0.66, h * 0.16], lists: [w * 0.66, 0, w * 0.34, h] }, // prettier-ignore
+              { main: [w * 0.3, h * 0.24, w * 0.7, h * 0.66], bar: [w * 0.3, h * 0.9, w * 0.7, thin], views: [w * 0.3, 0, w * 0.7, h * 0.24], lists: [0, 0, w * 0.3, h] }, // prettier-ignore
+              { main: [w * 0.2, 0, w * 0.52, h * 0.9], bar: [w * 0.2, h * 0.9, w * 0.52, thin], views: [0, 0, w * 0.2, h], lists: [w * 0.72, 0, w * 0.28, h] }, // prettier-ignore
+              { main: [0, thin, w, h * 0.56], bar: [0, 0, w, thin], views: [w * 0.36, h * 0.66, w * 0.64, h * 0.34], lists: [0, h * 0.66, w * 0.36, h * 0.34] }, // prettier-ignore
+              { main: [0, 0, w * 0.5, h * 0.9], bar: [0, h * 0.9, w, thin], views: [w * 0.5, h * 0.5, w * 0.5, h * 0.4], lists: [w * 0.5, 0, w * 0.5, h * 0.5] }, // prettier-ignore
+            ]
+          : d.small
+            ? [{ main: [0, 0, w, h], bar: [0, h, w, 0], views: [0, h, w, 0], lists: [0, h, w, 0] }]
+            : [{ main: [0, 0, w, h * 0.56], bar: [0, h * 0.56, w, h * 0.075], views: [0, h * 0.635, w, h * 0.085], lists: [0, h * 0.72, w, h * 0.28] }] // prettier-ignore
+      );
+      const [left, up, right, low] = p.main;
+      const middle = this.centre(d, p.main);
       const views = ['globe', 'craft', 'sky'];
       const view = views[(d.turn + Math.floor(d.hash(1) * 3)) % 3];
       const heard = this.heard(d, state);
 
       // the view
+      d.ctx.save();
+      d.ctx.translate(left, up);
       d.clip(0, 0, right, low, () => {
         d.stars(0, 0, right, low, 60 + 120 * d.gen.density, 11);
         const r = Math.min(right, low) * (d.small ? 0.4 : 0.36);
         const zoom = (1 + 0.35 * (1 - d.ease(Math.min(1, d.since / 1.5)))) * (1 + 0.17 * heard.bass.hit);
-        this[view](d, state, right * 0.5, low * 0.52, r * zoom);
-        this.signals(d, heard, right, low, r);
+        this[view](d, state, middle, low * 0.52, r * zoom);
+        this.signals(d, heard, right, low, r, middle);
       });
       const name = { globe: 'GEOCENTRIC', craft: 'CRAFT', sky: 'HELIOCENTRIC' }[view];
       d.chip(name, pad, pad, 0);
@@ -336,6 +462,7 @@ const GenScreens = {
       if (d.small) {
         d.text(title.slice(0, Math.floor((w - pad * 2) / (t * 0.45))), pad, h - pad - t, { c: 3 });
         d.meter(pad, h - pad * 0.7, w - pad * 2, t * 0.12, heard.bass.level, 1);
+        d.ctx.restore();
         return;
       }
       d.text(title, right - pad, pad * 0.9, { k: 1.5, c: 3, align: 'right' });
@@ -352,11 +479,15 @@ const GenScreens = {
       d.text('SRC OPEN CATALOGUE / 2162 REC', right - pad, pad + t * 2.8, { c: 2, a: 0.7, align: 'right' });
       if (d.blink(1.2)) d.dot(pad + t * 0.4, pad + t * 2.55, t * 0.2, 2);
       d.text('AUDIO ON', pad + t, pad + t * 2.05, { c: 2, a: 0.8 });
+      d.ctx.restore();
+      if (p.at) for (const name of ['main', 'bar', 'views', 'lists']) d.box(...p[name], 1, 0.9);
+      if (p.moving) for (const name of ['main', 'views', 'lists']) d.box(...p[name], 3, p.moving, 0.12);
 
       // the timeline
-      const bar = d.tall ? h * 0.075 : h * 0.1;
-      const y = low;
-      d.line(0, y, right, y, 1, 0.9);
+      const [barX, y, barW, bar] = p.bar;
+      d.ctx.save();
+      d.ctx.translate(barX, 0);
+      d.line(0, y, barW, y, 1, 0.9);
       const day = Math.floor(state.flow / 4);
       const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
       const minute = Math.floor((state.flow % 4) * 360);
@@ -374,9 +505,9 @@ const GenScreens = {
       );
       d.chip('NOW', pad + t * 2.2, mid, 0);
       d.text('MISSION TIME', pad + t * 5.4, mid - t * 0.1, { c: 1, a: 0.7 });
-      d.text(date, right - pad, mid - t * 0.25, { c: 3, k: 1.15, align: 'right', font: 'mono' });
+      d.text(date, barW - pad, mid - t * 0.25, { c: 3, k: 1.15, align: 'right', font: 'mono' });
       const x0 = pad + t * 5.4;
-      const x1 = right - pad;
+      const x1 = barW - pad;
       d.line(x0, mid + t * 1.45, x1, mid + t * 1.45, 0, 0.9, 0.09);
       for (let i = 0; i <= 24; i++)
         d.line(x0 + ((x1 - x0) * i) / 24, mid + t * 1.3, x0 + ((x1 - x0) * i) / 24, mid + t * 1.45, 0, 0.5);
@@ -392,15 +523,18 @@ const GenScreens = {
         ],
         2
       );
+      d.ctx.restore();
 
-      // small views under it
-      const top = y + bar;
-      d.line(0, top, right, top, 1, 0.6);
-      const strip = (d.tall ? h * 0.72 : h) - top;
+      // small views, side by side or one over the other
+      const [vx, vy, vw, vh] = p.views;
+      d.line(vx, vy, vx + vw, vy, 1, 0.6);
       const count = d.tall ? 2 : 3;
+      const over = vh > vw;
       for (let i = 0; i < count; i++) {
-        const x = (right / count) * i;
-        const bw = right / count;
+        const x = vx + (over ? 0 : (vw / count) * i);
+        const bw = over ? vw : vw / count;
+        const top = vy + (over ? (vh / count) * i : 0);
+        const strip = over ? vh / count : vh;
         const own = heard[['bass', 'mid', 'high'][i]]; // each of the three hears a band of its own
         d.clip(x, top, bw, strip, () => {
           d.stars(x, top, bw, strip, 26, 40 + i);
@@ -414,7 +548,7 @@ const GenScreens = {
             true
           );
         });
-        if (i) d.line(x, top, x, top + strip, 1, 0.6);
+        if (i) d.line(x, top, over ? x + bw : x, over ? top : top + strip, 1, 0.6);
         d.text(['VGR-2', 'NH-4', 'PSP'][i], x + pad * 0.6, top + pad * 0.4, { c: 0 });
         d.text('LIVE', x + bw - pad * 0.6, top + pad * 0.4, {
           c: d.blink(0.9 + i * 0.3) ? 3 : 2,
@@ -429,11 +563,11 @@ const GenScreens = {
       }
 
       // the feed and the log
-      const fx = feed ? right : 0;
-      const fy = feed ? 0 : h * 0.72;
-      const fw = w - fx;
-      d.line(fx, fy, feed ? fx : w, feed ? h : fy, 1, 0.9);
-      const split = feed ? h * 0.58 : h;
+      const [fx, fy, fw, fh] = p.lists;
+      const end = fy + fh;
+      d.line(fx, fy, feed ? fx : w, feed ? end : fy, 1, 0.9);
+      const both = feed && fh > h * 0.6; // (room for the log too)
+      const split = both ? fy + fh * 0.58 : end;
       const fp = pad * 0.9;
       d.chip('OBJECT FEED', fx + fp, fy + fp, 0);
       const row = t * 1.18;
@@ -456,12 +590,12 @@ const GenScreens = {
           d.text((d.hash(n, 26) * 25).toFixed(1), fx + fw - fp, ry, { c, align: 'right', a: 0.8 });
         }
       });
-      if (!feed) return;
-      d.line(fx, split, w, split, 1, 0.9);
+      if (!both) return;
+      d.line(fx, split, fx + fw, split, 1, 0.9);
       d.diamond(fx, split, t * 0.4, 2);
       d.chip('SOURCE LOG', fx + fp, split + fp, 0);
       const ly = split + fp + t * 2;
-      const rows = Math.floor((h - ly - t * 2.4) / row);
+      const rows = Math.floor((end - ly - t * 2.4) / row);
       const beat = Math.floor(state.flow);
       for (let i = 0; i < rows; i++) {
         const n = beat - rows + 1 + i;
@@ -472,7 +606,7 @@ const GenScreens = {
         d.text(typed, fx + fp, ly + i * row, { c: d.hash(n, 32) > 0.8 ? 1 : 2, a: 0.5 + (0.5 * i) / rows });
       }
       ['bass', 'mid', 'high'].forEach((band, i) =>
-        d.meter(fx + fp, h - t * 1.7 + i * t * 0.45, fw - fp * 2, t * 0.2, heard[band].level, i)
+        d.meter(fx + fp, end - t * 1.7 + i * t * 0.45, fw - fp * 2, t * 0.2, heard[band].level, i)
       );
     },
 
@@ -557,9 +691,41 @@ const GenScreens = {
       }
       const x0 = wide + pad;
       const x1 = w - wide - pad;
-      let top = pad;
+      const foot = d.small ? 0 : t * 3.4;
+      const tools = d.small ? 0 : d.tall ? t * 3 : t * 8;
+      // the header, the strip, the plan and the log, from the top in another order in every layout; the plan's tools left or right
+      const [headH, stripH] = [t * 2.7, t * 1.5];
+      const stack = (order, side) => {
+        const out = {};
+        const high = { head: headH, strip: stripH, foot, plan: h - foot - pad * 3.2 - headH - stripH };
+        let y = pad;
+        for (const name of order) {
+          out[name] = [x0, y, x1 - x0, high[name]];
+          y += high[name] + pad * 0.6;
+        }
+        const own = side ? t * 2.6 : 0; // (the rows' names)
+        out.plan = [x0 + (side ? own : tools), out.plan[1], x1 - x0 - tools - own, out.plan[3]];
+        out.tools = [side ? x1 - tools : x0, 0, 0, 0];
+        return out;
+      };
+      const first = { head: [0, pad, 0, 0], strip: [0, pad * 1.6 + headH, 0, 0], foot: [0, h - foot, 0, 0], tools: [x0, 0, 0, 0] }; // prettier-ignore
+      const from0 = d.small ? pad : pad * 2.6 + headH + stripH;
+      first.plan = [x0 + tools, from0, x1 - x0 - tools, h - foot - pad - from0];
+      const p = this.panes(
+        d,
+        state,
+        d.small
+          ? [first]
+          : [
+              first,
+              stack(['foot', 'plan', 'strip', 'head'], 1),
+              stack(['strip', 'plan', 'head', 'foot'], 0),
+              stack(['head', 'foot', 'strip', 'plan'], 1),
+            ]
+      );
+      let top = p.head[1];
       if (!d.small) {
-        const head = t * 2.7;
+        const head = headH;
         const cut = x0 + (x1 - x0) * 0.68;
         d.fill(x0, top, cut - x0 - pad * 0.4, head, 2, 0.4);
         d.fill(x0, top, t * 0.6, head, 3, 0.85);
@@ -582,9 +748,9 @@ const GenScreens = {
           font: 'wide',
           space: 0.12,
         });
-        top += head + pad * 0.6;
+        top = p.strip[1];
         // the session strip: chevrons that move along with the beats
-        const strip = t * 1.5;
+        const strip = stripH;
         d.fill(x0, top, x1 - x0, strip, 2, 0.28);
         const names = ['CONTROL SET', 'SESSION', 'CANYON RUN', 'LEAD TIME', 'NODE LOCK'];
         const on = Math.floor(state.flow) % 4;
@@ -614,11 +780,9 @@ const GenScreens = {
             font: 'wide',
           });
         }
-        top += strip + pad;
       }
-      const foot = d.small ? 0 : t * 3.4;
-      const gx = x0 + (d.small ? 0 : d.tall ? t * 3 : t * 8);
-      const g = { x: gx, y: top, w: x1 - gx, h: h - foot - pad - top };
+      const g = { x: p.plan[0], y: p.plan[1], w: p.plan[2], h: p.plan[3] };
+      const tx = p.tools[0] + (p.tools[0] > x0 ? t * 1.5 : 0);
       // the plan's grid
       const step = Math.max(t * 2.6, g.h / 10);
       for (let i = 0; i * step <= g.h + 1; i++) {
@@ -639,7 +803,7 @@ const GenScreens = {
         d.line(g.x + i * step, g.y, g.x + i * step, g.y + g.h, 2, i % 5 ? 0.35 : 0.7);
       d.box(g.x, g.y, g.w, g.h, 3, 0.8);
       if (!d.small && !d.tall) {
-        d.text('NAV', x0 + t * 2.4, g.y + t * 1.5, { c: 3, k: 0.8, align: 'center', font: 'wide' });
+        d.text('NAV', tx + t * 2.4, g.y + t * 1.5, { c: 3, k: 0.8, align: 'center', font: 'wide' });
         const way = state.hits.mid[0] % 4;
         [
           [0, -1],
@@ -647,7 +811,7 @@ const GenScreens = {
           [0, 1],
           [-1, 0],
         ].forEach(([dx, dy], i) => {
-          const cx = x0 + t * 2.4 + dx * t * 1.1;
+          const cx = tx + t * 2.4 + dx * t * 1.1;
           const cy = g.y + t * 4 + dy * t * 1.1;
           const r = t * 0.4;
           d.poly(
@@ -660,10 +824,10 @@ const GenScreens = {
             i === way ? 1 : 0.7
           );
         });
-        d.text('ZOOM', x0 + t * 2.4, g.y + t * 7, { c: 3, k: 0.8, align: 'center', font: 'wide' });
-        d.fader(x0 + t * 2.4, g.y + t * 8.4, g.h * 0.22, 0.5 + 0.4 * Math.sin(state.uTime * 0.5));
-        d.text('NODE LOCK', x0 + t * 0.4, g.y + g.h - t * 3, { c: 3, k: 0.7, font: 'wide' });
-        d.text(d.turn % 2 ? 'ON' : 'OFF', x0 + t * 5, g.y + g.h - t * 3, { c: 1, k: 0.7, font: 'wide' });
+        d.text('ZOOM', tx + t * 2.4, g.y + t * 7, { c: 3, k: 0.8, align: 'center', font: 'wide' });
+        d.fader(tx + t * 2.4, g.y + t * 8.4, g.h * 0.22, 0.5 + 0.4 * Math.sin(state.uTime * 0.5));
+        d.text('NODE LOCK', tx + t * 0.4, g.y + g.h - t * 3, { c: 3, k: 0.7, font: 'wide' });
+        d.text(d.turn % 2 ? 'ON' : 'OFF', tx + t * 5, g.y + g.h - t * 3, { c: 1, k: 0.7, font: 'wide' });
       }
       // the windows, the newest in front; each leaves copies of itself where it came from
       d.clip(g.x, g.y, g.w, g.h, () => {
@@ -673,7 +837,7 @@ const GenScreens = {
           const place = (k) => {
             const big = d.hash(k, 41) > 0.6 ? 0.62 : 0.4;
             const ww = g.w * big * (d.tall ? 1.3 : 1);
-            const wh = ww * (d.tall ? 0.62 : 0.5);
+            const wh = Math.min(g.h, ww * (d.tall ? 0.62 : 0.5));
             return [g.x + (g.w - ww) * d.hash(k, 42), g.y + (g.h - wh) * d.hash(k, 43), ww, wh];
           };
           const to = place(n);
@@ -696,7 +860,7 @@ const GenScreens = {
         }
       });
       if (d.small) return;
-      const fy = h - foot;
+      const fy = p.foot[1];
       d.text(`IDF SYS LOG  -00:${String(59 - (Math.floor(state.flow) % 60)).padStart(2, '0')}:41`, x0, fy, {
         c: 3,
         k: 0.75,
@@ -718,7 +882,39 @@ const GenScreens = {
       const { w, h, t } = d;
       const top = d.small ? 0 : t * 4.6;
       const foot = d.small ? 0 : t * 2.6;
-      const v = { x: 0, y: top, w, h: h - top - foot };
+      // the land, the ribbon, the command line, and in some layouts the layers beside the land
+      const mid = h - top - foot;
+      const side = Math.min(w * 0.3, t * 17);
+      const p = this.panes(
+        d,
+        state,
+        d.small || d.tall
+          ? [
+              {
+                land: [0, top, w, mid],
+                ribbon: [0, 0, w, top],
+                line: [0, h - foot, w, foot],
+                layers: [w, top, 0, mid],
+              },
+            ]
+          : [
+              {
+                land: [0, top, w, mid],
+                ribbon: [0, 0, w, top],
+                line: [0, h - foot, w, foot],
+                layers: [w, top, 0, mid],
+              },
+              { land: [0, top, w - side, mid], ribbon: [0, 0, w, top], line: [0, h - foot, w, foot], layers: [w - side, top, side, mid] }, // prettier-ignore
+              { land: [side, foot, w - side, mid], ribbon: [0, h - top, w, top], line: [0, 0, w, foot], layers: [0, foot, side, mid] }, // prettier-ignore
+              {
+                land: [0, foot, w, mid],
+                ribbon: [0, h - top, w, top],
+                line: [0, 0, w, foot],
+                layers: [w, foot, 0, mid],
+              },
+            ]
+      );
+      const v = { x: p.land[0], y: p.land[1], w: p.land[2], h: p.land[3] };
       // the land, by the maps' own shader
       const map = {
         ...d.gen,
@@ -728,19 +924,22 @@ const GenScreens = {
         finish: 'plain',
         play: 'drift',
       };
-      const land = { ...state, uPattern: 0, uTime: state.uTime * 0.6, uSweep: -1, small: d.small ? 1 : 0 };
+      const { uTime } = state;
+      // (`hops` and what follows: MapMotion.state gives them to maps only, and without them there is no land)
+      const still = { hops: 0, stops: 0, punch: 0, sweep: -1, uLift: 0, uScan: 0 };
+      const land = { ...state, ...still, uPattern: 0, uTime: uTime * 0.6, small: d.small ? 1 : 0 };
       Generators.paintPicture(d.ctx, v, map, land);
       d.clip(v.x, v.y, v.w, v.h, () => {
         // the grid slides with the land's slow drift
         const step = v.h / (d.small ? 2.4 : 2.8);
         const [ox, oy] = [(state.uTime * 4) % step, (state.uTime * 2.3) % step];
-        for (let x = ox; x < w; x += step) d.line(x, v.y, x, v.y + v.h, 2, 0.75);
-        for (let y = v.y + oy; y < v.y + v.h; y += step) d.line(0, y, w, y, 2, 0.75);
+        for (let x = v.x + ox; x < v.x + v.w; x += step) d.line(x, v.y, x, v.y + v.h, 2, 0.75);
+        for (let y = v.y + oy; y < v.y + v.h; y += step) d.line(v.x, y, v.x + v.w, y, 2, 0.75);
         // a polyline drawn point by point, one a beat
         const beats = state.flow;
         const run = Math.floor(beats / 16);
         const spot = (n) => [
-          w * (0.12 + 0.7 * d.hash(run * 40 + n, 51)),
+          v.x + v.w * (0.12 + 0.7 * d.hash(run * 40 + n, 51)),
           v.y + v.h * (0.15 + 0.7 * d.hash(run * 40 + n, 52)),
         ];
         const n = Math.floor(beats % 16);
@@ -764,22 +963,52 @@ const GenScreens = {
           ? read
           : ['Specify next point', 'Snap: endpoint', 'Offset distance', 'Trim to edge'][n % 4] + `   ${read}`;
         const tw = d.measure(say, 0.9) + t;
-        const tx = Math.min(cx + t * 0.8, w - tw);
+        const tx = Math.min(cx + t * 0.8, v.x + v.w - tw);
         d.fill(tx, cy + t * 0.8, tw, t * 1.4, 3);
         d.text(say, tx + t * 0.5, cy + t * 0.98, { back: true, k: 0.9 });
         // a window selection, now and then on the mids
         const [pick, since] = state.hits.mid;
         if (since < 0.9) {
-          const [x, y] = [w * (0.1 + 0.5 * d.hash(pick, 53)), v.y + v.h * (0.1 + 0.5 * d.hash(pick, 54))];
+          const [x, y] = [
+            v.x + v.w * (0.1 + 0.5 * d.hash(pick, 53)),
+            v.y + v.h * (0.1 + 0.5 * d.hash(pick, 54)),
+          ];
           const g = d.ease(clamp(since * 4, 0, 1));
-          const [sw, sh] = [w * 0.25 * g, v.h * 0.3 * g];
+          const [sw, sh] = [v.w * 0.25 * g, v.h * 0.3 * g];
           d.fill(x, y, sw, sh, 2, 0.2 * (1 - since / 0.9) + 0.05);
           d.box(x, y, sw, sh, 2, 1 - since);
         }
-        if (!d.small) this.compass(d, w - t * 4.6, v.y + t * 4.4, t * 2.6, state.uTime * 0.25);
+        if (!d.small) this.compass(d, v.x + v.w - t * 4.6, v.y + t * 4.4, t * 2.6, state.uTime * 0.25);
       });
       if (d.small) return;
+      // the layers: one is being worked on, and one lights up with every high hit
+      this.within(d, p.layers, (lw, lh) => {
+        d.fill(0, 0, lw, lh, 2, 0.16);
+        d.line(p.layers[0] > 0 ? 0 : lw, 0, p.layers[0] > 0 ? 0 : lw, lh, 3, 0.7);
+        d.text('LAYERS', t * 0.8, t * 0.7, { c: 3, k: 0.95 });
+        const names = ['CONTOUR-MAJOR', 'CONTOUR-MINOR', 'SHORE', 'BOUNDARY', 'SPOT HEIGHTS', 'GRID', 'ROAD-CL', 'DRAIN', 'TREES', 'NOTES', 'SECTION A', 'SECTION B', 'HATCH', 'VIEWPORT']; // prettier-ignore
+        const row = t * 1.5;
+        const rows = Math.floor((lh - t * 7) / row);
+        const [n, since] = state.silent ? [0, 9] : state.hits.high;
+        for (let i = 0; i < rows; i++) {
+          const y = t * 2.4 + i * row;
+          if (i === d.turn % rows) d.fill(t * 0.4, y - t * 0.2, lw - t * 0.8, row * 0.94, 2, 0.6);
+          if (i === n % rows)
+            d.fill(t * 0.4, y - t * 0.2, lw - t * 0.8, row * 0.94, 1, 0.7 * Math.exp(-since / 0.2));
+          d.fill(t * 0.9, y + t * 0.1, t * 0.7, t * 0.7, i % 4, d.hash(i, 57) > 0.2 ? 1 : 0.25);
+          d.text(names[i % names.length], t * 2.1, y, { c: 3, k: 0.8 });
+          d.text((d.hash(i, 58) * 0.7).toFixed(2), lw - t * 0.9, y, {
+            c: 3,
+            k: 0.75,
+            a: 0.7,
+            align: 'right',
+          });
+        }
+        [state.uBass, state.uMid, state.uHigh].forEach((level, i) => d.meter(t * 0.8, lh - t * (2.6 - i * 0.7), lw - t * 1.6, t * 0.35, level, i)); // prettier-ignore
+      });
       // the ribbon
+      d.ctx.save();
+      d.ctx.translate(0, p.ribbon[1]);
       d.fill(0, 0, w, top, 2, 0.45);
       d.fill(0, 0, w, t * 1.35, 2, 0.35);
       const tabs = ['HOME', 'INSERT', 'ANNOTATE', 'ANALYZE', 'VIEW', 'MANAGE', 'OUTPUT', 'SURVEY', 'HELP'];
@@ -816,8 +1045,12 @@ const GenScreens = {
         d.line(x + gw - t * 0.3, t * 1.6, x + gw - t * 0.3, top - t * 0.3, 3, 0.3);
         x += gw;
       }
-      d.line(0, top, w, top, 3, 0.7);
+      const edge = p.ribbon[1] > 0 ? 0 : top;
+      d.line(0, edge, w, edge, 3, 0.7);
+      d.ctx.restore();
       // the command line
+      d.ctx.save();
+      d.ctx.translate(0, p.line[1] - (h - foot));
       d.fill(0, h - foot, w, foot, 2, 0.3);
       d.line(0, h - foot, w, h - foot, 3, 0.7);
       const commands = [
@@ -845,6 +1078,7 @@ const GenScreens = {
         a: 0.8,
         align: 'right',
       });
+      d.ctx.restore();
     },
 
     /* ── Control desk: a step sequencer, faders, knobs and meters, all on the sound ── */
@@ -856,9 +1090,6 @@ const GenScreens = {
       const rows = d.small ? 4 : 8;
       const top = d.small ? pad : pad + t * 2.2;
       const gh = d.small ? h - pad * 2 - t * 1.6 : d.tall ? h * 0.42 : h * 0.5;
-      const gw = w - pad * 2 - (d.small ? 0 : t * 4.2);
-      const gx = w - pad - gw;
-      const [sx, sy] = [gw / cols, gh / rows];
       const pos = Math.floor(state.flow * 2) % cols;
       const part = (state.flow * 2) % 1;
       if (!d.small) {
@@ -875,11 +1106,46 @@ const GenScreens = {
           { c: 3, a: 0.8, align: 'right', font: 'wide' }
         );
       }
+      // the steps, the faders, the knobs and the scope with its meters
+      const y0 = top + gh + pad;
+      const rest = h - y0 - pad;
+      const inner = w - pad * 2;
+      const block = d.tall ? inner : inner * 0.42;
+      const old = { steps: [pad, top, inner, gh], faders: [pad, y0, block, d.tall ? rest * 0.45 : rest] };
+      const under = old.faders[1] + old.faders[3] + pad * 0.5;
+      old.knobs = d.tall ? [pad, under, inner, rest * 0.25] : [pad * 2 + block, y0, inner * 0.25, rest];
+      const mx0 = d.tall ? pad : old.knobs[0] + old.knobs[2] + pad;
+      const my0 = d.tall ? under + rest * 0.25 + pad * 0.5 : y0;
+      old.scope = [mx0, my0, w - pad - mx0, h - pad - my0];
+      const all = h - top - pad;
+      const [side, gap] = [inner * 0.34, pad * 1.4];
+      const wide = inner - side - gap;
+      const p = this.panes(
+        d,
+        state,
+        d.small || d.tall
+          ? [old]
+          : [
+              old,
+              // the steps at the bottom
+              { steps: [pad, h - pad - gh, inner, gh], faders: [w - pad - block, top, block, rest], knobs: [pad + inner * 0.31, top, inner * 0.24, rest], scope: [pad, top, inner * 0.29, rest] }, // prettier-ignore
+              // a column on the left, the steps beside it
+              { steps: [pad + side + gap, top, wide, all * 0.56], faders: [pad + side + gap, top + all * 0.56 + gap, wide, all * 0.44 - gap], knobs: [pad, top + all * 0.5, side, all * 0.5], scope: [pad, top, side, all * 0.46] }, // prettier-ignore
+              // the faders as high as it goes, the steps small
+              { steps: [pad, top, wide * 0.8, all * 0.46], faders: [pad + wide * 0.8 + gap, top, inner - wide * 0.8 - gap, all], knobs: [pad, top + all * 0.46 + gap, wide * 0.36, all * 0.54 - gap], scope: [pad + wide * 0.4, top + all * 0.46 + gap, wide * 0.4, all * 0.54 - gap] }, // prettier-ignore
+            ]
+      );
+      if (p.moving)
+        for (const name of ['steps', 'faders', 'knobs', 'scope']) d.box(...p[name], 3, p.moving, 0.12);
+      const [labelX, stepsY, stepsW, stepsH] = p.steps;
+      const gw = stepsW - (d.small ? 0 : t * 4.2);
+      const gx = labelX + stepsW - gw;
+      const [sx, sy] = [gw / cols, stepsH / rows];
       const names = ['KICK', 'SNARE', 'CLAP', 'HAT', 'OPEN', 'TOM', 'BLIP', 'NOISE'];
       for (let r = 0; r < rows; r++) {
         const band = r < rows * 0.3 ? 0 : r < rows * 0.7 ? 1 : 2;
         if (!d.small)
-          d.text(names[r], pad, top + r * sy + sy * 0.5 - t * 0.4, {
+          d.text(names[r], labelX, stepsY + r * sy + sy * 0.5 - t * 0.4, {
             c: 3,
             k: 0.7,
             a: 0.55 + 0.45 * bands[band],
@@ -889,7 +1155,7 @@ const GenScreens = {
           const on =
             d.hash(r * 64 + c + Math.floor((d.turn + r * 0.13) / 1) * 999, 61) <
             0.16 + 0.22 * d.gen.density + (c % 4 === 0 && r === 0 ? 0.8 : 0);
-          const [x, y] = [gx + c * sx, top + r * sy];
+          const [x, y] = [gx + c * sx, stepsY + r * sy];
           const g = Math.min(sx, sy) * 0.1;
           const now = c === pos;
           if (on) {
@@ -905,35 +1171,36 @@ const GenScreens = {
           } else d.fill(x + g, y + g, sx - g * 2, sy - g * 2, 2, now ? 0.35 : c % 4 ? 0.1 : 0.17);
         }
       }
-      d.line(gx + (pos + part) * sx, top - t * 0.3, gx + (pos + part) * sx, top + gh + t * 0.3, 3, 0.9);
-      const y0 = top + gh + pad;
+      d.line(
+        gx + (pos + part) * sx,
+        stepsY - t * 0.3,
+        gx + (pos + part) * sx,
+        stepsY + stepsH + t * 0.3,
+        3,
+        0.9
+      );
       if (d.small) {
         bands.forEach((v, i) => d.meter(pad, y0 + i * t * 0.55 - t * 0.3, w - pad * 2, t * 0.3, v, i));
         return;
       }
-      const rest = h - y0 - pad;
-      const block = d.tall ? w - pad * 2 : (w - pad * 2) * 0.42;
-      const fh = d.tall ? rest * 0.45 : rest;
+      const [fx, fy, fw, fh] = p.faders;
       // faders
       const count = 8;
       for (let i = 0; i < count; i++) {
-        const x = pad + (block / count) * (i + 0.5);
+        const x = fx + (fw / count) * (i + 0.5);
         const k = d.ease(clamp(d.since / 0.6, 0, 1));
         const at = d.hash(d.turn * 9 + i, 62) * k + d.hash((d.turn - 1) * 9 + i, 62) * (1 - k);
         d.fader(
           x,
-          y0 + t * 0.4,
+          fy + t * 0.4,
           fh - t * 1.6,
           clamp(at * 0.7 + 0.3 * bands[i % 3] * d.gen.amount, 0, 1),
           bands[i % 3]
         );
-        d.text(String(i + 1), x, y0 + fh - t * 0.8, { c: 3, k: 0.65, a: 0.7, align: 'center', font: 'wide' });
+        d.text(String(i + 1), x, fy + fh - t * 0.8, { c: 3, k: 0.65, a: 0.7, align: 'center', font: 'wide' });
       }
       // knobs
-      const kx = d.tall ? pad : pad * 2 + block;
-      const ky = d.tall ? y0 + fh + pad * 0.5 : y0;
-      const kw = d.tall ? w - pad * 2 : (w - pad * 2) * 0.25;
-      const kh = d.tall ? rest * 0.25 : rest;
+      const [kx, ky, kw, kh] = p.knobs;
       const [kc, kr] = d.tall ? [6, 1] : [3, 2];
       for (let i = 0; i < 6; i++) {
         const r = Math.min(kw / kc, kh / kr) * 0.32;
@@ -955,10 +1222,7 @@ const GenScreens = {
         });
       }
       // the scope and the meters
-      const mx = d.tall ? pad : kx + kw + pad;
-      const my = d.tall ? ky + kh + pad * 0.5 : y0;
-      const mw = w - pad - mx;
-      const mh = h - pad - my;
+      const [mx, my, mw, mh] = p.scope;
       d.box(mx, my, mw, mh * 0.56, 2, 0.6);
       d.wave(mx, my + mh * 0.05, mw, mh * 0.46, 0.25 + 0.75 * state.uBass, 3, 5);
       bands
@@ -1243,9 +1507,9 @@ const GenScreens = {
 
   /* …and what that sets off over its view: a corona of levels, a ring going out from every bass hit, a lock that jumps with
      the mids */
-  signals(d, { bass, mid, high }, w, h, r) {
+  signals(d, { bass, mid, high }, w, h, r, x = w * 0.5) {
     const { t, ctx } = d;
-    const [x, y] = [w * 0.5, h * 0.52];
+    const y = h * 0.52;
     if (bass.level + mid.level + high.level > 0) {
       const spokes = d.small ? 48 : 96;
       const inner = r * 1.24;

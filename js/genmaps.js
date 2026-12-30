@@ -44,6 +44,8 @@ uniform vec2 uAt;
 uniform vec2 uCursor; // in the middle: 0, as q
 uniform float uSpan, uSea, uStep, uSweep, uScan, uScanBy, uLift, uTurn, uRise, uLevels, uDot, uPaper, uFit;
 uniform float uFine; // a zoom-in map's level lines: how much of every second one is there, 0–1 (below 0: the other maps)
+uniform float uLandPulse, uSurge; // the terrain's pulse: how strong, and how much of the latest hit is left
+uniform vec2 uWaves; //  how far up the land the last two hits are, 0–1 (below 0: none)
 uniform vec2 uSpin; // the cosine and sine of the angle the picture is turned by
 uniform float uSide; //  the land's points each way
 #define SIDE uSide
@@ -75,6 +77,11 @@ float swept(float h, vec2 q){
     q.x + (.5 - uSweep) * uDim.x / min(uDim.x, uDim.y);
   return uScan * 1.4 * (1. - uSweep * .7) * (1. - smoothstep(0., .09, abs(d)));
 }
+// a pulse on its way up the land: bright in front, trailing off below
+float crest(float h, float f){
+  float d = f * 1.2 - h;
+  return step(0., f) * (1. - f) * smoothstep(-.03, 0., d) * (1. - smoothstep(0., .3, d));
+}
 // a hard line d away, w wide
 float rule(float d, float w){ return 1. - smoothstep(w * .5 - .5 * uPx, w * .5 + .5 * uPx, abs(d)); }
 float inked(){ return max(1.2 * uPx, .0011 + .005 * uWidth); }
@@ -97,8 +104,10 @@ Object.assign(GenShapes.CODE, {
     `
 vec3 shape(vec2 q, float t){
   vec4 l = land(on(q));
-  float slope = max(length(l.yz) * uSpan, uReal > .5 ? .004 : .02), k = (l.x - uSea + uLow) / uStep, n = floor(k + .5), w = inked();
+  // (a pulse swells the land for a moment: its level lines run downhill and come back)
+  float slope = max(length(l.yz) * uSpan, uReal > .5 ? .004 : .02), k = (l.x - uSea + uLow) / uStep + .9 * uSurge * above(l.x), n = floor(k + .5), w = inked();
   float major = step(abs(mod(n + 2.5, 5.) - 2.5), .1), s = swept(l.x, q);
+  float high = above(l.x), beat = uLandPulse * max(crest(high, uWaves.x), crest(high, uWaves.y));
   float there = 1., heavy = major > .5 ? 2.2 + 3. * uLift + 2. * s : 1. + .8 * uLift + 3. * s;
   if (uFine >= 0.) {
     // how many times its number halves: the more, the heavier the line, and closer in each gets heavier by one
@@ -107,6 +116,8 @@ vec3 shape(vec2 q, float t){
     there = clamp(rank, 0., 1.);
     heavy = 1. + 1.2 * clamp(rank - 2., 0., 1.);
   }
+  heavy += 2.6 * beat + .7 * uSurge;
+  float glow = (.75 * beat + .35 * uSurge * high) * step(uSea, l.x);
   float line = rule((k - n) * uStep / slope, w * heavy) * there * step(-.5, k);
   if (uSea > 0.) line = max(line * step(0., k), rule((l.x - uSea) / slope, w * 2.6));
   if (uReal > .5) {
@@ -121,10 +132,10 @@ vec3 shape(vec2 q, float t){
     wet = mix(wet, (m.a - .5) * 64. / 1024. * uNear.z, step(.5, here));
     float dry = 1. - step(0., wet), shore = rule(wet / uSpan, w * 1.8);
     line *= dry * (uWays > .5 ? .5 : 1.);
-    float street = max(s3.x, s3.y * .4), all = max(max(line, street), max(s3.z, shore)) * inside(on(q));
+    float street = max(s3.x, s3.y * .4), all = max(max(max(line, street), max(s3.z, shore)), glow * dry) * inside(on(q));
     return vec3(1., s3.z > .3 ? 1. : above(l.x) * (1. - s3.x), all);
   }
-  return vec3(1., above(l.x), line);
+  return vec3(1., high, max(line, glow));
 }`,
   ],
 
@@ -1116,6 +1127,7 @@ const GenMaps = {
         uSteep: this.steepest(land),
       });
     }
+    gl.uniform2f(u.uWaves, ...(state.waves || [-1, -1]));
     Generators.set(gl, u, {
       uSpan: view.span,
       uSea: land.sea,
@@ -1129,6 +1141,8 @@ const GenMaps = {
       uSweep: gen.scan > 0 ? view.sweep : -1,
       uScanBy: Object.keys(MAP_SCANS).indexOf(gen.scanBy),
       uFine: view.fine ?? -1,
+      uLandPulse: state.waves ? gen.landPulse : 0,
+      uSurge: state.surge || 0,
       uTurn: view.turn,
       uRise: view.rise,
       uLevels: view.levels,

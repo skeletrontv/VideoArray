@@ -476,6 +476,7 @@ const GEN_LOOKS = {
       zoom: 0.35,
       hud: 'targets',
       glow: 0.2,
+      landPulse: 0.6,
     },
   ],
   seek: [
@@ -563,17 +564,21 @@ const GEN_LOOKS = {
   polygons: ['Polygon tunnel', { style: 'vectors', vector: 'polygons', palette: 'sunset' }],
   field: ['Vector field', { style: 'vectors', vector: 'field', palette: 'acid' }],
   /* Interface */
-  mission: ['Mission control', { style: 'screens', desk: 'mission', palette: 'phosphor', back: '#06040c' }],
+  mission: [
+    'Mission control',
+    { style: 'screens', desk: 'mission', panes: '8', palette: 'phosphor', back: '#06040c' },
+  ],
   code: ['Code grid', { style: 'screens', desk: 'code', palette: 'marker', crt: 0, glow: 0.15, every: 4 }],
   nodes: [
     'Node windows',
-    { style: 'screens', desk: 'nodes', palette: 'tactical', back: '#02020c', crt: 0.2, every: 4 },
+    { style: 'screens', desk: 'nodes', panes: '8', palette: 'tactical', back: '#02020c', crt: 0.2, every: 4 },
   ],
   cad: [
     'CAD drafting',
     {
       style: 'screens',
       desk: 'cad',
+      panes: '8',
       palette: 'two',
       colour: '#4f7ba6',
       colour2: '#ffffff',
@@ -586,6 +591,7 @@ const GEN_LOOKS = {
     {
       style: 'screens',
       desk: 'cad',
+      panes: '8',
       palette: 'two',
       colour: '#ff2a1a',
       colour2: '#ffd0b0',
@@ -593,7 +599,7 @@ const GEN_LOOKS = {
       glow: 0.5,
     },
   ],
-  console: ['Control desk', { style: 'screens', desk: 'console', palette: 'neon', crt: 0.2 }],
+  console: ['Control desk', { style: 'screens', desk: 'console', panes: '8', palette: 'neon', crt: 0.2 }],
   hud: ['Target finder', { style: 'screens', desk: 'hud', palette: 'phosphor' }],
   popups: ['Pop-up windows', { style: 'screens', desk: 'popups', palette: 'signal', crt: 0.3, glow: 0.15 }],
   desktop: ['Tiled desktop', { style: 'screens', desk: 'desktop', crt: 0, glow: 0, every: 4 }],
@@ -623,6 +629,7 @@ const GEN_LOOKS = {
     {
       style: 'screens',
       desk: 'index',
+      panes: '8',
       palette: 'two',
       colour: '#f0eeec',
       colour2: '#e8142c',
@@ -642,7 +649,7 @@ const GEN_LOOKS = {
       glow: 0.35,
     },
   ],
-  desks: ['Every screen', { style: 'screens', desk: 'auto', palette: 'phosphor', every: 16 }],
+  desks: ['Every screen', { style: 'screens', desk: 'auto', panes: '8', palette: 'phosphor', every: 16 }],
 };
 
 /* The shaders below, and those other files add to CODE, must also get through Direct3D's compiler: Chrome on Windows

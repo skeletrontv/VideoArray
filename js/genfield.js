@@ -421,7 +421,8 @@ const GenField = {
     const { gen, T } = f;
     // the land steps back a little, so what's on it stands out
     ctx.fillStyle = pen.paper;
-    pen.dim(gen.war ? 0.66 : 0.5, () => ctx.fillRect(map.x, map.y, map.w, map.h));
+    const lit = 0.3 * gen.landPulse + 0.15 * (f.state.surge || 0); // (less so where the land itself pulses)
+    pen.dim((gen.war ? 0.66 : 0.5) - lit, () => ctx.fillRect(map.x, map.y, map.w, map.h));
     if (f.flat) this.paintRoads(f);
     const nukes = GenNukes.at(f);
     GenNukes.craters(f, nukes);

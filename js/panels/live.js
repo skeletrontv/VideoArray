@@ -280,6 +280,10 @@ Object.assign(UI, {
         ['4', '8', '16', 'mixed', 'off'].map((key) => [key, GEN_TERRAINS[key]]),
         (value) => set((gen) => (gen.terrain = value))
       ),
+      panes: this.select(
+        ['off', '4', '8', '16', 'mixed'].map((key) => [key, GEN_TERRAINS[key]]),
+        (value) => set((gen) => (gen.panes = value))
+      ),
       words: el('input', {
         type: 'text',
         maxLength: GenScreens.WORDS_MOST,
@@ -553,6 +557,13 @@ Object.assign(UI, {
           controls.terrain,
           this.info(
             'How often the land under the windows is swapped for a completely different one. Mixed: now 4 beats, now 8, now 16.'
+          )
+        )),
+        (controls.panesRow = this.row(
+          'New layout',
+          controls.panes,
+          this.info(
+            'How often its panes set themselves out differently. Mixed: now 4 beats, now 8, now 16. (Mission control, Node windows, CAD, Control desk and Index.)'
           )
         )),
         (controls.headingRow = this.row(
@@ -1537,6 +1548,11 @@ Object.assign(UI, {
             'Slow movement that goes on between the beats. Speed sets its pace. At 0 only the beat moves the map.'
           )
         ),
+        slider(
+          'Terrain pulse',
+          'landPulse',
+          'Contour survey: every bass hit lights the land from the shore up to its summits and swells its lines. The map itself keeps its even pace.'
+        ),
         slider('Scan', 'scan', 'The light that runs over the land after each move.'),
         (controls.scanRow = this.row('Scan goes', controls.scanBy)),
         (controls.pathRow = this.row(
@@ -1883,6 +1899,8 @@ Object.assign(UI, {
     const typing = gen.style === 'screens' && ['code', 'auto'].includes(gen.desk);
     controls.terrainRow.hidden = gen.desk !== 'field';
     controls.terrain.value = gen.terrain;
+    controls.panesRow.hidden = ![...GEN_PANED, 'auto'].includes(gen.desk);
+    controls.panes.value = gen.panes;
     controls.wordsRow.hidden = controls.wordShareRow.hidden = !typing;
     controls.wordShare.disabled = !gen.words;
     controls.pace.show(String(gen.pace));

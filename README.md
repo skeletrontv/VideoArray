@@ -649,6 +649,8 @@ there a change shows in the cells at once.
   **Index** is a column of running numbers wired to a barcode, a few rows a beat, beside plates of a specimen that go from the
   picture to its edges to the second colour. **Carapace** is a black, glossy creature over mirrored code: it clenches on the bass, its
   glints flare with the highs, and it takes another pose every few beats.
+  **Index**, **Mission control**, **Control desk**, **Node windows** and **CAD drafting** have four or five layouts each: _New layout_ says how often
+  their panes slide over and set themselves out another way (every 4, 8 or 16 beats, a mix, or never).
   _Title_ writes your own name on it, _Text size_ sets how big the lettering is, _Monitor_ makes it look like an old tube
   (curve, lines, colour fringe, 0 = clean). Nothing on them is real data. In the code grid, _Words_ takes your own words or
   phrases, with commas between them, and _Frequency_ is how much of the code and numbers they take the place of: 0 none, 100 nothing
@@ -729,6 +731,8 @@ there a change shows in the cells at once.
   what stands out on it is locked on to as it comes into view, followed, and let go at the other side. It goes by at an even
   pace: only what Sound triggers set off follows the beat. With _Map_ on
   Fly-over it is a flight over hills. A real place ends, so its map goes to and fro.
+- **Terrain pulse** (Contour survey): every bass hit sends a band of light up the land, from the shore to the summits, and swells its level lines
+  for a moment. The map's own movement stays even.
 - **Targeting** (Endless scroll, _Shows_; the ready-made **Endless map**): the map fills the picture, with aircraft, boats,
   towns, roads and military bases on it (_On the map_: how many of each on the whole land).
   _Corner windows_ glitch or fade in at the corners, each with a line to what it picked out, a turning wireframe of it and
