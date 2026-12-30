@@ -318,13 +318,15 @@ const GenScreens = {
       const low = d.small ? h : d.tall ? h * 0.56 : h * 0.74;
       const views = ['globe', 'craft', 'sky'];
       const view = views[(d.turn + Math.floor(d.hash(1) * 3)) % 3];
+      const heard = this.heard(d, state);
 
       // the view
       d.clip(0, 0, right, low, () => {
         d.stars(0, 0, right, low, 60 + 120 * d.gen.density, 11);
         const r = Math.min(right, low) * (d.small ? 0.4 : 0.36);
-        const zoom = 1 + 0.35 * (1 - d.ease(Math.min(1, d.since / 1.5)));
+        const zoom = (1 + 0.35 * (1 - d.ease(Math.min(1, d.since / 1.5)))) * (1 + 0.17 * heard.bass.hit);
         this[view](d, state, right * 0.5, low * 0.52, r * zoom);
+        this.signals(d, heard, right, low, r);
       });
       const name = { globe: 'GEOCENTRIC', craft: 'CRAFT', sky: 'HELIOCENTRIC' }[view];
       d.chip(name, pad, pad, 0);
@@ -333,7 +335,7 @@ const GenScreens = {
       ).toUpperCase();
       if (d.small) {
         d.text(title.slice(0, Math.floor((w - pad * 2) / (t * 0.45))), pad, h - pad - t, { c: 3 });
-        d.meter(pad, h - pad * 0.7, w - pad * 2, t * 0.12, state.uBass, 1);
+        d.meter(pad, h - pad * 0.7, w - pad * 2, t * 0.12, heard.bass.level, 1);
         return;
       }
       d.text(title, right - pad, pad * 0.9, { k: 1.5, c: 3, align: 'right' });
@@ -399,9 +401,10 @@ const GenScreens = {
       for (let i = 0; i < count; i++) {
         const x = (right / count) * i;
         const bw = right / count;
+        const own = heard[['bass', 'mid', 'high'][i]]; // each of the three hears a band of its own
         d.clip(x, top, bw, strip, () => {
           d.stars(x, top, bw, strip, 26, 40 + i);
-          const r = Math.min(bw, strip) * 0.36;
+          const r = Math.min(bw, strip) * 0.36 * (1 + 0.3 * own.hit);
           this[views[(views.indexOf(view) + 1 + i) % 3]](
             d,
             state,
@@ -419,6 +422,10 @@ const GenScreens = {
           align: 'right',
         });
         if (i) d.diamond(x, top, t * 0.35, 2);
+        if (own.hit > 0.03)
+          d.box(x + t * 0.3, top + t * 0.3, bw - t * 0.6, strip - t * 0.6, i, own.hit, 0.12);
+        if (own.level > 0)
+          d.ladder(x + pad * 0.6, top + strip - t * 0.75, bw - pad * 1.2, t * 0.35, own.level, i);
       }
 
       // the feed and the log
@@ -440,6 +447,9 @@ const GenScreens = {
           const ry = first + (i + 1 - slide - 1) * row;
           const hot = d.hash(n, 21) > 0.86;
           const c = hot ? 0 : i > lines - 2 ? 3 : 2;
+          // a row for every high hit, lit from end to end
+          if (heard.high.hit > 0.03 && i < lines && i === heard.high.n % Math.max(1, lines))
+            d.fill(fx + fp * 0.5, ry, fw - fp, row * 0.94, 1, 0.6 * heard.high.hit);
           const code = `${String(n % 1000).padStart(3, '0')}  20${20 + (n % 12)} ${'ABCDEFGHKLMNPQRSTUVWXYZ'[Math.floor(d.hash(n, 22) * 23)]}${'ABCDEFGHKLMNPQRSTUVWXYZ'[Math.floor(d.hash(n, 23) * 23)]}${Math.floor(d.hash(n, 24) * 40)}`;
           d.text(code, fx + fp, ry, { c });
           d.text((d.hash(n, 25) * 20).toFixed(2), fx + fw * 0.72, ry, { c, align: 'right' });
@@ -457,10 +467,12 @@ const GenScreens = {
         const n = beat - rows + 1 + i;
         const line = `▸ ${this.LOG[Math.floor(d.hash(n, 31) * this.LOG.length)]}`;
         const typed = i === rows - 1 ? line.slice(0, Math.floor((state.flow % 1) * 50)) : line;
+        if (i === rows - 1 && heard.mid.hit > 0.03)
+          d.fill(fx + fp * 0.5, ly + i * row, fw - fp, row * 0.94, 0, 0.5 * heard.mid.hit);
         d.text(typed, fx + fp, ly + i * row, { c: d.hash(n, 32) > 0.8 ? 1 : 2, a: 0.5 + (0.5 * i) / rows });
       }
-      [state.uBass, state.uMid, state.uHigh].forEach((v, i) =>
-        d.meter(fx + fp, h - t * 1.7 + i * t * 0.45, fw - fp * 2, t * 0.2, v, i)
+      ['bass', 'mid', 'high'].forEach((band, i) =>
+        d.meter(fx + fp, h - t * 1.7 + i * t * 0.45, fw - fp * 2, t * 0.2, heard[band].level, i)
       );
     },
 
@@ -1213,6 +1225,72 @@ const GenScreens = {
 
   /* ── parts of the desks ── */
 
+  /* What Mission control hears: per band the hit's number `n`, the seconds `since`, `hit` (1 at it, soon gone) and `level`
+     (a BPM alone has no levels: its hits stand in). All 0 with nothing to hear. */
+  heard(d, state) {
+    const out = {};
+    for (const [band, uniform] of [
+      ['bass', 'uBass'],
+      ['mid', 'uMid'],
+      ['high', 'uHigh'],
+    ]) {
+      const [n, since] = state.silent ? [0, 99] : state.hits[band];
+      const hit = Math.exp(-since / 0.17) * (0.35 + 0.65 * d.gen.amount);
+      out[band] = { n, since, hit, level: state.silent ? 0 : Math.max(state[uniform], 0.75 * hit) };
+    }
+    return out;
+  },
+
+  /* …and what that sets off over its view: a corona of levels, a ring going out from every bass hit, a lock that jumps with
+     the mids */
+  signals(d, { bass, mid, high }, w, h, r) {
+    const { t, ctx } = d;
+    const [x, y] = [w * 0.5, h * 0.52];
+    if (bass.level + mid.level + high.level > 0) {
+      const spokes = d.small ? 48 : 96;
+      const inner = r * 1.24;
+      for (const [k, { n, level }] of [bass, mid, high].entries()) {
+        ctx.beginPath();
+        for (let i = k; i < spokes; i += 3) {
+          const a = (i / spokes) * 2 * Math.PI - Math.PI / 2;
+          const long = r * 0.5 * level * (0.25 + 0.75 * d.hash(i + n * 97, 41 + k));
+          ctx.moveTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner);
+          ctx.lineTo(x + Math.cos(a) * (inner + long), y + Math.sin(a) * (inner + long));
+        }
+        d.stroke(k, 0.9, 0.22);
+      }
+    }
+    for (const late of [0, 0.09]) {
+      const p = (bass.since - late) / 0.75;
+      if (p > 0 && p < 1)
+        d.ring(x, y, r * (1 + 2.4 * d.ease(p)), 0, (1 - p) * (late ? 0.5 : 1), 0.2 * (1 - p) + 0.05);
+    }
+    if (d.small || mid.since > 1.4) return;
+    const at = (m) => 0.5 + (d.hash(mid.n, m) - 0.5) * 0.72;
+    const from = (m) => 0.5 + (d.hash(mid.n - 1, m) - 0.5) * 0.72;
+    const p = d.ease(clamp(mid.since / 0.14, 0, 1));
+    const [lx, ly] = [w * (from(43) + (at(43) - from(43)) * p), h * (from(44) + (at(44) - from(44)) * p)];
+    const size = t * (1.5 + 2.2 * (1 - p) + 1.6 * d.hash(mid.n, 45));
+    const alpha = clamp((1.4 - mid.since) / 0.4, 0, 1);
+    d.line(0, ly, lx - size, ly, 1, 0.45 * alpha);
+    d.line(lx + size, ly, w, ly, 1, 0.45 * alpha);
+    d.line(lx, 0, lx, ly - size, 1, 0.45 * alpha);
+    d.line(lx, ly + size, lx, h, 1, 0.45 * alpha);
+    d.box(lx - size, ly - size, size * 2, size * 2, 3, alpha, 0.14);
+    d.fade(alpha, () => {
+      d.chip(`LOCK ${String(mid.n % 1000).padStart(3, '0')}`, lx + size + t * 0.4, ly - size, 0);
+      d.text(
+        `${(at(43) * 360).toFixed(1)}  ${(at(44) * 180 - 90).toFixed(1)}`,
+        lx + size + t * 0.4,
+        ly - size + t * 1.7,
+        {
+          c: 3,
+          k: 0.85,
+        }
+      );
+    });
+  },
+
   globe(d, state, x, y, r, small) {
     const turn = state.uTime * 0.18;
     const tilt = 0.41;
@@ -1243,7 +1321,9 @@ const GenScreens = {
     // land: where a few waves over the sphere add up
     const count = small ? 200 : Math.round(700 + 900 * d.gen.density);
     const own = d.hash(5) * 9;
+    const { bass, mid, high } = this.heard(d, state);
     const size = Math.max(1, d.t * (small ? 0.09 : 0.12));
+    const rise = new Path2D(); // the land stands up in columns with the sound
     const ctx = d.ctx;
     for (const lit of [0, 1]) {
       ctx.fillStyle = d.c(lit ? 3 : 2, 0.9);
@@ -1255,13 +1335,27 @@ const GenScreens = {
           Math.sin(lon * 2 + own) * Math.cos(lat * 3 + own) + 0.6 * Math.sin(lon * 3 - lat * 5 + own * 2);
         const sat = lit; // (a shell of satellites round it)
         if (!sat && land < 0.15) continue;
-        const p = at(lat, lon + (sat ? state.uTime * 0.12 : 0), sat ? 1.1 + 0.05 * state.uHigh : 1);
+        const p = at(
+          lat,
+          lon + (sat ? state.uTime * 0.12 : 0),
+          sat ? 1.1 + 0.05 * state.uHigh + 0.3 * high.hit * d.hash(i, 46) : 1
+        );
         if (p[2] < 0 && !sat) continue;
         if (p[2] < -0.3) continue;
+        const up =
+          sat || small ? 0 : (i % 2 ? bass : mid).level * d.hash(i + (i % 2 ? bass : mid).n * 53, 47) ** 2;
+        if (up > 0.04) {
+          const [tx, ty] = at(lat, lon, 1 + 0.42 * up);
+          rise.moveTo(p[0], p[1]);
+          rise.lineTo(tx, ty);
+        }
         ctx.fillRect(p[0] - size / 2, p[1] - size / 2, size, size);
       }
     }
     if (small) return;
+    ctx.strokeStyle = d.c(0, 0.9);
+    ctx.lineWidth = Math.max(1, d.t * 0.1);
+    ctx.stroke(rise);
     for (let i = 0; i < 3; i++)
       d.orbit(
         x,
@@ -1276,13 +1370,16 @@ const GenScreens = {
   },
 
   sky(d, state, x, y, r, small) {
-    const pulse = 1 + 0.3 * state.uBass;
+    const { bass, mid, high } = this.heard(d, state);
+    const pulse = 1 + 0.3 * state.uBass + 0.9 * bass.hit;
     d.dot(x, y, r * 0.09 * pulse, 3);
     d.ring(x, y, r * 0.13 * pulse, 1, 0.6);
     const count = small ? 3 : 5 + Math.round(4 * d.gen.density);
     for (let i = 0; i < count; i++) {
       const f = (m) => d.hash(i, 90 + m);
-      const size = r * (0.3 + (small ? 0.3 : 0.24) * i);
+      const own = [bass, mid, high][i % 3];
+      const size = r * (0.3 + (small ? 0.3 : 0.24) * i) * (1 + 0.12 * own.hit);
+      if (own.hit > 0.03) d.ring(x, y, size * 0.06 + r * 0.02 * i, i % 3, own.hit * 0.6, 0.1);
       const code = `2031 ${'QMRXV'[i % 5]}${'KTHBD'[(i * 2) % 5]}${Math.floor(f(1) * 9)}`;
       d.orbit(
         x,
@@ -1307,7 +1404,8 @@ const GenScreens = {
         x - dy * off + dx * r * 5,
         y + dx * off + dy * r * 5,
         i % 2,
-        0.45
+        0.45 + (i === mid.n % 5 ? 0.55 * mid.hit : 0),
+        0.06 + (i === mid.n % 5 ? 0.3 * mid.hit : 0)
       );
     }
   },
@@ -1317,7 +1415,14 @@ const GenScreens = {
     const { points, lines } = this.model();
     const [a, b] = [state.uTime * 0.35, 0.35 + 0.25 * Math.sin(state.uTime * 0.21)];
     const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
-    const seen = points.map(([px, py, pz]) => {
+    const { bass, mid, high } = this.heard(d, state);
+    const seen = points.map(([ox, oy, oz], i) => {
+      // it comes apart on the bass and springs back; the mids wring it
+      const out =
+        1 + bass.hit * (0.12 + 0.4 * d.hash(i, 48)) + 0.06 * high.hit * (d.hash(i + high.n * 31, 49) - 0.5);
+      const wring = mid.hit * 0.5 * oy * (mid.n % 2 ? 1 : -1);
+      const [cw, sw] = [Math.cos(wring), Math.sin(wring)];
+      const [px, py, pz] = [(ox * cw - oz * sw) * out, oy * out, (ox * sw + oz * cw) * out];
       const X = px * ca + pz * sa;
       const Z = -px * sa + pz * ca;
       const Y = py * cb - Z * sb;

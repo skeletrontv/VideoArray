@@ -636,7 +636,7 @@ there a change shows in the cells at once.
   _Slices_ how wide and how restless, _Film_ has grain, clumps, a white flash and the **Flash limit**: no part of a screen flashes
   more than three times a second. _On a wall_ (cells in one video matrix group): a picture for each screen, one across all of
   them, or in turn. Photos with strong light work best. With nothing to hear one slice slides through each picture, and nothing flashes.
-- _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control,
+- _Style_ **Screens**: whole invented interfaces, drawn for the cell's size and moving on the beats: mission control (every band has something of its own there: the bass throws rings and takes the craft apart, the mids jump a lock about, the highs light the feed),
   code grid, node windows, CAD drafting, a control desk, a target finder, pop-up windows; **Auto** changes between them. **Tiled desktop** (not in Auto) is a small
   computer in black and white dots, up to 18 windows on one grid: the pointer goes from one to the next every few beats
   (_Change every_), and the one it's on grows and squeezes the others. _Amount_ is how far, and how hard the hits push,
