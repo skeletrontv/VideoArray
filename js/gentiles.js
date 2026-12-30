@@ -402,7 +402,8 @@ const GenTiles = {
       const now = GenScans.land(d, state);
       const { name, fast } = GenScans.LANDS[now.kind];
       const place = Math.floor(d.hash(now.n, 137) * 5);
-      land = { kind: now.kind, name, fast, place, torn: GenScans.breaking(d, state, now) };
+      const from = [174, 175].map((by) => d.hash(place, by) * 20);
+      land = { kind: now.kind, name, fast, place, from, torn: GenScans.breaking(d, state, now) };
     }
     const open = regions.map((region, r) => this.share(b, d, state, region, r, regions.length, land));
 
@@ -475,7 +476,7 @@ const GenTiles = {
       title: gen.title || 'STAY TILL LIGHT',
       land,
       view: many > 1 ? { mid: b.w / 2, far: H * 1.4 } : null, // (one land behind all of them)
-      hash: (n, by = 0) => d.hash(n, 140 + by),
+      hash: (n, by = 0) => d.hash(n, 140 + by + salt), // (each region's own)
     };
     for (const box of boxes) this.window(b, box, box.n === now, { ...u, on: box.n === now ? k : 0 });
 

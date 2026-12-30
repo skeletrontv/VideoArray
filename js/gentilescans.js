@@ -161,7 +161,7 @@
 
   Object.assign(GenTiles.WINDOWS, {
     terrain(b, x, y, w, h, u) {
-      const { kind, place, name, torn, fast } = u.land;
+      const { kind, place, from: start, name, torn, fast } = u.land;
       const height = this.relief(kind, place);
       const { BAYER } = TileBits;
       const { mid = x + w / 2, far: common = h * 1.4 } = u.view || {};
@@ -169,8 +169,8 @@
       const top = h * 0.24; //  the horizon
       const eye = 2.1;
       const tall = 1.5;
-      const cx = u.hash(place, 34) * 20 + 0.8 * Math.sin(u.t * 0.05);
-      const cz = u.hash(place, 35) * 20 + u.t * 0.35 * fast;
+      const cx = start[0] + 0.8 * Math.sin(u.t * 0.05);
+      const cz = start[1] + u.t * 0.35 * fast;
       const near = (eye * far) / (h - top); // where flat ground meets the lower edge
       const ring = near * (0.6 + u.ages[0] * 7);
       const lit = Math.exp(-u.ages[0] * 1.8);
@@ -289,7 +289,7 @@
         if (spot((i + run) >> 1, 7) < 0.3 + 0.35 * spot((i + run) >> 4, 8)) b.fill(x + i, y, 1, bars, 1);
       // code, mirrored: written as it is, then every row turned round
       const lines = GenScreens.CODE;
-      const from = Math.floor(u.flow * 2);
+      const from = Math.floor(u.flow * 2) + Math.floor(u.hash(0, 44) * lines.length);
       const top = y + bars + 3;
       const text = Math.max(0, Math.round(h * 0.42));
       b.clip(x, top, w, text);
