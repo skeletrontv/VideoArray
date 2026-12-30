@@ -32,7 +32,9 @@ const GenScans = {
   // (those with several layouts have room for them there; as they always were, they stay cropped)
   fits: (gen) =>
     gen.style === 'screens' &&
-    (gen.desk in GenScans.NEEDS || (gen.panes !== 'off' && GEN_PANED.includes(gen.desk))),
+    (gen.desk in GenScans.NEEDS ||
+      (gen.desk === 'desktop' && gen.scans) ||
+      (gen.panes !== 'off' && GEN_PANED.includes(gen.desk))),
 
   /* 1 at a hit of `band`, gone after a few tenths; `delay` s later for what follows on */
   struck(state, band, lasts = 0.16, delay = 0) {

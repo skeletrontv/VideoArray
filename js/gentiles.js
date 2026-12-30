@@ -15,6 +15,10 @@
  * A window is a function on WINDOWS, (b, x, y, w, h, u): it draws into the box it's given, whatever its shape (b clips to
  * it). `u`: the bands, `flow` (beats), `t` (seconds), `hits`, `on` (0–1: it's the big one), `hash`. Those in DARK have a dark
  * ground. All they say is invented; Title is the user's.
+ *
+ * gen.scans brings in the windows of gentilescans.js (off, all is as it was before them), and over a wall every screen then has windows of its
+ * own (`regions`: a plan, a dock and a pointer each), half a beat after the one before; every fourth turn FLYOVER opens on all of
+ * them, one land across the wall.
  */
 'use strict';
 
@@ -157,9 +161,9 @@ const GenTiles = {
     inbox: 'INBOX',
     clock: 'CLOCK',
   },
-  DARK: new Set(['camera', 'levels', 'terminal', 'scope', 'code', 'record', 'wire', 'photos']),
+  DARK: new Set(['camera', 'levels', 'terminal', 'scope', 'code', 'record', 'wire', 'photos', 'terrain', 'relief', 'specimen', 'signal']), // prettier-ignore
   /* the band a window swells with */
-  BAND: { levels: 0, pulse: 0, count: 0, record: 0, title: 0, camera: 1, scope: 1, chat: 1, photos: 1, map: 1, wire: 1, inbox: 1 }, // prettier-ignore
+  BAND: { levels: 0, pulse: 0, count: 0, record: 0, title: 0, camera: 1, scope: 1, chat: 1, photos: 1, map: 1, wire: 1, inbox: 1, terrain: 0, relief: 1, specimen: 1 }, // prettier-ignore
 
   FILES: [
     ['cross-7.mov', '88 MB'],
@@ -236,7 +240,7 @@ const GenTiles = {
     const paper = colours.reduce((a, one) => (far(one) > far(a) ? one : a));
     const accent = colours[0] === paper ? colours[3] : colours[0];
     b.plain = String(accent) === String(paper);
-    this.desktop(b, d, state);
+    this.desktop(b, d, state, dot);
     const ink = [d.ground, paper, accent].map(
       ([r, g, bl]) => ((255 << 24) | (Math.round(bl * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(r * 255)) >>> 0
     ); // prettier-ignore
@@ -262,10 +266,10 @@ const GenTiles = {
     ctx.restore();
   },
 
-  /* Which windows there are and how they share the desktop → a tree: { kind, n } or { across, parts }. */
-  plan(d, W, H) {
+  /* Which windows there are and how they share the desktop → a tree: { kind, n } or { across, parts }. `r`: which region */
+  plan(d, W, H, r = 0, many = 1) {
     const { gen } = d;
-    const random = seededRandom(d.own * 131 + 7);
+    const random = seededRandom(d.own * 131 + 7 + r * 7919);
     const shuffled = (list) => {
       list = [...list];
       for (let i = list.length - 1; i > 0; i--) {
@@ -279,6 +283,23 @@ const GenTiles = {
     // those with the most to look at first
     let kinds = [...shuffled(names.slice(0, 9)), ...shuffled(names.slice(9))];
     if (gen.title) kinds = ['title', ...kinds.filter((kind) => kind !== 'title')];
+    if (gen.scans) {
+      // two windows in five; the land always
+      let scans = Object.keys(this.SCANS).slice(1);
+      if (many > 1) {
+        // each screen others: dealt out from one pack
+        const deal = seededRandom(d.own * 131 + 8);
+        const pack = names.map((name, i) => [name, deal() + (i < 9 ? 0 : 1)]).sort((a, b) => a[1] - b[1]);
+        const all = pack.map(([name]) => name).filter((name) => name !== 'title' || !gen.title);
+        if (gen.title) all.unshift('title');
+        kinds = [
+          ...all.filter((_, i) => i % many === r % many),
+          ...all.filter((_, i) => i % many !== r % many),
+        ];
+        scans = scans.map((_, i) => scans[(i + r) % scans.length]);
+      } else scans = shuffled(scans);
+      kinds = ['terrain', ...scans.slice(0, Math.ceil(count * 0.4) - 1), ...kinds];
+    }
     kinds = shuffled(kinds.slice(0, count));
     let n = 0;
     const split = (list, w, h) => {
@@ -354,36 +375,90 @@ const GenTiles = {
     return boxes;
   },
 
-  desktop(b, d, state) {
-    const { gen } = d;
+  /* the parts of the desktop with windows of their own, in dots: all of it, or a wall's screens */
+  regions(d, W, H, dot) {
+    if (!d.gen.scans || !GenWeave.wall) return [{ x: 0, y: 0, w: W, h: H }];
+    return GenScans.screens(d).map((one) => {
+      const [x, y] = [one.x, one.y].map((v) => Math.max(0, Math.round(v / dot)));
+      return {
+        x,
+        y,
+        w: Math.min(W, Math.round((one.x + one.w) / dot)) - x,
+        h: Math.min(H, Math.round((one.y + one.h) / dot)) - y,
+      };
+    });
+  },
+  nameOf(kind) {
+    return this.NAMES[kind] || this.SCANS[kind];
+  },
+
+  desktop(b, d, state, dot = 1) {
     const { w: W, h: H } = b;
-    const { flow, hits } = state;
+    const { flow } = state;
     b.tone(0, 0, W, H, 0.5);
-    const bar = H >= 90 ? 13 : 0;
+    const regions = this.regions(d, W, H, dot);
+    let land;
+    if (d.gen.scans) {
+      const now = GenScans.land(d, state);
+      const { name, fast } = GenScans.LANDS[now.kind];
+      const place = Math.floor(d.hash(now.n, 137) * 5);
+      land = { kind: now.kind, name, fast, place, torn: GenScans.breaking(d, state, now) };
+    }
+    const open = regions.map((region, r) => this.share(b, d, state, region, r, regions.length, land));
+
+    // the bar along the top
+    const [first] = regions;
+    const bar = first.h >= 90 ? 13 : 0;
+    if (bar) {
+      const X = first.x;
+      b.fill(0, 0, W, bar - 1, 1);
+      b.fill(0, bar - 1, W, 1, 0);
+      b.fill(X + 4, 3, 6, 6, 0);
+      b.fill(X + 6, 5, 2, 2, b.hot(1));
+      b.text('ARRAY/OS', X + 15, 1, 0, { space: 1 });
+      const beat = Math.floor(flow);
+      const clock = `${String(Math.floor(beat / 4) % 1000).padStart(3, '0')}:${(beat % 4) + 1}`;
+      if (first.w > 130) b.text(clock, W - 5, 1, 0, { align: 'right' });
+      if (first.w > 240) b.text(this.nameOf(open[0]), X + 82, 1, 0);
+      if (first.w > 380)
+        ['File', 'Edit', 'View', 'Window'].forEach((name, i) => b.text(name, X + 150 + i * 38, 1, 0));
+    }
+  },
+
+  /* one region: its windows, its pointer and its dock → the kind of window that is open */
+  share(b, d, state, region, r, many, land) {
+    const { gen } = d;
+    const { x: X, y: Y, w: W, h: H } = region;
+    const { flow, hits } = state;
+    const bar = H >= 90 && Y < 13 ? 13 : 0;
     const dock = H >= 200 && W >= 200 ? 17 : 0;
     const edge = Math.round(clamp(Math.min(W, H) * 0.03, 3, 12));
+    const salt = r * 200;
 
     // whose turn it is
-    const { tree, kinds, order } = this.plan(d, W, H);
+    const { tree, kinds, order } = this.plan(d, W, H, r, many);
     const N = kinds.length;
-    const place = (turn) => order[((turn % N) + N) % N];
-    const [was, now, next] = [-1, 0, 1].map((by) => place(d.turn + by));
-    const part = (flow / gen.every) % 1;
+    const at = (flow - r * 0.5) / gen.every;
+    const turn = Math.floor(at);
+    const together = (n) => many > 1 && ((n % 4) + 4) % 4 === 3;
+    const place = (n) => (together(n) ? kinds.indexOf('terrain') : order[((n % N) + N) % N]);
+    const [was, now, next] = [-1, 0, 1].map((by) => place(turn + by));
+    const part = at - turn;
     const beats = part * gen.every;
     const k = clamp(beats / Math.min(1.5, gen.every * 0.5), 0, 1);
     const open = 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; // (a little past it, and back)
-    const force = 0.8 + 2.2 * gen.amount;
+    const force = (n) => (0.8 + 2.2 * gen.amount) * (together(n) ? 2.5 : 1);
     const ages = ['bass', 'mid', 'high'].map((band) => hits[band][1]);
     const boxes = this.sizes(
       tree,
       ({ n, kind }) => ({
-        big: force * ((n === now ? open : 0) + (n === was ? 1 - open : 0)),
+        big: (n === now ? force(turn) * open : 0) + (n === was ? force(turn - 1) * (1 - open) : 0),
         swell:
           0.14 * Math.sin(state.uTime * (0.4 + 0.5 * d.hash(n, 131)) + 6.28 * d.hash(n, 132)) +
           gen.amount * 1.1 * Math.exp(-ages[this.BAND[kind] ?? 2] * 5),
       }),
-      edge,
-      bar + edge,
+      X + edge,
+      Y + bar + edge,
       W - edge * 2,
       H - bar - dock - edge * 2
     );
@@ -398,7 +473,9 @@ const GenTiles = {
       high: state.uHigh,
       pulse: state.uPulse,
       title: gen.title || 'STAY TILL LIGHT',
-      hash: (n, salt = 0) => d.hash(n, 140 + salt),
+      land,
+      view: many > 1 ? { mid: b.w / 2, far: H * 1.4 } : null, // (one land behind all of them)
+      hash: (n, by = 0) => d.hash(n, 140 + by),
     };
     for (const box of boxes) this.window(b, box, box.n === now, { ...u, on: box.n === now ? k : 0 });
 
@@ -408,17 +485,17 @@ const GenTiles = {
     const way = go * go * (3 - 2 * go);
     const spot = (n, turn) => {
       const { x, y, w, h } = boxes[n];
-      const [fx, fy] = [0.3 + 0.4 * d.hash(turn, 133), 0.35 + 0.35 * d.hash(turn, 134)];
+      const [fx, fy] = [0.3 + 0.4 * d.hash(turn, 133 + salt), 0.35 + 0.35 * d.hash(turn, 134 + salt)];
       return [
         x + w * fx + Math.sin(state.uTime * 0.9 + turn) * w * 0.05,
         y + h * fy + Math.cos(state.uTime * 0.7 + turn) * h * 0.05,
       ];
     };
-    const [from, to] = [spot(now, d.turn), spot(next, d.turn + 1)];
+    const [from, to] = [spot(now, turn), spot(next, turn + 1)];
     const [px, py] = [0, 1].map((i) => Math.round(from[i] + (to[i] - from[i]) * way));
-    b.free();
-    if (W >= 200 && way > 0 && d.hash(d.turn, 135) < 0.55) {
-      const [name] = this.FILES[Math.floor(d.hash(d.turn, 136) * this.FILES.length)];
+    b.clip(X, Y, W, H);
+    if (W >= 200 && way > 0 && d.hash(turn, 135 + salt) < 0.55) {
+      const [name] = this.FILES[Math.floor(d.hash(turn, 136 + salt) * this.FILES.length)];
       const wide = name.length * 6 + 20;
       b.fill(px - 7, py - 7, wide, 17, 0);
       b.fill(px - 10, py - 10, wide, 17, 1);
@@ -428,24 +505,11 @@ const GenTiles = {
     }
     this.pointer(b, px, py);
 
-    // the bar along the top, and the dock
-    if (bar) {
-      b.fill(0, 0, W, bar - 1, 1);
-      b.fill(0, bar - 1, W, 1, 0);
-      b.fill(4, 3, 6, 6, 0);
-      b.fill(6, 5, 2, 2, b.hot(1));
-      b.text('ARRAY/OS', 15, 1, 0, { space: 1 });
-      const beat = Math.floor(flow);
-      const clock = `${String(Math.floor(beat / 4) % 1000).padStart(3, '0')}:${(beat % 4) + 1}`;
-      if (W > 130) b.text(clock, W - 5, 1, 0, { align: 'right' });
-      if (W > 240) b.text(this.NAMES[kinds[now]], 82, 1, 0);
-      if (W > 380) ['File', 'Edit', 'View', 'Window'].forEach((name, i) => b.text(name, 150 + i * 38, 1, 0));
-    }
     if (dock) {
       const wide = Math.min(24, Math.floor((W - edge * 2 - 4) / N) - 2);
       const all = N * (wide + 2) + 2;
-      const x = Math.round((W - all) / 2);
-      const y = H - dock - 2;
+      const x = X + Math.round((W - all) / 2);
+      const y = Y + H - dock - 2;
       b.fill(x, y, all, dock - 1, 1);
       b.box(x, y, all, dock - 1, 0);
       kinds.forEach((kind, i) => {
@@ -453,10 +517,12 @@ const GenTiles = {
         const lit = i === now;
         b.fill(at, y + 2, wide, dock - 5, lit ? 0 : 1);
         b.box(at, y + 2, wide, dock - 5, 0);
-        const said = this.NAMES[kind].slice(0, Math.max(1, Math.floor((wide - 3) / 6)));
+        const said = this.nameOf(kind).slice(0, Math.max(1, Math.floor((wide - 3) / 6)));
         b.text(said, at + wide / 2 + 0.5, y + 3, lit ? 1 : 0, { align: 'center' });
       });
     }
+    b.free();
+    return kinds[now];
   },
 
   window(b, { kind, x, y, w, h }, front, u) {
@@ -466,7 +532,7 @@ const GenTiles = {
     b.fill(x, y, w, h, 1);
     b.box(x, y, w, h, 0);
     b.clip(x + 1, y + 1, w - 2, HEAD - 2);
-    const name = this.NAMES[kind];
+    const name = this.nameOf(kind);
     const wide = name.length * 7;
     if (front) {
       for (let j = 2; j < HEAD - 2; j += 2) b.fill(x + 3, y + j, w - 6, 1, 0);

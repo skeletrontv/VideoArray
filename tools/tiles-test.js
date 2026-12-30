@@ -1,6 +1,6 @@
 /* Tiled desktop test: its windows never lie over each other or leave the desktop, whatever the shape, size and settings; the
  * next one opens at every turn without a jump; the same at every asking and at half size; the hits push it, and
- * nothing does without a sound; Auto plays what it did before there was one; how long a full 4 × 4 grid takes. No clips.
+ * nothing does without a sound; the scan windows, on their own and over a wall; Auto plays what it did before there was one; how long a full 4 × 4 grid takes. No clips.
  *
  * node tools/tiles-test.js (npm test runs it)
  */
@@ -31,6 +31,7 @@ const check = (ok, what, more) => {
           ...Generators.defaults(),
           ...GEN_LOOK_BASE,
           ...GEN_LOOKS.desktop[1],
+          scans: false,
           seed: 77,
           id: 'test',
           ...more,
@@ -42,7 +43,9 @@ const check = (ok, what, more) => {
       const sizes = GenTiles.sizes;
       const desktop = GenTiles.desktop;
       GenTiles.sizes = function (...all) {
-        return (out.boxes = sizes.apply(this, all));
+        const boxes = sizes.apply(this, all);
+        (out.shares = out.shares || []).push(boxes);
+        return (out.boxes = boxes);
       };
       GenTiles.desktop = function (b, ...rest) {
         desktop.call(this, b, ...rest);
@@ -134,6 +137,57 @@ const check = (ok, what, more) => {
     return { silent: state.silent, pulse: state.uPulse };
   });
   check(silent.silent && silent.pulse === 0, 'nothing pulses without a sound', silent);
+
+  const scans = await page.evaluate(() => {
+    const out = { kinds: new Set(), wrong: [], apart: 0, together: 0, jump: 0 };
+    for (let seed = 0; seed < 6; seed++)
+      for (const [w, h] of [[1280, 960], [480, 360], [90, 60]]) // prettier-ignore
+        for (const box of draw(recipe({ scans: true, seed }), 2.2 + seed * 3, w, h).boxes)
+          out.kinds.add(box.kind);
+    // four screens in a row, with gaps
+    const S = [0, 1, 2, 3].map((i) => ({ x: i * 1.45, y: 0, w: 1.333, h: 1 }));
+    const wide = 5.683;
+    const over = (gen, time, more) => {
+      let made;
+      GenWeave.over(S, { x: 0, y: 0, w: wide, h: 1 }, wide, () => (made = draw(gen, time, 2274, 400, more)));
+      return made;
+    };
+    const gen = recipe({ scans: true });
+    const at = (flow) => over(gen, 2, { change: (state) => (state.flow = flow) });
+    let before;
+    for (let flow = 60; flow < 78; flow += 0.05) {
+      const { shares, W } = at(flow);
+      if (shares.length !== 4) out.wrong.push(`${shares.length} shares`);
+      shares.forEach((boxes, r) => {
+        const [from, to] = [S[r].x, S[r].x + 1.333].map((v) => (v / wide) * W);
+        for (const box of boxes)
+          if (box.x < from - 1 || box.x + box.w > to + 1) out.wrong.push(`${box.kind} over a gap at ${flow}`);
+        if (before)
+          boxes.forEach((box, i) => {
+            const was = before[r][i];
+            out.jump = Math.max(out.jump, Math.abs(box.w - was.w), Math.abs(box.h - was.h));
+          });
+      });
+      before = shares;
+      // the land the biggest on all four
+      const big = shares.map((boxes) => boxes.reduce((a, box) => (box.w * box.h > a.w * a.h ? box : a)).kind);
+      if (big.every((kind) => kind === 'terrain')) out.together++;
+      else out.apart++;
+    }
+    const one = over(gen, 7.7).data;
+    at(3);
+    out.same = over(gen, 7.7).data === one && over(gen, 7.7, { scale: 0.5 }).data === one;
+    out.off = over(recipe(), 7.7).shares.length === 1;
+    out.kinds = [...out.kinds].filter((kind) => kind in GenTiles.SCANS).length;
+    out.wrong = out.wrong.slice(0, 5);
+    return out;
+  });
+  check(scans.kinds === 4, 'every scan window comes', scans);
+  check(!scans.wrong.length, 'over a wall no window lies over a gap', scans.wrong);
+  check(scans.jump < 30, 'there they open without a jump too', scans.jump);
+  check(scans.together > 20 && scans.apart > 100, 'one land over all the screens now and then', scans);
+  check(scans.same, 'the same at every asking and at half size, over a wall', scans.same);
+  check(scans.off, 'without scans it is one desktop, as before');
 
   const auto = await page.evaluate(() => {
     const gen = recipe({ desk: 'auto' });

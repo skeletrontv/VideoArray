@@ -354,6 +354,9 @@ shape(q, t)` each: light, place on the palette, cover). Add a shape at the end o
   `plan` is from the seed alone (reordering its `random()` calls changes saved looks), `sizes` from the turn, the hits' ages and the time. Ask `b.hot(other)`
   for the accent: with one colour there is none. Letters: `vendor/fixed6x10.js` (public domain). A new window: `NAMES`, `WINDOWS` (that changes saved plans too).
   Auto leaves it out (`Generators.picks`), so that older projects keep theirs. `tools/tiles-test.js`.
+  `gen.scans` (off in older recipes: then all must stay to the dot) brings in the windows of `js/gentilescans.js` (`SCANS`, never in `NAMES`) and, over a wall, a
+  plan, pointer and dock a screen (`regions`, `share`); every fourth turn the FLYOVER is the open one on all of them, one land across (`u.view`). Its lands are
+  `GenScans.LANDS` again in JS (`RELIEFS`): a new land needs one there too, in the same place.
   Scan field, Index, Carapace (`js/genscans.js` → `GenScans`, shaders in `js/genscanshaders.js`; desks 'field', 'index', 'carapace', from pictures the user
   sent, all in them our own): letters in 2D, pictures from the card through `card` (into the live sources' canvas, copied from there; `d.late` while a
   shader is being made, `NEEDS` lists them). The field's marks are points of a grid fixed to the land (`uFrom`, whole steps): never move them with the camera.

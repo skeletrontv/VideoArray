@@ -641,6 +641,9 @@ there a change shows in the cells at once.
   computer in black and white dots, up to 18 windows on one grid: the pointer goes from one to the next every few beats
   (_Change every_), and the one it's on grows and squeezes the others. _Amount_ is how far, and how hard the hits push,
   _Density_ how many windows, _Text size_ how big the dots; _Title_ is what the poster window says. More than one colour adds an accent.
+  With _Scans_ on, some windows show scanned land from the air (its crests in the accent, a ring over it at each bass hit), the land surveyed from
+  above, a specimen and mirrored code over noise. Over a video matrix group each screen then has windows and a pointer of its own under one menu bar,
+  and every fourth change one land opens across all the screens.
   Three more after scan pictures (not in Auto either): **Scan field** flies over a land made of small scanned marks, its ridges in the
   second colour, and each bass hit sends a ring over the land. Every few beats (_Change every_) a sight with mirrored text or a set of windows comes
   up: they glitch open one after the other, at new places and sizes each time. _New terrain_ swaps the land for a completely different one every 4, 8 or
@@ -954,6 +957,7 @@ js/genslicepictures.js SLICE_PICTURES, SlicePictures: the three drawn churches i
 js/genscreens.js      GEN_DESKS, GenScreens, DeskPen: their invented interfaces, drawn in 2D, and the old monitor
 js/genscans.js        GenScans: Scan field, Index and Carapace: the camera, the displays, the numbers, the limbs
 js/genscanshaders.js  (their shaders: the marks, the plates, the limbs, the code behind them)
+js/gentilescans.js    the Tiled desktop's scan windows (Scans): land from the air and from above, a specimen, a signal
 js/gentiles.js        TileBits, GenTiles: the Tiled desktop: its dots, how the windows share the grid, what's in each
 js/genmaps.js         GEN_MAPS, GEN_LANDS, GEN_LETTERING, GenMaps: their maps: the land, the views of it, the lettering
 js/places.js          PLACES, Places, PlaceStore: real places for the maps (packed in places/, by tools/places/pack.py)

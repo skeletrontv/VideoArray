@@ -489,6 +489,7 @@ const Generators = {
       vector: 'circuit', // Vectors: a GEN_VECTORS name, or 'auto'
       desk: 'mission', //   Screens: a GEN_DESKS name, or 'auto'
       terrain: '8', //      Screens, Scan field: beats between its lands: a GEN_TERRAINS name
+      scans: false, //      Screens, Tiled desktop: windows of scanned land and noise, and windows for each screen of a wall
       panes: 'off', //      Screens made of panes (GEN_PANED): beats between their layouts: a GEN_TERRAINS name
       words: '', //         Screens, Code grid: your own words in what it types, commas between them
       wordShare: 0.3, //    0–1: …how much of it they take the place of (1: nothing but them)
@@ -601,6 +602,7 @@ const Generators = {
         if (out.vector !== 'auto') out.vector = pick(out.vector, GEN_VECTORS, 'circuit');
         if (out.desk !== 'auto') out.desk = pick(out.desk, GEN_DESKS, 'mission');
         out.terrain = pick(String(out.terrain), GEN_TERRAINS, '8');
+        out.scans = out.scans === true;
         out.panes = pick(String(out.panes), GEN_TERRAINS, 'off');
         out.mirror = pick(out.mirror, GEN_MIRRORS, 'off');
         if (!Places.is(out.land) && !GenTour.is(out.land)) out.land = pick(out.land, GEN_LANDS, 'mountains');

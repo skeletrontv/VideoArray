@@ -280,6 +280,13 @@ Object.assign(UI, {
         ['4', '8', '16', 'mixed', 'off'].map((key) => [key, GEN_TERRAINS[key]]),
         (value) => set((gen) => (gen.terrain = value))
       ),
+      scans: this.toggles(
+        [
+          ['off', 'Off'],
+          ['on', 'On'],
+        ],
+        (value) => set((gen) => (gen.scans = value === 'on'))
+      ),
       panes: this.select(
         ['off', '4', '8', '16', 'mixed'].map((key) => [key, GEN_TERRAINS[key]]),
         (value) => set((gen) => (gen.panes = value))
@@ -552,6 +559,13 @@ Object.assign(UI, {
       only(
         'screens',
         this.row('Screen', controls.desk),
+        (controls.scansRow = this.row(
+          'Scans',
+          controls.scans,
+          this.info(
+            'Some of its windows show scanned land, a specimen and noise. Across a wall each screen then has windows of its own, and now and then one land goes across all of them.'
+          )
+        )),
         (controls.terrainRow = this.row(
           'New terrain',
           controls.terrain,
@@ -1897,7 +1911,9 @@ Object.assign(UI, {
     if (document.activeElement !== controls.heading) controls.heading.value = gen.title;
     if (document.activeElement !== controls.words) controls.words.value = gen.words;
     const typing = gen.style === 'screens' && ['code', 'auto'].includes(gen.desk);
-    controls.terrainRow.hidden = gen.desk !== 'field';
+    controls.scansRow.hidden = gen.desk !== 'desktop';
+    controls.scans.show(gen.scans ? 'on' : 'off');
+    controls.terrainRow.hidden = gen.desk !== 'field' && !(gen.desk === 'desktop' && gen.scans);
     controls.terrain.value = gen.terrain;
     controls.panesRow.hidden = ![...GEN_PANED, 'auto'].includes(gen.desk);
     controls.panes.value = gen.panes;
