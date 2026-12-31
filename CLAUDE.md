@@ -228,7 +228,9 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   from an Electron zip, under Wine; over a few seconds is too long. The ASCII patterns are built one or two at a time for
   that (`Generators.fieldsFor`; both layers on Auto: a shader each, B drawn first into a texture A's reads). `GenShapes.AT_ONCE` are made at a time; one the card was lost to is `skipped`
   (localStorage, by a hash of its code). `Generators.setup` may return null for a while after a loss (`lose`, `RETRY`):
-  don't take that as drawn. The Live view runs Quality Auto itself (`liveJudge`).
+  don't take that as drawn. It never stops asking (`LATER`): on the user's show computer (Intel UHD 630) Chrome's graphics process
+  crashed nine times in a night (31 December), and at the third in a few minutes Chrome gives no WebGL until it is restarted, unless it was started
+  with `--disable-gpu-process-crash-limit` (`tools/start-show.bat`). The note of a loss says what was drawn (`Diagnostics.running`). The Live view runs Quality Auto itself (`liveJudge`).
   Styles (`gen.style`): 'ascii' (above), or 'lines' / 'forms' (`js/genshapes.js`: `GenShapes.CODE`, one `vec3
 shape(q, t)` each: light, place on the palette, cover). Add a shape at the end of `GEN_LINEWORK` / `GEN_FORMS`
   (Auto picks by number) and to `CODE`; every random choice in it hashes `uOwn` (the recipe or cell) or `uSeed` (the

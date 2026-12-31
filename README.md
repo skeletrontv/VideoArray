@@ -394,6 +394,10 @@ blends at once.
 **Preview settings** (left panel, kept in this browser for this computer; they don't change the project or the
 render):
 
+- **A show that runs for hours** (Windows): start it with `tools/start-show.bat` (double click). Chrome turns the graphics card
+  off until it is restarted once its graphics process has crashed three times in a few minutes, and then live sources stay
+  black; started like this it comes back after each crash, in a second or so. The window has a profile of its own: open the save
+  there once, from File.
 - _Quality_: how big the preview is drawn, of its size on screen. **100%** and **75%** draw everything as the render
   does. **50%** and **25%** are for live shows on slow computers (an Intel Core i3 with its own graphics, say): they
   also scale clips the quick way, apply the colour filters once over the finished cells instead of to every clip as

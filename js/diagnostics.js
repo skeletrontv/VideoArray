@@ -61,6 +61,20 @@ const Diagnostics = {
     Bus.emit('diagnostics');
   },
 
+  /* what a lost graphics card was busy with: how long the app has been open and the show has played, what the grid drew last */
+  running() {
+    const memory = performance.memory;
+    const { lastWork, work } = Generators; // (the loss may be noticed before this frame has drawn anything)
+    return {
+      minutes: Math.round((Date.now() - this.since) / 60000),
+      showTime: Math.round(Clock.time),
+      quality: Preview.settings.quality,
+      pixels: [Preview.canvas.width, Preview.canvas.height],
+      memoryMb: memory ? Math.round(memory.usedJSHeapSize / 1e6) : null,
+      drew: [...new Set([...lastWork.drew, ...work.drew].map((gen) => this.look(gen)))],
+    };
+  },
+
   /* an error nothing caught, once: the kind and where in the app, not its words, which may name a file */
   failed(error) {
     const name = (error && error.name) || 'Error';

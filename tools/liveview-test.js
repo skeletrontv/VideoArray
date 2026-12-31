@@ -391,6 +391,15 @@ function check(ok, message) {
     out.left = await wait(() => Generators.gl && /left out/.test(note.textContent) && !again.hidden);
     again.click();
     out.again = await wait(() => GenShapes.programs.get('blobs')?.ready && note.hidden);
+    // refused for longer than it is asked for often: it still comes back by itself, nobody pressing anything
+    const { RETRY, LATER } = Generators;
+    Object.assign(Generators, { RETRY: [20, 20, 20, 20, 20], LATER: 1500 });
+    refuse = Infinity;
+    lose();
+    out.gaveUp = await wait(() => Generators.failed);
+    refuse = 0;
+    out.byItself = await wait(() => !!Generators.gl && !Generators.failed && note.hidden);
+    Object.assign(Generators, { RETRY, LATER });
     // no WebGL at all
     refuse = Infinity;
     Object.assign(Generators, { gl: null, lostAt: -Infinity, tries: 0, retryAt: 0 });

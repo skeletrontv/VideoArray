@@ -1258,6 +1258,7 @@ vec3 shape(vec2 q, float t){
       look: Diagnostics.shown || '',
       making: making.map(({ name }) => name),
       autoStep: Preview.power,
+      ...Diagnostics.running(),
     });
     if (making.length === 1) {
       const [{ name }] = making;
