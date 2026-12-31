@@ -172,6 +172,66 @@ function check(ok, message) {
   });
   check(!woven.length, `woven, it fits any wall ${woven.slice(0, 6).join('; ')}`);
 
+  // over a group's screens nothing is worked out for the gaps, and the screens show the same to the pixel
+  const gaps = await page.evaluate(async () => {
+    const wrong = [];
+    const project = JSON.parse(JSON.stringify(Project.data));
+    project.wall = Wall.plan('tvs', 9, Wall.PLANS.tvs[2]);
+    project.cells.forEach((cell) => Object.assign(cell, { source: null, matrix: '' }));
+    for (const { cell } of project.wall.screens) project.cells[cell].matrix = 'A';
+    const lead = Math.min(...project.wall.screens.map((s) => s.cell));
+    project.cells[lead].source = { kind: 'gen', id: 'test' };
+    const canvas = new OffscreenCanvas(960, 540);
+    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    ctx.scale(960 / project.width, 540 / project.height);
+    const draw = (gen) => {
+      project.generators = [gen];
+      Generators.newFrame();
+      Generators.drawn = '';
+      Compositor.cells(ctx, project, Layout.compute(project), () => [], true, 2.3);
+      return [ctx.getImageData(0, 0, 960, 540).data, Generators.work.pixels];
+    };
+    const real = Generators.parts;
+    const ways = {
+      threads: recipe({ angel: 'iris', weave: 'threads', ink: 'smooth' }),
+      body: recipe({ angel: 'iris', weave: 'body', ink: 'dither' }),
+      engraved: recipe({ angel: 'iris', weave: 'plumage', ink: 'engraved' }),
+      throne: recipe({ angel: 'throne' }),
+      statue: recipe(
+        {},
+        'marble' in GEN_LOOKS
+          ? 'marble'
+          : Object.keys(GEN_LOOKS).find((k) => GEN_LOOKS[k][1].style === 'statues')
+      ),
+      map: recipe(
+        { land: 'mountains' },
+        Object.keys(GEN_LOOKS).find((k) => GEN_LOOKS[k][1].style === 'maps')
+      ),
+      circuit: recipe(
+        {},
+        Object.keys(GEN_LOOKS).find((k) => GEN_LOOKS[k][1].style === 'vectors')
+      ),
+    };
+    project.generators = Object.values(ways);
+    await Generators.settle(project);
+    for (const [name, gen] of Object.entries(ways)) {
+      draw(gen);
+      const [some, few] = draw(gen);
+      Generators.parts = () => null;
+      const [all, many] = draw(gen);
+      Generators.parts = real;
+      if (some.some((v, i) => v !== all[i])) wrong.push(`${name}: another picture`);
+      if (!all.some((v, i) => i % 4 < 3 && v > 60)) wrong.push(`${name}: nothing to see`);
+      if (!(few < 0.4 * many)) wrong.push(`${name}: ${few} of ${many} pixels`);
+      // (one of another size next, then the group's again: the stencil goes along)
+      if (shot(gen, 2).hash !== shot(gen, 2).hash) wrong.push(`${name}: not the same alone afterwards`);
+      if (draw(gen)[0].some((v, i) => v !== all[i])) wrong.push(`${name}: another picture after one alone`);
+    }
+    if (Generators.seen) wrong.push('what shows is still set afterwards');
+    return wrong;
+  });
+  check(!gaps.length, `nothing is drawn for a wall's gaps, the screens are the same ${gaps.join('; ')}`);
+
   // with the test beat: bass on every other beat, so a strike at 4 s
   const strike = await page.evaluate(() => {
     const gen = recipe({ stagger: 0.1 });

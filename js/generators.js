@@ -752,34 +752,39 @@ const Generators = {
     const transition = layer.transition || (mixing && GenScenes.mixing(gen, project, now, look));
     const fitsWall = !!gen && this.fits(gen);
     // drawn at the size the source rect maps to, clipped to the destination (a crop shows its part)
-    const picture = Compositor.picture({ ...layer, transition }, W, H, (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
-      if (!gen || !this.setup()) {
-        ctx.fillStyle = '#000';
-        ctx.fillRect(dx, dy, dw, dh);
-        return;
+    const picture = Compositor.picture(
+      { ...layer, transition },
+      W,
+      H,
+      (ctx, sx, sy, sw, sh, dx, dy, dw, dh) => {
+        if (!gen || !this.setup()) {
+          ctx.fillStyle = '#000';
+          ctx.fillRect(dx, dy, dw, dh);
+          return;
+        }
+        const kx = dw / sw;
+        const ky = dh / sh;
+        const rect = { x: dx - sx * kx, y: dy - sy * ky, w: W * kx, h: H * ky };
+        const moment = [now.toFixed(4), look.t.toFixed(4), rate];
+        const crop = sx > 0.5 || sy > 0.5 || sw < W - 0.5 || sh < H - 0.5;
+        // 4:3 mode (Compositor.placement) asks for the middle of the picture, a third wider than it is; the recipe is
+        // drawn for that shape instead, so nothing of it is cut off. (Not every cell in 4:3 mode does: a matrix group's
+        // picture isn't stretched. With Fit: stretch nothing else crops.)
+        const over = fitsWall && GenWeave.wall; // (the whole of it, at the group's shape: Compositor.drawLayer)
+        const fourThree = !over && (cell && cell.fit === 'stretch' ? sw < W - 0.5 : kx / ky > 1.2);
+        if (fourThree) Object.assign(rect, { x: rect.x + rect.w / 8, w: rect.w * 0.75 });
+        if (crop) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(dx, dy, dw, dh);
+          ctx.clip();
+        }
+        GenCopies.draw(ctx, rect, gen, cell, true, moment, (to, box) =>
+          this.stretched(fourThree, to, box, gen, (on, its) => this.paint(on, its, gen, project, now, look))
+        );
+        if (crop) ctx.restore();
       }
-      const kx = dw / sw;
-      const ky = dh / sh;
-      const rect = { x: dx - sx * kx, y: dy - sy * ky, w: W * kx, h: H * ky };
-      const moment = [now.toFixed(4), look.t.toFixed(4), rate];
-      const crop = sx > 0.5 || sy > 0.5 || sw < W - 0.5 || sh < H - 0.5;
-      // 4:3 mode (Compositor.placement) asks for the middle of the picture, a third wider than it is; the recipe is
-      // drawn for that shape instead, so nothing of it is cut off. (Not every cell in 4:3 mode does: a matrix group's
-      // picture isn't stretched. With Fit: stretch nothing else crops.)
-      const over = fitsWall && GenWeave.wall; // (the whole of it, at the group's shape: Compositor.drawLayer)
-      const fourThree = !over && (cell && cell.fit === 'stretch' ? sw < W - 0.5 : kx / ky > 1.2);
-      if (fourThree) Object.assign(rect, { x: rect.x + rect.w / 8, w: rect.w * 0.75 });
-      if (crop) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(dx, dy, dw, dh);
-        ctx.clip();
-      }
-      GenCopies.draw(ctx, rect, gen, cell, true, moment, (to, box) =>
-        this.stretched(fourThree, to, box, gen, (on, its) => this.paint(on, its, gen, project, now, look))
-      );
-      if (crop) ctx.restore();
-    });
+    );
     return Object.assign(picture, { fitsWall });
   },
 
@@ -1499,6 +1504,30 @@ const Generators = {
     return !!this.glyph;
   },
 
+  /* Over a wall only what lands on a screen is worked out, though the picture is laid out over the gaps too: `seen` is
+     { canvas, boxes: [{ sx, sy, sw, sh }] } while Compositor.drawMatrix draws a group's (null: all of it shows).
+     → the parts of a w × h picture going to `rect` that show, [x, y, w, h] each from its bottom left, or null */
+  seen: null,
+  ROUND: 3, // pixels more on every side, for what smoothing takes from the neighbours
+  parts(ctx, rect, w, h) {
+    if (!this.seen || ctx.canvas !== this.seen.canvas) return null;
+    const { a, b, c, d, e, f } = ctx.getTransform();
+    if (b || c || !(a > 0 && d > 0)) return null;
+    const [across, down] = [w / (rect.w * a), h / (rect.h * d)]; // the picture's pixels to one of the canvas's
+    const list = [];
+    for (const { sx, sy, sw, sh } of this.seen.boxes) {
+      const [x, y] = [(sx - e - rect.x * a) * across, (sy - f - rect.y * d) * down];
+      const [wide, high] = [this.ROUND * Math.max(1, across), this.ROUND * Math.max(1, down)];
+      const left = clamp(Math.floor(x - wide), 0, w);
+      const right = clamp(Math.ceil(x + sw * across + wide), 0, w);
+      const top = clamp(Math.floor(y - high), 0, h);
+      const bottom = clamp(Math.ceil(y + sh * down + high), 0, h);
+      if (right > left && bottom > top) list.push([left, h - bottom, right - left, bottom - top]);
+    }
+    const share = list.reduce((sum, part) => sum + part[2] * part[3], 0) / (w * h);
+    return share < 0.9 ? list : null;
+  },
+
   paintPicture(ctx, rect, gen, state) {
     const gl = this.gl;
     const transform = ctx.getTransform();
@@ -1557,6 +1586,9 @@ const Generators = {
     const rows = coarse ? Math.max(6, Math.round(gen.rows / Math.sqrt(state.block))) : gen.rows;
     const cols = Math.max(1, Math.round(rect.w / ((rect.h / rows) * (pixels ? 1 : 0.6))));
     if (statues) state.statue.level = GenStatues.level(gen, plain ? h : rows * 2, live);
+    // (a crucifix and picture slices are drawn a screen at a time as it is)
+    const alone = gen.style === 'crucifix' || gen.style === 'stills';
+    const parts = plain && !alone ? this.parts(ctx, rect, w, h) : null;
     const canvas = gl.canvas;
     const { chars, solid, palette, colour, colour2, back, finish, style } = gen;
     const key = JSON.stringify([
@@ -1565,6 +1597,7 @@ const Generators = {
       h,
       cols,
       rows,
+      parts,
       chars,
       solid,
       palette,
@@ -1577,13 +1610,15 @@ const Generators = {
     ]);
     if (!this.warmUp(gl) || key !== this.drawn) {
       this.fit(canvas, w, h);
-      this.work.pixels += w * h;
+      this.work.pixels += parts
+        ? parts.reduce((sum, part) => sum + part[2] * part[3], 0)
+        : w * h * (alone ? GenCrucifix.share() : 1);
       this.drawn = '';
       if (plain) {
         if (live) this.shapes++; // (a render's would leave the next preview frame coarse)
         // a relief's dots, whole pixels here too, so they never beat against the screen's
         const dot = Math.max(1, coarse ? 1 : Math.round(GenMaps.dots(rect, state) * scale));
-        this.drawShape(gl, shape, gen, state, null, w, h, w, h, 0, dot);
+        this.drawShape(gl, shape, gen, state, null, w, h, w, h, 0, dot, parts);
       } else this.drawCharacters(gl, shape, gen, state, cols, rows, w, h, pixels);
       if (this.warm) this.drawn = key; // (one that may have come out blank is drawn again)
     }
@@ -1622,8 +1657,8 @@ const Generators = {
 
   /* A line or 3D shape, one value for each of cols × rows pixels of a w × h picture; into `target` (pass 1's texture:
      values for the glyph pass, `n` characters to pick from) or, with null, the canvas. */
-  drawShape(gl, shape, gen, state, target, cols, rows, w, h, n = 0, dot = 1) {
-    if (GenWeave.on(gen)) GenWeave.render(gl, gen, state, ...(target ? [cols * 2, rows * 2] : [w, h]));
+  drawShape(gl, shape, gen, state, target, cols, rows, w, h, n = 0, dot = 1, parts = null) {
+    if (GenWeave.on(gen)) GenWeave.render(gl, gen, state, ...(target ? [cols * 2, rows * 2] : [w, h]), parts);
     // (a statue is a picture of its own first; a character is made from four of its pixels)
     const scene =
       gen.style === 'statues' &&
@@ -1650,7 +1685,15 @@ const Generators = {
     else if (gen.style === 'stills') return GenSlices.draw(gl, u, gen, state, cols, rows);
     else if (scene) GenStatues.bind(gl, shape, gen, state, w, h, scene);
     else GenArt.bind(gl, u, shape.name, gen, state, w, h);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!parts) return gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.clearColor(...GenShapes.rgb(gen.back), 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.SCISSOR_TEST);
+    for (const part of parts) {
+      gl.scissor(...part);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.disable(gl.SCISSOR_TEST);
   },
 
   /* the texture layer B is drawn into (made when a recipe first has one of its own), at least cols × rows */

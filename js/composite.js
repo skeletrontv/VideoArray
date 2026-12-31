@@ -449,6 +449,12 @@ const Compositor = {
     // as it is, each member's part is stretched into its 16:9 cell, and the monitor squeezes it back
     const cell = { ...project.cells[group.lead], fourThree: 'off' };
     if (layers) {
+      // (what falls between the screens is never seen: a live source leaves it out, and all the rest stays where it is)
+      const before = Generators.seen;
+      Generators.seen = {
+        canvas,
+        boxes: group.members.map(({ screen }) => Matrix.crop(group, screen, width, height)),
+      };
       const filter = later ? 'none' : Effects.cssFilter(cell, project, this.partNow(cell, project, time));
       if (this.drawsItself(cell.source)) {
         gctx.filter = filter;
@@ -478,6 +484,7 @@ const Compositor = {
               later ? null : pass ? 'wall' : 'clips'
             )
         );
+      Generators.seen = before;
     }
     this.copyMatrix(ctx, group, canvas, layout, pass);
   },
@@ -820,6 +827,8 @@ const Compositor = {
     };
     const [from, to] = straight ? [drawn(under), drawn(over)] : [canvas(0), canvas(1)];
     if (old && !straight) paint(from, under);
+    const { seen } = Generators;
+    Generators.seen = null; // (a transition moves its pictures about: what lay between the screens may come onto one)
     const which = `${index}|${incoming.id}`;
     if ((fresh && !straight) || !this.isReady.has(which)) {
       const { missing } = Generators;
@@ -840,6 +849,7 @@ const Compositor = {
       String(incoming.id || ''),
       project
     );
+    Generators.seen = seen;
   },
 
   /* paint layers into a scratch canvas as the cell would show them, from its top-left corner */

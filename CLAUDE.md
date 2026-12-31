@@ -216,6 +216,10 @@ square corners, monospace. Keep panel text short; explanations go behind `UI.inf
   group's shape (`Compositor.drawLayer`), not cropped from 16:9: their screens are shares of the whole picture. A new one goes in that list.
   4:3 mode: `Generators.stretched` draws the recipe three quarters as wide and stretches that, for cells and layers alike; whatever
   else draws a recipe into a cell must go through it (a matrix group's picture is never stretched).
+  The gaps of a wall aren't worked out (the user's wish), but counted in: a group's picture is laid out over them as ever, and `Generators.seen` (set in
+  `drawMatrix`, null in a TV transition, which moves pictures about) says which parts land on a screen (`parts`): `drawShape` draws only those (scissor), the woven
+  iris' pieces through a stencil (`GenWeave.keepTo`). A screen must show the same to the pixel (`tools/angels-test.js`): a shader that looks further round than
+  `ROUND` / `EDGE` needs more there. Only for finish 'plain', drawn straight into the group's canvas; anything by way of another canvas is drawn whole.
   Shaders must get through Direct3D's compiler (Chrome on Windows). Shaded relief didn't (23 December): `ways()` returned
   early inside a shape that returned early, the compiler never finished and overflowed its stack, the GPU process went down
   six times, and then Chrome gives no WebGL at all. SwiftShader here shows none of this. So: no early `return` in the maps'
