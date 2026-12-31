@@ -794,8 +794,9 @@ const GenWeave = {
 
   card: null, // what is on the graphics card: { gl, … }
 
-  /* Draw the pieces for a w × h picture into a texture (`card.picture`), for the shape `woven` to ink */
-  render(gl, gen, state, w, h) {
+  /* Draw the pieces for a w × h picture into a texture (`card.picture`), for the shape `woven` to ink; with `parts`
+     (Generators.parts) only what falls on those: one draw, the stencil keeps the rest out */
+  render(gl, gen, state, w, h, parts = null) {
     const { p, u } = GenShapes.program(gl, 'wovenMesh', true);
     const { ages, notch, hit, push, tense } = state.angel;
     const card = this.setup(gl, w, h);
@@ -916,13 +917,41 @@ const GenWeave = {
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
     card.many.vertexAttribDivisorANGLE(1, 1);
+    if (parts) this.keepTo(gl, card, parts);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     card.many.drawArraysInstancedANGLE(gl.TRIANGLE_STRIP, 0, STEPS * 2 + 2, plan.count);
     // as the other shapes expect it
     gl.disable(gl.BLEND);
+    gl.disable(gl.STENCIL_TEST);
     card.many.vertexAttribDivisorANGLE(1, 0);
     Generators.wholePicture(gl);
+  },
+
+  EDGE: 4, // pixels more round each part: the ink looks at its neighbours
+  /* nothing drawn from here on but in these parts of the picture */
+  keepTo(gl, card, parts) {
+    const [w, h] = card.size;
+    card.stencil ||= gl.createRenderbuffer();
+    if (card.kept !== `${w}x${h}`) {
+      card.kept = `${w}x${h}`;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, card.stencil);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_STENCIL, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, card.stencil);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    }
+    gl.clearStencil(0);
+    gl.clear(gl.STENCIL_BUFFER_BIT);
+    gl.clearStencil(1);
+    gl.enable(gl.SCISSOR_TEST);
+    for (const [x, y, wide, high] of parts) {
+      gl.scissor(x - this.EDGE, y - this.EDGE, wide + 2 * this.EDGE, high + 2 * this.EDGE);
+      gl.clear(gl.STENCIL_BUFFER_BIT);
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilFunc(gl.EQUAL, 1, 1);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
   },
 
   /* the buffers and textures, made once for each context, the picture big enough */
@@ -957,6 +986,9 @@ const GenWeave = {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, card.fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, card.picture, 0);
+      // (a stencil of the old size would spoil it: keepTo makes one as big when it's next needed)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, null);
+      card.kept = '';
     }
     return card;
   },
