@@ -1095,13 +1095,15 @@ const Generators = {
   lostAt: -Infinity, // when the graphics card last let go of it (a reset, a crash)
   MOST_TRIES: 6,
   RETRY: [1000, 2000, 4000, 8000, 15000], // ms between tries
+  LATER: 30000, //    …once it has been refused MOST_TRIES times: a show left running must come back by itself
 
   /* The WebGL context, made when first needed, or null: none here, or not back yet after it was lost. Browsers refuse
      one for a while after the graphics card has been reset, so one refusal isn't the last word. A render doesn't wait
      between tries. */
   setup() {
     if (this.gl && this.gl.isContextLost()) this.lose(this.gl); // (its event comes later)
-    if (this.gl || this.failed) return this.gl;
+    if (this.gl) return this.gl;
+    if (this.failed && !(Cameras.live && this.lostAt > 0)) return null; // (never had one, or a render: no use asking on)
     if (Cameras.live && performance.now() < this.retryAt) return null;
     try {
       const canvas = new OffscreenCanvas(16, 16);
@@ -1126,15 +1128,17 @@ const Generators = {
       canvas.addEventListener('webglcontextlost', () => this.lose(gl));
       this.gl = gl;
       this.tries = 0;
+      this.failed = false;
       if (this.lostAt > 0) Diagnostics.note('graphics card back');
       // the first draws can come out blank while the graphics process starts up: a paused preview looks again
       if (typeof Preview !== 'undefined')
         for (const ms of [300, 1500]) setTimeout(() => (Preview.dirty = true), ms);
     } catch (error) {
+      const before = this.failed;
       this.failed = ++this.tries >= (this.lostAt > 0 ? this.MOST_TRIES : 2); // (never had one: it won't come)
-      this.again(this.RETRY[Math.min(this.tries, this.RETRY.length) - 1]);
-      if (this.failed || this.tries === 1) console.warn('Live sources need WebGL:', error);
-      if (this.failed) Diagnostics.note('no graphics card for live sources');
+      this.again(this.failed ? this.LATER : this.RETRY[Math.min(this.tries, this.RETRY.length) - 1]);
+      if ((this.failed && !before) || this.tries === 1) console.warn('Live sources need WebGL:', error);
+      if (this.failed && !before) Diagnostics.note('no graphics card for live sources');
     }
     return this.gl;
   },
@@ -1334,11 +1338,12 @@ const Generators = {
   MOST: [900000, 450000, 200000],
   shapes: 0, //     drawn this frame
   lastShapes: 1, // and the frame before
-  work: { count: 0, pixels: 0 }, // pictures drawn this frame (copies aren't), and the pixels the card worked out for them
-  lastWork: { count: 0, pixels: 0 }, // and the frame before (the FPS box's details)
+  // pictures drawn this frame (copies aren't), the pixels the card worked out for them, and which recipes they were of
+  work: { count: 0, pixels: 0, drew: new Set() },
+  lastWork: { count: 0, pixels: 0, drew: new Set() }, // and the frame before (the FPS box's details)
   newFrame() {
     this.lastWork = this.work;
-    this.work = { count: 0, pixels: 0 };
+    this.work = { count: 0, pixels: 0, drew: new Set() };
     if (this.shapes) this.lastShapes = this.shapes;
     this.shapes = 0;
   },
@@ -1368,6 +1373,7 @@ const Generators = {
 
   /* …as it is at `now`, without the project's Transitions over its scene changes (GenScenes) */
   paintNow(ctx, rect, recipe, project, now, look) {
+    this.work.drew.add(recipe);
     if (recipe.style === 'stills') look = { ...look, aspect: rect.w / rect.h };
     const { gen, state } = this.playing(recipe, project, now, look);
     if (gen.style === 'screens') {

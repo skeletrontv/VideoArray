@@ -17,6 +17,7 @@
     () => Project.load(),
     () => Preview.init(),
     () => SecondScreen.init(),
+    () => ShowKeeper.init(), // (before the launch window, which asks it whether a show was cut off)
     () => UI.init(),
     () => Recents.init(),
     () => UI.openLaunch(true), // the launch window, over the project from last time

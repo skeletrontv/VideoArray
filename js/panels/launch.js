@@ -44,6 +44,7 @@ Object.assign(UI, {
     const starting = this.launchStarting;
     this.closeLaunch();
     if (!starting) return;
+    ShowKeeper.resume(); // (one that was cut off; else nothing)
     const record = await RecentStore.get(Project.data.id).catch(() => null);
     const problem = await Recents.bringClips(record && record.file);
     if (problem) this.projectStatus(problem, true);
@@ -168,9 +169,9 @@ Object.assign(UI, {
         } else if ((event.ctrlKey || event.metaKey) && /^[sod]$/i.test(event.key))
           used(); // (the browser's own)
         else if (event.key === 'Enter' && !event.repeat) {
-          if (row) used(), this.pickRecent();
-          else if (event.target === this.launchName) used(), create();
-          else if (!event.target.closest('button, a')) used(), this.launchDefault().click();
+          if (row) (used(), this.pickRecent());
+          else if (event.target === this.launchName) (used(), create());
+          else if (!event.target.closest('button, a')) (used(), this.launchDefault().click());
         } else if (row && step) {
           used();
           const next = step > 0 ? row.nextElementSibling : row.previousElementSibling;
@@ -207,6 +208,11 @@ Object.assign(UI, {
     this.launchLast.hidden = nothing;
     this.launchLastName.textContent = Recents.title();
     this.launchLastAt.textContent = this.launchTime(last.at);
+    const cut = ShowKeeper.interrupted();
+    this.launchContinue.textContent = cut ? 'Resume show' : 'Continue';
+    this.launchContinue.title = cut
+      ? 'It was cut off: plays on from there, with its monitors and sound input'
+      : '';
     this.launchThumb.replaceChildren(...[picture(last.thumb)].filter(Boolean));
     this.launchCreate.classList.toggle('default', nothing);
     this.launchX.title = this.launchStarting ? 'New project' : 'Back to the project';
