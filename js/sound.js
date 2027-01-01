@@ -723,7 +723,12 @@ const Sound = {
     if (this.liveOn()) {
       if (source === 'beat' && !this.liveBeats()) return [];
       // (paused, all it hears is at the playhead: that's no time gone by)
-      return this.live.times[source].map(({ clock }) => clock).filter((at) => at >= from - 1e-6 && at < to);
+      // (after hours there are tens of thousands, and a mask asks for every screen of every frame: from the latest back)
+      const all = this.live.times[source];
+      const out = [];
+      for (let i = all.length - 1; i >= 0 && all[i].clock >= from - 1e-6; i--)
+        if (all[i].clock < to) out.push(all[i].clock);
+      return out.reverse();
     }
     const track = this.active(project);
     const times = track && source !== 'beat' ? this.hitTimes(project, source) : this.beats(project);

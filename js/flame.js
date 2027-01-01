@@ -138,7 +138,7 @@ const Flame = {
       Program,
       Project,
     },
-    ...{ ProxyMaker, Recents, Scenes, Schedule, ScrollHints, SecondScreen, SlicePictures, Sound, Statues },
+    ...{ ProxyMaker, Recents, Scenes, Schedule, ScrollHints, SecondScreen, ShowKeeper, SlicePictures, Sound, Statues },
     ...{ TestTracks, Tip, Tracking, Transitions, UI, ViewMotion, Wall, WallEdge, ZipReader },
     'Transitions.painters': Transitions.painters,
     REACT_PAINTERS,

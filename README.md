@@ -394,10 +394,15 @@ blends at once.
 **Preview settings** (left panel, kept in this browser for this computer; they don't change the project or the
 render):
 
-- **A show that runs for hours** (Windows): start it with `tools/start-show.bat` (double click). Chrome turns the graphics card
-  off until it is restarted once its graphics process has crashed three times in a few minutes, and then live sources stay
-  black; started like this it comes back after each crash, in a second or so. The window has a profile of its own: open the save
-  there once, from File.
+- **A show that runs for hours** (Windows): start it with `tools/start-show.bat` (double click) and leave its black window open. If
+  Chrome crashes or hangs, it is started again and the show goes on where it was, out on the same monitors, full screen, with its
+  sound input (a shared tab's sound has to be picked again; folders of clips may have to be allowed again, live sources need nothing).
+  That takes half a minute or so, a hang a minute longer. Closing Chrome ends it. Started like this Chrome also keeps using the
+  graphics card however often its graphics process crashes: normally it stops after three times in a few minutes, and live
+  sources stay black. The window has a profile of its own: open the save there once, from File. Only there, the page may use the
+  sound inputs and see the monitors without asking. What happened, and the memory used every five minutes, is written to
+  `show-log.txt` in `%LocalAppData%\VideoArrayShow`.
+- **Resume show**: when a show was cut off any other way, the launch window offers to go on where it was, in place of Continue.
 - _Quality_: how big the preview is drawn, of its size on screen. **100%** and **75%** draw everything as the render
   does. **50%** and **25%** are for live shows on slow computers (an Intel Core i3 with its own graphics, say): they
   also scale clips the quick way, apply the colour filters once over the finished cells instead of to every clip as
